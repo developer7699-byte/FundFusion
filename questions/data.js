@@ -756,3 +756,92 @@ answer("ui-r2", {
   const r = ROUNDS.find(r => r.id === id);
   if (r) r.settled = note;
 });
+
+round({
+  id: 'int-r1',
+  title: 'Engine-into-main UI integration — open decisions',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'After the engine merges into feat/v1-integration, how does the designer run main?',
+      ctx: 'The merge removes mains Prisma prototype api/. To run the UI, main would then need Postgres + docker + chain config. The designer currently just runs the prototype. This decides the git workflow between us and the designer.',
+      o: [
+        'Merge the integration branch back to main at each milestone; designer runs the full stack (Postgres+docker) from then on',
+        'Integration branch stays downstream until v1 is done; we keep pulling main for UI; never push api/ onto main yet',
+        'Keep a lightweight stub/mock backend mode so the UI still runs on main without the real stack'
+      ],
+      r: 0,
+      why: 'Merging back is the only way both one home and designer-pushes-reach-us-by-pull hold. The stub mode re-creates the prototype we are deleting. If the designers simple workflow matters more, pick option 1 and accept that api/ pulls will conflict.'
+    },
+    {
+      id: 'Q2',
+      t: 'Who draws the flows the engine needs but mains confirmed UI does not?',
+      ctx: 'MFA enrolment (money gate 403s all wallet/P2P until TOTP enrolled), one-price buy/sell replacing the dealer offer-book, withdrawal TOTP code + allowlist, paymentMethodId on sell/accept, pre-enrol overview state. These are new screens/fields, not an import swap, so they edit the designers files and risk pull conflicts.',
+      o: [
+        'We build them in new files in mains visual language, minimal edits to existing screens (prior ui-r2 Q2 precedent); the one-price ruling still binds',
+        'Designer redraws these on main first; we only wire',
+        'Mixed: designer redraws buy/sell + MFA, we handle withdrawal/paymentMethodId plumbing'
+      ],
+      r: 0,
+      why: 'We already drew the MFA screen once in mains style; waiting on the designer stalls INT-1/3/4. Confirms the one-price ruling still binds now main is home.'
+    },
+    {
+      id: 'Q3',
+      t: 'In-PRD admin/merchant actions main draws but the engine has no endpoint for: build now or defer-and-flag?',
+      ctx: 'admin balance-adjust (must be a compensating journal, never a direct write), settlement approve/reject with UTR, merchant pause + settlement/withdrawal queues, password reset. If left mock, in-PRD admin screens show non-ledger money, breaching an anti-goal and money-rule 1.',
+      o: [
+        'Build all now as part of the integration (balance-adjust strictly as a compensating journal)',
+        'Build password reset + settlement approve/reject now; defer merchant pause/queues + balance-adjust and flag those screens',
+        'Defer all; flag every such screen as not-yet-wired'
+      ],
+      r: 1,
+      why: 'Password reset + settlement are needed for the core loop; merchant liquidity ops + balance-adjust are heavier and were already still-open in the alignment memory.'
+    },
+    {
+      id: 'Q4',
+      t: 'Internal user-to-user Send — build now or keep parked?',
+      ctx: 'PRD Goal section 3 lists send; it was parked (no endpoint); main draws a SendFlow; the SEND capability exists in the registry.',
+      o: [
+        'Keep parked / flagged (standing decision)',
+        'Build it now as a ledger transfer (idempotent, both legs journalled)'
+      ],
+      r: 0,
+      why: 'Parked is the standing decision; building adds a money-moving endpoint not needed for the buy/sell core loop.'
+    },
+    {
+      id: 'Q5',
+      t: 'Any single screen/flow you need wired to real data first for a client demo?',
+      ctx: 'Default order is auth then wallet reads then deposit/withdraw then P2P then merchant then admin. A demo deadline could reprioritise.',
+      o: [
+        'Follow the default milestone order',
+        'Customer buy/sell end-to-end first',
+        'Wallet balance + deposit first',
+        'Merchant desk first'
+      ],
+      r: 0,
+      why: 'Default order is dependency-safe (auth+wallet underpin everything); only a specific demo should override it.'
+    },
+    {
+      id: 'Q6',
+      t: 'Deposit screen on testnet — real address + poll, or keep the prototypes simulate buttons?',
+      ctx: 'The prototype had simulate-broadcast/confirm buttons so demos could fake a deposit. The real flow shows an address and polls until 15 confirmations credit it. Behave-like-the-mock might favour keeping a simulate affordance on testnet.',
+      o: [
+        'Real address + pending-to-confirmed poll (prior spec, honest)',
+        'Keep a testnet-only simulate affordance so demos can trigger a credit without a real transfer',
+        'Both: real address, plus a hidden dev-only simulate'
+      ],
+      r: 0,
+      why: 'Testnet deposits need a real transfer to arrive; real+poll is the honest default. A dev-only simulate (option 2 or 3) is reasonable if demo smoothness matters.'
+    }
+  ]
+});
+
+answer('int-r1', {
+  Q1: [0, ''],
+  Q2: [0, ''],
+  Q3: [1, ''],
+  Q4: [0, ''],
+  Q5: [0, 'will do it each step by step'],
+  Q6: [0, '']
+});
