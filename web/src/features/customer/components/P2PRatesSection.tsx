@@ -14,7 +14,7 @@ export function P2PRatesSection({ onOpenQuickBuy, onOpenQuickSell }: P2PRatesSec
   const buyDealers = [
     {
       id: 'd1',
-      name: 'NexoraEscrow_Fast',
+      name: 'FundFusionEscrow_Fast',
       orders: '1,420 orders',
       completion: '99.8%',
       price: '₹91.45',

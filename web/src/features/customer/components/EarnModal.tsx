@@ -43,7 +43,7 @@ export function EarnModal({ isOpen, onClose }: EarnModalProps) {
               <Coins className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">Nexora Earn & Staking</h3>
+              <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">FundFusion Earn & Staking</h3>
               <p className="text-[10px] text-slate-400">Earn up to 12.8% APY on idle crypto</p>
             </div>
           </div>

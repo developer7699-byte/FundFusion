@@ -38,7 +38,7 @@ export function MoreServicesModal({ isOpen, onClose }: MoreServicesModalProps) {
     {
       title: 'Earn & Finance',
       items: [
-        { label: 'Nexora Earn', desc: 'High APY staking', icon: Coins, to: '/customer/utilities', color: 'text-amber-500 bg-amber-50 dark:bg-amber-950/40' },
+        { label: 'FundFusion Earn', desc: 'High APY staking', icon: Coins, to: '/customer/utilities', color: 'text-amber-500 bg-amber-50 dark:bg-amber-950/40' },
         { label: 'Rewards Hub', desc: 'Task bonuses', icon: Gift, to: '/customer/gift-cards', color: 'text-purple-500 bg-purple-50 dark:bg-purple-950/40' },
         { label: 'Invite Friends', desc: 'Referral rewards', icon: Users, to: '/customer/referrals', color: 'text-sky-500 bg-sky-50 dark:bg-sky-950/40' },
         { label: 'Wallet', desc: 'Deposit & withdraw', icon: Wallet, to: '/customer/wallet', color: 'text-slate-500 bg-slate-50 dark:bg-slate-800' },

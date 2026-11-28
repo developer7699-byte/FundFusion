@@ -32,7 +32,7 @@ export function LaunchpadModal({ isOpen, onClose }: LaunchpadModalProps) {
               <Rocket className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">Nexora Launchpad</h3>
+              <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">FundFusion Launchpad</h3>
               <p className="text-[10px] text-slate-400">Exclusive early-access token presales</p>
             </div>
           </div>

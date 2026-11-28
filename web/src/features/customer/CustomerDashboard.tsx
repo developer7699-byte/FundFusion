@@ -246,7 +246,7 @@ export function CustomerDashboard() {
             {[
               { rank: 1, name: 'CryptoRider_IND', volume: '$124,500', profit: '+₹1,18,000', badge: '🥇 Top Maker' },
               { rank: 2, name: 'DexPro_Mumbai', volume: '$98,200', profit: '+₹94,500', badge: '🥈 High Volume' },
-              { rank: 3, name: 'NexoraMerchant_99', volume: '$87,400', profit: '+₹82,100', badge: '🥉 Verified Desk' },
+              { rank: 3, name: 'FundFusionMerchant_99', volume: '$87,400', profit: '+₹82,100', badge: '🥉 Verified Desk' },
               { rank: 4, name: 'BangaloreSwaps', volume: '$62,100', profit: '+₹58,400', badge: '⚡ <45s Fast' },
               { rank: 5, name: 'DelhiP2P_Trader', volume: '$54,800', profit: '+₹51,000', badge: '🛡️ 100% Escrow' },
               { rank: 6, name: 'Kolkata_CryptoHub', volume: '$46,300', profit: '+₹42,800', badge: '⭐ 4.98' },
