@@ -84,7 +84,9 @@ export class CoinDcxRateProvider implements RateProvider {
       if (!mid.isFinite() || !mid.gt(0)) {
         throw new Error('non-positive mid');
       }
-      const value = inrString(inr(mid.toDecimalPlaces(2, Decimal.ROUND_HALF_UP)));
+      const value = inrString(
+        inr(mid.toDecimalPlaces(2, Decimal.ROUND_HALF_UP)),
+      );
       this.cached = { value, at: this.now() };
       return value;
     } catch {
@@ -98,7 +100,9 @@ export class CoinDcxRateProvider implements RateProvider {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
     try {
-      const res = await fetch(COINDCX_TICKER_URL, { signal: controller.signal });
+      const res = await fetch(COINDCX_TICKER_URL, {
+        signal: controller.signal,
+      });
       if (!res.ok) {
         throw new ServiceUnavailableException(
           `CoinDCX ticker returned ${res.status}.`,

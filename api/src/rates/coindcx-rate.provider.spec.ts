@@ -16,7 +16,11 @@ function ticker(partial: Record<string, string>) {
 }
 
 function okResponse(body: unknown) {
-  return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
+  return Promise.resolve({
+    ok: true,
+    status: 200,
+    json: () => Promise.resolve(body),
+  });
 }
 
 let provider: CoinDcxRateProvider;
@@ -49,14 +53,22 @@ describe('CoinDcxRateProvider', () => {
   });
 
   it('fails when the USDTINR market is absent', async () => {
-    stubFetch(() => okResponse([ticker({ market: 'BTCINR', bid: '1', ask: '2' })]));
+    stubFetch(() =>
+      okResponse([ticker({ market: 'BTCINR', bid: '1', ask: '2' })]),
+    );
     await expect(provider.midRate()).rejects.toBeInstanceOf(
       ServiceUnavailableException,
     );
   });
 
   it('fails on a non-ok response', async () => {
-    stubFetch(() => Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve([]) }));
+    stubFetch(() =>
+      Promise.resolve({
+        ok: false,
+        status: 503,
+        json: () => Promise.resolve([]),
+      }),
+    );
     await expect(provider.midRate()).rejects.toBeInstanceOf(
       ServiceUnavailableException,
     );
