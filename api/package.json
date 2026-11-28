@@ -12,18 +12,23 @@
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
-    "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
+    "lint": "eslint \"{src,test,scripts}/**/*.ts\"",
     "test": "jest",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
-    "prisma:generate": "prisma generate",
-    "prisma:migrate": "prisma migrate dev --name init",
-    "prisma:seed": "prisma db seed"
-  },
-  "prisma": {
-    "seed": "ts-node --compiler-options {\"module\":\"CommonJS\"} prisma/seed.ts"
+    "lint:fix": "eslint \"{src,test,scripts}/**/*.ts\" --fix",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:push": "drizzle-kit push",
+    "chain:deploy-token": "ts-node -P tsconfig.json scripts/deploy-test-token.ts",
+    "chain:roundtrip": "ts-node -P tsconfig.json scripts/m3-roundtrip.ts",
+    "spine:roundtrip": "ts-node -P tsconfig.json scripts/m45-spine.ts",
+    "demo:seed": "ts-node -P tsconfig.json scripts/demo-seed.ts",
+    "seed:merchant": "ts-node -P tsconfig.json scripts/seed-accept-merchant.ts",
+    "disputes:exercise": "ts-node -P tsconfig.json scripts/m5-disputes.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",
@@ -31,15 +36,23 @@
     "@nestjs/core": "^11.0.1",
     "@nestjs/jwt": "^12.0.2",
     "@nestjs/platform-express": "^11.0.1",
+    "@nestjs/platform-socket.io": "^11.2.11",
+    "@nestjs/schedule": "^12.0.4",
     "@nestjs/swagger": "^11.4.7",
     "@nestjs/throttler": "^6.7.1",
-    "@prisma/client": "^6.16.3",
+    "@nestjs/websockets": "^11.2.11",
+    "@scure/bip32": "^1.7.0",
+    "@scure/bip39": "^1.6.0",
     "bcrypt": "^6.0.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "decimal.js": "^10.6.0",
+    "drizzle-orm": "^0.45.4",
+    "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1"
+    "rxjs": "^7.8.1",
+    "socket.io": "^4.8.4",
+    "viem": "^2.58.2"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.2.0",
@@ -51,14 +64,17 @@
     "@types/express": "^5.0.0",
     "@types/jest": "^30.0.0",
     "@types/node": "^24.0.0",
+    "@types/pg": "^8.23.1",
+    "@types/socket.io": "^3.0.1",
     "@types/supertest": "^7.0.0",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^9.18.0",
     "eslint-config-prettier": "^10.0.1",
     "eslint-plugin-prettier": "^5.2.2",
     "globals": "^17.0.0",
     "jest": "^30.0.0",
     "prettier": "^3.4.2",
-    "prisma": "^6.16.3",
+    "solc": "^0.8.39",
     "source-map-support": "^0.5.21",
     "supertest": "^7.0.0",
     "ts-jest": "^29.2.5",
@@ -77,12 +93,26 @@
     "rootDir": "src",
     "testRegex": ".*\\.spec\\.ts$",
     "transform": {
-      "^.+\\.(t|j)s$": "ts-jest"
+      "^.+\\.(t|j)s$": [
+        "ts-jest",
+        {
+          "tsconfig": {
+            "allowJs": true
+          }
+        }
+      ]
     },
     "collectCoverageFrom": [
       "**/*.(t|j)s"
     ],
     "coverageDirectory": "../coverage",
-    "testEnvironment": "node"
+    "testEnvironment": "node",
+    "transformIgnorePatterns": [
+      "/node_modules/(?!(@nestjs|dotenv|dotenv-expand)/)"
+    ],
+    "maxWorkers": 1,
+    "setupFiles": [
+      "<rootDir>/../jest.setup.ts"
+    ]
   }
 }

@@ -12,3 +12,7 @@ web/dist
 api/dist
 api/generated
 shell-test.txt
+*.pdf
+.superpowers
+
+.worktrees/
