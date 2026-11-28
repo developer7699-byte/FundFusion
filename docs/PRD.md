@@ -65,6 +65,11 @@ from it.
 - No staking. Permanently removed and not to be reintroduced.
 - No mainnet operation. v1 ends on testnet.
 
+> **UI exception (2026-11-28, client).** The confirmed `main` UI keeps these
+> out-of-scope screens as **client-side demo mock** — no backend route, table or
+> migration. UI presence only; the backend non-goals above are unchanged. See
+> `docs/decisions/2026-11-28-keep-out-of-prd-ui-on-mock.md`.
+
 ---
 
 ## 4. Users and roles
@@ -622,7 +627,7 @@ never trusted at confirmation.
 
 | # | Scope | Done when |
 |---|---|---|
-| **M0** | Repo hygiene. Delete out-of-scope screens. Translate schema to Drizzle. `PLATFORM_NAME` to config. CI running. | Build green, dead surface gone |
+| **M0** | Repo hygiene. Delete out-of-scope screens (UI exception: `docs/decisions/2026-11-28-keep-out-of-prd-ui-on-mock.md`). Translate schema to Drizzle. `PLATFORM_NAME` to config. CI running. | Build green, dead surface gone |
 | **M1** | Ledger core: accounts, balanced journals, decimal money, `ROUNDING` account, idempotency. | Invariant and concurrency tests green |
 | **M2** | Auth, roles, capability registry, admin MFA, audit log. | Phone gate enforced; deny-wins proven |
 | **M3** | Wallet on BSC testnet: HD addresses, 15-conf crediting, reorg reversal, sweeps, gas wallet, withdrawals with allowlist, cooldown and OTP. | Deposit and withdrawal round-trip on testnet |

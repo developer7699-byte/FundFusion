@@ -39,6 +39,10 @@ over every reference document, including anything in `docs/archive/`.
 - **Scope boundaries: PRD §3.** Gift cards, game top-ups, utilities, UPI QR
   scan-and-pay, verification tiers and staking are not in v1. Do not build
   them, and do not leave routes or tables for them lying around.
+- **UI exception (2026-11-28):** the confirmed `main` UI's out-of-scope screens
+  may remain as **client-side demo mock** — no backend route, table or
+  migration. UI presence only; this backend scope line is unchanged. See
+  [`docs/decisions/2026-11-28-keep-out-of-prd-ui-on-mock.md`](docs/decisions/2026-11-28-keep-out-of-prd-ui-on-mock.md).
 
 ## Money rules — non-negotiable
 
