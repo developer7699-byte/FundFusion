@@ -46,10 +46,12 @@ export class V1Controller {
   @Post('admin/seed')
   seed() {
     // Pre-auth bootstrap (creates the roles/capabilities admins are built
-    // from), so it cannot sit behind AdminGuard. Gate by environment instead:
-    // never in production. (INT-0 security finding.)
-    if (process.env.NODE_ENV === 'production') {
-      throw new ForbiddenException('seed is disabled in production');
+    // from), so it cannot sit behind AdminGuard. Fail-closed instead: it runs
+    // only when ALLOW_SEED=true is explicitly set, and is refused everywhere
+    // else — including an environment that never sets NODE_ENV. (INT-0
+    // security finding.)
+    if (process.env.ALLOW_SEED !== 'true') {
+      throw new ForbiddenException('seed is disabled; set ALLOW_SEED=true');
     }
     return this.v1.seed().then(ok);
   }
