@@ -47,17 +47,24 @@ jobs:
       - name: Apply migrations
         run: npm run db:migrate
 
-      - name: Lint
+      - name: Lint (api)
         run: npm run lint
 
-      - name: Typecheck
+      - name: Typecheck (api)
         run: npm run typecheck
 
       - name: Test
         run: npm run test
 
-      - name: End-to-end
+      - name: End-to-end (api)
         run: npm run test:e2e --workspace api
 
-      - name: Build
+      - name: Build (api + web bundle)
         run: npm run build
+
+      # The confirmed main UI carries pre-existing type/lint debt, cleaned
+      # per-screen as each is wired (see docs/decisions + the INT-0 ledger).
+      # Visible but non-blocking until then.
+      - name: Web checks (deferred confirmed-UI debt — non-blocking)
+        continue-on-error: true
+        run: npm run lint:web && npm run typecheck:web

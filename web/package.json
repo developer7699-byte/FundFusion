@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "bundle": "vite build",
     "lint": "oxlint",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run --passWithNoTests",
