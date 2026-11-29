@@ -33,7 +33,7 @@ export type WalletSnap = {
   simulated: boolean
   label: string
   usdtInrRate: string
-  wallet: { availableUsdt: string; lockedUsdt: string; pendingUsdt: string; totalUsdt: string; inrEstimate: string }
+  wallet: { availableUsdt: string; lockedUsdt: string; totalUsdt: string; inrEstimate: string }
   assets: { symbol: string; available: string; locked: string; total: string; displayOnly?: boolean }[]
   addresses: { id: string; network: string; address: string; isDefault: boolean }[]
   activity: { id: string; type: string; status: string; amount: string; asset: string; createdAt: string }[]
@@ -209,14 +209,18 @@ export function WalletHome() {
   )
 }
 
+const netLabel = (n: string) =>
+  n === 'BSC_TESTNET' ? 'BSC Testnet' : n === 'BSC_MAINNET' ? 'BSC Mainnet' : n
+
 export function DepositFlow() {
   const addr = useQuery({
     queryKey: ['address'],
     queryFn: () => fetchAddress(),
     retry: false,
   })
-  // Deposits are passive: the watcher credits the ledger. Poll the wallet so
-  // an incoming deposit surfaces (pending → available) without a refresh.
+  // Deposits are passive: the watcher credits the ledger straight to Available
+  // at network finality (the engine posts no PENDING phase). Poll so a credit
+  // surfaces without a manual refresh.
   const wallet = useQuery({
     queryKey: ['wallet'],
     queryFn: () => fetchWallet(),
@@ -224,14 +228,18 @@ export function DepositFlow() {
   })
   const [copied, setCopied] = useState(false)
 
-  const copy = () => {
-    if (!addr.data) return
-    navigator.clipboard?.writeText(addr.data.address)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
+  const copy = async () => {
+    if (!addr.data || !navigator.clipboard) return
+    try {
+      await navigator.clipboard.writeText(addr.data.address)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    } catch {
+      // Copy failed (permissions / insecure context) — the address stays
+      // visible to select manually; don't claim success.
+    }
   }
 
-  const pending = wallet.data ? dp2(wallet.data.wallet.pendingUsdt) : '0.00'
   const available = wallet.data ? dp2(wallet.data.wallet.availableUsdt) : '—'
 
   return (
@@ -264,7 +272,7 @@ export function DepositFlow() {
               Your USDT deposit address
             </span>
             <span className="text-[10px] font-extrabold text-amber-600 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-0.5 rounded-full border border-amber-200/80">
-              USDT · BEP-20 · BSC Testnet
+              USDT · BEP-20 · {netLabel(addr.data.network)}
             </span>
           </div>
 
@@ -296,16 +304,12 @@ export function DepositFlow() {
 
           <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center">
             Send only <strong>USDT on BSC (BEP-20)</strong> to this address. It credits
-            automatically after network confirmation.
+            automatically after network finality.
           </p>
 
-          <div className="grid grid-cols-2 gap-3 pt-1 text-xs border-t border-slate-100 dark:border-slate-800">
-            <div className="pt-2">
-              <span className="text-[10px] text-slate-400 block uppercase">Confirming</span>
-              <span className="font-mono font-bold text-amber-500">{pending} USDT</span>
-            </div>
-            <div className="pt-2">
-              <span className="text-[10px] text-slate-400 block uppercase">Available</span>
+          <div className="pt-1 text-xs border-t border-slate-100 dark:border-slate-800">
+            <div className="pt-2 flex items-center justify-between">
+              <span className="text-[10px] text-slate-400 uppercase">Available balance</span>
               <span className="font-mono font-bold text-emerald-500">{available} USDT</span>
             </div>
           </div>
@@ -500,11 +504,15 @@ export function WithdrawFlow() {
 export function ReceiveFlow() {
   const addr = useQuery({ queryKey: ['address'], queryFn: () => fetchAddress(), retry: false })
   const [copied, setCopied] = useState(false)
-  const copy = () => {
-    if (!addr.data) return
-    navigator.clipboard?.writeText(addr.data.address)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
+  const copy = async () => {
+    if (!addr.data || !navigator.clipboard) return
+    try {
+      await navigator.clipboard.writeText(addr.data.address)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // Copy failed — the address stays visible to select manually.
+    }
   }
 
   return (
@@ -538,7 +546,7 @@ export function ReceiveFlow() {
           </div>
           <div className="space-y-1">
             <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider">
-              USDT · BEP-20 · BSC Testnet
+              USDT · BEP-20 · {netLabel(addr.data.network)}
             </span>
             <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 break-all font-mono text-xs font-bold text-slate-900 dark:text-white">
               {addr.data.address}

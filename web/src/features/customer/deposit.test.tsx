@@ -56,6 +56,31 @@ it('shows the real deposit address, no simulate/amount controls', async () => {
   expect(screen.queryByText(/Proceed to pay/i)).toBeNull()
 })
 
+it('renders the available balance at 2 dp from an 18-dp string', async () => {
+  mockApi.mockImplementation(async (path: string) => {
+    if (path === '/wallet/address') return { address: ADDR, network: 'BSC_TESTNET' } as never
+    if (path === '/wallet/summary')
+      return {
+        balances: {
+          AVAILABLE: '12.000000000000000000',
+          LOCKED: '0.000000000000000000',
+          BONDED: '0.000000000000000000',
+          PENDING: '0.000000000000000000',
+        },
+        usdtInrRate: '90',
+        total: '12.000000000000000000',
+        totalInr: '1080.00',
+        address: ADDR,
+        network: 'BSC_TESTNET',
+      } as never
+    if (path === '/wallet/activity') return [] as never
+    return {} as never
+  })
+  wrap()
+  await waitFor(() => expect(screen.getByText(/12\.00 USDT/)).toBeInTheDocument())
+  expect(screen.queryByText(/12\.000000000000000000/)).toBeNull()
+})
+
 it('shows an unavailable state when the address cannot be fetched', async () => {
   mockApi.mockImplementation(async (path: string) => {
     if (path === '/wallet/address') throw new Error('no chain configuration')
