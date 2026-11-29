@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { broadcastCustomerBuyOrder } from '@/lib/merchant-store'
-import { fetchWallet, fetchActivity, dp2 } from './wallet-adapter'
+import { fetchWallet, fetchActivity, fetchAddress, dp2 } from './wallet-adapter'
+import { QRCodeSVG } from 'qrcode.react'
 import {
   ArrowLeft,
   Copy,
@@ -32,7 +33,7 @@ export type WalletSnap = {
   simulated: boolean
   label: string
   usdtInrRate: string
-  wallet: { availableUsdt: string; lockedUsdt: string; totalUsdt: string; inrEstimate: string }
+  wallet: { availableUsdt: string; lockedUsdt: string; pendingUsdt: string; totalUsdt: string; inrEstimate: string }
   assets: { symbol: string; available: string; locked: string; total: string; displayOnly?: boolean }[]
   addresses: { id: string; network: string; address: string; isDefault: boolean }[]
   activity: { id: string; type: string; status: string; amount: string; asset: string; createdAt: string }[]
@@ -209,251 +210,104 @@ export function WalletHome() {
 }
 
 export function DepositFlow() {
-  const qc = useQueryClient()
-  const [network, setNetwork] = useState('BNB')
-  const [amount, setAmount] = useState('')
-  const [deposit, setDeposit] = useState<{
-    id: string
-    address: string
-    status: string
-    confirmations: number
-    requiredConfirmations: number
-    mockTxHash: string | null
-    amount: string
-  } | null>(null)
-
-  const presets = ['5 USDT', '10 USDT', '50 USDT', '100 USDT', '500 USDT']
-  const isValidAmount = Boolean(amount && parseFloat(amount) > 0)
-
-  const start = useMutation({
-    mutationFn: () =>
-      api<NonNullable<typeof deposit> & { qrPayload: string }>('/wallet/deposits', {
-        method: 'POST',
-        body: JSON.stringify({ asset: 'USDT', network }),
-      }),
-    onSuccess: setDeposit,
+  const addr = useQuery({
+    queryKey: ['address'],
+    queryFn: () => fetchAddress(),
+    retry: false,
   })
-
-  const broadcast = useMutation({
-    mutationFn: () =>
-      api<NonNullable<typeof deposit>>(`/wallet/deposits/${deposit!.id}/simulate-broadcast`, {
-        method: 'POST',
-        body: JSON.stringify({ amount: amount || '50' }),
-      }),
-    onSuccess: setDeposit,
+  // Deposits are passive: the watcher credits the ledger. Poll the wallet so
+  // an incoming deposit surfaces (pending → available) without a refresh.
+  const wallet = useQuery({
+    queryKey: ['wallet'],
+    queryFn: () => fetchWallet(),
+    refetchInterval: 12000,
   })
+  const [copied, setCopied] = useState(false)
 
-  const confirm = useMutation({
-    mutationFn: () =>
-      api<NonNullable<typeof deposit>>(`/wallet/deposits/${deposit!.id}/simulate-confirm`, { method: 'POST' }),
-    onSuccess: (row) => {
-      setDeposit(row)
-      void qc.invalidateQueries({ queryKey: ['wallet'] })
-      void qc.invalidateQueries({ queryKey: ['overview'] })
-    },
-  })
+  const copy = () => {
+    if (!addr.data) return
+    navigator.clipboard?.writeText(addr.data.address)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
+  }
+
+  const pending = wallet.data ? dp2(wallet.data.wallet.pendingUsdt) : '0.00'
+  const available = wallet.data ? dp2(wallet.data.wallet.availableUsdt) : '—'
 
   return (
     <div className="max-w-lg mx-auto space-y-4 pb-4 w-full overflow-x-hidden min-w-0">
-      {/* Top Header Bar with Back Arrow (Matching Reference Image) */}
-      <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-        <div className="flex items-center gap-3">
-          <BackButton fallback="/customer/wallet" />
-          <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
-            Add Money
-          </h1>
-        </div>
-
-        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800/40">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-          <span>1 USDT = ₹99.11</span>
-        </div>
+      <div className="flex items-center gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+        <BackButton fallback="/customer/wallet" />
+        <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
+          Deposit USDT
+        </h1>
       </div>
 
-      {!deposit ? (
-        /* STEP 1: AMOUNT INPUT & NETWORK SELECTION (Matching Reference Image) */
-        <div className="space-y-4 animate-in fade-in zoom-in-95 duration-200">
-          {/* CARD 1: Amount (USDT) */}
-          <div className="p-[1.5px] rounded-[28px] bg-gradient-to-br from-[#3b59f8] via-[#10b981] to-[#3b59f8] animate-shimmer shadow-lg shadow-blue-500/10">
-            <div className="rounded-[26px] bg-white dark:bg-[#121829] p-4.5 space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black text-slate-900 dark:text-white">Amount (USDT)</span>
-                <span className="text-[10px] font-extrabold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-2.5 py-0.5 rounded-full border border-blue-100 dark:border-blue-900/40">
-                  1 - 100000 USDT
-                </span>
-              </div>
-
-              {/* Amount Input Box */}
-              <div className="flex flex-col gap-1.5 bg-slate-50/80 dark:bg-slate-900/60 rounded-2xl p-3.5 border border-slate-200/60 dark:border-slate-800 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/20 transition-all shadow-inner group">
-                <div className="flex items-center gap-3">
-                  {/* Gold/Yellow Overlapping Dual Coin Icon (Matching Reference Image) */}
-                  <div className="w-7 h-7 rounded-full bg-amber-100 dark:bg-amber-950/60 flex items-center justify-center shrink-0 border border-amber-200/60">
-                    <svg className="w-4.5 h-4.5 text-amber-500" viewBox="0 0 24 24" fill="none">
-                      <circle cx="15" cy="8" r="4.5" stroke="currentColor" strokeWidth="2" />
-                      <circle cx="9" cy="14" r="4.5" stroke="currentColor" strokeWidth="2" />
-                      <path d="M14.5 7v2M8.5 13v2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                    </svg>
-                  </div>
-
-                  <input
-                    type="number"
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    placeholder="0.00"
-                    className="w-full bg-transparent text-2xl font-black text-slate-900 dark:text-white placeholder:text-slate-300 dark:placeholder:text-slate-600 focus:outline-none tracking-tight"
-                  />
-                  <span className="text-xs font-black text-slate-400 shrink-0 bg-slate-200/50 dark:bg-slate-800 px-2.5 py-1 rounded-lg">
-                    USDT
-                  </span>
-                </div>
-
-                {/* Live INR Calculated Value Display */}
-                {isValidAmount && (
-                  <div className="flex items-center justify-between pt-1.5 border-t border-slate-200/50 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400 animate-in fade-in duration-150">
-                    <span>You pay ≈</span>
-                    <span className="font-mono font-black text-emerald-600 dark:text-emerald-400 text-xs flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                      <span>₹{(parseFloat(amount) * 99.11).toLocaleString('en-IN', { minimumFractionDigits: 2 })} INR</span>
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {/* Quick Select Preset Pills (Matching Reference Image) */}
-              <div className="flex flex-wrap gap-2">
-                {presets.map((p) => {
-                  const val = p.split(' ')[0]
-                  const isSelected = amount === val
-                  return (
-                    <button
-                      key={p}
-                      onClick={() => setAmount(val)}
-                      className={cn(
-                        'px-3.5 py-1.5 rounded-full text-xs font-extrabold border transition-all cursor-pointer transform active:scale-95',
-                        isSelected
-                          ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white border-blue-600 shadow-md shadow-blue-500/25 scale-105'
-                          : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700 hover:border-blue-400'
-                      )}
-                    >
-                      {p}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* CARD 2: Deposit network (Matching Reference Image) */}
-          <div className="rounded-[26px] bg-white dark:bg-[#121829] border border-slate-100 dark:border-slate-800/80 p-4.5 space-y-3 shadow-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-slate-900 dark:text-white">Deposit network</span>
-              <span className="text-[10px] font-extrabold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-2.5 py-0.5 rounded-full border border-blue-100 dark:border-blue-900/40">
-                1 AVAILABLE
-              </span>
-            </div>
-
-            {/* Selected Network Option (BEP20 USDT) */}
-            <div className="rounded-2xl border-2 border-blue-600 dark:border-blue-500 bg-[#f4f7ff] dark:bg-blue-950/40 p-3.5 flex items-center justify-between cursor-pointer shadow-xs transition-all">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center shrink-0 border border-amber-200/60">
-                  <svg className="w-5 h-5 text-amber-500" viewBox="0 0 24 24" fill="none">
-                    <circle cx="15" cy="8" r="4.5" stroke="currentColor" strokeWidth="2" />
-                    <circle cx="9" cy="14" r="4.5" stroke="currentColor" strokeWidth="2" />
-                    <path d="M14.5 7v2M8.5 13v2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                  </svg>
-                </div>
-                <div>
-                  <h4 className="text-xs font-black text-slate-900 dark:text-white tracking-tight">
-                    CRYPTO · USDT (BEP20) · USDT (BEP20)
-                  </h4>
-                  <p className="text-[10px] font-extrabold text-slate-400 dark:text-slate-500 mt-0.5">
-                    CRYPTO · USDT
-                  </p>
-                </div>
-              </div>
-
-              {/* Active Radio Indicator Icon */}
-              <div className="w-5 h-5 rounded-full border-2 border-blue-600 dark:border-blue-400 flex items-center justify-center shrink-0">
-                <div className="w-2.5 h-2.5 rounded-full bg-blue-600 dark:bg-blue-400" />
-              </div>
-            </div>
-          </div>
-
-          {/* Primary Action Button (Matching Reference Image) */}
-          <button
-            disabled={!isValidAmount || start.isPending}
-            onClick={() => start.mutate()}
-            className={cn(
-              'w-full rounded-2xl py-4 text-xs font-black flex items-center justify-center gap-2 transition-all shadow-md group relative overflow-hidden',
-              isValidAmount
-                ? 'bg-gradient-to-r from-[#3b59f8] to-[#2d46e5] hover:from-[#2d46e5] hover:to-[#2237bf] text-white cursor-pointer active:scale-98 shadow-blue-500/25'
-                : 'bg-[#9bb0fc] dark:bg-blue-950/60 text-white cursor-not-allowed shadow-none'
-            )}
-          >
-            <span>{start.isPending ? 'Generating session...' : 'Proceed to pay'}</span>
-            <span className="transition-transform group-hover:translate-x-1">→</span>
-          </button>
-
-          {/* Subtext below button */}
-          <p className="text-[10px] font-extrabold text-slate-400 text-center flex items-center justify-center gap-1.5 pt-1">
-            <span>⬡</span>
-            <span>15-minute session • cancellable after 2 minutes</span>
+      {addr.isLoading ? (
+        <Skeleton className="h-64 rounded-[28px]" />
+      ) : addr.isError || !addr.data ? (
+        <div className="rounded-[28px] bg-white dark:bg-[#121829] border border-slate-100 dark:border-slate-800 p-6 text-center space-y-2 shadow-sm">
+          <p className="text-sm font-bold text-rose-500">
+            Deposits are temporarily unavailable.
           </p>
+          <button
+            onClick={() => void addr.refetch()}
+            className="text-indigo-600 dark:text-indigo-400 font-semibold text-sm"
+          >
+            Retry
+          </button>
         </div>
       ) : (
-        /* STEP 2: GENERATED DEPOSIT ADDRESS & SIMULATION */
-        <div className="space-y-4 animate-in fade-in duration-300">
-          <div className="rounded-[28px] bg-white dark:bg-[#121829] border border-slate-100 dark:border-slate-800 p-5 space-y-4 shadow-sm">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-              <span className="text-xs font-black uppercase text-slate-400">Deposit Address Ready</span>
-              <span className="text-[10px] font-extrabold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                {deposit.status}
-              </span>
+        <div className="rounded-[28px] bg-white dark:bg-[#121829] border border-slate-100 dark:border-slate-800 p-5 space-y-4 shadow-sm">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+            <span className="text-xs font-black uppercase text-slate-400">
+              Your USDT deposit address
+            </span>
+            <span className="text-[10px] font-extrabold text-amber-600 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-0.5 rounded-full border border-amber-200/80">
+              USDT · BEP-20 · BSC Testnet
+            </span>
+          </div>
+
+          <div className="flex justify-center">
+            <div className="rounded-xl bg-white p-3 border border-slate-200">
+              <QRCodeSVG value={addr.data.address} size={160} level="M" />
             </div>
+          </div>
 
-            <div className="space-y-1.5">
-              <span className="text-[10px] font-black uppercase text-slate-400">BEP20 Mock Address</span>
-              <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 break-all font-mono text-xs font-bold text-slate-900 dark:text-white">
-                {deposit.address}
+          <div className="space-y-1.5">
+            <span className="text-[10px] font-black uppercase text-slate-400">Address</span>
+            <div className="flex items-center gap-2">
+              <div className="flex-1 p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 break-all font-mono text-xs font-bold text-slate-900 dark:text-white">
+                {addr.data.address}
               </div>
-            </div>
-
-            {deposit.status === 'ADDRESS_READY' && (
-              <div className="space-y-3 pt-2">
-                <button
-                  onClick={() => broadcast.mutate()}
-                  disabled={broadcast.isPending}
-                  className="w-full rounded-2xl py-3.5 text-xs font-black bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md cursor-pointer active:scale-95 transition-all"
-                >
-                  {broadcast.isPending ? 'Simulating Deposit...' : 'Simulate Incoming USDT Transfer'}
-                </button>
-              </div>
-            )}
-
-            {(deposit.status === 'BROADCAST_SIMULATED' || deposit.status === 'CONFIRMING') && (
               <button
-                onClick={() => confirm.mutate()}
-                disabled={confirm.isPending}
-                className="w-full rounded-2xl py-3.5 text-xs font-black bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md cursor-pointer active:scale-95 transition-all"
+                onClick={copy}
+                aria-label="Copy address"
+                className="shrink-0 rounded-lg p-2 text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
               >
-                {confirm.isPending ? 'Confirming Ledger...' : 'Confirm Ledger Credit'}
+                {copied ? (
+                  <Check className="h-4 w-4 text-emerald-500" />
+                ) : (
+                  <Copy className="h-4 w-4" />
+                )}
               </button>
-            )}
+            </div>
+          </div>
 
-            {deposit.status === 'COMPLETED' && (
-              <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 text-center space-y-2">
-                <span className="text-2xl">🎉</span>
-                <p className="text-xs font-black text-emerald-700 dark:text-emerald-400">
-                  Deposit Successfully Credited!
-                </p>
-                <Link
-                  to="/customer/dashboard"
-                  className="inline-block px-5 py-2 rounded-full bg-emerald-600 text-white text-xs font-extrabold cursor-pointer"
-                >
-                  Return to Dashboard
-                </Link>
-              </div>
-            )}
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center">
+            Send only <strong>USDT on BSC (BEP-20)</strong> to this address. It credits
+            automatically after network confirmation.
+          </p>
+
+          <div className="grid grid-cols-2 gap-3 pt-1 text-xs border-t border-slate-100 dark:border-slate-800">
+            <div className="pt-2">
+              <span className="text-[10px] text-slate-400 block uppercase">Confirming</span>
+              <span className="font-mono font-bold text-amber-500">{pending} USDT</span>
+            </div>
+            <div className="pt-2">
+              <span className="text-[10px] text-slate-400 block uppercase">Available</span>
+              <span className="font-mono font-bold text-emerald-500">{available} USDT</span>
+            </div>
           </div>
         </div>
       )}
@@ -644,12 +498,14 @@ export function WithdrawFlow() {
 }
 
 export function ReceiveFlow() {
+  const addr = useQuery({ queryKey: ['address'], queryFn: () => fetchAddress(), retry: false })
   const [copied, setCopied] = useState(false)
-  const [selectedNetwork, setSelectedNetwork] = useState('TRX')
-  const address =
-    selectedNetwork === 'TRX'
-      ? 'TLvM8vPq7uN9eX2xK92bA8m1pQ4rT9vW'
-      : '0x71C889e2F1d46788B2c99aF0394A723eF10'
+  const copy = () => {
+    if (!addr.data) return
+    navigator.clipboard?.writeText(addr.data.address)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
 
   return (
     <div className="space-y-4 max-w-lg mx-auto w-full pb-4">
@@ -659,60 +515,48 @@ export function ReceiveFlow() {
           <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
             Receive USDT
           </h1>
-          <p className="text-[11px] text-slate-500">Your secure deposit vault address</p>
+          <p className="text-[11px] text-slate-500">Your BEP-20 deposit address (BSC testnet)</p>
         </div>
       </div>
 
-      {/* Network Picker */}
-      <div className="flex gap-2">
-        {['TRX', 'BNB', 'ETH'].map((net) => (
+      {addr.isLoading ? (
+        <Skeleton className="h-72 rounded-[28px]" />
+      ) : addr.isError || !addr.data ? (
+        <div className="rounded-[28px] bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 p-6 text-center space-y-2 shadow-sm">
+          <p className="text-sm font-bold text-rose-500">Address unavailable right now.</p>
           <button
-            key={net}
-            type="button"
-            onClick={() => setSelectedNetwork(net)}
-            className={cn(
-              'flex-1 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer',
-              selectedNetwork === net
-                ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 font-black'
-                : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
-            )}
+            onClick={() => void addr.refetch()}
+            className="text-indigo-600 dark:text-indigo-400 font-semibold text-sm"
           >
-            {net === 'TRX' ? 'TRC20' : net === 'BNB' ? 'BEP20' : 'ERC20'}
+            Retry
           </button>
-        ))}
-      </div>
-
-      {/* QR Code Card */}
-      <div className="rounded-[28px] bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 p-6 text-center space-y-4 shadow-xl">
-        <div className="w-48 h-48 mx-auto p-3 bg-white rounded-2xl shadow-inner border border-slate-200/80 flex items-center justify-center">
-          <QrCode className="w-40 h-40 text-slate-900" />
         </div>
-
-        <div className="space-y-1">
-          <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider">
-            {selectedNetwork === 'TRX' ? 'Tron (TRC20)' : 'Binance Smart Chain (BEP20)'} Address
-          </span>
-          <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 break-all font-mono text-xs font-bold text-slate-900 dark:text-white">
-            {address}
+      ) : (
+        <div className="rounded-[28px] bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 p-6 text-center space-y-4 shadow-xl">
+          <div className="w-48 h-48 mx-auto p-3 bg-white rounded-2xl shadow-inner border border-slate-200/80 flex items-center justify-center">
+            <QRCodeSVG value={addr.data.address} size={176} level="M" />
           </div>
+          <div className="space-y-1">
+            <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider">
+              USDT · BEP-20 · BSC Testnet
+            </span>
+            <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 break-all font-mono text-xs font-bold text-slate-900 dark:text-white">
+              {addr.data.address}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={copy}
+            className="w-full py-3 rounded-xl bg-[#0a2316] text-white hover:bg-emerald-950 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-md"
+          >
+            {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+            <span>{copied ? 'Address Copied!' : 'Copy Address'}</span>
+          </button>
         </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            navigator.clipboard?.writeText(address)
-            setCopied(true)
-            setTimeout(() => setCopied(false), 2000)
-          }}
-          className="w-full py-3 rounded-xl bg-[#0a2316] text-white hover:bg-emerald-950 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-md"
-        >
-          {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-          <span>{copied ? 'Address Copied!' : 'Copy Vault Address'}</span>
-        </button>
-      </div>
+      )}
 
       <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-500/20 text-xs text-amber-800 dark:text-amber-300">
-        Send only USDT on the selected network. Other tokens will result in permanent loss.
+        Send only USDT on BSC (BEP-20). Other tokens or networks result in permanent loss.
       </div>
     </div>
   )

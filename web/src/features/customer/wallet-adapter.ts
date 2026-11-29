@@ -46,6 +46,7 @@ async function load(): Promise<{ s: Summary; activity: ActivityRow[] }> {
 const walletView = (s: Summary) => ({
   availableUsdt: s.balances.AVAILABLE,
   lockedUsdt: s.balances.LOCKED,
+  pendingUsdt: s.balances.PENDING,
   totalUsdt: s.total,
   // Server-computed; empty when the feed is down, which the UI reads as
   // "show USDT only". The UI never multiplies money (PRD §5.1).
