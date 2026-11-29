@@ -88,6 +88,7 @@ it('verify success navigates by role to the customer dashboard', async () => {
         displayName: 'E',
         roles: ['CUSTOMER'],
         status: 'ACTIVE',
+        mfaEnrolledAt: '2026-01-01T00:00:00Z',
       } as never
     return {} as never
   })
@@ -98,4 +99,27 @@ it('verify success navigates by role to the customer dashboard', async () => {
   await waitFor(() =>
     expect(navigateSpy).toHaveBeenCalledWith('/customer/dashboard'),
   )
+})
+
+it('verify routes a non-enrolled user to /enrol', async () => {
+  mockLocation = { state: { email: 'e@x.io', mode: 'login' } }
+  mockApi.mockImplementation(async (path: string) => {
+    if (path === '/auth/login/verify')
+      return { accessToken: 'a', refreshToken: 'r' } as never
+    if (path === '/auth/me')
+      return {
+        id: 'u1',
+        email: 'e@x.io',
+        displayName: 'E',
+        roles: ['CUSTOMER'],
+        status: 'ACTIVE',
+        mfaEnrolledAt: null,
+      } as never
+    return {} as never
+  })
+  const u = userEvent.setup()
+  const { container } = wrap(<VerifyOtpPage />)
+  await u.type(screen.getByPlaceholderText(/emailed code/i), '123456')
+  fireEvent.submit(container.querySelector('form')!)
+  await waitFor(() => expect(navigateSpy).toHaveBeenCalledWith('/enrol'))
 })

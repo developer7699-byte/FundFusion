@@ -10,7 +10,7 @@ import { Logo } from '@/components/brand/Logo'
 import { ThemeToggle } from '@/components/brand/ThemeToggle'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { useAuth } from '@/lib/auth'
+import { useAuth, homeFor } from '@/lib/auth'
 import { api } from '@/lib/api'
 
 // Google SVG Icon
@@ -613,9 +613,9 @@ export function VerifyOtpPage() {
               mode === 'register'
                 ? await verifyRegister(email, code)
                 : await verifyLogin(email, code)
-            if (me.roles.includes('ADMIN')) navigate('/admin/dashboard')
-            else if (me.roles.includes('MERCHANT')) navigate('/merchant/dashboard')
-            else navigate('/customer/dashboard')
+            // The money gate: until an authenticator is enrolled, send the
+            // user to enrol rather than into the app (PRD §9.1).
+            navigate(me.mfaEnrolledAt ? homeFor(me) : '/enrol')
           } catch (err) {
             setMessage(err instanceof Error ? err.message : 'Verification failed')
           } finally {
