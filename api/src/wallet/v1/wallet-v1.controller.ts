@@ -20,6 +20,7 @@ import { ok } from '../../common/http';
 import { AccountService } from '../../ledger/account.service';
 import { BalanceService } from '../../ledger/balance.service';
 import { approxInr } from '../../money/money';
+import { walletTotals } from './wallet-totals';
 import { RateService } from '../../rates/rate.service';
 import { V1AuthGuard } from '../../v1/v1-auth.guard';
 import { ActivityService } from './activity.service';
@@ -95,10 +96,14 @@ export class WalletV1Controller {
             ]),
           );
 
+    const { total, totalInr } = walletTotals(balances, usdtInrRate);
+
     return ok({
       balances,
       usdtInrRate,
       inr,
+      total,
+      totalInr,
       address: this.chain
         ? await this.chain.wallets.addressFor(user.sub)
         : null,

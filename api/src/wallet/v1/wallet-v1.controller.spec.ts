@@ -17,6 +17,8 @@ import type { WithdrawalService } from './withdrawal.service';
 const BALANCES = {
   AVAILABLE: '12.000000000000000000',
   LOCKED: '0.000000000000000000',
+  BONDED: '0.000000000000000000',
+  PENDING: '0.000000000000000000',
 } as unknown as Awaited<ReturnType<BalanceService['balances']>>;
 
 function controller(

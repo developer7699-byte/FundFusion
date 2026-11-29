@@ -155,12 +155,14 @@ describeChain('wallet v1 (e2e)', () => {
 
     const body = data<{
       balances: Record<string, string>;
+      total: string;
       address: string | null;
       network: string;
     }>(res);
     expect(body.address).toMatch(/^0x[0-9a-fA-F]{40}$/);
     expect(body.balances.AVAILABLE).toBe('0.000000000000000000');
     expect(body.balances.LOCKED).toBe('0.000000000000000000');
+    expect(body.total).toBe('0.000000000000000000');
   });
 
   it('lists an empty activity feed for a wallet that has never moved', async () => {
