@@ -2,7 +2,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { broadcastCustomerBuyOrder } from '@/lib/merchant-store'
-import { fetchWallet, fetchActivity, fetchAddress, dp2 } from './wallet-adapter'
+import {
+  fetchWallet,
+  fetchActivity,
+  fetchAddress,
+  fetchAllowlist,
+  addAllowlistAddress,
+  dp2,
+} from './wallet-adapter'
 import { QRCodeSVG } from 'qrcode.react'
 import {
   ArrowLeft,
@@ -497,8 +504,195 @@ export function SendFlow() {
   return <Outbound kind="SEND" />
 }
 
+const isCooling = (usableFrom: string) => new Date(usableFrom).getTime() > Date.now()
+
 export function WithdrawFlow() {
-  return <Outbound kind="WITHDRAW" />
+  const qc = useQueryClient()
+  const list = useQuery({ queryKey: ['allowlist'], queryFn: () => fetchAllowlist(), retry: false })
+  const addr = useQuery({ queryKey: ['address'], queryFn: () => fetchAddress(), retry: false })
+  const [selected, setSelected] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [address, setAddress] = useState('')
+  const [code, setCode] = useState('')
+  const [label, setLabel] = useState('')
+
+  const add = useMutation({
+    mutationFn: () =>
+      addAllowlistAddress({
+        address: address.trim(),
+        code,
+        ...(label.trim() ? { label: label.trim() } : {}),
+      }),
+    onSuccess: () => {
+      setAddress('')
+      setCode('')
+      setLabel('')
+      void qc.invalidateQueries({ queryKey: ['allowlist'] })
+    },
+  })
+
+  const entries = list.data ?? []
+  const anyCooling = entries.some((e) => isCooling(e.usableFrom))
+  const canSave = address.trim().length > 0 && /^\d{6}$/.test(code) && !add.isPending
+
+  return (
+    <div className="space-y-4 max-w-lg mx-auto w-full pb-4">
+      <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+        <div className="flex items-center gap-2.5">
+          <BackButton fallback="/customer/wallet" />
+          <div>
+            <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+              Withdraw USDT
+            </h1>
+            <p className="text-[11px] text-slate-500">Choose a saved withdrawal address</p>
+          </div>
+        </div>
+        <span className="text-[10px] font-extrabold text-amber-600 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-0.5 rounded-full border border-amber-200/80">
+          USDT · BEP-20{addr.data ? ` · ${netLabel(addr.data.network)}` : ''}
+        </span>
+      </div>
+
+      <div className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 space-y-2 shadow-2xs">
+        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+          Withdrawal addresses
+        </span>
+        {list.isLoading ? (
+          <Skeleton className="h-16 rounded-xl" />
+        ) : list.isError ? (
+          <div className="text-center space-y-1">
+            <p className="text-xs font-bold text-rose-500">Could not load your addresses.</p>
+            <button
+              type="button"
+              onClick={() => void list.refetch()}
+              className="text-indigo-600 dark:text-indigo-400 font-semibold text-xs"
+            >
+              Retry
+            </button>
+          </div>
+        ) : entries.length === 0 ? (
+          <p className="text-xs text-slate-500">
+            No saved addresses yet. Add one to withdraw to it.
+          </p>
+        ) : (
+          <div className="space-y-2" role="radiogroup" aria-label="Withdrawal address">
+            {entries.map((e) => {
+              const cooling = isCooling(e.usableFrom)
+              return (
+                <label
+                  key={e.id}
+                  className={cn(
+                    'flex items-start gap-2.5 p-3 rounded-xl border text-left',
+                    cooling
+                      ? 'border-slate-200 dark:border-slate-800 opacity-60 cursor-not-allowed'
+                      : selected === e.id
+                        ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 cursor-pointer'
+                        : 'border-slate-200 dark:border-slate-800 cursor-pointer',
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="withdraw-destination"
+                    className="mt-1"
+                    disabled={cooling}
+                    checked={selected === e.id}
+                    onChange={() => setSelected(e.id)}
+                  />
+                  <span className="min-w-0 space-y-0.5">
+                    {e.label && (
+                      <span className="block text-xs font-black text-slate-900 dark:text-white">
+                        {e.label}
+                      </span>
+                    )}
+                    <span className="block break-all font-mono text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                      {e.address}
+                    </span>
+                    {cooling && (
+                      <span className="block text-[10px] font-bold text-amber-600">
+                        Usable from {new Date(e.usableFrom).toLocaleString()}
+                      </span>
+                    )}
+                  </span>
+                </label>
+              )
+            })}
+          </div>
+        )}
+        {anyCooling && (
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            A newly added address waits out a cooldown before it can be used.
+          </p>
+        )}
+      </div>
+
+      <div className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 space-y-2.5 shadow-2xs">
+        {!adding ? (
+          <button
+            type="button"
+            onClick={() => setAdding(true)}
+            className="w-full text-center text-xs font-extrabold text-emerald-600 hover:underline cursor-pointer"
+          >
+            + Add address
+          </button>
+        ) : (
+          <form
+            onSubmit={(ev) => {
+              ev.preventDefault()
+              if (canSave) add.mutate()
+            }}
+            className="space-y-2.5"
+          >
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+              Add a withdrawal address
+            </span>
+            <input
+              type="text"
+              value={address}
+              onChange={(ev) => setAddress(ev.target.value)}
+              placeholder="0x… BSC address"
+              aria-label="Address"
+              className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono font-bold focus:outline-none"
+            />
+            <input
+              type="text"
+              value={label}
+              onChange={(ev) => setLabel(ev.target.value)}
+              placeholder="Label (optional)"
+              aria-label="Label"
+              className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold focus:outline-none"
+            />
+            <input
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              value={code}
+              onChange={(ev) => setCode(ev.target.value.replace(/\D/g, ''))}
+              placeholder="6-digit authenticator code"
+              aria-label="Authenticator code"
+              autoComplete="one-time-code"
+              className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono font-bold tracking-widest focus:outline-none"
+            />
+            {add.isError && (
+              <p className="text-xs text-rose-500 font-bold">{(add.error as Error).message}</p>
+            )}
+            {add.isSuccess && (
+              <p className="text-xs text-amber-700 dark:text-amber-400 font-bold">
+                {isCooling(add.data.usableFrom)
+                  ? `Address saved. It is pending a cooldown and becomes usable from ${new Date(add.data.usableFrom).toLocaleString()}.`
+                  : 'Address saved.'}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={!canSave}
+              className="w-full py-3 rounded-2xl bg-[#0a2316] text-white hover:bg-emerald-950 font-black text-xs disabled:opacity-50 cursor-pointer"
+            >
+              {add.isPending ? 'Saving…' : 'Save address'}
+            </button>
+          </form>
+        )}
+      </div>
+    </div>
+  )
 }
 
 export function ReceiveFlow() {
