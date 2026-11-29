@@ -7,32 +7,43 @@ import { LanguageProvider } from '@/lib/language'
 
 const queryClient = new QueryClient()
 
+type Session = { accessToken: string; refreshToken: string }
+
+function storeSession(s: Session) {
+  localStorage.setItem('nx.access', s.accessToken)
+  localStorage.setItem('nx.refresh', s.refreshToken)
+}
+
+function clearSession() {
+  localStorage.removeItem('nx.access')
+  localStorage.removeItem('nx.refresh')
+}
+
+// The engine reports SUPER_ADMIN; the UI routes on roles.includes('ADMIN').
+// Keep the engine roles and add the UI alias so existing checks keep working.
+function normalizeUser(me: SessionUser): SessionUser {
+  const roles = new Set(me.roles)
+  if (roles.has('SUPER_ADMIN')) roles.add('ADMIN')
+  return { ...me, roles: [...roles] }
+}
+
 export function AppProviders({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null)
   const [loading, setLoading] = useState(true)
 
+  // On mount, resolve an existing session to the real user — or to null.
+  // No auto-login, no fabricated mock user.
   const loadMe = useCallback(async () => {
     try {
-      if (!localStorage.getItem('nx.access')) {
-        const tokens = await api<{ accessToken: string; refreshToken: string }>('/auth/login', {
-          method: 'POST',
-          body: JSON.stringify({ email: 'customer@fundfusion.io', password: 'Password123!' }),
-        }).catch(() => null)
-        if (tokens) {
-          localStorage.setItem('nx.access', tokens.accessToken)
-          localStorage.setItem('nx.refresh', tokens.refreshToken)
-        }
+      if (localStorage.getItem('nx.access')) {
+        const me = await api<SessionUser>('/auth/me')
+        setUser(normalizeUser(me))
+      } else {
+        setUser(null)
       }
-      const me = await api<SessionUser>('/auth/me')
-      setUser(me)
     } catch {
-      setUser({
-        id: 'usr-101',
-        email: 'developer7699@fundfusion.io',
-        displayName: 'developer7699',
-        roles: ['CUSTOMER', 'MERCHANT', 'ADMIN'],
-        status: 'ACTIVE',
-      })
+      clearSession()
+      setUser(null)
     } finally {
       setLoading(false)
     }
@@ -47,69 +58,45 @@ export function AppProviders({ children }: { children: ReactNode }) {
       user,
       loading,
       login: async (email: string, password: string) => {
-        try {
-          const tokens = await api<{ accessToken: string; refreshToken: string }>('/auth/login', {
-            method: 'POST',
-            body: JSON.stringify({ email, password }),
-          })
-          localStorage.setItem('nx.access', tokens.accessToken)
-          localStorage.setItem('nx.refresh', tokens.refreshToken)
-          const me = await api<SessionUser>('/auth/me')
-          setUser(me)
-          return me
-        } catch {
-          // Graceful fallback for offline API / preview dev mode:
-          const isMerchant = email.toLowerCase().includes('merchant')
-          const isAdmin = email.toLowerCase().includes('admin')
-          const mockUser: SessionUser = {
-            id: 'usr-101',
-            email: email || 'customer@fundfusion.io',
-            displayName: email ? email.split('@')[0] : 'Demo User',
-            roles: isAdmin ? ['ADMIN', 'CUSTOMER'] : isMerchant ? ['MERCHANT', 'CUSTOMER'] : ['CUSTOMER'],
-            status: 'ACTIVE',
-          }
-          localStorage.setItem('nx.access', 'mock-access-token')
-          localStorage.setItem('nx.refresh', 'mock-refresh-token')
-          setUser(mockUser)
-          return mockUser
-        }
+        // Step one: a code is emailed. No session yet.
+        await api('/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ email, password }),
+        })
+      },
+      verifyLogin: async (email: string, code: string) => {
+        const session = await api<Session>('/auth/login/verify', {
+          method: 'POST',
+          body: JSON.stringify({ email, code }),
+        })
+        storeSession(session)
+        const me = normalizeUser(await api<SessionUser>('/auth/me'))
+        setUser(me)
+        return me
       },
       register: async (payload: { email: string; password: string; displayName: string }) => {
-        try {
-          const tokens = await api<{ accessToken: string; refreshToken: string }>('/auth/register', {
-            method: 'POST',
-            body: JSON.stringify(payload),
-          })
-          localStorage.setItem('nx.access', tokens.accessToken)
-          localStorage.setItem('nx.refresh', tokens.refreshToken)
-          const me = await api<SessionUser>('/auth/me')
-          setUser(me)
-          return me
-        } catch {
-          const mockUser: SessionUser = {
-            id: 'usr-101',
-            email: payload.email || 'customer@fundfusion.io',
-            displayName: payload.displayName || 'Demo User',
-            roles: ['CUSTOMER'],
-            status: 'ACTIVE',
-          }
-          localStorage.setItem('nx.access', 'mock-access-token')
-          localStorage.setItem('nx.refresh', 'mock-refresh-token')
-          setUser(mockUser)
-          return mockUser
-        }
+        await api('/auth/register', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        })
+      },
+      verifyRegister: async (email: string, code: string) => {
+        const session = await api<Session>('/auth/register/verify', {
+          method: 'POST',
+          body: JSON.stringify({ email, code }),
+        })
+        storeSession(session)
+        const me = normalizeUser(await api<SessionUser>('/auth/me'))
+        setUser(me)
+        return me
       },
       logout: async () => {
-        try {
-          await api('/auth/logout', { method: 'POST' }).catch(() => null)
-        } finally {
-          localStorage.removeItem('nx.access')
-          localStorage.removeItem('nx.refresh')
-          setUser(null)
-        }
+        // The engine has no logout route; a session ends by dropping its tokens.
+        clearSession()
+        setUser(null)
       },
     }),
-    [user, loading, loadMe],
+    [user, loading],
   )
 
   return (

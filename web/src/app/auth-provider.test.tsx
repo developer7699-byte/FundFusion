@@ -1,0 +1,119 @@
+import { beforeEach, expect, it, vi } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { AppProviders } from './providers'
+import { useAuth } from '@/lib/auth'
+import { api } from '@/lib/api'
+
+vi.mock('@/lib/api', () => ({ api: vi.fn() }))
+const mockApi = vi.mocked(api)
+
+function engineHappyPath() {
+  mockApi.mockImplementation(async (path: string) => {
+    if (path === '/auth/me')
+      return {
+        id: 'u1',
+        email: 'e@x.io',
+        displayName: 'E',
+        roles: ['SUPER_ADMIN'],
+        status: 'ACTIVE',
+      } as never
+    if (path === '/auth/login') return {} as never
+    if (path === '/auth/login/verify')
+      return { accessToken: 'a', refreshToken: 'r' } as never
+    if (path === '/auth/register') return { userId: 'u1' } as never
+    if (path === '/auth/register/verify')
+      return { accessToken: 'a', refreshToken: 'r' } as never
+    throw new Error('unexpected ' + path)
+  })
+}
+
+function Harness() {
+  const a = useAuth()
+  const swallow = (p: Promise<unknown>) => void p.catch(() => {})
+  return (
+    <div>
+      <span data-testid="user">{a.user ? a.user.roles.join(',') : 'null'}</span>
+      <button onClick={() => swallow(a.login('e@x.io', 'pw'))}>login</button>
+      <button onClick={() => swallow(a.verifyLogin('e@x.io', '123'))}>vlogin</button>
+      <button
+        onClick={() =>
+          swallow(a.register({ email: 'e@x.io', password: 'pw', displayName: 'E' }))
+        }
+      >
+        register
+      </button>
+      <button onClick={() => swallow(a.verifyRegister('e@x.io', '123'))}>vregister</button>
+      <button onClick={() => swallow(a.logout())}>logout</button>
+    </div>
+  )
+}
+
+const renderAuth = () =>
+  render(
+    <AppProviders>
+      <Harness />
+    </AppProviders>,
+  )
+
+beforeEach(() => {
+  localStorage.clear()
+  vi.clearAllMocks()
+  engineHappyPath()
+})
+
+it('mounts logged-out and makes no auth call when there is no token', async () => {
+  renderAuth()
+  await waitFor(() => expect(screen.getByTestId('user')).toHaveTextContent('null'))
+  expect(mockApi).not.toHaveBeenCalledWith('/auth/login', expect.anything())
+  expect(mockApi).not.toHaveBeenCalledWith('/auth/me')
+})
+
+it('two-step login signs in and normalizes SUPER_ADMIN to ADMIN', async () => {
+  const u = userEvent.setup()
+  renderAuth()
+  await u.click(screen.getByText('login'))
+  expect(mockApi).toHaveBeenCalledWith('/auth/login', expect.anything())
+  expect(screen.getByTestId('user')).toHaveTextContent('null') // no session yet
+  await u.click(screen.getByText('vlogin'))
+  await waitFor(() =>
+    expect(screen.getByTestId('user')).toHaveTextContent('ADMIN'),
+  )
+  expect(mockApi).toHaveBeenCalledWith('/auth/login/verify', expect.anything())
+  expect(localStorage.getItem('nx.access')).toBe('a')
+})
+
+it('two-step register reaches register then register/verify', async () => {
+  const u = userEvent.setup()
+  renderAuth()
+  await u.click(screen.getByText('register'))
+  expect(mockApi).toHaveBeenCalledWith('/auth/register', expect.anything())
+  await u.click(screen.getByText('vregister'))
+  await waitFor(() =>
+    expect(mockApi).toHaveBeenCalledWith('/auth/register/verify', expect.anything()),
+  )
+})
+
+it('fabricates no user when verify fails', async () => {
+  const u = userEvent.setup()
+  renderAuth()
+  mockApi.mockImplementation(async (path: string) => {
+    if (path === '/auth/login') return {} as never
+    throw new Error('bad code')
+  })
+  await u.click(screen.getByText('login'))
+  await u.click(screen.getByText('vlogin'))
+  await new Promise((r) => setTimeout(r, 0))
+  expect(screen.getByTestId('user')).toHaveTextContent('null')
+})
+
+it('logout clears tokens and user', async () => {
+  const u = userEvent.setup()
+  renderAuth()
+  await u.click(screen.getByText('login'))
+  await u.click(screen.getByText('vlogin'))
+  await waitFor(() => expect(screen.getByTestId('user')).toHaveTextContent('ADMIN'))
+  await u.click(screen.getByText('logout'))
+  await waitFor(() => expect(screen.getByTestId('user')).toHaveTextContent('null'))
+  expect(localStorage.getItem('nx.access')).toBeNull()
+})

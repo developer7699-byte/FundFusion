@@ -11,8 +11,11 @@ export type SessionUser = {
 export type AuthContextValue = {
   user: SessionUser | null
   loading: boolean
-  login: (email: string, password: string) => Promise<SessionUser>
-  register: (payload: { email: string; password: string; displayName: string }) => Promise<SessionUser>
+  // Engine auth is two-step (PRD §9.1): request a code, then verify it.
+  login: (email: string, password: string) => Promise<void>
+  verifyLogin: (email: string, code: string) => Promise<SessionUser>
+  register: (payload: { email: string; password: string; displayName: string }) => Promise<void>
+  verifyRegister: (email: string, code: string) => Promise<SessionUser>
   logout: () => Promise<void>
 }
 
