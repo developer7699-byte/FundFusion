@@ -12,6 +12,7 @@ import { api } from '@/lib/api'
 const mockApi = vi.mocked(api)
 const READY = '0xAAAA000000000000000000000000000000000001'
 const COOLING = '0xBBBB000000000000000000000000000000000002'
+const ROW_ADDR = '0xDDDD000000000000000000000000000000000004'
 const NEW_ADDR = '0xCCCC000000000000000000000000000000000003'
 const past = () => new Date(Date.now() - 86_400_000).toISOString()
 const future = () => new Date(Date.now() + 86_400_000).toISOString()
@@ -121,7 +122,7 @@ const ROW = {
   amount: '25.500000000000000000',
   fee: '1.000000000000000000',
   address: READY,
-  status: 'APPROVED' as 'APPROVED' | 'QUEUED',
+  status: 'APPROVED' as 'QUEUED' | 'APPROVED' | 'SENT' | 'REJECTED',
   txHash: null,
   createdAt: '2026-11-29T00:00:00.000Z',
 }
@@ -194,6 +195,7 @@ it('reuses the key across a failed retry, new key after success', async () => {
   await fill(user, '10', '654321')
   await user.click(submitBtn())
   await waitFor(() => expect(withdrawCalls()).toHaveLength(3))
+  expect(keyOf(withdrawCalls()[2])).toBeTruthy()
   expect(keyOf(withdrawCalls()[2])).not.toBe(k1)
 })
 
@@ -217,7 +219,12 @@ it('regenerates the key when the amount changes', async () => {
 })
 
 it('renders the receipt from the server row, not the form', async () => {
-  engine(usable, () => ({ ...ROW, amount: '24.500000000000000000', fee: '0.500000000000000000' }))
+  engine(usable, () => ({
+    ...ROW,
+    address: ROW_ADDR,
+    amount: '24.500000000000000000',
+    fee: '0.500000000000000000',
+  }))
   wrap()
   const user = userEvent.setup()
   await fill(user, '99')
@@ -225,6 +232,7 @@ it('renders the receipt from the server row, not the form', async () => {
   await screen.findByText(/sending shortly/i)
   expect(screen.getByText('24.50 USDT')).toBeInTheDocument()
   expect(screen.getByText('0.50 USDT')).toBeInTheDocument()
+  expect(screen.getByText(ROW_ADDR)).toBeInTheDocument()
   expect(screen.queryByText(/99/)).toBeNull()
   expect(screen.queryByText(/broadcast/i)).toBeNull()
 })
@@ -236,6 +244,20 @@ it('a QUEUED withdrawal reads as queued for review', async () => {
   await fill(user, '25.5')
   await user.click(submitBtn())
   await screen.findByText(/queued for review/i)
+  expect(screen.queryByText(/sending shortly/i)).toBeNull()
+})
+
+it.each([
+  ['SENT', /^Sent$/],
+  ['REJECTED', /^Rejected$/],
+  ['WEIRD', /Status: WEIRD/],
+])('a %s withdrawal never reads as sending shortly', async (status, label) => {
+  engine(usable, () => ({ ...ROW, status }))
+  wrap()
+  const user = userEvent.setup()
+  await fill(user, '25.5')
+  await user.click(submitBtn())
+  await screen.findByText(label)
   expect(screen.queryByText(/sending shortly/i)).toBeNull()
 })
 

@@ -107,7 +107,7 @@ export type WithdrawalReceipt = {
   amount: string
   fee: string
   address: string
-  status: 'APPROVED' | 'QUEUED'
+  status: 'QUEUED' | 'APPROVED' | 'SENT' | 'REJECTED'
   txHash: string | null
   createdAt: string
 }

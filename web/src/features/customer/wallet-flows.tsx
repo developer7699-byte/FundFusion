@@ -508,6 +508,18 @@ export function SendFlow() {
 
 const isCooling = (usableFrom: string) => new Date(usableFrom).getTime() > Date.now()
 
+const WITHDRAWAL_STATUS_LABEL: Record<string, string> = {
+  APPROVED: 'Submitted — sending shortly',
+  QUEUED: 'Submitted — queued for review',
+  SENT: 'Sent',
+  REJECTED: 'Rejected',
+}
+
+// Unknown statuses show the raw value, never an optimistic default.
+function withdrawalStatusLabel(status: string): string {
+  return WITHDRAWAL_STATUS_LABEL[status] ?? `Status: ${status}`
+}
+
 export function WithdrawFlow() {
   const qc = useQueryClient()
   const list = useQuery({ queryKey: ['allowlist'], queryFn: () => fetchAllowlist(), retry: false })
@@ -675,9 +687,7 @@ export function WithdrawFlow() {
             <CheckCircle2 className="w-7 h-7" />
           </div>
           <h2 className="text-base font-black text-slate-900 dark:text-white">
-            {receipt.status === 'QUEUED'
-              ? 'Submitted — queued for review'
-              : 'Submitted — sending shortly'}
+            {withdrawalStatusLabel(receipt.status)}
           </h2>
           <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-xl text-left text-xs space-y-1">
             <div className="flex justify-between">
