@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 
 vi.mock('@/lib/api', () => ({ api: vi.fn() }))
 
-import { fetchOverview, fetchWallet, fetchActivity, dp2 } from './wallet-adapter'
+import { fetchOverview, fetchWallet, fetchActivity, fetchAddress, dp2 } from './wallet-adapter'
 import { WalletHome } from './wallet-flows'
 import { AppProviders } from '@/app/providers'
 import { api } from '@/lib/api'
@@ -76,6 +76,17 @@ it('fetchActivity finds the row by id, throws when missing', async () => {
   const row = await fetchActivity('t1')
   expect(row.type).toBe('DEPOSIT')
   await expect(fetchActivity('missing')).rejects.toThrow()
+})
+
+it('fetchAddress returns the engine deposit address', async () => {
+  mockApi.mockImplementation(async (path: string) => {
+    if (path === '/wallet/address')
+      return { address: '0xDEADBEEF', network: 'BSC_TESTNET' } as never
+    return {} as never
+  })
+  const a = await fetchAddress()
+  expect(a.address).toBe('0xDEADBEEF')
+  expect(a.network).toBe('BSC_TESTNET')
 })
 
 it('WalletHome renders 18-dp balances at 2 dp and resolves the locked badge', async () => {

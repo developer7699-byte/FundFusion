@@ -81,6 +81,12 @@ export async function fetchWallet(): Promise<WalletSnap> {
   }
 }
 
+/** The user's stable BEP-20 deposit address. Rejects (403) until MFA-enrolled,
+ *  or throws when the server has no chain configuration. */
+export async function fetchAddress(): Promise<{ address: string; network: string }> {
+  return api<{ address: string; network: string }>('/wallet/address')
+}
+
 export async function fetchActivity(id: string): Promise<ActivityRow> {
   const activity = await api<ActivityRow[]>('/wallet/activity')
   const row = activity.find((r) => r.id === id)
