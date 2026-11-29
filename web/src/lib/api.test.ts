@@ -63,3 +63,20 @@ it('refreshes on a 401 against /api/v1/auth/refresh then retries', async () => {
   expect(localStorage.getItem('nx.access')).toBe('new')
   expect(String(fetchMock.mock.calls[1][0])).toMatch(/\/api\/v1\/auth\/refresh$/)
 })
+
+it('surfaces a Nest-style error message, not the generic fallback', async () => {
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: false,
+    status: 401,
+    json: async () => ({
+      message: 'That email and password do not match.',
+      error: 'Unauthorized',
+      statusCode: 401,
+    }),
+  })
+  vi.stubGlobal('fetch', fetchMock)
+
+  await expect(api('/auth/login', { method: 'POST' })).rejects.toThrow(
+    'That email and password do not match.',
+  )
+})

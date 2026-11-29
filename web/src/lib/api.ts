@@ -53,7 +53,11 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   if (!res.ok || !body.success) {
-    throw new ApiError(res.status, body.error?.code ?? 'ERROR', body.error?.message ?? 'Request failed')
+    // Enveloped errors carry {error:{code,message}}; raw Nest exceptions carry
+    // a top-level {message}. Prefer either real message over the generic one.
+    const message =
+      body.error?.message ?? (body as { message?: string }).message ?? 'Request failed'
+    throw new ApiError(res.status, body.error?.code ?? 'ERROR', message)
   }
   return body.data as T
 }
