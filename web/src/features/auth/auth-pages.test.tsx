@@ -69,7 +69,33 @@ it('verify shows the engine error on a wrong code', async () => {
   })
   const u = userEvent.setup()
   const { container } = wrap(<VerifyOtpPage />)
-  await u.type(screen.getByPlaceholderText(/one-time code/i), '000000')
+  await u.type(screen.getByPlaceholderText(/emailed code/i), '000000')
   fireEvent.submit(container.querySelector('form')!)
-  await waitFor(() => expect(screen.getByText('bad code')).toBeInTheDocument())
+  const el = await screen.findByText('bad code')
+  expect(el.className).toMatch(/rose|red/)
+  expect(el.className).not.toMatch(/emerald/)
+})
+
+it('verify success navigates by role to the customer dashboard', async () => {
+  mockLocation = { state: { email: 'e@x.io', mode: 'login' } }
+  mockApi.mockImplementation(async (path: string) => {
+    if (path === '/auth/login/verify')
+      return { accessToken: 'a', refreshToken: 'r' } as never
+    if (path === '/auth/me')
+      return {
+        id: 'u1',
+        email: 'e@x.io',
+        displayName: 'E',
+        roles: ['CUSTOMER'],
+        status: 'ACTIVE',
+      } as never
+    return {} as never
+  })
+  const u = userEvent.setup()
+  const { container } = wrap(<VerifyOtpPage />)
+  await u.type(screen.getByPlaceholderText(/emailed code/i), '123456')
+  fireEvent.submit(container.querySelector('form')!)
+  await waitFor(() =>
+    expect(navigateSpy).toHaveBeenCalledWith('/customer/dashboard'),
+  )
 })

@@ -34,3 +34,32 @@ it('sends the bearer token from nx.access when present', async () => {
   const headers = new Headers(fetchMock.mock.calls[0][1].headers)
   expect(headers.get('Authorization')).toBe('Bearer tok123')
 })
+
+it('refreshes on a 401 against /api/v1/auth/refresh then retries', async () => {
+  localStorage.setItem('nx.access', 'old')
+  localStorage.setItem('nx.refresh', 'r1')
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      json: async () => ({ success: false, error: { code: 'TOKEN_INVALID', message: 'x' } }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true, data: { accessToken: 'new', refreshToken: 'r2' } }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true, data: { ok: 1 } }),
+    })
+  vi.stubGlobal('fetch', fetchMock)
+
+  const result = await api<{ ok: number }>('/wallet')
+
+  expect(result).toEqual({ ok: 1 })
+  expect(localStorage.getItem('nx.access')).toBe('new')
+  expect(String(fetchMock.mock.calls[1][0])).toMatch(/\/api\/v1\/auth\/refresh$/)
+})

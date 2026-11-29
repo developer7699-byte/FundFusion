@@ -105,6 +105,41 @@ it('fabricates no user when verify fails', async () => {
   await u.click(screen.getByText('vlogin'))
   await new Promise((r) => setTimeout(r, 0))
   expect(screen.getByTestId('user')).toHaveTextContent('null')
+  expect(localStorage.getItem('nx.access')).toBeNull()
+})
+
+it('resolves a stored session on mount via /auth/me', async () => {
+  localStorage.setItem('nx.access', 'existing')
+  renderAuth()
+  await waitFor(() => expect(screen.getByTestId('user')).toHaveTextContent('ADMIN'))
+  expect(mockApi).toHaveBeenCalledWith('/auth/me')
+})
+
+it('clears a stale token when /auth/me fails on mount', async () => {
+  localStorage.setItem('nx.access', 'stale')
+  mockApi.mockImplementation(async (path: string) => {
+    if (path === '/auth/me') throw new Error('invalid')
+    return {} as never
+  })
+  renderAuth()
+  await waitFor(() => expect(screen.getByTestId('user')).toHaveTextContent('null'))
+  expect(localStorage.getItem('nx.access')).toBeNull()
+})
+
+it('clears the session if /auth/me fails right after verify', async () => {
+  const u = userEvent.setup()
+  renderAuth()
+  mockApi.mockImplementation(async (path: string) => {
+    if (path === '/auth/login') return {} as never
+    if (path === '/auth/login/verify')
+      return { accessToken: 'a', refreshToken: 'r' } as never
+    if (path === '/auth/me') throw new Error('me failed')
+    return {} as never
+  })
+  await u.click(screen.getByText('login'))
+  await u.click(screen.getByText('vlogin'))
+  await waitFor(() => expect(screen.getByTestId('user')).toHaveTextContent('null'))
+  expect(localStorage.getItem('nx.access')).toBeNull()
 })
 
 it('logout clears tokens and user', async () => {

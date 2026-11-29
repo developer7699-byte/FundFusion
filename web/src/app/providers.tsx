@@ -70,9 +70,14 @@ export function AppProviders({ children }: { children: ReactNode }) {
           body: JSON.stringify({ email, code }),
         })
         storeSession(session)
-        const me = normalizeUser(await api<SessionUser>('/auth/me'))
-        setUser(me)
-        return me
+        try {
+          const me = normalizeUser(await api<SessionUser>('/auth/me'))
+          setUser(me)
+          return me
+        } catch (err) {
+          clearSession()
+          throw err
+        }
       },
       register: async (payload: { email: string; password: string; displayName: string }) => {
         await api('/auth/register', {
@@ -86,9 +91,14 @@ export function AppProviders({ children }: { children: ReactNode }) {
           body: JSON.stringify({ email, code }),
         })
         storeSession(session)
-        const me = normalizeUser(await api<SessionUser>('/auth/me'))
-        setUser(me)
-        return me
+        try {
+          const me = normalizeUser(await api<SessionUser>('/auth/me'))
+          setUser(me)
+          return me
+        } catch (err) {
+          clearSession()
+          throw err
+        }
       },
       logout: async () => {
         // The engine has no logout route; a session ends by dropping its tokens.

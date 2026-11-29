@@ -640,13 +640,13 @@ export function VerifyOtpPage() {
           <Input
             name="code"
             required
-            placeholder="One-time code (e.g. 246810)"
+            placeholder="Enter the emailed code"
             className="pl-10 h-11 rounded-xl bg-slate-50 dark:bg-[#0c101d] border-slate-200 dark:border-slate-800 tracking-widest font-mono"
           />
         </div>
 
         {message && (
-          <p className="text-sm text-center font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 p-2.5 rounded-xl border border-emerald-500/20">
+          <p className="text-sm text-center font-medium bg-rose-500/10 text-rose-600 dark:text-rose-400 p-2.5 rounded-xl border border-rose-500/20">
             {message}
           </p>
         )}
