@@ -93,3 +93,45 @@ export async function fetchActivity(id: string): Promise<ActivityRow> {
   if (!row) throw new Error('Transaction not found')
   return row
 }
+
+export type AllowlistEntry = {
+  id: string
+  address: string
+  label: string | null
+  /** ISO timestamp from which the address may receive withdrawals. */
+  usableFrom: string
+}
+
+export type WithdrawalReceipt = {
+  id: string
+  amount: string
+  fee: string
+  address: string
+  status: 'APPROVED' | 'QUEUED'
+  txHash: string | null
+  createdAt: string
+}
+
+export async function fetchAllowlist(): Promise<AllowlistEntry[]> {
+  return api<AllowlistEntry[]>('/wallet/allowlist')
+}
+
+export async function addAllowlistAddress(input: {
+  address: string
+  code: string
+  label?: string
+}): Promise<AllowlistEntry> {
+  return api<AllowlistEntry>('/wallet/allowlist', { method: 'POST', body: JSON.stringify(input) })
+}
+
+/** Money mutation: the server requires an Idempotency-Key (400 without). */
+export async function requestWithdrawal(
+  input: { address: string; amount: string; code: string },
+  idempotencyKey: string,
+): Promise<WithdrawalReceipt> {
+  return api<WithdrawalReceipt>('/wallet/withdrawals', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': idempotencyKey },
+    body: JSON.stringify(input),
+  })
+}
