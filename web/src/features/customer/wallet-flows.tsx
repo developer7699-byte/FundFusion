@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { broadcastCustomerBuyOrder } from '@/lib/merchant-store'
 import {
@@ -8,8 +8,10 @@ import {
   fetchAddress,
   fetchAllowlist,
   addAllowlistAddress,
+  requestWithdrawal,
   dp2,
 } from './wallet-adapter'
+import { newIdempotencyKey } from '@/lib/idempotency'
 import { QRCodeSVG } from 'qrcode.react'
 import {
   ArrowLeft,
@@ -515,6 +517,36 @@ export function WithdrawFlow() {
   const [address, setAddress] = useState('')
   const [code, setCode] = useState('')
   const [label, setLabel] = useState('')
+  const [amount, setAmount] = useState('')
+  const [wCode, setWCode] = useState('')
+  const wallet = useQuery({ queryKey: ['wallet'], queryFn: () => fetchWallet(), retry: false })
+
+  // Idempotency key lifecycle. The engine returns the ORIGINAL withdrawal for a
+  // key it has seen, without comparing amount/address. So: keep the key across a
+  // retry of the same intent, regenerate it when the intent (address/amount)
+  // changes and after a success.
+  const keyRef = useRef<string>(newIdempotencyKey())
+  const keyIntentRef = useRef<string | null>(null)
+  const keyFor = (intent: string): string => {
+    if (keyIntentRef.current !== null && keyIntentRef.current !== intent) {
+      keyRef.current = newIdempotencyKey()
+    }
+    keyIntentRef.current = intent
+    return keyRef.current
+  }
+
+  const withdraw = useMutation({
+    mutationFn: (v: { address: string; amount: string; code: string; key: string }) =>
+      requestWithdrawal({ address: v.address, amount: v.amount, code: v.code }, v.key),
+    onSuccess: () => {
+      keyRef.current = newIdempotencyKey()
+      keyIntentRef.current = null
+      setAmount('')
+      setWCode('')
+      void qc.invalidateQueries({ queryKey: ['wallet'] })
+      void qc.invalidateQueries({ queryKey: ['overview'] })
+    },
+  })
 
   const add = useMutation({
     mutationFn: () =>
@@ -534,6 +566,16 @@ export function WithdrawFlow() {
   const entries = list.data ?? []
   const anyCooling = entries.some((e) => isCooling(e.usableFrom))
   const canSave = address.trim().length > 0 && /^\d{6}$/.test(code) && !add.isPending
+  // The destination is only ever an allowlisted, currently usable entry.
+  const selectedEntry = entries.find((e) => e.id === selected && !isCooling(e.usableFrom))
+  const canWithdraw =
+    !!selectedEntry && amount !== '' && /^\d{6}$/.test(wCode) && !withdraw.isPending
+  const submitWithdraw = () => {
+    if (!selectedEntry || !canWithdraw) return
+    const key = keyFor(`${selectedEntry.address}|${amount}`)
+    withdraw.mutate({ address: selectedEntry.address, amount, code: wCode, key })
+  }
+  const receipt = withdraw.data
 
   return (
     <div className="space-y-4 max-w-lg mx-auto w-full pb-4">
@@ -622,6 +664,102 @@ export function WithdrawFlow() {
             A newly added address waits out a cooldown before it can be used.
           </p>
         )}
+      </div>
+
+      {receipt && (
+        <div
+          role="status"
+          className="p-5 rounded-[28px] bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 text-center space-y-3 shadow-2xs"
+        >
+          <div className="w-14 h-14 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-500 mx-auto flex items-center justify-center">
+            <CheckCircle2 className="w-7 h-7" />
+          </div>
+          <h2 className="text-base font-black text-slate-900 dark:text-white">
+            {receipt.status === 'QUEUED'
+              ? 'Submitted — queued for review'
+              : 'Submitted — sending shortly'}
+          </h2>
+          <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-xl text-left text-xs space-y-1">
+            <div className="flex justify-between">
+              <span className="text-slate-400">Amount</span>
+              <span className="font-bold text-slate-900 dark:text-white">{dp2(receipt.amount)} USDT</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-400">Fee</span>
+              <span className="font-bold text-slate-900 dark:text-white">{dp2(receipt.fee)} USDT</span>
+            </div>
+            <div className="flex justify-between gap-3">
+              <span className="text-slate-400">To</span>
+              <span className="font-mono font-bold break-all text-right text-slate-900 dark:text-white">
+                {receipt.address}
+              </span>
+            </div>
+          </div>
+          <Link
+            to="/customer/wallet"
+            className="w-full py-2.5 rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-900 text-xs font-bold block"
+          >
+            Back to Wallet
+          </Link>
+        </div>
+      )}
+
+      <div className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 space-y-2.5 shadow-2xs">
+        <form
+          onSubmit={(ev) => {
+            ev.preventDefault()
+            submitWithdraw()
+          }}
+          className="space-y-2.5"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+              Withdrawal Amount
+            </span>
+            {wallet.data && (
+              <span className="text-[10px] font-mono font-bold text-emerald-600">
+                Available: {dp2(wallet.data.wallet.availableUsdt)} USDT
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              inputMode="decimal"
+              value={amount}
+              onChange={(ev) => {
+                if (/^\d*\.?\d*$/.test(ev.target.value)) setAmount(ev.target.value)
+              }}
+              placeholder="0.00"
+              aria-label="Withdrawal amount"
+              className="w-full text-2xl font-black font-mono bg-transparent focus:outline-none text-slate-900 dark:text-white"
+            />
+            <span className="text-xs font-black text-slate-400 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-lg">
+              USDT
+            </span>
+          </div>
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={6}
+            value={wCode}
+            onChange={(ev) => setWCode(ev.target.value.replace(/\D/g, ''))}
+            placeholder="6-digit authenticator code"
+            aria-label="Code to authorize withdrawal"
+            autoComplete="one-time-code"
+            className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono font-bold tracking-widest focus:outline-none"
+          />
+          {withdraw.isError && (
+            <p className="text-xs text-rose-500 font-bold">{(withdraw.error as Error).message}</p>
+          )}
+          <button
+            type="submit"
+            disabled={!canWithdraw}
+            className="w-full py-3 rounded-2xl bg-[#0a2316] text-white hover:bg-emerald-950 font-black text-xs disabled:opacity-50 cursor-pointer"
+          >
+            {withdraw.isPending ? 'Submitting…' : 'Withdraw'}
+          </button>
+        </form>
       </div>
 
       <div className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 space-y-2.5 shadow-2xs">
