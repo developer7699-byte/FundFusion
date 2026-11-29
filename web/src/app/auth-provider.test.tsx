@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+import { useState } from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AppProviders } from './providers'
@@ -24,6 +25,8 @@ function engineHappyPath() {
     if (path === '/auth/register') return { userId: 'u1' } as never
     if (path === '/auth/register/verify')
       return { accessToken: 'a', refreshToken: 'r' } as never
+    if (path === '/auth/mfa/begin') return { secret: 'SECRET123' } as never
+    if (path === '/auth/mfa/confirm') return { enrolled: true } as never
     throw new Error('unexpected ' + path)
   })
 }
@@ -31,6 +34,7 @@ function engineHappyPath() {
 function Harness() {
   const a = useAuth()
   const swallow = (p: Promise<unknown>) => void p.catch(() => {})
+  const [secret, setSecret] = useState('')
   return (
     <div>
       <span data-testid="user">{a.user ? a.user.roles.join(',') : 'null'}</span>
@@ -44,6 +48,9 @@ function Harness() {
         register
       </button>
       <button onClick={() => swallow(a.verifyRegister('e@x.io', '123'))}>vregister</button>
+      <span data-testid="secret">{secret}</span>
+      <button onClick={async () => setSecret(await a.beginMfa().catch(() => ''))}>beginmfa</button>
+      <button onClick={() => swallow(a.confirmMfa('111111'))}>confirmmfa</button>
       <button onClick={() => swallow(a.logout())}>logout</button>
     </div>
   )
@@ -151,4 +158,36 @@ it('logout clears tokens and user', async () => {
   await u.click(screen.getByText('logout'))
   await waitFor(() => expect(screen.getByTestId('user')).toHaveTextContent('null'))
   expect(localStorage.getItem('nx.access')).toBeNull()
+})
+
+it('beginMfa requests the authenticator secret', async () => {
+  const u = userEvent.setup()
+  renderAuth()
+  await u.click(screen.getByText('beginmfa'))
+  await waitFor(() =>
+    expect(screen.getByTestId('secret')).toHaveTextContent('SECRET123'),
+  )
+  expect(mockApi).toHaveBeenCalledWith('/auth/mfa/begin', expect.anything())
+})
+
+it('confirmMfa confirms then reloads the user', async () => {
+  const u = userEvent.setup()
+  renderAuth()
+  await u.click(screen.getByText('login'))
+  await u.click(screen.getByText('vlogin'))
+  await waitFor(() => expect(screen.getByTestId('user')).toHaveTextContent('ADMIN'))
+  vi.clearAllMocks()
+  engineHappyPath()
+  await u.click(screen.getByText('confirmmfa'))
+  await waitFor(() =>
+    expect(mockApi).toHaveBeenCalledWith('/auth/mfa/confirm', expect.anything()),
+  )
+  expect(mockApi).toHaveBeenCalledWith('/auth/me')
+})
+
+it('homeFor maps roles to dashboards', async () => {
+  const { homeFor } = await import('@/lib/auth')
+  expect(homeFor({ roles: ['SUPER_ADMIN'] } as never)).toBe('/admin/dashboard')
+  expect(homeFor({ roles: ['MERCHANT'] } as never)).toBe('/merchant/dashboard')
+  expect(homeFor({ roles: ['CUSTOMER'] } as never)).toBe('/customer/dashboard')
 })

@@ -6,6 +6,8 @@ export type SessionUser = {
   displayName: string
   roles: string[]
   status: string
+  // Null until the authenticator is enrolled (PRD §9.1 money gate).
+  mfaEnrolledAt?: string | null
 }
 
 export type AuthContextValue = {
@@ -16,7 +18,20 @@ export type AuthContextValue = {
   verifyLogin: (email: string, code: string) => Promise<SessionUser>
   register: (payload: { email: string; password: string; displayName: string }) => Promise<void>
   verifyRegister: (email: string, code: string) => Promise<SessionUser>
+  // Authenticator enrolment (the money gate). beginMfa returns the shared
+  // secret, shown once; confirmMfa verifies a code and reloads the user.
+  beginMfa: () => Promise<string>
+  confirmMfa: (code: string) => Promise<SessionUser>
   logout: () => Promise<void>
+}
+
+// Where a signed-in user lands, by role. SUPPORT shares the admin surface
+// (reads only); everything non-merchant is a customer.
+export function homeFor(user: SessionUser): string {
+  if (user.roles.includes('SUPER_ADMIN') || user.roles.includes('SUPPORT'))
+    return '/admin/dashboard'
+  if (user.roles.includes('MERCHANT')) return '/merchant/dashboard'
+  return '/customer/dashboard'
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)

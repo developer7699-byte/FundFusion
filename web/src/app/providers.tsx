@@ -100,6 +100,21 @@ export function AppProviders({ children }: { children: ReactNode }) {
           throw err
         }
       },
+      beginMfa: async () => {
+        const { secret } = await api<{ secret: string }>('/auth/mfa/begin', {
+          method: 'POST',
+        })
+        return secret
+      },
+      confirmMfa: async (code: string) => {
+        await api('/auth/mfa/confirm', {
+          method: 'POST',
+          body: JSON.stringify({ code }),
+        })
+        const me = normalizeUser(await api<SessionUser>('/auth/me'))
+        setUser(me)
+        return me
+      },
       logout: async () => {
         // The engine has no logout route; a session ends by dropping its tokens.
         clearSession()
