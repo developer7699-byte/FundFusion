@@ -1,5 +1,5 @@
 import { useState, useEffect, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -242,10 +242,9 @@ export function LoginPage() {
     setError('')
     setLoading(true)
     try {
-      const me = await login('customer@fundfusion.io', 'FundFusion!Demo1')
-      if (me.roles.includes('ADMIN')) navigate('/admin/dashboard')
-      else if (me.roles.includes('MERCHANT')) navigate('/merchant/dashboard')
-      else navigate('/customer/dashboard')
+      const email = 'customer@fundfusion.io'
+      await login(email, 'FundFusion!Demo1')
+      navigate('/verify-otp', { state: { email, mode: 'login' } })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Google sign in failed')
     } finally {
@@ -285,10 +284,8 @@ export function LoginPage() {
           setError('')
           setLoading(true)
           try {
-            const me = await login(v.email, v.password)
-            if (me.roles.includes('ADMIN')) navigate('/admin/dashboard')
-            else if (me.roles.includes('MERCHANT')) navigate('/merchant/dashboard')
-            else navigate('/customer/dashboard')
+            await login(v.email, v.password)
+            navigate('/verify-otp', { state: { email: v.email, mode: 'login' } })
           } catch (e) {
             setError(e instanceof Error ? e.message : 'Sign in failed')
           } finally {
@@ -439,7 +436,7 @@ export function RegisterPage() {
           setLoading(true)
           try {
             await register(v)
-            navigate('/verify-otp', { state: { email: v.email } })
+            navigate('/verify-otp', { state: { email: v.email, mode: 'register' } })
           } catch (e) {
             setError(e instanceof Error ? e.message : 'Registration failed')
           } finally {
@@ -591,29 +588,36 @@ export function ForgotPasswordPage() {
 }
 
 export function VerifyOtpPage() {
+  const { verifyLogin, verifyRegister } = useAuth()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const otpState =
+    (location.state as { email?: string; mode?: 'login' | 'register' } | null) ?? null
+  const mode = otpState?.mode ?? 'login'
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
 
   return (
-    <AuthLayout title="Verify OTP Code" subtitle="Prototype verification code is mocked as 246810.">
+    <AuthLayout title="Verify OTP Code" subtitle="Enter the code sent to your email.">
       <form
         className="space-y-4"
         onSubmit={async (e) => {
           e.preventDefault()
+          setMessage('')
           setLoading(true)
           const data = new FormData(e.currentTarget)
+          const email = String(data.get('email') ?? '')
+          const code = String(data.get('code') ?? '')
           try {
-            const result = await api<{ verified: boolean }>('/auth/otp/verify', {
-              method: 'POST',
-              body: JSON.stringify({ email: data.get('email'), code: data.get('code') }),
-            })
-            setMessage(
-              result.verified
-                ? 'Verified successfully! Redirecting...'
-                : 'Invalid verification code'
-            )
-          } catch {
-            setMessage('Verification completed in prototype mode.')
+            const me =
+              mode === 'register'
+                ? await verifyRegister(email, code)
+                : await verifyLogin(email, code)
+            if (me.roles.includes('ADMIN')) navigate('/admin/dashboard')
+            else if (me.roles.includes('MERCHANT')) navigate('/merchant/dashboard')
+            else navigate('/customer/dashboard')
+          } catch (err) {
+            setMessage(err instanceof Error ? err.message : 'Verification failed')
           } finally {
             setLoading(false)
           }
@@ -625,6 +629,7 @@ export function VerifyOtpPage() {
             name="email"
             type="email"
             required
+            defaultValue={otpState?.email ?? ''}
             placeholder="Email address"
             className="pl-10 h-11 rounded-xl bg-slate-50 dark:bg-[#0c101d] border-slate-200 dark:border-slate-800"
           />
