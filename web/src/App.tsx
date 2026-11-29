@@ -102,6 +102,10 @@ function RequireAuth({ role }: { role?: string }) {
   if (role && !user.roles.includes(role) && !user.roles.includes('ADMIN')) {
     return <Navigate to="/" replace />
   }
+  // The money gate (PRD §9.1): no app surface until an authenticator is
+  // enrolled. Enforced here so a reload or deep link can't slip past the
+  // post-OTP redirect.
+  if (!user.mfaEnrolledAt) return <Navigate to="/enrol" replace />
   return <Outlet />
 }
 

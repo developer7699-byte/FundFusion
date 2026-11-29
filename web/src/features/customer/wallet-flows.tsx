@@ -67,7 +67,7 @@ export function WalletHome() {
         </div>
 
         <span className="text-[10px] font-black px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-          1 USDT ≈ ₹{d.usdtInrRate}
+          {d.usdtInrRate ? `1 USDT ≈ ₹${d.usdtInrRate}` : 'USDT'}
         </span>
       </div>
 
@@ -90,13 +90,13 @@ export function WalletHome() {
             <div>
               <span className="text-[10px] text-slate-400 block uppercase">Available to Spend</span>
               <span className="font-mono font-bold text-emerald-300">
-                {d.wallet.availableUsdt} USDT
+                {dp2(d.wallet.availableUsdt)} USDT
               </span>
             </div>
             <div>
               <span className="text-[10px] text-slate-400 block uppercase">Locked in Escrow</span>
               <span className="font-mono font-bold text-amber-300">
-                {d.wallet.lockedUsdt} USDT
+                {dp2(d.wallet.lockedUsdt)} USDT
               </span>
             </div>
           </div>
@@ -144,17 +144,17 @@ export function WalletHome() {
                     {asset.symbol}
                   </span>
                   <span className="text-[10px] text-slate-400">
-                    Avail: {asset.available}
+                    Avail: {dp2(asset.available)}
                   </span>
                 </div>
               </div>
 
               <div className="text-right">
                 <span className="text-xs font-black font-mono text-slate-900 dark:text-white block">
-                  {asset.total} {asset.symbol}
+                  {dp2(asset.total)} {asset.symbol}
                 </span>
                 <span className="text-[10px] text-emerald-500 font-mono">
-                  {asset.locked !== '0.00' ? `Locked: ${asset.locked}` : 'Available'}
+                  {dp2(asset.locked) !== '0.00' ? `Locked: ${dp2(asset.locked)}` : 'Available'}
                 </span>
               </div>
             </div>
@@ -1598,17 +1598,13 @@ export function TransactionDetailFlow() {
   const { transactionId } = useParams()
   const q = useQuery({
     queryKey: ['activity', transactionId],
-    queryFn: () => fetchActivity(transactionId ?? '').catch(() => null),
+    queryFn: () => fetchActivity(transactionId ?? ''),
     retry: false,
   })
 
-  const row = q.data || {
-    type: 'USDT Escrow Order',
-    status: 'COMPLETED',
-    amount: '250.00',
-    asset: 'USDT',
-    createdAt: new Date().toISOString(),
-  }
+  if (q.isLoading) return <Skeleton className="h-40 m-6 rounded-3xl" />
+  if (!q.data) return <p className="text-rose-500 font-bold p-6">Transaction not found.</p>
+  const row = q.data
 
   return (
     <div className="space-y-4 max-w-lg mx-auto w-full pb-6">
@@ -1634,11 +1630,8 @@ export function TransactionDetailFlow() {
             {row.status}
           </span>
           <h2 className="text-2xl font-black text-slate-900 dark:text-white mt-2 font-mono">
-            {row.amount} {row.asset}
+            {dp2(row.amount)} {row.asset}
           </h2>
-          <p className="text-xs text-slate-400 font-mono mt-0.5">
-            ≈ ₹{(parseFloat(row.amount || '0') * 91.5).toLocaleString('en-IN', { minimumFractionDigits: 2 })} INR
-          </p>
         </div>
 
         <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-left text-xs space-y-2">

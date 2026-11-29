@@ -85,7 +85,7 @@ export function CustomerDashboard() {
   // Balance updates
   const q = useQuery({
     queryKey: ['overview'],
-    queryFn: () => fetchOverview().catch(() => null),
+    queryFn: () => fetchOverview(),
     retry: false,
   })
 
@@ -101,6 +101,20 @@ export function CustomerDashboard() {
         </div>
         <Skeleton className="h-28 rounded-[28px]" />
         <Skeleton className="h-36 rounded-[28px]" />
+      </div>
+    )
+  }
+
+  if (q.isError || !q.data) {
+    return (
+      <div className="max-w-5xl mx-auto w-full p-6 text-center space-y-3">
+        <p className="text-rose-500 font-bold">Could not load your wallet right now.</p>
+        <button
+          onClick={() => void q.refetch()}
+          className="text-indigo-600 dark:text-indigo-400 font-semibold text-sm"
+        >
+          Retry
+        </button>
       </div>
     )
   }

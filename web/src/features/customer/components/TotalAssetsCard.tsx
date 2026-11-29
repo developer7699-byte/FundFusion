@@ -21,7 +21,6 @@ export function TotalAssetsCard({
 }: TotalAssetsCardProps) {
   const { t } = useLanguage()
   const [isVisible, setIsVisible] = useState(true)
-  const rawBalance = parseFloat(totalUsdt) || 0
 
   return (
     <div className="w-full rounded-[28px] bg-white dark:bg-[#111827] border border-slate-100/90 dark:border-slate-800/80 p-4 sm:p-5 shadow-xs space-y-4">
@@ -43,7 +42,7 @@ export function TotalAssetsCard({
         {/* 2. Large Balance Display Matching Screenshot 3 */}
         <div className="flex items-baseline gap-2">
           <span className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white font-mono">
-            {isVisible ? `$${rawBalance.toFixed(2)}` : '$••••••'}
+            {isVisible ? `${totalUsdt} USDT` : '••••••'}
           </span>
         </div>
 
@@ -55,9 +54,11 @@ export function TotalAssetsCard({
           <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
             USDT, across all networks
           </span>
-          <span className="text-[11px] text-slate-400 font-mono">
-            (≈ ₹{isVisible ? inrEstimate : '••••'})
-          </span>
+          {inrEstimate ? (
+            <span className="text-[11px] text-slate-400 font-mono">
+              (≈ ₹{isVisible ? inrEstimate : '••••'})
+            </span>
+          ) : null}
         </div>
       </div>
 
