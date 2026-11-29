@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { broadcastCustomerBuyOrder } from '@/lib/merchant-store'
+import { fetchWallet, fetchActivity, dp2 } from './wallet-adapter'
 import {
   ArrowLeft,
   Copy,
@@ -40,37 +41,7 @@ export type WalletSnap = {
 function useWallet() {
   return useQuery({
     queryKey: ['wallet'],
-    queryFn: async () => {
-      try {
-        return await api<WalletSnap>('/wallet')
-      } catch {
-        return {
-          simulated: true,
-          label: 'Simulated Wallet Vault',
-          usdtInrRate: '99.11',
-          wallet: {
-            availableUsdt: '1420.50',
-            lockedUsdt: '120.00',
-            totalUsdt: '1540.50',
-            inrEstimate: '152678.95',
-          },
-          assets: [
-            { symbol: 'USDT', available: '1420.50', locked: '120.00', total: '1540.50' },
-            { symbol: 'BTC', available: '0.045', locked: '0.00', total: '0.045' },
-            { symbol: 'ETH', available: '1.25', locked: '0.00', total: '1.25' },
-          ],
-          addresses: [
-            { id: 'addr-1', network: 'TRC20', address: 'TLvM8vPq...xK92', isDefault: true },
-            { id: 'addr-2', network: 'BEP20', address: '0x71C...89e2', isDefault: false },
-          ],
-          activity: [
-            { id: 'tx-1', type: 'DEPOSIT', status: 'COMPLETED', amount: '500.00', asset: 'USDT', createdAt: new Date().toISOString() },
-            { id: 'tx-2', type: 'BUY', status: 'COMPLETED', amount: '250.00', asset: 'USDT', createdAt: new Date(Date.now() - 3600000).toISOString() },
-            { id: 'tx-3', type: 'SELL', status: 'COMPLETED', amount: '100.00', asset: 'USDT', createdAt: new Date(Date.now() - 7200000).toISOString() },
-          ],
-        }
-      }
-    },
+    queryFn: () => fetchWallet(),
     retry: false,
   })
 }
@@ -108,10 +79,10 @@ export function WalletHome() {
           <div>
             <span className="text-xs text-slate-400 font-medium">Total Vault Balance</span>
             <div className="text-3xl sm:text-4xl font-black font-mono tracking-tight mt-0.5">
-              ${parseFloat(d.wallet.totalUsdt).toFixed(2)}
+              {dp2(d.wallet.totalUsdt)} USDT
             </div>
             <span className="text-xs text-emerald-400 font-mono">
-              ≈ ₹{parseFloat(d.wallet.inrEstimate).toLocaleString('en-IN', { minimumFractionDigits: 2 })} INR
+              {d.wallet.inrEstimate ? `≈ ₹${d.wallet.inrEstimate} INR` : ''}
             </span>
           </div>
 
@@ -1627,13 +1598,8 @@ export function TransactionDetailFlow() {
   const { transactionId } = useParams()
   const q = useQuery({
     queryKey: ['activity', transactionId],
-    queryFn: () => api<{ type: string; status: string; amount: string; asset: string; createdAt: string }>(`/wallet/activity/${transactionId}`).catch(() => ({
-      type: 'USDT Escrow Order',
-      status: 'COMPLETED',
-      amount: '250.00',
-      asset: 'USDT',
-      createdAt: new Date().toISOString(),
-    })),
+    queryFn: () => fetchActivity(transactionId ?? '').catch(() => null),
+    retry: false,
   })
 
   const row = q.data || {

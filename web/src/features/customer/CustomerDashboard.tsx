@@ -15,7 +15,7 @@ import {
   CreditCard,
   Percent,
 } from 'lucide-react'
-import { api } from '@/lib/api'
+import { fetchOverview } from './wallet-adapter'
 import { Skeleton } from '@/components/ui/skeleton'
 
 // Reusable components matching Reference Screenshots (p2pdex.io & FundFusion Landing Page)
@@ -43,6 +43,13 @@ import {
   AffiliateModal,
 } from './components/InfoModals'
 
+// Trim an 18-dp money string to 2 dp for display, by string slicing only —
+// never Number()/parseFloat on money (PRD §5.1).
+function dp2(s: string): string {
+  const [whole, frac = ''] = s.split('.')
+  return `${whole}.${(frac + '00').slice(0, 2)}`
+}
+
 type Overview = {
   simulated: boolean
   usdtInrRate: string
@@ -66,6 +73,7 @@ export function CustomerDashboard() {
   const [isOffersOpen, setIsOffersOpen] = useState(false)
   const [isLeaderboardOpen, setIsLeaderboardOpen] = useState(false)
   const [isCashOpen, setIsCashOpen] = useState(false)
+  const [isCardsOpen, setIsCardsOpen] = useState(false)
   const [isReferralOpen, setIsReferralOpen] = useState(false)
   const [isSearchOpen, setIsSearchOpen] = useState(false)
   const [isAboutOpen, setIsAboutOpen] = useState(false)
@@ -75,27 +83,9 @@ export function CustomerDashboard() {
   const [isAffiliateOpen, setIsAffiliateOpen] = useState(false)
 
   // Balance updates
-  const [addedDepositBalance, setAddedDepositBalance] = useState(0)
-  const [spentBalance, setSpentBalance] = useState(0)
-  const [localEarnedBal, setLocalEarnedBal] = useState(() =>
-    parseFloat(localStorage.getItem('fundfusion_customer_balance') || '0')
-  )
-
-  useEffect(() => {
-    const handleSync = () => {
-      setLocalEarnedBal(parseFloat(localStorage.getItem('fundfusion_customer_balance') || '0'))
-    }
-    window.addEventListener('fundfusion_customer_sync', handleSync)
-    window.addEventListener('storage', handleSync)
-    return () => {
-      window.removeEventListener('fundfusion_customer_sync', handleSync)
-      window.removeEventListener('storage', handleSync)
-    }
-  }, [])
-
   const q = useQuery({
     queryKey: ['overview'],
-    queryFn: () => api<Overview>('/customer/overview').catch(() => null),
+    queryFn: () => fetchOverview().catch(() => null),
     retry: false,
   })
 
@@ -116,12 +106,11 @@ export function CustomerDashboard() {
   }
 
   const d = q.data
-  const usdtInrRate = d?.usdtInrRate || '91.50'
-  const rateNum = parseFloat(usdtInrRate) || 91.5
-  const baseUsdt = parseFloat(d?.wallet?.totalUsdt || '0.00') || 0
-  const netBalance = Math.max(0, baseUsdt + addedDepositBalance + localEarnedBal - spentBalance)
-  const totalUsdt = netBalance.toFixed(2)
-  const inrEstimate = (netBalance * rateNum).toFixed(2)
+  const usdtInrRate = d?.usdtInrRate || ''
+  // Display only: the ledger total (a string) trimmed to 2 dp. No client math,
+  // no JS number holding money (PRD §5.1).
+  const totalUsdt = dp2(d?.wallet?.totalUsdt ?? '0')
+  const inrEstimate = d?.wallet?.inrEstimate || ''
 
   // Handle Quick Action Grid clicks
   const handleQuickAction = (actionId: string) => {
@@ -160,10 +149,9 @@ export function CustomerDashboard() {
     }
   }
 
-  // Handle successful bill pay or voucher buy deduction
-  const handleDeductBalance = (_inr: number, usdtAmount: number) => {
-    setSpentBalance((prev) => prev + usdtAmount)
-  }
+  // Out-of-PRD demo flows (bill pay / vouchers) no longer fudge the real
+  // balance; the ledger is the only source. (INT-2)
+  const handleDeductBalance = (_inr: number, _usdtAmount: number) => {}
 
   return (
     <div className="space-y-3.5 sm:space-y-4 max-w-5xl mx-auto w-full pb-1 overflow-x-hidden min-w-0 transition-all">
@@ -358,7 +346,7 @@ export function CustomerDashboard() {
       <DepositModal
         isOpen={isDepositOpen}
         onClose={() => setIsDepositOpen(false)}
-        onDepositSuccess={(amt) => setAddedDepositBalance((prev) => prev + amt)}
+        onDepositSuccess={() => void q.refetch()}
       />
 
       <BillPaymentModal
