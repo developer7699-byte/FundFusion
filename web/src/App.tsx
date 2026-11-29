@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom
 import { AppProviders } from '@/app/providers'
 import { PrototypeBanner, SiteFooter, SiteHeader } from '@/components/layout/SiteChrome'
 import { ForgotPasswordPage, LoginPage, RegisterPage, VerifyOtpPage } from '@/features/auth/pages'
+import { MfaEnrollPage } from '@/features/auth/MfaEnrollPage'
 import { CustomerDashboard, PayHome, UtilitiesHub } from '@/features/customer/pages'
 import {
   AddressesFlow,
@@ -141,6 +142,7 @@ export function App() {
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/verify-otp" element={<VerifyOtpPage />} />
+          <Route path="/enrol" element={<MfaEnrollPage />} />
 
           <Route element={<RequireAuth role="CUSTOMER" />}>
             <Route path="/customer" element={<CustomerLayout />}>

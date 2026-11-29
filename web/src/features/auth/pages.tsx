@@ -37,7 +37,7 @@ function GoogleIcon() {
   )
 }
 
-function AuthLayout({
+export function AuthLayout({
   title,
   subtitle,
   children,
