@@ -40,3 +40,10 @@ export class AddPaymentMethodDto {
   @MaxLength(256)
   upiVpa?: string;
 }
+
+export class ValidateUpiDto {
+  @ApiProperty({ example: 'aarav.sharma@okhdfcbank' })
+  @IsString()
+  @MaxLength(256)
+  upiVpa!: string;
+}

@@ -13,7 +13,7 @@ import { CurrentUser, type AuthUser } from '../auth/current-user';
 import { MoneyGateGuard, RequiresMoneyGate } from '../auth/v1/money-gate.guard';
 import { ok } from '../common/http';
 import { V1AuthGuard } from '../v1/v1-auth.guard';
-import { AddPaymentMethodDto } from './payment.dto';
+import { AddPaymentMethodDto, ValidateUpiDto } from './payment.dto';
 import { PaymentMethodService } from './payment-method.service';
 
 /**
@@ -38,6 +38,11 @@ export class PaymentController {
   @Post()
   async add(@CurrentUser() user: AuthUser, @Body() dto: AddPaymentMethodDto) {
     return ok(await this.methods.add(user.sub, dto));
+  }
+
+  @Post('validate-upi')
+  async validateUpi(@Body() dto: ValidateUpiDto) {
+    return ok(await this.methods.validateUpi(dto.upiVpa));
   }
 
   @Patch(':id/default')

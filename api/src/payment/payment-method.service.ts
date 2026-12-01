@@ -2,8 +2,10 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
+import verifyUPI from 'validate-upi-id';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../db/schema';
@@ -38,6 +40,14 @@ export interface PaymentMethodView {
 const IFSC = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 const ACCOUNT = /^\d{9,18}$/;
 const VPA = /^[\w.-]{2,256}@[a-zA-Z]{2,64}$/;
+const UPI_LOOKUP_TIMEOUT_MS = 5000;
+
+export interface UpiValidation {
+  valid: boolean;
+  holderName: string | null;
+  /** True when the external lookup failed or timed out; `valid` is then not a verdict. */
+  unavailable?: true;
+}
 
 /**
  * A user's INR payee destinations (PRD §6.3/§6.4). Reference data — no ledger,
@@ -50,6 +60,50 @@ export class PaymentMethodService {
     @Inject(DRIZZLE) private readonly db: Db,
     private readonly audit: AuditService,
   ) {}
+
+  private readonly logger = new Logger(PaymentMethodService.name);
+
+  /**
+   * Pre-check for the UI: is this UPI id real, and whose is it? The lookup is a
+   * live call to a third party, so it is untrusted I/O — bounded by a timeout
+   * and never allowed to throw. Format errors are a normal "invalid" answer.
+   */
+  async validateUpi(upiVpa: string): Promise<UpiValidation> {
+    const vpa = (upiVpa ?? '').trim();
+    if (!VPA.test(vpa)) return { valid: false, holderName: null };
+
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const res = await Promise.race([
+        verifyUPI(vpa),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error('UPI lookup timed out')),
+            UPI_LOOKUP_TIMEOUT_MS,
+          );
+        }),
+      ]);
+      if (
+        !res ||
+        typeof res !== 'object' ||
+        typeof res.vpaValid !== 'boolean'
+      ) {
+        throw new Error('Unexpected UPI lookup response shape');
+      }
+      const name =
+        res.vpaValid && typeof res.payeeAccountName === 'string'
+          ? res.payeeAccountName.trim()
+          : '';
+      return { valid: res.vpaValid, holderName: name || null };
+    } catch (err) {
+      this.logger.warn(
+        `UPI lookup unavailable: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return { valid: false, holderName: null, unavailable: true };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   async add(
     userId: string,
