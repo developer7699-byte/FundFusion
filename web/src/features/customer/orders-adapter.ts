@@ -53,12 +53,19 @@ export async function createQuote(input: {
   return api<QuoteSnapshot>('/p2p/quotes', { method: 'POST', body: JSON.stringify(input) })
 }
 
+/**
+ * The created order row as `POST /p2p/orders` returns it (the engine's
+ * `p2pOrder` row, keyed by `id`) — NOT the `OrderDetail` shape that the
+ * GET read surface returns (which keys by `orderId`). Navigate with `id`.
+ */
+export type ConfirmedOrder = { id: string; status: string }
+
 /** Money mutation: the server requires an Idempotency-Key. */
 export async function confirmOrder(
   input: { quoteId: string; paymentMethodId?: string },
   idempotencyKey: string,
-): Promise<OrderDetail> {
-  return api<OrderDetail>('/p2p/orders', {
+): Promise<ConfirmedOrder> {
+  return api<ConfirmedOrder>('/p2p/orders', {
     method: 'POST',
     headers: { 'Idempotency-Key': idempotencyKey },
     body: JSON.stringify(input),

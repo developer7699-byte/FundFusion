@@ -69,7 +69,7 @@ async function toConfirm(u: ReturnType<typeof userEvent.setup>) {
 beforeEach(() => {
   vi.clearAllMocks()
   quoteImpl = () => quote()
-  confirmImpl = () => ({ orderId: 'o1' })
+  confirmImpl = () => ({ id: 'o1' })
   engine()
 })
 
@@ -93,7 +93,7 @@ it('BUY shows the quote values before confirming', async () => {
 
 it('BUY confirms with quoteId and a fresh Idempotency-Key', async () => {
   const keys: string[] = []
-  confirmImpl = (b, k) => (keys.push(k), expect(b).toEqual({ quoteId: 'q1' }), { orderId: 'o1' })
+  confirmImpl = (b, k) => (keys.push(k), expect(b).toEqual({ quoteId: 'q1' }), { id: 'o1' })
   mount(<QuoteFlow side="BUY" />)
   const u = await typeAmount('100')
   await waitFor(() => screen.getByText('₹10,088.50 INR'))
@@ -258,7 +258,7 @@ it('BUY after an expiry rejection re-quotes with a new key so a second confirm c
     keys.push(k)
     quoteIds.push((b as { quoteId: string }).quoteId)
     if (keys.length === 1) throw new Error('That quote has expired. Ask for a fresh price.')
-    return { orderId: 'o1' }
+    return { id: 'o1' }
   }
   mount(<QuoteFlow side="BUY" />)
   const u = await typeAmount('100')

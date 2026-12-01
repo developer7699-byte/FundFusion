@@ -1028,7 +1028,7 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
       void qc.invalidateQueries({ queryKey: ['wallet'] })
       void qc.invalidateQueries({ queryKey: ['overview'] })
       void qc.invalidateQueries({ queryKey: ['orders'] })
-      navigate(`/customer/orders/${order.orderId}`)
+      navigate(`/customer/orders/${order.id}`)
     },
     onError: (e: unknown) => {
       // An expired quote can never confirm: fetch a fresh one (new key) so a
