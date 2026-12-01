@@ -51,7 +51,7 @@ export function PromoBannerCard({ onOpenAction }: PromoBannerCardProps) {
     <div className="w-full relative">
       <div
         className={cn(
-          'w-full rounded-[28px] p-5 sm:p-6 transition-all duration-300 relative overflow-hidden text-center text-white',
+          'w-full rounded-[24px] sm:rounded-[28px] p-4 min-[380px]:p-5 sm:p-6 transition-all duration-300 relative overflow-hidden text-center text-white',
           'bg-gradient-to-br from-[#fbb042] via-[#f7a83b] to-[#f3952a]',
           'shadow-md shadow-amber-500/15 border border-amber-300/40'
         )}
@@ -60,12 +60,12 @@ export function PromoBannerCard({ onOpenAction }: PromoBannerCardProps) {
         <div className="absolute top-0 right-1/4 w-36 h-36 bg-white/20 rounded-full blur-2xl pointer-events-none" />
 
         {/* Content Centered Matching White & Orange Theme */}
-        <div className="relative z-10 flex flex-col items-center justify-center space-y-1.5 py-1">
-          <h4 className="text-base sm:text-lg font-black tracking-tight leading-snug text-white drop-shadow-xs">
+        <div className="relative z-10 flex flex-col items-center justify-center space-y-1.5 py-0.5 sm:py-1">
+          <h4 className="text-[15px] min-[380px]:text-base sm:text-lg font-black tracking-tight leading-snug text-white drop-shadow-xs">
             {current.title}
           </h4>
 
-          <p className="text-[10px] sm:text-[11px] font-black uppercase tracking-widest text-amber-100/95 pb-2.5">
+          <p className="text-[9.5px] min-[380px]:text-[10px] sm:text-[11px] font-black uppercase tracking-wider sm:tracking-widest text-amber-100/95 pb-2 max-w-[300px] sm:max-w-none">
             {current.subtitle}
           </p>
 

@@ -79,18 +79,18 @@ export function QuickActionGrid({ onOpenMore, onAction }: QuickActionGridProps) 
 
   return (
     <div className="w-full py-1">
-      <div className="grid grid-cols-4 gap-y-3.5 sm:gap-y-4 gap-x-2">
+      <div className="grid grid-cols-4 gap-y-3 min-[380px]:gap-y-3.5 sm:gap-y-4 gap-x-1.5 min-[380px]:gap-x-2">
         {actions.map((item) => {
           const Icon = item.icon
 
           const btnContent = (
-            <div className="flex flex-col items-center justify-start group cursor-pointer text-center relative">
+            <div className="flex flex-col items-center justify-start group cursor-pointer text-center relative min-w-0 w-full">
               <div className="relative mb-1.5">
                 {/* Badge if present (like $50K or Top in Screenshot 3) */}
                 {item.badge && (
                   <span
                     className={cn(
-                      'absolute -top-1.5 -right-1 text-[8px] font-black px-1.5 py-0.2 rounded-full shadow-xs z-10 scale-90',
+                      'absolute -top-1.5 -right-1 text-[8px] font-black px-1.5 py-0.2 rounded-full shadow-xs z-10 scale-90 whitespace-nowrap',
                       item.badgeColor || 'bg-emerald-500 text-white'
                     )}
                   >
@@ -100,17 +100,17 @@ export function QuickActionGrid({ onOpenMore, onAction }: QuickActionGridProps) 
 
                 <div
                   className={cn(
-                    'w-13 h-13 rounded-2xl flex items-center justify-center transition-all duration-200 shadow-xs',
+                    'w-11 h-11 min-[380px]:w-12 min-[380px]:h-12 sm:w-13 sm:h-13 rounded-2xl flex items-center justify-center transition-all duration-200 shadow-xs',
                     'bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200',
                     'group-hover:bg-slate-100 dark:group-hover:bg-slate-700 group-hover:scale-105 active:scale-95',
                     'border border-slate-200/50 dark:border-slate-700/60'
                   )}
                 >
-                  <Icon className="w-5 h-5 stroke-[1.8] group-hover:text-[#f7a83b] transition-colors" />
+                  <Icon className="w-4.5 h-4.5 min-[380px]:w-5 min-[380px]:h-5 stroke-[1.8] group-hover:text-[#f7a83b] transition-colors" />
                 </div>
               </div>
 
-              <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 leading-tight line-clamp-1 max-w-[76px] group-hover:text-slate-900 dark:group-hover:text-white transition-colors">
+              <span className="text-[10.5px] min-[380px]:text-[11px] font-semibold text-slate-700 dark:text-slate-300 leading-tight truncate max-w-full px-0.5 group-hover:text-slate-900 dark:group-hover:text-white transition-colors">
                 {item.label}
               </span>
             </div>
