@@ -127,18 +127,30 @@ it('shows "awaiting payee" before a payee is bound, and the frozen UPI payee aft
 it('shows bank account details for a BANK payee', async () => {
   engine(order({ payeeInstruction: BANK }))
   detail()
-  await waitFor(() => expect(screen.getByText('123456789012')).toBeInTheDocument())
+  await waitFor(() => expect(screen.getByText('123456789012 / HDFC0001234')).toBeInTheDocument())
   expect(screen.getByText('HDFC0001234')).toBeInTheDocument()
-  expect(screen.getAllByText('Orbit Desk LLP').length).toBeGreaterThan(0)
+  // the payment-row value is the account, never the holder name
+  expect(screen.getAllByText('Orbit Desk LLP')).toHaveLength(1)
 })
 
-it("offers exactly the matrix action for the order's state and side", async () => {
-  // SELL/ACCEPTED -> wait: UTR submit disabled
+it('SELL/ACCEPTED offers no customer action (no submit-UTR)', async () => {
   engine(order({ side: 'SELL', status: 'ACCEPTED', payeeInstruction: UPI }))
   detail()
-  const btn = await screen.findByRole('button', { name: /submit utr/i })
-  await userEvent.type(screen.getByPlaceholderText(/429104829104/), '123456789012')
-  expect(btn).toBeDisabled()
+  await screen.findByRole('button', { name: /raise dispute/i })
+  expect(screen.queryByRole('button', { name: /submit utr/i })).toBeNull()
+})
+
+it('SELL/ACCEPTED does not render the transfer-INR panel; BUY/ACCEPTED does', async () => {
+  engine(order({ side: 'SELL', status: 'ACCEPTED', payeeInstruction: UPI }))
+  const a = detail()
+  await waitFor(() => expect(screen.getAllByText(/ACCEPTED/).length).toBeGreaterThan(0))
+  expect(screen.queryByText(/Transfer Exact INR/i)).toBeNull()
+  expect(screen.queryByRole('button', { name: /submit utr/i })).toBeNull()
+  a.qc.clear()
+  document.body.innerHTML = ''
+  engine(order({ side: 'BUY', status: 'ACCEPTED', payeeInstruction: UPI }))
+  detail()
+  expect(await screen.findByText(/Transfer Exact INR/i)).toBeInTheDocument()
 })
 
 it('BUY/PAYMENT_SUBMITTED never offers confirm-receipt', async () => {
@@ -183,7 +195,9 @@ it('opens a dispute in a disputable state', async () => {
   await waitFor(() => {
     const c = calls((p) => p === '/p2p/orders/o1/dispute')
     expect(c).toHaveLength(1)
-    expect(JSON.parse((c[0][1] as RequestInit).body as string).reason).toBeTruthy()
+    expect(JSON.parse((c[0][1] as RequestInit).body as string).reason).toBe(
+      'Dispute opened by customer from the order screen',
+    )
   })
 })
 
@@ -232,6 +246,7 @@ it('shows the engine refusal rather than a blank screen', async () => {
   await userEvent.type(await screen.findByPlaceholderText(/429104829104/), '429104829104')
   await userEvent.click(screen.getByRole('button', { name: /submit utr/i }))
   await waitFor(() => expect(screen.getByText(/ORDER_EXPIRED: order has expired/)).toBeInTheDocument())
+  expect(screen.getByText(/^Failed: ORDER_EXPIRED/)).toBeInTheDocument()
 })
 
 it('a failed order load shows the error, not a fabricated order', async () => {

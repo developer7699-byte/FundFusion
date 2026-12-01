@@ -228,6 +228,11 @@ export function OrdersList() {
 /* =========================================================================
    2. ORDER DETAIL (/customer/orders/:orderId)
    ========================================================================= */
+const payeeValue = (p: NonNullable<OrderDto['payeeInstruction']>) =>
+  p.type === 'BANK' ? `${p.accountNumber ?? ''} / ${p.ifsc ?? ''}` : (p.upiVpa ?? '')
+const payeeCopy = (p: NonNullable<OrderDto['payeeInstruction']>) =>
+  p.type === 'BANK' ? (p.accountNumber ?? '') : (p.upiVpa ?? '')
+
 export function OrderDetail() {
   const { orderId } = useParams()
   const qc = useQueryClient()
@@ -264,7 +269,7 @@ export function OrderDetail() {
   }
   const fail = (err: unknown) => {
     setActionDone(null)
-    setFormError(err instanceof Error ? err.message : 'Request failed')
+    setFormError(`Failed: ${err instanceof Error ? err.message : 'Request failed'}`)
   }
 
   const utrMut = useMutation({
@@ -287,7 +292,7 @@ export function OrderDetail() {
     onError: fail,
   })
   const disputeMut = useMutation({
-    mutationFn: () => openDispute(id, 'Payment made but escrow not released'),
+    mutationFn: () => openDispute(id, 'Dispute opened by customer from the order screen'),
     onSuccess: () => {
       setFormError(null)
       setActionDone('Escrow dispute opened with arbitrator')
@@ -308,7 +313,7 @@ export function OrderDetail() {
     payee: d?.payeeInstruction ?? null,
     timeline: d ? [{ at: d.updatedAt, status: d.status, note: '' }] : [],
   }
-  const notice = formError ?? (q.isError && !d ? q.error.message : null)
+  const notice = formError ?? (q.isError && !d ? `Failed: ${q.error.message}` : null)
 
   const handleCopy = (text: string, key = 'generic') => {
     navigator.clipboard?.writeText(text)
@@ -439,7 +444,7 @@ export function OrderDetail() {
       )}
 
       {/* 3. PAYMENT DETAILS & UTR SUBMISSION (When Escrow is locked) */}
-      {isEscrowLocked && (
+      {isEscrowLocked && d?.side === 'BUY' && (
         <div className="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 space-y-3.5 shadow-2xs">
           <div>
             <span className="text-xs font-black text-slate-900 dark:text-white block">
@@ -473,13 +478,13 @@ export function OrderDetail() {
             <div>
               <span className="text-[10px] text-slate-400 block">Merchant Verified UPI ID</span>
               <span className="text-xs font-mono font-black text-slate-900 dark:text-white">
-                {o.payee ? o.payee.upiVpa ?? o.payee.holderName : 'awaiting payee'}
+                {o.payee ? payeeValue(o.payee) : 'awaiting payee'}
               </span>
             </div>
             <button
               type="button"
               disabled={!o.payee}
-              onClick={() => o.payee && handleCopy(o.payee.upiVpa ?? o.payee.holderName, 'upi')}
+              onClick={() => o.payee && handleCopy(payeeCopy(o.payee), 'upi')}
               className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 flex items-center gap-1 cursor-pointer"
             >
               {copiedKey === 'upi' ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
