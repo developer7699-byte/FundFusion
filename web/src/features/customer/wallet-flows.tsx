@@ -1105,15 +1105,17 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
         <div className="space-y-3.5">
           {/* Step Progress Bar (Matching Reference Image 1) */}
           <div className="space-y-2 pt-0.5">
-            {/* Top 3 Capsule Indicator Bars */}
-            <div className="grid grid-cols-3 gap-2">
+            {/* Capsule Indicator Bars — BUY skips BANK (no pay-from account in v1) */}
+            <div className={cn("grid gap-2", side === 'BUY' ? "grid-cols-2" : "grid-cols-3")}>
               <div className={cn("h-1 rounded-full transition-all duration-300", step === 'AMOUNT' ? "bg-[#f7a83b]" : "bg-slate-200 dark:bg-slate-800")} />
-              <div className={cn("h-1 rounded-full transition-all duration-300", step === 'BANK' ? "bg-[#f7a83b]" : "bg-slate-200 dark:bg-slate-800")} />
+              {side !== 'BUY' && (
+                <div className={cn("h-1 rounded-full transition-all duration-300", step === 'BANK' ? "bg-[#f7a83b]" : "bg-slate-200 dark:bg-slate-800")} />
+              )}
               <div className={cn("h-1 rounded-full transition-all duration-300", step === 'CONFIRM' ? "bg-[#f7a83b]" : "bg-slate-200 dark:bg-slate-800")} />
             </div>
 
             {/* Step Titles Row */}
-            <div className="grid grid-cols-3 text-center">
+            <div className={cn("grid text-center", side === 'BUY' ? "grid-cols-2" : "grid-cols-3")}>
               <button
                 onClick={() => setStep('AMOUNT')}
                 className={cn(
@@ -1123,15 +1125,17 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
               >
                 AMOUNT
               </button>
-              <button
-                onClick={() => setStep('BANK')}
-                className={cn(
-                  "text-[10px] font-black tracking-wider transition-colors cursor-pointer",
-                  step === 'BANK' ? "text-[#f7a83b]" : "text-slate-400 dark:text-slate-500 hover:text-slate-700"
-                )}
-              >
-                BANK
-              </button>
+              {side !== 'BUY' && (
+                <button
+                  onClick={() => setStep('BANK')}
+                  className={cn(
+                    "text-[10px] font-black tracking-wider transition-colors cursor-pointer",
+                    step === 'BANK' ? "text-[#f7a83b]" : "text-slate-400 dark:text-slate-500 hover:text-slate-700"
+                  )}
+                >
+                  BANK
+                </button>
+              )}
               <button
                 onClick={() => setStep('CONFIRM')}
                 className={cn(
@@ -1241,7 +1245,7 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
               {/* Next Step Button (Matching Reference Image 1) */}
               <button
                 disabled={!isValidAmount}
-                onClick={() => setStep('BANK')}
+                onClick={() => setStep(side === 'BUY' ? 'CONFIRM' : 'BANK')}
                 className={cn(
                   'w-full rounded-2xl py-3.5 text-xs font-black flex items-center justify-center gap-2 transition-all shadow-md group relative overflow-hidden',
                   isValidAmount
@@ -1330,10 +1334,10 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
           {step === 'CONFIRM' && (
             <div className="space-y-4">
               <button
-                onClick={() => setStep('BANK')}
+                onClick={() => setStep(side === 'BUY' ? 'AMOUNT' : 'BANK')}
                 className="text-xs font-bold text-slate-500 hover:text-slate-800 flex items-center gap-1 cursor-pointer"
               >
-                <span>← Back to Bank</span>
+                <span>{side === 'BUY' ? '← Back to Amount' : '← Back to Bank'}</span>
               </button>
 
               <div className="rounded-2xl bg-white dark:bg-[#121829] border border-slate-100 dark:border-slate-800 p-4 space-y-3 shadow-sm">

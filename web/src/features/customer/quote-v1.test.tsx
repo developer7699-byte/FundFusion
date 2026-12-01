@@ -62,8 +62,8 @@ async function typeAmount(v: string) {
   return u
 }
 async function toConfirm(u: ReturnType<typeof userEvent.setup>) {
+  // BUY skips the (SELL-only, parked) BANK step: AMOUNT → CONFIRM directly.
   await u.click(screen.getByRole('button', { name: /next step/i }))
-  await u.click(screen.getByRole('button', { name: /review order/i }))
 }
 
 beforeEach(() => {
