@@ -44,7 +44,6 @@ import { useAuth } from '@/lib/auth'
 import { useTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import { useLanguage } from '@/lib/language'
-import { usePaymentMethods } from '@/lib/payment-methods'
 import { deletePaymentMethod, fetchPaymentMethods, methodDetails } from './payment-methods-adapter'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 
@@ -136,7 +135,6 @@ export function CustomerProfilePage() {
   // 1. Manage Payments (Persistent via usePaymentMethods hook)
   // List + delete are live v1 (/wallet/payment-methods). Add stays the flagged
   // client-side demo mock until the add form is approved to carry holderName.
-  const { addPaymentMethod } = usePaymentMethods()
   const qc = useQueryClient()
   const { data: paymentMethods = [] } = useQuery({
     queryKey: ['payment-methods'],
@@ -207,15 +205,9 @@ export function CustomerProfilePage() {
       showToast('Please fill in all payment method fields.')
       return
     }
-    addPaymentMethod({
-      type: newPayType,
-      label: newPayLabel.trim(),
-      details: newPayDetails.trim(),
-    })
-    setNewPayLabel('')
-    setNewPayDetails('')
-    setShowAddPayForm(false)
-    showToast('New payment method saved successfully!')
+    // v1 add needs holderName, which the approved form lacks (parked, Q4):
+    // never claim a save that did not happen.
+    showToast("Adding a payout method isn't available in this build yet.")
   }
 
   const handleDeletePayment = (id: string) => {

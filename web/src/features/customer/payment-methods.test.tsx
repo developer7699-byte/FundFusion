@@ -102,3 +102,16 @@ it('deletes a payment method via DELETE :id', async () => {
   expect(calls('DELETE')[0][0]).toBe('/wallet/payment-methods/pm-1')
   await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['payment-methods'] }))
 })
+
+it('add-submit never claims a save and makes no write', async () => {
+  engine(() => [row()])
+  await openModal()
+  await screen.findByText('Primary GPay')
+  await userEvent.click(screen.getByRole('button', { name: /add new payment method/i }))
+  await userEvent.type(screen.getByPlaceholderText('Label (e.g. Google Pay)'), 'New GPay')
+  await userEvent.type(screen.getByPlaceholderText('VPA (e.g. name@upi)'), 'x@upi')
+  await userEvent.click(screen.getByRole('button', { name: /save method/i }))
+  expect(await screen.findByText(/isn't available in this build yet/i)).toBeInTheDocument()
+  expect(screen.queryByText(/saved successfully/i)).toBeNull()
+  expect(calls('POST')).toHaveLength(0)
+})

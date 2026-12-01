@@ -248,3 +248,42 @@ it('BUY once a quote lands the header and CONFIRM summary show the real rate and
   expect(screen.getByText('₹100.88 / USDT')).toBeInTheDocument()
   expect(screen.getByText('₹10,088.50')).toBeInTheDocument()
 })
+
+it('BUY after an expiry rejection re-quotes with a new key so a second confirm can succeed', async () => {
+  const keys: string[] = []
+  const quoteIds: string[] = []
+  let n = 0
+  quoteImpl = () => quote({}, `q${++n}`)
+  confirmImpl = (b, k) => {
+    keys.push(k)
+    quoteIds.push((b as { quoteId: string }).quoteId)
+    if (keys.length === 1) throw new Error('That quote has expired. Ask for a fresh price.')
+    return { orderId: 'o1' }
+  }
+  mount(<QuoteFlow side="BUY" />)
+  const u = await typeAmount('100')
+  await waitFor(() => screen.getByText('₹10,088.50 INR'))
+  await toConfirm(u)
+  await u.click(screen.getByRole('button', { name: /confirm buy order/i }))
+  await screen.findByText(/has expired/)
+  await waitFor(() => expect(n).toBe(2))
+  await u.click(screen.getByText('Could not place order')) // dismiss
+  await waitFor(() => expect(screen.getByRole('button', { name: /confirm buy order/i })).toBeEnabled())
+  await u.click(screen.getByRole('button', { name: /confirm buy order/i }))
+  expect(await screen.findByText('ORDER PAGE')).toBeInTheDocument()
+  expect(quoteIds).toEqual(['q1', 'q2'])
+  expect(keys[1]).not.toBe(keys[0])
+})
+
+it('BUY strips a trailing dot before asking the engine for a quote', async () => {
+  const seen: string[] = []
+  quoteImpl = (b) => {
+    seen.push(b.usdtAmount)
+    return quote()
+  }
+  mount(<QuoteFlow side="BUY" />)
+  await typeAmount('100.')
+  await waitFor(() => expect(seen.length).toBeGreaterThan(0))
+  expect(seen.every((a) => a === '100' || a === '10' || a === '1')).toBe(true)
+  expect(seen).not.toContain('100.')
+})

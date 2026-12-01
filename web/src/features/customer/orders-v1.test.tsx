@@ -226,7 +226,34 @@ it.each(['COMPLETED', 'REFUNDED', 'EXPIRED'])('invalidates wallet and overview o
     const keys = spy.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey: unknown }).queryKey))
     expect(keys).toContain('["wallet"]')
     expect(keys).toContain('["overview"]')
+    expect(keys).toContain('["orders"]')
   })
+})
+
+it('a new action clears the previous failure notice', async () => {
+  let n = 0
+  engine(order({ payeeInstruction: UPI }), (p, i) => {
+    if (p === '/p2p/orders/o1/utr' && i?.method === 'POST') {
+      if (++n === 1) throw new Error('first boom')
+      return new Promise(() => {}) // second attempt stays pending
+    }
+    return undefined
+  })
+  detail()
+  const input = await screen.findByPlaceholderText(/429104829104/)
+  await userEvent.type(input, '429104829104')
+  await userEvent.click(screen.getByRole('button', { name: /submit utr/i }))
+  expect(await screen.findByText(/^Failed: first boom/)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: /submit utr/i }))
+  await waitFor(() => expect(n).toBe(2))
+  expect(screen.queryByText(/first boom/)).toBeNull()
+})
+
+it('renders the locked rate at 2dp, string-safe', async () => {
+  engine(order({ customerRate: '91.123456789012345678' }))
+  detail()
+  expect(await screen.findByText('₹91.12 / USDT')).toBeInTheDocument()
+  expect(screen.queryByText(/91\.1234/)).toBeNull()
 })
 
 it('does not invalidate wallet for a non-terminal order', async () => {

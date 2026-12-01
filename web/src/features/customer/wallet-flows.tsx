@@ -992,6 +992,8 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
   const [quote, setQuote] = useState<QuoteSnapshot | null>(null)
   const [quoteError, setQuoteError] = useState<string | null>(null)
   const quoteSeq = useRef(0)
+  // Bumped to force a fresh quote (and key) without editing the amount.
+  const [requote, setRequote] = useState(0)
   // One Idempotency-Key per quote: regenerated whenever a new quote lands,
   // stable across a retry of the same confirm.
   const keyRef = useRef<string>(newIdempotencyKey())
@@ -1005,7 +1007,8 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
     setQuoteError(null)
     if (!isValidAmount) return
     const t = setTimeout(() => {
-      createQuote({ side: 'BUY', usdtAmount: amount })
+      // "100." is accepted by the input gate; the engine only sees "100".
+      createQuote({ side: 'BUY', usdtAmount: amount.replace(/\.$/, '') })
         .then((q) => {
           if (seq !== quoteSeq.current) return
           keyRef.current = newIdempotencyKey()
@@ -1017,7 +1020,7 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
         })
     }, 250)
     return () => clearTimeout(t)
-  }, [side, amount, isValidAmount])
+  }, [side, amount, isValidAmount, requote])
 
   const confirm = useMutation({
     mutationFn: (q: QuoteSnapshot) => confirmOrder({ quoteId: q.id }, keyRef.current),
@@ -1026,6 +1029,11 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
       void qc.invalidateQueries({ queryKey: ['overview'] })
       void qc.invalidateQueries({ queryKey: ['orders'] })
       navigate(`/customer/orders/${order.orderId}`)
+    },
+    onError: (e: unknown) => {
+      // An expired quote can never confirm: fetch a fresh one (new key) so a
+      // second press recovers without editing the amount.
+      if (e instanceof Error && /expired/i.test(e.message)) setRequote((n) => n + 1)
     },
   })
   const isBroadcasting = confirm.isPending || confirm.isSuccess

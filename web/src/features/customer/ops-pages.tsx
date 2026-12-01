@@ -259,6 +259,7 @@ export function OrderDetail() {
     lastTerminal.current = status ?? null
     void qc.invalidateQueries({ queryKey: ['wallet'] })
     void qc.invalidateQueries({ queryKey: ['overview'] })
+    void qc.invalidateQueries({ queryKey: ['orders'] })
   }, [status, qc])
 
   const settle = () => {
@@ -267,6 +268,10 @@ export function OrderDetail() {
     void qc.invalidateQueries({ queryKey: ['wallet'] })
     void qc.invalidateQueries({ queryKey: ['overview'] })
   }
+  const clearNotices = () => {
+    setActionDone(null)
+    setFormError(null)
+  }
   const fail = (err: unknown) => {
     setActionDone(null)
     setFormError(`Failed: ${err instanceof Error ? err.message : 'Request failed'}`)
@@ -274,6 +279,7 @@ export function OrderDetail() {
 
   const utrMut = useMutation({
     mutationFn: (utr: string) => submitUtr(id, utr),
+    onMutate: clearNotices,
     onSuccess: () => {
       setFormError(null)
       setActionDone('UTR submitted to merchant! Waiting for bank verification.')
@@ -284,6 +290,7 @@ export function OrderDetail() {
   })
   const confirmMut = useMutation({
     mutationFn: () => confirmReceipt(id, newIdempotencyKey()),
+    onMutate: clearNotices,
     onSuccess: () => {
       setFormError(null)
       setActionDone('Receipt confirmed.')
@@ -293,6 +300,7 @@ export function OrderDetail() {
   })
   const disputeMut = useMutation({
     mutationFn: () => openDispute(id, 'Dispute opened by customer from the order screen'),
+    onMutate: clearNotices,
     onSuccess: () => {
       setFormError(null)
       setActionDone('Escrow dispute opened with arbitrator')
@@ -307,7 +315,7 @@ export function OrderDetail() {
     status: d?.status ?? '',
     usdtAmount: d ? dp2(d.usdtAmount) : '',
     inrAmount: d ? grp2(d.inrAmount) : '',
-    rate: d?.customerRate ?? '',
+    rate: d ? grp2(d.customerRate) : '',
     desk: d?.merchantUserId ?? '',
     utr: d?.utr ?? '',
     payee: d?.payeeInstruction ?? null,
