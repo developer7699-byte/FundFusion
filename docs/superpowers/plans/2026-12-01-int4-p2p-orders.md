@@ -230,7 +230,7 @@ it('keeps the cancel button visible but it shows the flagged no-op, makes no req
 
 - [ ] **Step 1 — Suite + types:** `npm run test --workspace web` green; `npm run typecheck:web` shows no errors in `orders-adapter.ts`, `payment-methods-adapter.ts`, `order-actions.ts`, `wallet-flows.tsx`, `ops-pages.tsx`, `CustomerProfilePage.tsx`.
 
-- [ ] **Step 2 — No-JS-money gate:** `grep -nE "parseFloat|Number\(|\* *rate|\* *9[0-9]|toFixed|type=\"number\"" web/src/features/customer/wallet-flows.tsx web/src/features/customer/ops-pages.tsx` shows none in `QuoteFlow` or the order screens (the parked `Outbound`/`SendFlow`/`ConvertFlow` and out-of-INT-4 code may still contain them — note, don't edit).
+- [ ] **Step 2 — No-JS-money gate:** `grep -nE "parseFloat|Number\(|\* *rate|\* *9[0-9]|toFixed|type=\"number\"" web/src/features/customer/wallet-flows.tsx web/src/features/customer/ops-pages.tsx` — confirm the **live BUY path** of `QuoteFlow` and the **order screens** use only `dp2`/`grp2` string formatting (no JS-number money). Any remaining hits must be confined to the parked mocks — the **SELL branch of `QuoteFlow`**, `ConvertFlow`, `Outbound`/`SendFlow`, and out-of-INT-4 code — which are flagged demo and intentionally untouched. Note each remaining hit's owner; do not edit the parked mocks.
 
 - [ ] **Step 3 — No prototype order paths / fallbacks:** `grep -nE "/orders/[^']*/cancel|\.catch\(\(\) => \[\]\)|\.catch\(\(\) => null\)|alert\(|useCustomerOrders" web/src/features/customer/ops-pages.tsx` shows none. `grep -n "Idempotency-Key" web/src/features/customer/orders-adapter.ts` shows it on `/p2p/orders` and `:id/confirm` only (not on quotes, utr, dispute).
 
@@ -263,16 +263,15 @@ EOF
 
 - [ ] **Step 5 — Scoped live smoke** (needs the full stack: Postgres + `dev:api`, chain configured). Run `npm run demo:seed --workspace api` — it creates a customer and a merchant, **enrols an authenticator on both** (money gate), opens the merchant's desk, funds both from the faucet, and prints both emails, the fixed sign-in code, and each authenticator secret. **The seed binds no payment methods**, so the smoke adds them. The customer half cannot finish click-through alone — a merchant must accept — so drive the merchant side by curl until INT-5.
 
-  **Primary path — SELL** (the merchant is the payer and needs no payee; only the customer, as receiver, needs one, which the Task-2 UI now adds):
-  1. Sign in as the seeded customer → pass the authenticator gate (TOTP from the printed secret). In Profile → payment methods, **add a UPI/bank payout method** (Task 2 UI). Without it, SELL's payee bind returns 422 (Review Focus #4) — confirm the UI blocks with an "add a payout method" prompt *before* you add one.
-  2. Sell: quote (one platform price, both sides of the snapshot, countdown) → confirm. Order → `AWAITING_MERCHANT`; dashboard `['wallet']` available **drops by the sold USDT** (SELL confirm locks 100 USDT, PRD §6.3).
-  3. As the seeded merchant, by curl: `POST /api/v1/auth/login` + `/login/verify` (fixed code) → bearer; then `POST /api/v1/p2p/orders/:id/accept` with an `Idempotency-Key` header. Order → `ACCEPTED`.
-  4. Merchant submits the UTR by curl: `POST /api/v1/p2p/orders/:id/utr` `{ "utr": "UTR123" }` (no idempotency header). Order → `PAYMENT_SUBMITTED`; the customer detail now offers **confirm receipt** and shows the bound payee instruction.
-  5. Customer clicks **confirm receipt** (UI; sends an `Idempotency-Key`). Order → `COMPLETED`; the settlement journal posts (customer's locked USDT leaves, merchant credited less the platform cut).
+  **Primary path — BUY** (SELL is parked under the freeze — its screen has no live controls — so BUY is the only end-to-end UI path in INT-4). The merchant needs a payee or a BUY order never appears in its feed (`order-feed` skips BUY when `!merchantHasPayee`), so add the merchant's payee by curl first.
+  1. As the seeded merchant, by curl: `POST /api/v1/auth/login` + `/login/verify` (fixed code) → bearer; then `POST /api/v1/wallet/payment-methods` once (so the merchant has a payee for the BUY feed).
+  2. Sign in as the seeded customer (UI) → pass the authenticator gate (TOTP from the printed secret). Buy: quote (one platform price shown, both sides of the snapshot, badge shows the real rate — never the `—` placeholder once a quote lands) → confirm. **BUY confirm makes no customer ledger movement** (PRD §6.4) — assert the available balance is unchanged. Order → `AWAITING_MERCHANT`.
+  3. As the merchant, by curl: `POST /api/v1/p2p/orders/:id/accept` with an `Idempotency-Key` header. Order → `ACCEPTED`; the customer detail now offers **submit UTR** (customer is the payer on BUY) and shows the bound merchant payee — verify a BANK payee shows account number / IFSC (not the holder name) and a UPI payee shows the VPA.
+  4. Customer clicks **submit UTR** (UI). Order → `PAYMENT_SUBMITTED`.
+  5. As the merchant, by curl: `POST /api/v1/p2p/orders/:id/confirm` with an `Idempotency-Key`. Order → `COMPLETED`; settlement journal posts — customer USDT **credited**, dashboard `['wallet']` refreshes.
+  6. Throughout, confirm order detail **never** offered cancel as a real action (the button is a flagged no-op) and **never** offered the other side's action; a forced error (e.g. a stale/expired action) renders with the **"Failed:"** prefix, not as a green success. Record the result.
 
-  **BUY variant** (optional, needs one extra curl): the merchant needs a payee or the BUY order never appears in its feed (`order-feed` skips BUY when `!merchantHasPayee`). As the merchant, curl `POST /api/v1/wallet/payment-methods` once, then: customer Buy → confirm (**no customer ledger movement**, PRD §6.4 — assert the available balance is unchanged) → `AWAITING_MERCHANT` → merchant accept (curl) → customer **submit UTR** (UI) → `PAYMENT_SUBMITTED` → merchant confirm receipt (curl) → `COMPLETED`, customer USDT credited.
-
-  6. Throughout, confirm order detail **never** offered cancel and **never** offered the other side's action. Record the result. **Full merchant-side click-through waits for INT-5.**
+  **SELL / full merchant-side click-through wait for later milestones** — SELL needs the client to approve building its screen (Q4), and the merchant desk is INT-5. Do not attempt a SELL UI smoke; its controls are parked.
 
 ---
 
