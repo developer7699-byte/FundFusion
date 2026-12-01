@@ -1037,7 +1037,7 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
     },
   })
   const isBroadcasting = confirm.isPending || confirm.isSuccess
-  const surfaceError = confirm.error?.message ?? null
+  const surfaceError = (confirm.error as Error | null)?.message ?? null
 
   // Bank / UPI form state inside modal
   const [selectedMethodType, setSelectedMethodType] = useState<'BANK' | 'UPI' | null>(null)
