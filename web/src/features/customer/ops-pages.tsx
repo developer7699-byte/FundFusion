@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   CheckCircle2,
@@ -50,7 +50,17 @@ import { cn } from '@/lib/utils'
 import { BackButton } from '@/components/ui/BackButton'
 import { useNotifications } from '@/lib/notifications'
 import { useAdminStore } from '@/lib/admin-store'
-import { useCustomerOrders, useMerchantStore, type CustomerOrder } from '@/lib/merchant-store'
+import { newIdempotencyKey } from '@/lib/idempotency'
+import {
+  confirmReceipt,
+  fetchOrder,
+  fetchOrders,
+  openDispute,
+  submitUtr,
+  type OrderDetail as OrderDto,
+} from './orders-adapter'
+import { canDispute, customerAction, isTerminal } from './order-actions'
+import { dp2, grp2 } from './wallet-adapter'
 
 type Order = {
   id: string
@@ -69,68 +79,19 @@ type Order = {
    ========================================================================= */
 export function OrdersList() {
   const [activeFilter, setActiveFilter] = useState<'ALL' | 'P2P' | 'UPI' | 'UTILITIES'>('ALL')
-  const { orders: localCustomerOrders } = useCustomerOrders()
-  const q = useQuery({ queryKey: ['orders'], queryFn: () => api<Order[]>('/orders').catch(() => []) })
+  const q = useQuery({ queryKey: ['orders'], queryFn: fetchOrders })
 
-  // Mock demo orders if none exist
-  const mockOrders: Order[] = [
-    {
-      id: 'ord-89201',
-      kind: 'BUY_USDT',
-      status: 'ESCROW_LOCKED',
-      usdtAmount: '50.00',
-      inrAmount: '4575.00',
-      beneficiary: 'FundFusionEscrow_Fast',
-      upiId: 'merchant.fundfusion@okaxis',
-      timeline: [
-        { at: '14:20', status: 'CREATED', note: 'Order matched with verified merchant' },
-        { at: '14:21', status: 'ESCROW_LOCKED', note: '50.00 USDT held safely in smart escrow' },
-      ],
-    },
-    {
-      id: 'ord-88319',
-      kind: 'UPI_PAY',
-      status: 'COMPLETED',
-      usdtAmount: '3.82',
-      inrAmount: '350.00',
-      beneficiary: 'Starbucks Coffee',
-      upiId: 'starbucks@icici',
-      utr: 'UTR993810294821',
-      timeline: [
-        { at: 'Yesterday', status: 'COMPLETED', note: 'Merchant confirmed UPI receipt' },
-      ],
-    },
-    {
-      id: 'ord-87102',
-      kind: 'GIFT_CARD',
-      status: 'COMPLETED',
-      usdtAmount: '10.92',
-      inrAmount: '1000.00',
-      beneficiary: 'Amazon Pay Gift Voucher',
-      utr: 'VCH-AMZN-8921-901',
-      timeline: [
-        { at: 'Nov 10', status: 'COMPLETED', note: 'Voucher code delivered to vault' },
-      ],
-    },
-    {
-      id: 'ord-86004',
-      kind: 'UTILITY_BILL',
-      status: 'COMPLETED',
-      usdtAmount: '15.84',
-      inrAmount: '1450.00',
-      beneficiary: 'BESCOM Electricity Bill',
-      timeline: [
-        { at: 'Nov 08', status: 'COMPLETED', note: 'BBPS biller settled at zero fee' },
-      ],
-    },
-  ]
-
-  const baseOrders = (q.data && q.data.length > 0) ? q.data : mockOrders
-  // Merge live customer orders with base orders so newly broadcasted orders appear right at top
-  const orders: Order[] = [
-    ...(localCustomerOrders as Order[]),
-    ...baseOrders.filter((bo) => !localCustomerOrders.some((lo) => lo.id === bo.id)),
-  ]
+  // The customer's own orders only: the feed also returns merchant-side rows.
+  const orders: Order[] = (q.data ?? [])
+    .filter((d) => d.role === 'CUSTOMER')
+    .map((d) => ({
+      id: d.orderId,
+      kind: d.side === 'BUY' ? 'BUY_USDT' : 'SELL_USDT',
+      status: d.status,
+      usdtAmount: dp2(d.usdtAmount),
+      inrAmount: grp2(d.inrAmount),
+      timeline: [],
+    }))
 
   const filteredOrders = orders.filter((o) => {
     if (activeFilter === 'ALL') return true
@@ -187,7 +148,7 @@ export function OrdersList() {
       <div className="space-y-2.5">
         {filteredOrders.map((o) => {
           const isCompleted = o.status === 'COMPLETED'
-          const isLocked = o.status === 'ESCROW_LOCKED' || o.status === 'PENDING'
+          const isLocked = o.status === 'ACCEPTED'
 
           return (
             <Link
@@ -240,18 +201,18 @@ export function OrdersList() {
                   <span
                     className={cn(
                       'text-[9px] font-black px-1.5 py-0.2 rounded-full inline-block mt-0.5',
-                      o.status === 'AVAILABLE'
+                      o.status === 'AWAITING_MERCHANT'
                         ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 animate-pulse'
                         : isCompleted
                         ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                        : o.status === 'UTR_SUBMITTED'
+                        : o.status === 'PAYMENT_SUBMITTED'
                         ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
                         : isLocked
                         ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
                         : 'bg-slate-100 text-slate-500'
                     )}
                   >
-                    {o.status === 'AVAILABLE' ? '📡 BROADCASTING' : o.status.replace('_', ' ')}
+                    {o.status === 'AWAITING_MERCHANT' ? '📡 BROADCASTING' : o.status.replace('_', ' ')}
                   </span>
                 </div>
                 <ChevronRight className="w-4 h-4 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
@@ -274,33 +235,80 @@ export function OrderDetail() {
   const [actionDone, setActionDone] = useState<string | null>(null)
   const [utrInput, setUtrInput] = useState('')
 
-  const { getOrder, submitCustomerUtr, cancelOrder } = useCustomerOrders()
-  const { acceptOrder: merchantAcceptOrder, releaseEscrow: merchantReleaseEscrow } = useMerchantStore()
-
-  const liveOrder = getOrder(orderId || '')
+  const [formError, setFormError] = useState<string | null>(null)
+  const id = orderId ?? ''
 
   const q = useQuery({
-    queryKey: ['order', orderId],
-    queryFn: () => api<Order>(`/orders/${orderId}`).catch(() => null),
+    queryKey: ['order', id],
+    queryFn: () => fetchOrder(id),
+    refetchInterval: (query) => (isTerminal(query.state.data?.status) ? false : 4000),
   })
+  const d: OrderDto | undefined = q.data
+  const action = d ? customerAction(d) : 'WAIT'
 
-  const fallbackOrder: Order = {
-    id: orderId || 'ord-89201',
-    kind: 'BUY_USDT',
-    status: 'ESCROW_LOCKED',
-    usdtAmount: '50.00',
-    inrAmount: '4575.00',
-    beneficiary: 'Orbit Desk LLP',
-    upiId: 'orbitdesk@okaxis',
-    utr: 'UTR99482019482',
-    timeline: [
-      { at: '14:20', status: 'CREATED', note: 'Order broadcasted to verified merchants' },
-      { at: '14:21', status: 'ESCROW_LOCKED', note: '50.00 USDT locked in smart escrow' },
-      { at: '14:22', status: 'AWAITING_PAYMENT', note: 'Transfer ₹4,575.00 to merchant UPI' },
-    ],
+  // Funds move on a terminal transition (release, refund, expiry): refresh balances.
+  const status = d?.status
+  const lastTerminal = useRef<string | null>(null)
+  useEffect(() => {
+    if (!isTerminal(status) || lastTerminal.current === status) return
+    lastTerminal.current = status ?? null
+    void qc.invalidateQueries({ queryKey: ['wallet'] })
+    void qc.invalidateQueries({ queryKey: ['overview'] })
+  }, [status, qc])
+
+  const settle = () => {
+    void qc.invalidateQueries({ queryKey: ['order', id] })
+    void qc.invalidateQueries({ queryKey: ['orders'] })
+    void qc.invalidateQueries({ queryKey: ['wallet'] })
+    void qc.invalidateQueries({ queryKey: ['overview'] })
+  }
+  const fail = (err: unknown) => {
+    setActionDone(null)
+    setFormError(err instanceof Error ? err.message : 'Request failed')
   }
 
-  const o: any = liveOrder || q.data || fallbackOrder
+  const utrMut = useMutation({
+    mutationFn: (utr: string) => submitUtr(id, utr),
+    onSuccess: () => {
+      setFormError(null)
+      setActionDone('UTR submitted to merchant! Waiting for bank verification.')
+      setUtrInput('')
+      settle()
+    },
+    onError: fail,
+  })
+  const confirmMut = useMutation({
+    mutationFn: () => confirmReceipt(id, newIdempotencyKey()),
+    onSuccess: () => {
+      setFormError(null)
+      setActionDone('Receipt confirmed.')
+      settle()
+    },
+    onError: fail,
+  })
+  const disputeMut = useMutation({
+    mutationFn: () => openDispute(id, 'Payment made but escrow not released'),
+    onSuccess: () => {
+      setFormError(null)
+      setActionDone('Escrow dispute opened with arbitrator')
+      settle()
+    },
+    onError: fail,
+  })
+
+  // The approved prototype mapped onto the v1 states.
+  const o = {
+    id,
+    status: d?.status ?? '',
+    usdtAmount: d ? dp2(d.usdtAmount) : '',
+    inrAmount: d ? grp2(d.inrAmount) : '',
+    rate: d?.customerRate ?? '',
+    desk: d?.merchantUserId ?? '',
+    utr: d?.utr ?? '',
+    payee: d?.payeeInstruction ?? null,
+    timeline: d ? [{ at: d.updatedAt, status: d.status, note: '' }] : [],
+  }
+  const notice = formError ?? (q.isError && !d ? q.error.message : null)
 
   const handleCopy = (text: string, key = 'generic') => {
     navigator.clipboard?.writeText(text)
@@ -309,26 +317,21 @@ export function OrderDetail() {
   }
 
   const handleSubmitUtr = () => {
-    if (!utrInput.trim()) return
-    submitCustomerUtr(o.id, utrInput.trim())
-    setActionDone('UTR submitted to merchant! Waiting for bank verification.')
-    setUtrInput('')
+    if (!utrInput.trim() || action !== 'SUBMIT_UTR') return
+    utrMut.mutate(utrInput.trim())
   }
 
+  // v1 has no cancel transition: an unmatched order expires on its own.
   const handleCancelBroadcast = () => {
-    const ok = cancelOrder(o.id)
-    if (ok) {
-      setActionDone('Order broadcast request cancelled.')
-    } else {
-      alert('Cannot cancel: Order has already been accepted by a merchant desk.')
-    }
+    setActionDone(null)
+    setFormError("Cancel isn't available - an unmatched order expires automatically.")
   }
 
-  const isBroadcasting = o.status === 'AVAILABLE'
-  const isEscrowLocked = o.status === 'ESCROW_LOCKED' || o.status === 'AWAITING_PAYMENT'
-  const isUtrSubmitted = o.status === 'UTR_SUBMITTED'
+  const isBroadcasting = o.status === 'AWAITING_MERCHANT'
+  const isEscrowLocked = o.status === 'ACCEPTED'
+  const isUtrSubmitted = o.status === 'PAYMENT_SUBMITTED'
   const isCompleted = o.status === 'COMPLETED'
-  const isCancelled = o.status === 'CANCELLED'
+  const isCancelled = o.status === 'EXPIRED' || o.status === 'REFUNDED'
 
   return (
     <div className="space-y-4 max-w-lg mx-auto w-full pb-4">
@@ -392,8 +395,8 @@ export function OrderDetail() {
             </button>
             <button
               type="button"
-              onClick={() => merchantAcceptOrder(o.id, 'Orbit Desk LLP')}
-              className="py-2 px-4 rounded-xl text-xs font-black bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 shadow-md shadow-amber-400/20 cursor-pointer flex items-center gap-1.5"
+              disabled
+              className="py-2 px-4 rounded-xl text-xs font-black bg-[#f7a83b] hover:bg-[#f59e26] disabled:opacity-40 text-slate-950 shadow-md shadow-amber-400/20 cursor-pointer flex items-center gap-1.5"
             >
               <span>⚡ Accept as 'Orbit Desk LLP'</span>
             </button>
@@ -424,12 +427,12 @@ export function OrderDetail() {
             <div>
               <span className="text-[10px] text-slate-400 block">Accepted By Desk</span>
               <span className="font-bold text-white truncate block">
-                {o.beneficiary || o.acceptedByDesk || 'Orbit Desk LLP'}
+                {o.desk || '—'}
               </span>
             </div>
             <div>
               <span className="text-[10px] text-slate-400 block">Locked Exchange Rate</span>
-              <span className="font-bold font-mono text-amber-300">₹{o.rate || '91.50'} / USDT</span>
+              <span className="font-bold font-mono text-amber-300">₹{o.rate || '—'} / USDT</span>
             </div>
           </div>
         </div>
@@ -470,12 +473,13 @@ export function OrderDetail() {
             <div>
               <span className="text-[10px] text-slate-400 block">Merchant Verified UPI ID</span>
               <span className="text-xs font-mono font-black text-slate-900 dark:text-white">
-                {o.upiId || 'orbitdesk@okaxis'}
+                {o.payee ? o.payee.upiVpa ?? o.payee.holderName : 'awaiting payee'}
               </span>
             </div>
             <button
               type="button"
-              onClick={() => handleCopy(o.upiId || 'orbitdesk@okaxis', 'upi')}
+              disabled={!o.payee}
+              onClick={() => o.payee && handleCopy(o.payee.upiVpa ?? o.payee.holderName, 'upi')}
               className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 flex items-center gap-1 cursor-pointer"
             >
               {copiedKey === 'upi' ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
@@ -484,20 +488,20 @@ export function OrderDetail() {
           </div>
 
           {/* Optional Bank Details if present */}
-          {o.bankDetails && (
+          {o.payee?.type === 'BANK' && (
             <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800 space-y-1.5 text-xs">
               <span className="text-[10px] text-slate-400 font-bold block uppercase">Merchant Bank Account</span>
               <div className="flex justify-between">
                 <span className="text-slate-500">A/C Number:</span>
-                <span className="font-mono font-bold">{o.bankDetails.accountNumber}</span>
+                <span className="font-mono font-bold">{o.payee.accountNumber}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">IFSC:</span>
-                <span className="font-mono font-bold">{o.bankDetails.ifsc}</span>
+                <span className="font-mono font-bold">{o.payee.ifsc}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">A/C Holder:</span>
-                <span className="font-bold">{o.bankDetails.holderName}</span>
+                <span className="font-bold">{o.payee.holderName}</span>
               </div>
             </div>
           )}
@@ -517,7 +521,7 @@ export function OrderDetail() {
               />
               <button
                 type="button"
-                disabled={!utrInput.trim()}
+                disabled={!utrInput.trim() || action !== 'SUBMIT_UTR' || utrMut.isPending}
                 onClick={handleSubmitUtr}
                 className="px-4 py-2 rounded-xl bg-[#f7a83b] hover:bg-[#f59e26] disabled:opacity-40 text-slate-950 font-black text-xs shadow-md shadow-amber-400/20 active:scale-95 transition-all cursor-pointer shrink-0"
               >
@@ -538,7 +542,7 @@ export function OrderDetail() {
                 UTR Submitted: {o.utr}
               </h3>
               <p className="text-[11px] text-blue-800/90 dark:text-blue-300/80 leading-relaxed">
-                Merchant <strong>{o.beneficiary || 'Orbit Desk LLP'}</strong> has been alerted to verify the INR receipt in their banking app. Escrow will release automatically upon confirmation.
+                Merchant <strong>{o.desk || '—'}</strong> has been alerted to verify the INR receipt in their banking app. Escrow will release automatically upon confirmation.
               </p>
             </div>
           </div>
@@ -548,8 +552,9 @@ export function OrderDetail() {
             <span className="text-[10px] text-blue-700 dark:text-blue-300 font-medium">Demo Testing Shortcut:</span>
             <button
               type="button"
-              onClick={() => merchantReleaseEscrow(o.id)}
-              className="py-1.5 px-3 rounded-lg text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs cursor-pointer flex items-center gap-1"
+              disabled={action !== 'CONFIRM_RECEIPT' || confirmMut.isPending}
+              onClick={() => confirmMut.mutate()}
+              className="py-1.5 px-3 rounded-lg text-xs font-black bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white shadow-xs cursor-pointer flex items-center gap-1"
             >
               <span>⚡ Simulate Merchant Release</span>
             </button>
@@ -599,40 +604,32 @@ export function OrderDetail() {
 
       {/* Actions */}
       <div className="space-y-2 pt-1">
-        {actionDone && (
+        {actionDone && !notice && (
           <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-bold flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4" />
             <span>{actionDone}</span>
+          </div>
+        )}
+        {notice && (
+          <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-bold flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4" />
+            <span>{notice}</span>
           </div>
         )}
 
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
-            onClick={async () => {
-              try {
-                await api(`/orders/${o.id}/cancel`, { method: 'POST' })
-                void qc.invalidateQueries()
-              } catch {}
-              setActionDone('Order cancellation requested')
-            }}
+            onClick={handleCancelBroadcast}
             className="py-2.5 px-3 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 cursor-pointer text-center"
           >
             Cancel Order
           </button>
           <button
             type="button"
-            onClick={async () => {
-              try {
-                await api(`/orders/${o.id}/dispute`, {
-                  method: 'POST',
-                  body: JSON.stringify({ reason: 'Payment made but escrow not released' }),
-                })
-                void qc.invalidateQueries()
-              } catch {}
-              setActionDone('Escrow dispute opened with arbitrator')
-            }}
-            className="py-2.5 px-3 rounded-xl text-xs font-bold bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 hover:bg-rose-100 border border-rose-200/60 dark:border-rose-900/40 cursor-pointer text-center"
+            disabled={!d || !canDispute(d) || disputeMut.isPending}
+            onClick={() => disputeMut.mutate()}
+            className="py-2.5 px-3 rounded-xl text-xs font-bold bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 hover:bg-rose-100 disabled:opacity-40 border border-rose-200/60 dark:border-rose-900/40 cursor-pointer text-center"
           >
             Raise Dispute
           </button>
