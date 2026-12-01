@@ -119,36 +119,39 @@ it('adds no new form inputs — holderName/IFSC/Set-default absent', ...)     //
 
 ## Task 3: QuoteFlow — one-price buy/sell on v1, CONVERT split out
 
+> **UI-freeze scope cut (found in implementation, ruled 2026-12-01):** the approved QuoteFlow's **SELL** branch has no amount input, no quote display and no confirm button — only a payment-methods UI. Wiring SELL to v1 would mean inventing those controls, which the freeze forbids. So **only BUY goes live in INT-4; SELL stays a flagged mock like CONVERT** until the client approves building the SELL screen (Task 5 Q). BUY's CONFIRM step also has no error slot and no countdown/refresh; rather than add elements, BUY **reuses the existing post-confirm "broadcast notice" surface** (`isBroadcasting`/`broadcastedId`) to render the real outcome or the engine error.
+
 **Files:**
-- Modify: `web/src/features/customer/wallet-flows.tsx` — `QuoteFlow({ side })` (currently handles `'BUY' | 'SELL' | 'CONVERT'`). Narrow its prop to `'BUY' | 'SELL'` and split the CONVERT branch into its own `ConvertFlow` left as a flagged mock; **do not** make CONVERT call v1. BUY/SELL go live. Remove the client money math (`parseFloat(amount) * 99.11`, `* 91.5`, `.toLocaleString(...)` on money, `type="number"` at ~line 1141).
-- Modify: `web/src/App.tsx:163` — the `<Route path="convert" element={<QuoteFlow side="CONVERT" />} />` must change to `<ConvertFlow />`, or the narrowed prop fails typecheck. (Buy/sell routes at 161–162 stay.)
-- Test: `web/src/features/customer/quote-v1.test.tsx` (new; mirror `withdraw.test.tsx` harness — `vi.mock('@/lib/api')`, `QueryClientProvider` + `MemoryRouter`).
+- Modify: `web/src/features/customer/wallet-flows.tsx` — wire **BUY only**. Split the CONVERT branch into its own `ConvertFlow` (flagged mock, same markup, not wired). Leave the **SELL** branch exactly as-is (flagged mock — do not wire, do not add controls). `QuoteFlow`'s prop stays `'BUY' | 'SELL' | 'CONVERT'` only if SELL/CONVERT still route through it as mocks; if you extract CONVERT, keep SELL's mock path intact. Remove BUY's client money math (`parseFloat(amount) * 99.11`, `* 91.5`, `.toLocaleString(...)` on money, `type="number"`) — replace with the quote's values via a **string-safe** grouping formatter (group the integer-part substring; never `Number()`/`parseFloat` a money string). Amount input → `type="text" inputMode="decimal"`.
+- Modify: `web/src/App.tsx:163` — the convert route renders `<ConvertFlow />` if you extracted it. Buy/sell routes stay.
+- Test: `web/src/features/customer/quote-v1.test.tsx` (new, **BUY-scoped**; mirror `withdraw.test.tsx` harness — `vi.mock('@/lib/api')`, `QueryClientProvider` + `MemoryRouter`).
 
 **Interfaces:**
 - Consumes: `createQuote`, `confirmOrder` (Task 1); `newIdempotencyKey()` (INT-3b); `fetchWallet`/`dp2` (INT-2 adapter). (No `fetchPaymentMethods` — no payee picker under the freeze.)
 
 - [ ] **Step 1: Write the failing tests** (`quote-v1.test.tsx`)
-  - `shows one platform price from the quote, no dealer list` — `POST /p2p/quotes` → snapshot; assert `customerRate` renders via `dp2` and there is **no** list of merchants/dealers and no per-dealer rate control.
-  - `shows both sides of the snapshot before confirming` — assert the USDT amount, the INR amount, the rate and the fee from the returned quote all render before any confirm.      // master-plan Task 6
-  - `confirms with quoteId and a fresh Idempotency-Key` — stub `confirmOrder`; select BUY, amount `100`, confirm; assert `confirmOrder` called once with `({ quoteId }, <nonempty key>)`.
-  - `disables confirm while pending so a double click sends one order` — `confirmOrder` pending; click twice; exactly one call.              // Review Focus (double-submit)
-  - `regenerates the key for a new quote` — confirm once (key A, but reject it), re-quote (amount changed), confirm → key B ≠ A.          // Review Focus #5
-  - `renders money only through dp2, never a JS number` — set the quote INR to `10088.50`; assert `10,088.50` renders and that changing the mock to `12` yields `12.00` (no static literal, no `* rate`).   // Review Focus #3
-  - `a SELL with no default payment method surfaces the engine's refusal in the EXISTING error area, adding no element` — `confirmOrder` rejects with the engine's 422 message; assert that text renders in the screen's existing error slot and that no new "add a payout method" control was introduced (UI freeze).  // Review Focus #4
-  - `SELL confirm omits paymentMethodId so the engine uses the customer's default` — assert `confirmOrder` called with `{ quoteId }` and no `paymentMethodId` (the approved QuoteFlow has no payee picker; adding one is a frozen visible change).
-  - `surfaces the engine error on a failed quote/confirm` — `createQuote` rejects `Error('The smallest order is …')`; assert that text renders.
-  - `offers a re-quote once the quote expires` — advance past `expiresAt` (fake timers); assert confirm is disabled and a "refresh quote" control appears that calls `createQuote` again.
-  - `on confirm success it invalidates wallet and routes to the order` — assert `['wallet']` + `['overview']` invalidated and navigation to `/customer/orders/:id`.   // Review Focus #2
+  - `BUY shows one platform price from the quote, no dealer list` — `POST /p2p/quotes` → snapshot; assert `customerRate` renders via the string-safe formatter and there is **no** list of merchants/dealers and no per-dealer rate control.
+  - `BUY shows both sides of the snapshot before confirming` — assert the USDT amount, the INR amount, the rate and the fee from the returned quote all render before any confirm.      // master-plan Task 6
+  - `BUY confirms with quoteId and a fresh Idempotency-Key` — stub `confirmOrder`; amount `100`, confirm; assert `confirmOrder` called once with `({ quoteId }, <nonempty key>)`.
+  - `BUY disables confirm while pending so a double click sends one order` — `confirmOrder` pending; click twice; exactly one call.              // Review Focus (double-submit)
+  - `BUY regenerates the key for a new quote` — confirm once (key A, but reject it), re-quote (amount changed), confirm → key B ≠ A.          // Review Focus #5
+  - `BUY renders money only through the string-safe formatter, never a JS number` — set the quote INR to `10088.50`; assert the approved en-IN grouped form (e.g. `10,088.50`) renders and that changing the mock to `12` yields `12.00` (no static literal, no `* rate`, no `Number()`/`parseFloat` on money).   // Review Focus #3
+  - `BUY surfaces the engine error in the reused post-confirm surface, adding no element` — `confirmOrder` (or `createQuote`) rejects `Error('The smallest order is …')`; assert that text renders in the existing broadcast-notice surface and that no `Broadcasted` fabrication appears.  // honest-error
+  - `a stale quote at confirm surfaces the engine expiry error in the reused surface (no refresh control)` — let the quote expire, confirm; `confirmOrder` rejects the engine quote-expired message; assert it renders in the reused surface and no new "refresh quote" control was added.
+  - `BUY on confirm success invalidates wallet and routes to the order` — assert `['wallet']` + `['overview']` + `['orders']` invalidated and navigation to `/customer/orders/:id`; no `Broadcasted` fabrication.   // Review Focus #2
+  - `SELL stays a flagged mock — makes no v1 call and invents no controls` — render SELL; assert `createQuote`/`confirmOrder` are **not** called and the SELL branch renders its existing mock markup unchanged.
+  - `CONVERT stays a flagged mock (ConvertFlow) — makes no v1 call` — render the convert route; assert no v1 call.
 
 - [ ] **Step 2: Run, verify fail.** Run: `cd web && npx vitest run src/features/customer/quote-v1.test.tsx`
 
-- [ ] **Step 3: Implement**
+- [ ] **Step 3: Implement (BUY only)**
   - Amount input `type="text" inputMode="decimal"`, accept `/^\d*\.?\d*$/`; **no** JS-number comparison against balance — let the engine reject size limits/insufficient funds and show its message.
-  - Quote: a `useMutation`/debounced `createQuote({ side, usdtAmount })` (quantity typed in USDT; if the UI collects INR instead, send `inrAmount` — exactly one). Render the returned snapshot (`usdtAmount`, `inrAmount`, `customerRate`, `platformFeeUsdt`) via `dp2`, plus a countdown to `expiresAt`. When `expiresAt` passes, disable confirm and show a "refresh quote" control that re-runs `createQuote` (which regenerates the idempotency key — see below).
+  - String-safe money display: a formatter that reproduces the approved en-IN grouped look (e.g. `10,088.50`) from a decimal **string** — split on `.`, group the integer-part substring, keep 2 dp — **without** `Number()`/`parseFloat` on the money (18-dp USDT must not round-trip through a float). Use it everywhere BUY previously used client math.
+  - Quote: a `useMutation`/debounced `createQuote({ side: 'BUY', usdtAmount })` (quantity typed in USDT; if the UI collects INR, send `inrAmount` — exactly one). Render the returned snapshot (`usdtAmount`, `inrAmount`, `customerRate`, `platformFeeUsdt`) via the formatter. **No countdown or refresh control** (frozen): keep the debounced quote fresh; a stale quote at confirm just surfaces the engine's expiry error in the reused surface (below).
   - Idempotency key: a `useRef<string>` seeded from `newIdempotencyKey()`, regenerated whenever a **new quote** is created (so a key never outlives its quote); stable across a retry of the same confirm.
-  - Confirm: `useMutation` → `confirmOrder({ quoteId }, keyRef.current)` (omit `paymentMethodId` — see SELL note); button `disabled={mutation.isPending || !quote || expired}`. On success `invalidateQueries({ queryKey: ['wallet'] })` + `['overview']` + `['orders']`, then navigate to `/customer/orders/${order.orderId}`. On error render `mutation.error.message` in the screen's existing error slot.
-  - SELL payee (**UI visual freeze**): the approved QuoteFlow has **no payee picker**, and adding one is a frozen visible change. So SELL confirm omits `paymentMethodId`; the engine uses the customer's default payout method. A fresh customer has none (ADD is mock-blocked, Task 2 / Q4), so the engine returns its 422 "no payment method" — render that message in the existing error slot, no fabricated success, no new element. SELL is thus **UI-blocked-flagged** until the client resolves the holderName form question; BUY is unaffected and completes fully.
-  - CONVERT: moved to `ConvertFlow`, untouched mock, clearly Demo-marked; `QuoteFlow` now only accepts `'BUY' | 'SELL'`.
+  - Confirm: `useMutation` → `confirmOrder({ quoteId }, keyRef.current)` (no `paymentMethodId` — BUY needs none); button `disabled={mutation.isPending || !quote}`. **Reuse the existing post-confirm "broadcast notice" surface** (`isBroadcasting`/`broadcastedId`) — do not add an error element: on success `invalidateQueries({ queryKey: ['wallet'] })` + `['overview']` + `['orders']`, then navigate to `/customer/orders/${order.orderId}`; on error render `mutation.error.message` in that same surface. Remove the mock "Broadcasted!" fabrication.
+  - **SELL: leave as the existing flagged mock — do not wire, do not add an amount input or confirm control** (the approved SELL branch lacks them; adding them is a frozen visible change). SELL going live needs a client waiver (Task 5 Q). 
+  - **CONVERT:** extract its branch to `ConvertFlow` (untouched mock, Demo-marked, same markup); update `App.tsx:163` to render it. Do not wire to v1.
 
 - [ ] **Step 4: Run, verify pass.**
 
@@ -245,9 +248,9 @@ round({ id:'int4-1', title:'INT-4 p2p orders', settled:false, qs:[
   { id:'Q3', t:'AWAITING_MERCHANT counterparty view', ctx:'While AWAITING_MERCHANT the customer waits for a merchant to accept. Full click-through needs INT-5 (merchant desk). The customer screen is read-only here.',
     o:['Read-only "finding a merchant" waiting view that polls order detail; completion actions appear once ACCEPTED','Hide the order until a merchant accepts','Simulate an auto-accept in the UI'],
     r:0, why:'Honest: the customer genuinely waits. Polling reflects the real state; no UI simulation of a merchant. Merchant accept arrives in INT-5.' },
-  { id:'Q4', t:'Add-payment form vs engine DTO (SELL blocker)', ctx:'UI visual freeze: the approved add-payment form collects only type/label/one combined details field. The v1 add-DTO requires holderName (+ structured accountNumber/ifsc for BANK). So a customer cannot create a v1 payout method through the frozen form, and SELL (which needs a bound payee, PRD §6.3) is UI-blocked. GET-list + DELETE are wired; ADD stays mock/flagged.',
-    o:['Keep SELL UI-blocked-flagged; payees added out-of-band (admin/support); revisit the form in a later milestone','Approve adding holderName + split bank fields (accountNumber/ifsc) to the approved design now — a visible UI change the client must sign off','Drop SELL from v1 entirely'],
-    r:0, why:'Honoring the visual freeze: no field added without client sign-off. Raising the gap, not inventing a holderName or faking the add. BUY is unaffected; SELL unblocks the moment the client picks option 2.' }
+  { id:'Q4', t:'SELL screen under UI freeze (SELL parked)', ctx:'Two freeze blockers on SELL. (1) The approved SELL branch of QuoteFlow has no amount input, no quote display and no confirm button — only a payment-methods UI; wiring SELL to v1 means inventing those controls. (2) Even the add-payment form lacks holderName, which the v1 add-DTO requires, so no v1 payout method can be created through it. So SELL is parked as a flagged mock (like CONVERT) in INT-4; only BUY goes live. GET-list + DELETE on payment methods are wired; ADD stays mock.',
+    o:['Keep SELL parked (flagged mock); ship BUY live now; build the SELL screen + holderName form in a later milestone with client sign-off','Approve building the SELL quote/confirm controls + holderName form now as a visible UI change the client signs off','Drop SELL from v1 entirely'],
+    r:0, why:'Honoring the visual freeze: no new controls or fields without client sign-off. BUY delivers the live buy path now; SELL unblocks the moment the client approves the screen (option 2). Raising the gap, not inventing controls or faking the flow.' }
 ]});
 EOF
 ```
