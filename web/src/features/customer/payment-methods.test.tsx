@@ -31,6 +31,8 @@ function engine(list: () => unknown[]) {
     const method = init?.method ?? 'GET'
     if (path === '/wallet/payment-methods' && method === 'GET') return list() as never
     if (path === '/wallet/payment-methods' && method === 'POST') return row({ id: 'pm-new' }) as never
+    if (path === '/wallet/payment-methods/validate-upi' && method === 'POST')
+      return { valid: true, holderName: 'Aarav Sharma' } as never
     return {} as never
   })
 }
@@ -75,22 +77,19 @@ it("lists the customer's payment methods from v1, not a mock", async () => {
   expect(mockApi).toHaveBeenCalledWith('/wallet/payment-methods')
 })
 
-it('adds no new form inputs — holderName/IFSC/Set-default absent', async () => {
-  engine(() => [row(), row({ id: 'pm-2', label: 'Backup', isDefault: false, upiVpa: 'b@okicici' })])
+it('the add form carries holder name and type-specific fields', async () => {
+  engine(() => [row()])
   await openModal()
-  await screen.findByText('Backup')
-  expect(screen.queryByRole('button', { name: /set default/i })).toBeNull()
+  await screen.findByText('Primary GPay')
   await userEvent.click(screen.getByRole('button', { name: /add new payment method/i }))
-  expect(screen.getAllByRole('textbox')).toHaveLength(2)
-  expect(screen.getByPlaceholderText('Label (e.g. Google Pay)')).toBeInTheDocument()
+  // UPI: label + holder + VPA
+  expect(screen.getByPlaceholderText('Account Holder Name')).toBeInTheDocument()
   expect(screen.getByPlaceholderText('VPA (e.g. name@upi)')).toBeInTheDocument()
-  expect(screen.queryByPlaceholderText(/holder/i)).toBeNull()
-  expect(screen.queryByPlaceholderText(/ifsc/i)).toBeNull()
+  // BANK: label + holder + account + IFSC
   await userEvent.click(screen.getByRole('button', { name: /bank account/i }))
-  expect(screen.getAllByRole('textbox')).toHaveLength(2)
-  expect(screen.getByPlaceholderText('Bank Name')).toBeInTheDocument()
-  expect(screen.getByPlaceholderText('Account No & IFSC')).toBeInTheDocument()
-  expect(screen.queryByPlaceholderText(/holder/i)).toBeNull()
+  expect(screen.getByPlaceholderText('Account Holder Name')).toBeInTheDocument()
+  expect(screen.getByPlaceholderText('Account Number')).toBeInTheDocument()
+  expect(screen.getByPlaceholderText(/ifsc/i)).toBeInTheDocument()
 })
 
 it('deletes a payment method via DELETE :id', async () => {
@@ -103,15 +102,43 @@ it('deletes a payment method via DELETE :id', async () => {
   await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['payment-methods'] }))
 })
 
-it('add-submit never claims a save and makes no write', async () => {
+it('a UPI add verifies server-side then POSTs the method', async () => {
   engine(() => [row()])
   await openModal()
   await screen.findByText('Primary GPay')
   await userEvent.click(screen.getByRole('button', { name: /add new payment method/i }))
   await userEvent.type(screen.getByPlaceholderText('Label (e.g. Google Pay)'), 'New GPay')
+  await userEvent.type(screen.getByPlaceholderText('Account Holder Name'), 'Aarav Sharma')
   await userEvent.type(screen.getByPlaceholderText('VPA (e.g. name@upi)'), 'x@upi')
   await userEvent.click(screen.getByRole('button', { name: /save method/i }))
-  expect(await screen.findByText(/isn't available in this build yet/i)).toBeInTheDocument()
-  expect(screen.queryByText(/saved successfully/i)).toBeNull()
-  expect(calls('POST')).toHaveLength(0)
+  await waitFor(() =>
+    expect(calls('POST').some(([p]) => p === '/wallet/payment-methods/validate-upi')).toBe(true),
+  )
+  await waitFor(() =>
+    expect(calls('POST').some(([p]) => p === '/wallet/payment-methods')).toBe(true),
+  )
+})
+
+it('a BANK add POSTs holder, account and IFSC to v1', async () => {
+  engine(() => [row()])
+  await openModal()
+  await screen.findByText('Primary GPay')
+  await userEvent.click(screen.getByRole('button', { name: /add new payment method/i }))
+  await userEvent.click(screen.getByRole('button', { name: /bank account/i }))
+  await userEvent.type(screen.getByPlaceholderText('Bank Name'), 'HDFC')
+  await userEvent.type(screen.getByPlaceholderText('Account Holder Name'), 'Aarav Sharma')
+  await userEvent.type(screen.getByPlaceholderText('Account Number'), '50100123456789')
+  await userEvent.type(screen.getByPlaceholderText(/ifsc/i), 'HDFC0001234')
+  await userEvent.click(screen.getByRole('button', { name: /save method/i }))
+  await waitFor(() => {
+    const post = calls('POST').find(([p]) => p === '/wallet/payment-methods')
+    expect(post).toBeTruthy()
+    const body = JSON.parse(String((post![1] as RequestInit).body))
+    expect(body).toMatchObject({
+      type: 'BANK',
+      holderName: 'Aarav Sharma',
+      accountNumber: '50100123456789',
+      ifsc: 'HDFC0001234',
+    })
+  })
 })

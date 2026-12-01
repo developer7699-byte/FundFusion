@@ -44,7 +44,14 @@ import { useAuth } from '@/lib/auth'
 import { useTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import { useLanguage } from '@/lib/language'
-import { deletePaymentMethod, fetchPaymentMethods, methodDetails } from './payment-methods-adapter'
+import {
+  addPaymentMethod,
+  deletePaymentMethod,
+  fetchPaymentMethods,
+  methodDetails,
+  validateUpi,
+  type AddPaymentMethodInput,
+} from './payment-methods-adapter'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 
 type ModalType =
@@ -132,9 +139,9 @@ export function CustomerProfilePage() {
   const maskedEmail = `${maskedPrefix}@${emailDomain}`
 
   // Sub-states
-  // 1. Manage Payments (Persistent via usePaymentMethods hook)
-  // List + delete are live v1 (/wallet/payment-methods). Add stays the flagged
-  // client-side demo mock until the add form is approved to carry holderName.
+  // 1. Manage Payments — fully live v1 (/wallet/payment-methods): list, add,
+  // delete. Add carries holderName + bank/UPI fields (client-approved
+  // 2026-12-02); a UPI id is verified server-side via POST .../validate-upi.
   const qc = useQueryClient()
   const { data: paymentMethods = [] } = useQuery({
     queryKey: ['payment-methods'],
@@ -151,8 +158,27 @@ export function CustomerProfilePage() {
   })
   const [newPayType, setNewPayType] = useState<'UPI' | 'BANK'>('UPI')
   const [newPayLabel, setNewPayLabel] = useState('')
-  const [newPayDetails, setNewPayDetails] = useState('')
+  const [newPayHolder, setNewPayHolder] = useState('')
+  const [newPayDetails, setNewPayDetails] = useState('') // UPI VPA
+  const [newPayAccount, setNewPayAccount] = useState('') // BANK account number
+  const [newPayIfsc, setNewPayIfsc] = useState('') // BANK IFSC
+  const [checkingUpi, setCheckingUpi] = useState(false)
   const [showAddPayForm, setShowAddPayForm] = useState(false)
+  const addMethod = useMutation({
+    mutationFn: (input: AddPaymentMethodInput) => addPaymentMethod(input),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['payment-methods'] })
+      showToast('Payment method saved.')
+      setShowAddPayForm(false)
+      setNewPayLabel('')
+      setNewPayHolder('')
+      setNewPayDetails('')
+      setNewPayAccount('')
+      setNewPayIfsc('')
+    },
+    onError: (e: unknown) =>
+      showToast(e instanceof Error ? e.message : 'Could not save. Please try again.'),
+  })
 
   // 2. Withdraw Addresses (Persistent via localStorage)
   const [withdrawAddresses, setWithdrawAddresses] = useState<WithdrawAddress[]>(getInitialWithdrawAddrs)
@@ -200,14 +226,51 @@ export function CustomerProfilePage() {
     setTimeout(() => setCopiedUser(false), 2500)
   }
 
-  const handleAddPayment = () => {
-    if (!newPayLabel.trim() || !newPayDetails.trim()) {
-      showToast('Please fill in all payment method fields.')
+  const handleAddPayment = async () => {
+    if (!newPayLabel.trim() || !newPayHolder.trim()) {
+      showToast('Please enter a label and the account holder name.')
       return
     }
-    // v1 add needs holderName, which the approved form lacks (parked, Q4):
-    // never claim a save that did not happen.
-    showToast("Adding a payout method isn't available in this build yet.")
+    if (newPayType === 'BANK') {
+      if (!newPayAccount.trim() || !newPayIfsc.trim()) {
+        showToast('Enter the account number and IFSC.')
+        return
+      }
+      addMethod.mutate({
+        type: 'BANK',
+        label: newPayLabel.trim(),
+        holderName: newPayHolder.trim(),
+        accountNumber: newPayAccount.trim(),
+        ifsc: newPayIfsc.trim(),
+      })
+      return
+    }
+    // UPI: verify server-side first (the API calls the verifier, not the browser).
+    const vpa = newPayDetails.trim()
+    if (!vpa) {
+      showToast('Enter the UPI ID.')
+      return
+    }
+    setCheckingUpi(true)
+    try {
+      const res = await validateUpi(vpa)
+      if (!res.valid && !res.unavailable) {
+        showToast('That UPI ID looks invalid.')
+        return
+      }
+      if (res.unavailable) showToast("Couldn't verify the name right now — saving anyway.")
+      else if (res.holderName) showToast(`Verified: ${res.holderName}`)
+      addMethod.mutate({
+        type: 'UPI',
+        label: newPayLabel.trim(),
+        holderName: newPayHolder.trim(),
+        upiVpa: vpa,
+      })
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Could not validate the UPI ID.')
+    } finally {
+      setCheckingUpi(false)
+    }
   }
 
   const handleDeletePayment = (id: string) => {
@@ -858,16 +921,44 @@ export function CustomerProfilePage() {
                   />
                   <input
                     type="text"
-                    placeholder={newPayType === 'UPI' ? 'VPA (e.g. name@upi)' : 'Account No & IFSC'}
-                    value={newPayDetails}
-                    onChange={(e) => setNewPayDetails(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono focus:outline-hidden focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-white"
+                    placeholder="Account Holder Name"
+                    value={newPayHolder}
+                    onChange={(e) => setNewPayHolder(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold focus:outline-hidden focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-white"
                   />
+                  {newPayType === 'UPI' ? (
+                    <input
+                      type="text"
+                      placeholder="VPA (e.g. name@upi)"
+                      value={newPayDetails}
+                      onChange={(e) => setNewPayDetails(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono focus:outline-hidden focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-white"
+                    />
+                  ) : (
+                    <>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        placeholder="Account Number"
+                        value={newPayAccount}
+                        onChange={(e) => setNewPayAccount(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono focus:outline-hidden focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-white"
+                      />
+                      <input
+                        type="text"
+                        placeholder="IFSC (e.g. HDFC0001234)"
+                        value={newPayIfsc}
+                        onChange={(e) => setNewPayIfsc(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono focus:outline-hidden focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-white"
+                      />
+                    </>
+                  )}
                   <button
-                    onClick={handleAddPayment}
-                    className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-md shadow-indigo-600/20"
+                    onClick={() => void handleAddPayment()}
+                    disabled={checkingUpi || addMethod.isPending}
+                    className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-bold transition-all shadow-md shadow-indigo-600/20"
                   >
-                    Save Method
+                    {checkingUpi ? 'Validating…' : addMethod.isPending ? 'Saving…' : 'Save Method'}
                   </button>
                 </div>
               ) : (

@@ -40,6 +40,12 @@ export const setDefaultPaymentMethod = (id: string) =>
 export const deletePaymentMethod = (id: string) =>
   api<{ removed: boolean }>(`${BASE}/${id}`, { method: 'DELETE' })
 
+/** Server-side UPI check (the API calls the verifier; the browser never does). */
+export type UpiValidation = { valid: boolean; holderName: string | null; unavailable?: boolean }
+
+export const validateUpi = (upiVpa: string) =>
+  api<UpiValidation>(`${BASE}/validate-upi`, { method: 'POST', body: JSON.stringify({ upiVpa }) })
+
 /** One-line display detail: the VPA, or a masked account + IFSC. */
 export function methodDetails(m: PaymentMethod): string {
   if (m.type === 'UPI') return m.upiVpa ?? ''
