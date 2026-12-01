@@ -127,6 +127,32 @@ async function ensureDesk(token: string): Promise<void> {
   }
 }
 
+/**
+ * A BUY order stays hidden from the merchant feed until the merchant has a
+ * payee to receive the rupees (order-feed.service: `!merchantHasPayee` skips
+ * it). Give the desk a payout destination so buys are acceptable, not just
+ * sells. Idempotent: skips if one already exists.
+ */
+async function ensurePayee(token: string): Promise<void> {
+  const existing = await call<unknown[]>('/wallet/payment-methods', { token });
+  if (Array.isArray(existing) && existing.length > 0) {
+    console.log('merchant payee present');
+    return;
+  }
+  await call('/wallet/payment-methods', {
+    method: 'POST',
+    token,
+    body: {
+      type: 'BANK',
+      label: 'Demo Desk Settlement',
+      holderName: 'Demo Desk LLP',
+      accountNumber: '50100123456789',
+      ifsc: 'HDFC0001234',
+    },
+  });
+  console.log('merchant payee added (so BUY orders appear in the feed)');
+}
+
 const detail = (token: string, id: string) =>
   call<OrderDetail>(`/p2p/orders/${id}`, { token });
 
@@ -202,6 +228,7 @@ async function main() {
   const token = await signIn();
   console.log(`signed in as ${EMAIL}`);
   await ensureDesk(token);
+  await ensurePayee(token);
 
   console.log(
     only ? `waiting for order ${only}` : 'serving the feed (Ctrl-C to stop)',
