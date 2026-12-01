@@ -1086,7 +1086,7 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
         {/* Live Market Rate Badge */}
         <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400 border border-amber-200/80 dark:border-amber-800/40">
           <span className="w-1.5 h-1.5 rounded-full bg-[#f7a83b] animate-pulse" />
-          <span>1 USDT = ₹{side === 'BUY' && quote ? grp2(quote.customerRate) : '91.50'}</span>
+          <span>1 USDT = ₹{side === 'BUY' ? (quote ? grp2(quote.customerRate) : '—') : '91.50'}</span>
         </div>
       </div>
 
@@ -1342,12 +1342,12 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
                   </div>
                   <div className="flex justify-between py-1.5">
                     <span className="text-slate-500">Rate</span>
-                    <span className="font-mono font-bold text-slate-900 dark:text-white">₹{quote ? grp2(quote.customerRate) : '91.50'} / USDT</span>
+                    <span className="font-mono font-bold text-slate-900 dark:text-white">{quote ? `₹${grp2(quote.customerRate)} / USDT` : '—'}</span>
                   </div>
                   <div className="flex justify-between py-1.5">
                     <span className="text-slate-500">Total INR</span>
                     <span className="font-black text-emerald-600 dark:text-emerald-400 text-sm font-mono">
-                      ₹{quote ? grp2(quote.inrAmount) : '0.00'}
+                      {quote ? `₹${grp2(quote.inrAmount)}` : '—'}
                     </span>
                   </div>
                   <div className="flex justify-between py-1.5">

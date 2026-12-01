@@ -42,7 +42,7 @@ const calls = (p: string) => mockApi.mock.calls.filter((c) => c[0] === p)
 function mount(el: React.ReactNode) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const spy = vi.spyOn(qc, 'invalidateQueries')
-  render(
+  const { container } = render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={['/customer/buy']}>
         <Routes>
@@ -52,7 +52,7 @@ function mount(el: React.ReactNode) {
       </MemoryRouter>
     </QueryClientProvider>,
   )
-  return { spy }
+  return { spy, container }
 }
 
 async function typeAmount(v: string) {
@@ -223,4 +223,28 @@ it('CONVERT stays a flagged mock (ConvertFlow), no v1 call', async () => {
   mount(<ConvertFlow />)
   expect(screen.getByText('Convert')).toBeInTheDocument()
   expect(mockApi).not.toHaveBeenCalled()
+})
+
+it('BUY with no quote shows no fabricated rate or total in header or CONFIRM summary', async () => {
+  quoteImpl = () => {
+    throw new Error('The smallest order is 1 USDT')
+  }
+  const { container } = mount(<QuoteFlow side="BUY" />)
+  expect(container.textContent).not.toContain('91.50')
+  const u = await typeAmount('0.5')
+  await toConfirm(u)
+  await screen.findByText('The smallest order is 1 USDT')
+  expect(container.textContent).not.toContain('91.50')
+  expect(container.textContent).not.toContain('0.00')
+  expect(screen.getByText(/^1 USDT = ₹—$/)).toBeInTheDocument()
+})
+
+it('BUY once a quote lands the header and CONFIRM summary show the real rate and total', async () => {
+  const { container } = mount(<QuoteFlow side="BUY" />)
+  const u = await typeAmount('100')
+  await waitFor(() => screen.getByText('₹10,088.50 INR'))
+  expect(container.textContent).toContain('1 USDT = ₹100.88')
+  await toConfirm(u)
+  expect(screen.getByText('₹100.88 / USDT')).toBeInTheDocument()
+  expect(screen.getByText('₹10,088.50')).toBeInTheDocument()
 })
