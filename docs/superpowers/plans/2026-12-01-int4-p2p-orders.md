@@ -42,7 +42,7 @@
   - `type Side = 'BUY' | 'SELL'`.
   - `type QuoteSnapshot = { id: string; side: Side; usdtAmount: string; inrAmount: string; customerRate: string; platformFeeUsdt: string; expiresAt: string }`.
   - `type OrderDetail = { orderId: string; status: string; side: Side; usdtAmount: string; inrAmount: string; customerRate: string; platformFeeUsdt: string; role: 'CUSTOMER' | 'MERCHANT'; merchantUserId: string | null; utr: string | null; payeeInstruction: PayeeInstruction | null; broadcastAt: string | null; updatedAt: string }` (dates arrive as ISO strings over the wire). This mirrors the engine's `OrderDetail` (`api/src/p2p/order-feed.service.ts`) with dates as strings; and `QuoteSnapshot` mirrors `typeof schema.p2pQuote.$inferSelect` (columns `id`, `side`, `usdtAmount`, `inrAmount`, `customerRate`, `referenceRate`, `markupBps`, `platformFeeUsdt`, `expiresAt`) with dates as strings — prefer the engine shape and reconcile on implement.
-  - `type PayeeInstruction = { kind: 'BANK' | 'UPI'; label: string | null; accountName?: string | null; accountNumber?: string | null; ifsc?: string | null; upiVpa?: string | null }` — field names from `api/src/payment` (note `upiVpa`, not `upiId`); reconcile against the engine's bound-instruction shape when implementing, prefer the engine shape.
+  - `type PayeeInstruction = { payeeUserId: string; type: 'BANK' | 'UPI'; holderName: string; accountNumber: string | null; ifsc: string | null; upiVpa: string | null }` — the actual engine `OrderDetail.payeeInstruction` shape (verified against `api/src/p2p/order-feed.service.ts` in Task 1). Note: this frozen **instruction** uses `type`/`holderName`/`payeeUserId` — distinct from a saved payment **method** (Task 2), whose add-DTO uses `kind`/`label`/`accountName`. Tasks 3/4 render `holderName`, `accountNumber`, `ifsc`, `upiVpa` by `type`.
   - `createQuote(input: { side: Side; usdtAmount?: string; inrAmount?: string }): Promise<QuoteSnapshot>` → `POST /p2p/quotes` (no idempotency header).
   - `confirmOrder(input: { quoteId: string; paymentMethodId?: string }, idempotencyKey: string): Promise<OrderDetail>` → `POST /p2p/orders`, header `{ 'Idempotency-Key': idempotencyKey }`.
   - `fetchOrders(): Promise<OrderDetail[]>` → `GET /p2p/orders`.
@@ -78,11 +78,13 @@ Expected: PASS.
 
 ---
 
-## Task 2: Payment-methods on v1 (unblocks SELL)
+## Task 2: Payment-methods on v1 — read/delete only (UI visual freeze)
+
+> **UI visual-freeze constraint (client ruling 2026-12-01):** swap mock data for v1 inside existing components, but add/remove/restyle **no visible element**. The approved add-payment form has only type / label / one combined "details" field; the v1 add-DTO requires `holderName` (+ structured `accountNumber`/`ifsc`). So **ADD cannot be wired to v1 without changing the form** — ADD stays on the mock (flagged), GET-list + DELETE wire to v1, and the holderName gap is raised as a question (Task 5). **SELL is therefore UI-blocked-flagged** — see Task 3. No `holderName`/IFSC inputs, no "Set default" button, no placeholder changes: the approved markup is restored verbatim.
 
 **Files:**
-- Create: `web/src/features/customer/payment-methods-adapter.ts`.
-- Modify: `web/src/features/customer/CustomerProfilePage.tsx` — replace the `usePaymentMethods()` mock store with the v1 adapter via react-query.
+- Create: `web/src/features/customer/payment-methods-adapter.ts` (adapter is not UI — full GET/POST/PATCH/DELETE functions may exist for later use; only GET + DELETE are wired into the page now).
+- Modify: `web/src/features/customer/CustomerProfilePage.tsx` — point the payment-method **list** at `fetchPaymentMethods` (v1) and the existing trash/remove control at `deletePaymentMethod` (v1). Leave the Add-payment form's markup **and** its existing mock `addPaymentMethod` path untouched (flagged demo). Add no inputs, no Set-default control.
 - Test: `web/src/features/customer/payment-methods.test.tsx` (new).
 
 **Interfaces:**
@@ -99,14 +101,15 @@ Expected: PASS.
 
 ```tsx
 it('lists the customer\'s payment methods from v1, not a mock', ...)        // GET /wallet/payment-methods rendered
-it('adds a payment method and refreshes the list', ...)                     // POST then invalidate ['payment-methods']
-it('marks one default via PATCH :id/default', ...)
-it('deletes a payment method via DELETE :id', ...)
+it('deletes a payment method via DELETE :id and refreshes the list', ...)   // invalidate ['payment-methods']
+it('adds no new form inputs — holderName/IFSC/Set-default absent', ...)     // visual freeze: assert the frozen markup
+// adapter unit coverage (payment-methods-adapter.test.ts) may still assert addPaymentMethod/setDefault post shapes
+// for later use, but they are NOT wired into the page under the freeze.
 ```
 
 - [ ] **Step 2: Run, verify fail.** Run: `cd web && npx vitest run src/features/customer/payment-methods.test.tsx`
 
-- [ ] **Step 3: Implement** the adapter; in `CustomerProfilePage.tsx` swap `usePaymentMethods()` for `useQuery(['payment-methods'], fetchPaymentMethods)` and mutations that `invalidateQueries(['payment-methods'])`. Keep main's card/markup idiom; do not restyle the page. Leave the non-payment profile tabs (security, preference) as they are — they are out of INT-4.
+- [ ] **Step 3: Implement** the adapter (`fetchPaymentMethods`, `deletePaymentMethod`, and `addPaymentMethod`/`setDefaultPaymentMethod` for later use). In `CustomerProfilePage.tsx` point the **list** at `useQuery({ queryKey: ['payment-methods'], queryFn: fetchPaymentMethods })` and the existing remove control at a `deletePaymentMethod` mutation that `invalidateQueries({ queryKey: ['payment-methods'] })`. **Do not touch the Add-payment form markup or its mock submit path, add no inputs, add no Set-default control, change no placeholder.** Leave the non-payment profile tabs as they are.
 
 - [ ] **Step 4: Run, verify pass.**
 
@@ -144,7 +147,7 @@ it('deletes a payment method via DELETE :id', ...)
   - Quote: a `useMutation`/debounced `createQuote({ side, usdtAmount })` (quantity typed in USDT; if the UI collects INR instead, send `inrAmount` — exactly one). Render the returned snapshot (`usdtAmount`, `inrAmount`, `customerRate`, `platformFeeUsdt`) via `dp2`, plus a countdown to `expiresAt`. When `expiresAt` passes, disable confirm and show a "refresh quote" control that re-runs `createQuote` (which regenerates the idempotency key — see below).
   - Idempotency key: a `useRef<string>` seeded from `newIdempotencyKey()`, regenerated whenever a **new quote** is created (so a key never outlives its quote); stable across a retry of the same confirm.
   - Confirm: `useMutation` → `confirmOrder({ quoteId, paymentMethodId? }, keyRef.current)`; button `disabled={mutation.isPending || !quote || expired || (side === 'SELL' && !paymentMethodId)}`. On success `invalidateQueries(['wallet'])` + `['overview']` + `['orders']`, then navigate to `/customer/orders/${order.orderId}`. On error render `mutation.error.message`.
-  - SELL payee: `useQuery(['payment-methods'], fetchPaymentMethods)`; if empty, render an "add a payout method" link to the profile payment-methods section instead of the confirm button.
+  - SELL payee: `useQuery({ queryKey: ['payment-methods'], queryFn: fetchPaymentMethods })`; if empty, block SELL confirm and point to the profile payment-methods section. **UI visual-freeze note:** adding a v1 payout method through the frozen form is not possible (holderName gap, Task 2 / Task 5 Q), so a fresh customer's SELL is **blocked-flagged** here — the guard shows the flagged note, not a fake success. BUY is unaffected and completes fully. (Once the client decides the form question, SELL add is unblocked without touching this component.)
   - CONVERT: moved to `ConvertFlow`, untouched mock, clearly Demo-marked; `QuoteFlow` now only accepts `'BUY' | 'SELL'`.
 
 - [ ] **Step 4: Run, verify pass.**
@@ -156,7 +159,7 @@ it('deletes a payment method via DELETE :id', ...)
 ## Task 4: Order list + detail + the state × side action matrix
 
 **Files:**
-- Modify: `web/src/features/customer/ops-pages.tsx` — the orders list (`['orders']`) and order detail. Repoint from the prototype `/orders*` to the Task-1 adapter (`/p2p/*`). Remove: the `useCustomerOrders` mock store usage on these screens, the `.catch(() => [])`/`.catch(() => null)` dishonest fallbacks, the `/orders/:id/cancel` call and its button, and the `alert(...)` at ~line 323 (no cancel transition exists in v1).
+- Modify: `web/src/features/customer/ops-pages.tsx` — the orders list (`['orders']`) and order detail. Repoint from the prototype `/orders*` to the Task-1 adapter (`/p2p/*`). Remove (these are data-wiring, not visible elements): the `useCustomerOrders` mock store usage and the `.catch(() => [])`/`.catch(() => null)` dishonest fallbacks. **UI visual freeze:** do NOT remove the cancel button or any visible element — there is no v1 cancel transition, so the button can't be wired; instead neutralize its behavior into a flagged no-op (per Task 5 Q1: show "cancel isn't available — an unmatched order expires automatically", no fake success) and drop the `alert(...)` only as the lying success path, not the control. The button stays on screen.
 - Create: `web/src/features/customer/order-actions.ts` — the pure matrix function.
 - Test: `web/src/features/customer/order-actions.test.ts` (table test) and `web/src/features/customer/orders-v1.test.tsx` (screen).
 
@@ -198,7 +201,7 @@ it('opens a dispute with a reason in a disputable state', ...)
 it('polls while non-terminal and stops at a terminal state', ...)              // refetchInterval off when terminal
 it('invalidates wallet on a terminal/releasing transition the poll observes', ...) // Review Focus #2 (incl. EXPIRED)
 it('shows the engine refusal (e.g. ORDER expiry) rather than a blank screen', ...)
-it('offers no cancel action', ...)
+it('keeps the cancel button visible but it shows the flagged no-op, makes no request', ...)  // UI freeze + Q1
 ```
 
 - [ ] **Step 2: Run, verify fail.**
@@ -208,8 +211,8 @@ it('offers no cancel action', ...)
   - List: `useQuery(['orders'], fetchOrders)` — **no** `.catch`; a failed query renders an error state. (Optionally tag/filter `role === 'CUSTOMER'` for the customer list; test whichever you choose.)
   - Detail (TanStack Query **v5** — object form, callback receives the query): `useQuery({ queryKey: ['order', id], queryFn: () => fetchOrder(id), refetchInterval: (query) => isTerminal(query.state.data?.status) ? false : 4000 })`. On a transition into a terminal or fund-releasing state (`COMPLETED`, `REFUNDED`, `EXPIRED`), `invalidateQueries({ queryKey: ['wallet'] })` + `['overview']`.
   - Actions: `submitUtr` (BUY, no key) and `confirmReceipt` (SELL, fresh `newIdempotencyKey()`), each a `useMutation` that invalidates `['order', id]` + `['wallet']` + `['overview']`; dispute via a reason input → `openDispute`. Surface `err.message`; no fabricated success.
-  - `payeeInstruction`: show "awaiting payee" while null, then the frozen destination.
-  - Delete the cancel button, the cancel call, and the `alert()`.
+  - `payeeInstruction`: show "awaiting payee" while null, then the frozen destination — render `holderName`, and by `type` either `upiVpa` (UPI) or `accountNumber`/`ifsc` (BANK).
+  - **Cancel button (UI freeze):** keep it on screen; replace its lying success path with a flagged no-op message (Q1). Do not remove the control or any other visible element.
 
 - [ ] **Step 4: Run, verify pass.**
 
@@ -233,15 +236,18 @@ it('offers no cancel action', ...)
 ```bash
 cat >> questions/data.js <<'EOF'
 round({ id:'int4-1', title:'INT-4 p2p orders', settled:false, qs:[
-  { id:'Q1', t:'Order cancel', ctx:'main’s mock had a customer "cancel broadcast" button (POST /orders/:id/cancel). order.state.ts has NO cancel transition — QUOTED/AWAITING_MERCHANT only go to ACCEPTED or EXPIRED (timeout). There is no cancel endpoint to wire.',
-    o:['Remove the cancel action; an unaccepted order simply expires on the search-window timeout (PRD §6.9)','Add a customer-cancel transition + endpoint (new backend, out of INT-4 scope)','Keep a mock cancel button that lies'],
-    r:0, why:'No v1 transition exists; raise, don’t invent. The 120s search window already releases an unmatched order via EXPIRED. A mock button that fakes success is the class a655a5d/d82e2fa removed.' },
+  { id:'Q1', t:'Order cancel (UI freeze)', ctx:'main’s mock had a customer "cancel broadcast" button (POST /orders/:id/cancel). order.state.ts has NO cancel transition — QUOTED/AWAITING_MERCHANT only go to ACCEPTED or EXPIRED (timeout); no cancel endpoint to wire. BUT the UI visual freeze forbids removing the button. So the button can be neither wired (no endpoint) nor removed (freeze).',
+    o:['Keep the button visible per the freeze; make it a flagged no-op that shows "cancel isn’t available — an unmatched order expires automatically" (PRD §6.9), no fake success','Client approves removing the cancel button (a visible change to sign off)','Add a customer-cancel transition + endpoint (new backend, out of INT-4 scope)'],
+    r:0, why:'Honors the freeze (no removal) and honesty (no lying success): the button stays but tells the truth. The 120s search window already releases an unmatched order via EXPIRED. Faking a cancel is the class a655a5d/d82e2fa removed.' },
   { id:'Q2', t:'CONVERT side', ctx:'QuoteFlow handled BUY/SELL/CONVERT. The v1 quote DTO accepts only BUY and SELL. Convert in/out is an open item (memory).',
     o:['Split CONVERT into a flagged mock (ConvertFlow), BUY/SELL go live','Drop the CONVERT screen entirely now','Wire CONVERT to a new convert endpoint (out of scope)'],
     r:0, why:'Matches the Send/WithdrawFlow split precedent: the live sides go to v1, the undecided one stays a marked mock rather than breaking or going live by accident.' },
   { id:'Q3', t:'AWAITING_MERCHANT counterparty view', ctx:'While AWAITING_MERCHANT the customer waits for a merchant to accept. Full click-through needs INT-5 (merchant desk). The customer screen is read-only here.',
     o:['Read-only "finding a merchant" waiting view that polls order detail; completion actions appear once ACCEPTED','Hide the order until a merchant accepts','Simulate an auto-accept in the UI'],
-    r:0, why:'Honest: the customer genuinely waits. Polling reflects the real state; no UI simulation of a merchant. Merchant accept arrives in INT-5.' }
+    r:0, why:'Honest: the customer genuinely waits. Polling reflects the real state; no UI simulation of a merchant. Merchant accept arrives in INT-5.' },
+  { id:'Q4', t:'Add-payment form vs engine DTO (SELL blocker)', ctx:'UI visual freeze: the approved add-payment form collects only type/label/one combined details field. The v1 add-DTO requires holderName (+ structured accountNumber/ifsc for BANK). So a customer cannot create a v1 payout method through the frozen form, and SELL (which needs a bound payee, PRD §6.3) is UI-blocked. GET-list + DELETE are wired; ADD stays mock/flagged.',
+    o:['Keep SELL UI-blocked-flagged; payees added out-of-band (admin/support); revisit the form in a later milestone','Approve adding holderName + split bank fields (accountNumber/ifsc) to the approved design now — a visible UI change the client must sign off','Drop SELL from v1 entirely'],
+    r:0, why:'Honoring the visual freeze: no field added without client sign-off. Raising the gap, not inventing a holderName or faking the add. BUY is unaffected; SELL unblocks the moment the client picks option 2.' }
 ]});
 EOF
 ```
