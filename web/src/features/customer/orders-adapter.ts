@@ -1,0 +1,96 @@
+import { api } from '@/lib/api'
+
+export type Side = 'BUY' | 'SELL'
+
+/** Where the rupees go, frozen onto the order. Mirrors the engine's
+ *  `PayeeInstruction` (api/src/p2p/order-feed.service.ts). */
+export type PayeeInstruction = {
+  payeeUserId: string
+  type: 'BANK' | 'UPI'
+  holderName: string
+  accountNumber: string | null
+  ifsc: string | null
+  upiVpa: string | null
+}
+
+/** A price, snapshotted by the engine (`p2pQuote` row). Money is strings;
+ *  dates arrive as ISO strings. */
+export type QuoteSnapshot = {
+  id: string
+  side: Side
+  usdtAmount: string
+  inrAmount: string
+  customerRate: string
+  referenceRate: string
+  markupBps: number
+  platformFeeUsdt: string
+  expiresAt: string
+}
+
+/** One order as a party to it sees it. Mirrors the engine's `OrderDetail`. */
+export type OrderDetail = {
+  orderId: string
+  status: string
+  side: Side
+  usdtAmount: string
+  inrAmount: string
+  customerRate: string
+  platformFeeUsdt: string
+  role: 'CUSTOMER' | 'MERCHANT'
+  merchantUserId: string | null
+  utr: string | null
+  payeeInstruction: PayeeInstruction | null
+  broadcastAt: string | null
+  updatedAt: string
+}
+
+/** `side` plus exactly one of `usdtAmount` / `inrAmount`. */
+export async function createQuote(input: {
+  side: Side
+  usdtAmount?: string
+  inrAmount?: string
+}): Promise<QuoteSnapshot> {
+  return api<QuoteSnapshot>('/p2p/quotes', { method: 'POST', body: JSON.stringify(input) })
+}
+
+/** Money mutation: the server requires an Idempotency-Key. */
+export async function confirmOrder(
+  input: { quoteId: string; paymentMethodId?: string },
+  idempotencyKey: string,
+): Promise<OrderDetail> {
+  return api<OrderDetail>('/p2p/orders', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': idempotencyKey },
+    body: JSON.stringify(input),
+  })
+}
+
+export async function fetchOrders(): Promise<OrderDetail[]> {
+  return api<OrderDetail[]>('/p2p/orders')
+}
+
+export async function fetchOrder(id: string): Promise<OrderDetail> {
+  return api<OrderDetail>(`/p2p/orders/${id}`)
+}
+
+export async function submitUtr(id: string, utr: string): Promise<OrderDetail> {
+  return api<OrderDetail>(`/p2p/orders/${id}/utr`, {
+    method: 'POST',
+    body: JSON.stringify({ utr }),
+  })
+}
+
+/** Money mutation: the server requires an Idempotency-Key. */
+export async function confirmReceipt(id: string, idempotencyKey: string): Promise<OrderDetail> {
+  return api<OrderDetail>(`/p2p/orders/${id}/confirm`, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': idempotencyKey },
+  })
+}
+
+export async function openDispute(id: string, reason: string): Promise<unknown> {
+  return api<unknown>(`/p2p/orders/${id}/dispute`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  })
+}
