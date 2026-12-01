@@ -35,6 +35,16 @@ export function dp2(s: string): string {
   return `${whole}.${(frac + '00').slice(0, 2)}`
 }
 
+// dp2 plus en-IN digit grouping (10,088.50), still string-only: the integer
+// part is grouped as a substring, never through Number().
+export function grp2(s: string): string {
+  const [whole, frac] = dp2(s).split('.')
+  const neg = whole.startsWith('-')
+  const d = neg ? whole.slice(1) : whole
+  const g = d.length > 3 ? d.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' + d.slice(-3) : d
+  return `${neg ? '-' : ''}${g}.${frac}`
+}
+
 async function load(): Promise<{ s: Summary; activity: ActivityRow[] }> {
   const [s, activity] = await Promise.all([
     api<Summary>('/wallet/summary'),

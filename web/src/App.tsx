@@ -8,6 +8,7 @@ import {
   AddressesFlow,
   DepositFlow,
   QuoteFlow,
+  ConvertFlow,
   ReceiveFlow,
   SendFlow,
   TransactionDetailFlow,
@@ -160,7 +161,7 @@ export function App() {
               <Route path="wallet/addresses" element={<AddressesFlow />} />
               <Route path="buy" element={<QuoteFlow side="BUY" />} />
               <Route path="sell" element={<QuoteFlow side="SELL" />} />
-              <Route path="convert" element={<QuoteFlow side="CONVERT" />} />
+              <Route path="convert" element={<ConvertFlow />} />
               <Route path="pay" element={<PayHome />} />
               <Route path="pay/scan" element={<CustomerScanPayPage />} />
               <Route path="pay/confirm" element={<PayConfirm />} />

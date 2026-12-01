@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
-import { broadcastCustomerBuyOrder } from '@/lib/merchant-store'
 import {
   fetchWallet,
   fetchActivity,
@@ -10,7 +9,9 @@ import {
   addAllowlistAddress,
   requestWithdrawal,
   dp2,
+  grp2,
 } from './wallet-adapter'
+import { createQuote, confirmOrder, type QuoteSnapshot } from './orders-adapter'
 import { newIdempotencyKey } from '@/lib/idempotency'
 import { QRCodeSVG } from 'qrcode.react'
 import {
@@ -967,7 +968,17 @@ export function AddressesFlow() {
   )
 }
 
-export function QuoteFlow({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
+/** BUY is live on the v1 p2p engine; SELL stays the approved flagged mock. */
+export function QuoteFlow({ side }: { side: 'BUY' | 'SELL' }) {
+  return <QuoteScreen side={side} />
+}
+
+/** CONVERT: client-side demo mock, identical markup, not wired to v1. */
+export function ConvertFlow() {
+  return <QuoteScreen side="CONVERT" />
+}
+
+function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [step, setStep] = useState<'AMOUNT' | 'BANK' | 'CONFIRM'>(side === 'BUY' ? 'AMOUNT' : 'BANK')
@@ -977,9 +988,48 @@ export function QuoteFlow({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
   const [showAddModal, setShowAddModal] = useState(false)
   const [addedMethods, setAddedMethods] = useState<{ id: string; type: 'BANK' | 'UPI'; title: string; meta: string }[]>([])
   
-  // Real-time broadcast state
-  const [isBroadcasting, setIsBroadcasting] = useState(false)
-  const [broadcastedId, setBroadcastedId] = useState<string | null>(null)
+  // Live BUY quote (v1 engine). Only BUY ever calls the engine.
+  const [quote, setQuote] = useState<QuoteSnapshot | null>(null)
+  const [quoteError, setQuoteError] = useState<string | null>(null)
+  const quoteSeq = useRef(0)
+  // One Idempotency-Key per quote: regenerated whenever a new quote lands,
+  // stable across a retry of the same confirm.
+  const keyRef = useRef<string>(newIdempotencyKey())
+
+  const isValidAmount = /^\d*\.?\d*$/.test(amount) && /[1-9]/.test(amount)
+
+  useEffect(() => {
+    if (side !== 'BUY') return
+    const seq = ++quoteSeq.current
+    setQuote(null)
+    setQuoteError(null)
+    if (!isValidAmount) return
+    const t = setTimeout(() => {
+      createQuote({ side: 'BUY', usdtAmount: amount })
+        .then((q) => {
+          if (seq !== quoteSeq.current) return
+          keyRef.current = newIdempotencyKey()
+          setQuote(q)
+        })
+        .catch((e: unknown) => {
+          if (seq !== quoteSeq.current) return
+          setQuoteError(e instanceof Error ? e.message : 'Could not get a quote')
+        })
+    }, 250)
+    return () => clearTimeout(t)
+  }, [side, amount, isValidAmount])
+
+  const confirm = useMutation({
+    mutationFn: (q: QuoteSnapshot) => confirmOrder({ quoteId: q.id }, keyRef.current),
+    onSuccess: (order) => {
+      void qc.invalidateQueries({ queryKey: ['wallet'] })
+      void qc.invalidateQueries({ queryKey: ['overview'] })
+      void qc.invalidateQueries({ queryKey: ['orders'] })
+      navigate(`/customer/orders/${order.orderId}`)
+    },
+  })
+  const isBroadcasting = confirm.isPending || confirm.isSuccess
+  const surfaceError = confirm.error?.message ?? null
 
   // Bank / UPI form state inside modal
   const [selectedMethodType, setSelectedMethodType] = useState<'BANK' | 'UPI' | null>(null)
@@ -1009,35 +1059,13 @@ export function QuoteFlow({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
     }
   }
 
-  // Trigger Multi-Merchant Order Broadcast
   const handleConfirmBuy = () => {
-    const usdtVal = parseFloat(amount || '0')
-    if (usdtVal <= 0) return
-
-    const selectedMethod = addedMethods[0]
-    const paymentMethod = selectedMethod ? selectedMethod.title : 'Instant UPI (Google Pay / PhonePe)'
-    const paymentType = selectedMethod?.type === 'BANK' ? 'IMPS' : 'UPI'
-
-    setIsBroadcasting(true)
-    const newOrder = broadcastCustomerBuyOrder({
-      usdtAmount: usdtVal,
-      inrAmount: usdtVal * 91.5,
-      rate: 91.5,
-      paymentMethod,
-      paymentType,
-      buyerName: '@customer_vault',
-    })
-    setBroadcastedId(newOrder.id)
-
-    setTimeout(() => {
-      navigate(`/customer/orders/${newOrder.id}`)
-    }, 1500)
+    if (!quote || confirm.isPending) return
+    confirm.mutate(quote)
   }
 
   // Header Title
   const pageTitle = side === 'BUY' ? 'Buy USDT' : isManagePayments ? 'Manage Payments' : side === 'SELL' ? 'Sell USDT' : 'Convert'
-
-  const isValidAmount = Boolean(amount && parseFloat(amount) > 0)
 
   return (
     <div className="max-w-lg mx-auto space-y-3.5 pb-4 w-full overflow-x-hidden min-w-0">
@@ -1058,7 +1086,7 @@ export function QuoteFlow({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
         {/* Live Market Rate Badge */}
         <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400 border border-amber-200/80 dark:border-amber-800/40">
           <span className="w-1.5 h-1.5 rounded-full bg-[#f7a83b] animate-pulse" />
-          <span>1 USDT = ₹91.50</span>
+          <span>1 USDT = ₹{side === 'BUY' && quote ? grp2(quote.customerRate) : '91.50'}</span>
         </div>
       </div>
 
@@ -1138,9 +1166,12 @@ export function QuoteFlow({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
                       </svg>
 
                       <input
-                        type="number"
+                        type="text"
+                        inputMode="decimal"
                         value={amount}
-                        onChange={(e) => setAmount(e.target.value)}
+                        onChange={(e) => {
+                          if (/^\d*\.?\d*$/.test(e.target.value)) setAmount(e.target.value)
+                        }}
                         placeholder="0.00"
                         className="w-full bg-transparent text-2xl font-black text-slate-900 dark:text-white placeholder:text-slate-300 dark:placeholder:text-slate-600 focus:outline-none tracking-tight"
                       />
@@ -1148,12 +1179,12 @@ export function QuoteFlow({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
                     </div>
 
                     {/* Live INR Calculated Value Display */}
-                    {isValidAmount && (
+                    {isValidAmount && quote && (
                       <div className="flex items-center justify-between pt-1 border-t border-slate-200/50 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400 animate-in fade-in duration-150">
                         <span>You pay ≈</span>
                         <span className="font-mono font-black text-emerald-600 dark:text-emerald-400 text-xs flex items-center gap-1">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                          <span>₹{(parseFloat(amount) * 99.11).toLocaleString('en-IN', { minimumFractionDigits: 2 })} INR</span>
+                          <span>₹{quote ? grp2(quote.inrAmount) : ''} INR</span>
                         </span>
                       </div>
                     )}
@@ -1307,16 +1338,16 @@ export function QuoteFlow({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
                 <div className="space-y-2 text-xs divide-y divide-slate-100 dark:divide-slate-800">
                   <div className="flex justify-between py-1.5">
                     <span className="text-slate-500">Buying</span>
-                    <span className="font-black text-slate-900 dark:text-white font-mono">{amount} USDT</span>
+                    <span className="font-black text-slate-900 dark:text-white font-mono">{quote ? grp2(quote.usdtAmount) : amount} USDT</span>
                   </div>
                   <div className="flex justify-between py-1.5">
                     <span className="text-slate-500">Rate</span>
-                    <span className="font-mono font-bold text-slate-900 dark:text-white">₹91.50 / USDT</span>
+                    <span className="font-mono font-bold text-slate-900 dark:text-white">₹{quote ? grp2(quote.customerRate) : '91.50'} / USDT</span>
                   </div>
                   <div className="flex justify-between py-1.5">
                     <span className="text-slate-500">Total INR</span>
                     <span className="font-black text-emerald-600 dark:text-emerald-400 text-sm font-mono">
-                      ₹{(parseFloat(amount || '0') * 91.5).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      ₹{quote ? grp2(quote.inrAmount) : '0.00'}
                     </span>
                   </div>
                   <div className="flex justify-between py-1.5">
@@ -1341,7 +1372,7 @@ export function QuoteFlow({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
 
               <button
                 type="button"
-                disabled={isBroadcasting}
+                disabled={isBroadcasting || !quote}
                 onClick={handleConfirmBuy}
                 className="w-full rounded-2xl py-3.5 text-xs font-black bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 shadow-lg shadow-amber-400/25 flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-98 disabled:opacity-60"
               >
@@ -1361,8 +1392,16 @@ export function QuoteFlow({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
           )}
 
           {/* Real-time Order Broadcast Modal */}
-          {isBroadcasting && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
+          {(isBroadcasting || surfaceError || (step === 'CONFIRM' && quoteError)) && (
+            <div
+              onClick={() => {
+                if (!isBroadcasting) {
+                  confirm.reset()
+                  setQuoteError(null)
+                }
+              }}
+              className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200"
+            >
               <div className="w-full max-w-sm bg-white dark:bg-[#111827] rounded-[28px] border border-amber-200 dark:border-amber-900/60 p-6 text-center space-y-4 shadow-2xl relative overflow-hidden">
                 {/* Ambient Radial Glow */}
                 <div className="absolute -top-12 -left-12 w-32 h-32 bg-amber-500/10 rounded-full blur-2xl pointer-events-none" />
@@ -1378,27 +1417,27 @@ export function QuoteFlow({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
 
                 <div className="space-y-1">
                   <h3 className="text-base font-black text-slate-900 dark:text-white">
-                    Broadcasting to Merchants...
+                    {isBroadcasting ? 'Broadcasting to Merchants...' : 'Could not place order'}
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Order <span className="font-mono font-bold text-amber-600">{broadcastedId}</span> sent to 14 verified desks
+                  <p className="text-xs text-slate-500 dark:text-slate-400" role={surfaceError || quoteError ? 'alert' : undefined}>
+                    {surfaceError ?? quoteError ?? 'Placing your order...'}
                   </p>
                 </div>
 
+                {isBroadcasting && (
                 <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-xs space-y-1 text-left">
-                  <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-bold">
-                    <span>✓</span>
-                    <span>Order published to available book</span>
-                  </div>
                   <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400 font-bold">
                     <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
                     <span>Waiting for first desk to accept & lock escrow...</span>
                   </div>
                 </div>
+                )}
 
+                {isBroadcasting && (
                 <p className="text-[10px] text-slate-400">
                   Redirecting to live order desk screen...
                 </p>
+                )}
               </div>
             </div>
           )}
