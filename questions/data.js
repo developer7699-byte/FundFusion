@@ -845,3 +845,8 @@ answer('int-r1', {
   Q5: [0, 'will do it each step by step'],
   Q6: [0, '']
 });
+round({ id:'int3b-1', title:'INT-3b withdraw', settled:false, qs:[
+  { id:'Q1', t:'Withdrawal fee display', ctx:'POST /wallet/withdrawals returns the fee on the created row, but there is no fee-preview endpoint, so the amount screen cannot show the fee before submit. main’s mock showed a static "Fee: 1 USDT" badge.',
+    o:['Show fee only on the receipt (from the server row); drop the pre-submit badge','Add a GET /wallet/withdrawal-fee preview endpoint (new backend, out of INT-3b scope)','Keep a static fee badge on the amount screen'],
+    r:0, why:'Honest: the fee is server truth and we only know it from the row. A preview endpoint is new backend; a static badge is the kind of fabricated number a655a5d removed.' }
+]});
