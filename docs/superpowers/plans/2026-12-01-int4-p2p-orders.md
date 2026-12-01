@@ -125,7 +125,7 @@ it('adds no new form inputs — holderName/IFSC/Set-default absent', ...)     //
 - Test: `web/src/features/customer/quote-v1.test.tsx` (new; mirror `withdraw.test.tsx` harness — `vi.mock('@/lib/api')`, `QueryClientProvider` + `MemoryRouter`).
 
 **Interfaces:**
-- Consumes: `createQuote`, `confirmOrder` (Task 1); `newIdempotencyKey()` (INT-3b); `fetchWallet`/`dp2` (INT-2 adapter); for SELL, `fetchPaymentMethods` (Task 2).
+- Consumes: `createQuote`, `confirmOrder` (Task 1); `newIdempotencyKey()` (INT-3b); `fetchWallet`/`dp2` (INT-2 adapter). (No `fetchPaymentMethods` — no payee picker under the freeze.)
 
 - [ ] **Step 1: Write the failing tests** (`quote-v1.test.tsx`)
   - `shows one platform price from the quote, no dealer list` — `POST /p2p/quotes` → snapshot; assert `customerRate` renders via `dp2` and there is **no** list of merchants/dealers and no per-dealer rate control.
@@ -134,8 +134,8 @@ it('adds no new form inputs — holderName/IFSC/Set-default absent', ...)     //
   - `disables confirm while pending so a double click sends one order` — `confirmOrder` pending; click twice; exactly one call.              // Review Focus (double-submit)
   - `regenerates the key for a new quote` — confirm once (key A, but reject it), re-quote (amount changed), confirm → key B ≠ A.          // Review Focus #5
   - `renders money only through dp2, never a JS number` — set the quote INR to `10088.50`; assert `10,088.50` renders and that changing the mock to `12` yields `12.00` (no static literal, no `* rate`).   // Review Focus #3
-  - `a SELL with no payment method prompts to add a payout method, not a raw error` — `fetchPaymentMethods` → `[]`; assert the SELL confirm is blocked with an "add a payout method" affordance, not a 422 toast.  // Review Focus #4
-  - `a SELL sends the chosen paymentMethodId on confirm` — one method present and selected; assert `confirmOrder` called with `{ quoteId, paymentMethodId }`.
+  - `a SELL with no default payment method surfaces the engine's refusal in the EXISTING error area, adding no element` — `confirmOrder` rejects with the engine's 422 message; assert that text renders in the screen's existing error slot and that no new "add a payout method" control was introduced (UI freeze).  // Review Focus #4
+  - `SELL confirm omits paymentMethodId so the engine uses the customer's default` — assert `confirmOrder` called with `{ quoteId }` and no `paymentMethodId` (the approved QuoteFlow has no payee picker; adding one is a frozen visible change).
   - `surfaces the engine error on a failed quote/confirm` — `createQuote` rejects `Error('The smallest order is …')`; assert that text renders.
   - `offers a re-quote once the quote expires` — advance past `expiresAt` (fake timers); assert confirm is disabled and a "refresh quote" control appears that calls `createQuote` again.
   - `on confirm success it invalidates wallet and routes to the order` — assert `['wallet']` + `['overview']` invalidated and navigation to `/customer/orders/:id`.   // Review Focus #2
@@ -146,8 +146,8 @@ it('adds no new form inputs — holderName/IFSC/Set-default absent', ...)     //
   - Amount input `type="text" inputMode="decimal"`, accept `/^\d*\.?\d*$/`; **no** JS-number comparison against balance — let the engine reject size limits/insufficient funds and show its message.
   - Quote: a `useMutation`/debounced `createQuote({ side, usdtAmount })` (quantity typed in USDT; if the UI collects INR instead, send `inrAmount` — exactly one). Render the returned snapshot (`usdtAmount`, `inrAmount`, `customerRate`, `platformFeeUsdt`) via `dp2`, plus a countdown to `expiresAt`. When `expiresAt` passes, disable confirm and show a "refresh quote" control that re-runs `createQuote` (which regenerates the idempotency key — see below).
   - Idempotency key: a `useRef<string>` seeded from `newIdempotencyKey()`, regenerated whenever a **new quote** is created (so a key never outlives its quote); stable across a retry of the same confirm.
-  - Confirm: `useMutation` → `confirmOrder({ quoteId, paymentMethodId? }, keyRef.current)`; button `disabled={mutation.isPending || !quote || expired || (side === 'SELL' && !paymentMethodId)}`. On success `invalidateQueries(['wallet'])` + `['overview']` + `['orders']`, then navigate to `/customer/orders/${order.orderId}`. On error render `mutation.error.message`.
-  - SELL payee: `useQuery({ queryKey: ['payment-methods'], queryFn: fetchPaymentMethods })`; if empty, block SELL confirm and point to the profile payment-methods section. **UI visual-freeze note:** adding a v1 payout method through the frozen form is not possible (holderName gap, Task 2 / Task 5 Q), so a fresh customer's SELL is **blocked-flagged** here — the guard shows the flagged note, not a fake success. BUY is unaffected and completes fully. (Once the client decides the form question, SELL add is unblocked without touching this component.)
+  - Confirm: `useMutation` → `confirmOrder({ quoteId }, keyRef.current)` (omit `paymentMethodId` — see SELL note); button `disabled={mutation.isPending || !quote || expired}`. On success `invalidateQueries({ queryKey: ['wallet'] })` + `['overview']` + `['orders']`, then navigate to `/customer/orders/${order.orderId}`. On error render `mutation.error.message` in the screen's existing error slot.
+  - SELL payee (**UI visual freeze**): the approved QuoteFlow has **no payee picker**, and adding one is a frozen visible change. So SELL confirm omits `paymentMethodId`; the engine uses the customer's default payout method. A fresh customer has none (ADD is mock-blocked, Task 2 / Q4), so the engine returns its 422 "no payment method" — render that message in the existing error slot, no fabricated success, no new element. SELL is thus **UI-blocked-flagged** until the client resolves the holderName form question; BUY is unaffected and completes fully.
   - CONVERT: moved to `ConvertFlow`, untouched mock, clearly Demo-marked; `QuoteFlow` now only accepts `'BUY' | 'SELL'`.
 
 - [ ] **Step 4: Run, verify pass.**
