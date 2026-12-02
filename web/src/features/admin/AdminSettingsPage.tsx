@@ -1,22 +1,20 @@
 import { useState } from 'react'
 import {
-  Sliders,
-  DollarSign,
-  Percent,
   ShieldAlert,
   AlertTriangle,
-  Lock,
   Save,
-  RefreshCw,
-  Building2,
-  CheckCircle2,
 } from 'lucide-react'
 import { useAdminStore } from '@/lib/admin-store'
 import { ToastNotification } from '@/components/ui/ToastNotification'
+import { DemoBadge } from '@/components/ui/DemoBadge'
 import { cn } from '@/lib/utils'
 
+// v1 `GET admin/settings` exists (fetchSettings) but its keys are engine
+// params (rate.markupBps, order.minUsdt, quote.ttlSeconds, windows) — a
+// different model from this mock form. Per "reads live, Demo writes" the
+// writes here are Demo-gated and the model mismatch is a flagged deviation.
 export function AdminSettings() {
-  const { settings, updateSettings, addAuditLog } = useAdminStore()
+  const { settings } = useAdminStore()
   const [formData, setFormData] = useState({
     baseUsdtRate: settings.baseUsdtRate,
     platformFeePercent: settings.platformFeePercent,
@@ -27,45 +25,27 @@ export function AdminSettings() {
     isEscrowFrozen: settings.isEscrowFrozen,
   })
   const [toastMessage, setToastMessage] = useState<string | null>(null)
-  const [isSaving, setIsSaving] = useState(false)
 
   const showToast = (msg: string) => {
     setToastMessage(msg)
     setTimeout(() => setToastMessage(null), 3500)
   }
 
+  // Demo only: v1 `PUT admin/settings/:key` is not wired on this build, and
+  // this form's fields do not map to the engine's setting keys.
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault()
-    setIsSaving(true)
-    setTimeout(() => {
-      updateSettings(formData)
-      setIsSaving(false)
-      showToast('Platform parameters successfully updated & applied live!')
-    }, 400)
+    showToast('Demo only — settings are not saved to the engine on this build.')
   }
 
   const toggleEmergencyFreeze = () => {
-    const nextVal = !formData.isEscrowFrozen
-    setFormData((prev) => ({ ...prev, isEscrowFrozen: nextVal }))
-    updateSettings({ isEscrowFrozen: nextVal })
-    addAuditLog(
-      nextVal ? 'ESCROW_SYSTEM_FROZEN' : 'ESCROW_SYSTEM_RESUMED',
-      'SMART_CONTRACT',
-      `Admin ${nextVal ? 'ENGAGED EMERGENCY FREEZE' : 'lifted freeze'} on P2P smart escrow contracts.`
-    )
-    showToast(nextVal ? 'EMERGENCY: Escrow matching is now FROZEN!' : 'Escrow contract operations resumed.')
+    setFormData((prev) => ({ ...prev, isEscrowFrozen: !prev.isEscrowFrozen }))
+    showToast('Demo only — the killswitch is not wired to the engine.')
   }
 
   const toggleMaintenance = () => {
-    const nextVal = !formData.isMaintenanceMode
-    setFormData((prev) => ({ ...prev, isMaintenanceMode: nextVal }))
-    updateSettings({ isMaintenanceMode: nextVal })
-    addAuditLog(
-      nextVal ? 'MAINTENANCE_MODE_ENABLED' : 'MAINTENANCE_MODE_DISABLED',
-      'PLATFORM',
-      `Admin toggled platform maintenance mode to ${nextVal}`
-    )
-    showToast(nextVal ? 'Maintenance mode enabled for portal' : 'Maintenance mode disabled.')
+    setFormData((prev) => ({ ...prev, isMaintenanceMode: !prev.isMaintenanceMode }))
+    showToast('Demo only — maintenance mode is not wired to the engine.')
   }
 
   return (
@@ -76,8 +56,8 @@ export function AdminSettings() {
 
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-nx-text">
-          Platform Configuration & Risk Controls
+        <h1 className="text-2xl font-bold tracking-tight text-nx-text flex items-center gap-2">
+          Platform Configuration & Risk Controls <DemoBadge />
         </h1>
         <p className="mt-1 text-sm text-nx-muted">
           Adjust live USDT reference rates, fee distribution schedules, ticket limits, and emergency killswitches.
@@ -279,11 +259,11 @@ export function AdminSettings() {
         <div className="flex items-center justify-end pt-4 border-t border-nx-border">
           <button
             type="submit"
-            disabled={isSaving}
             className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-500 disabled:opacity-50 transition-colors"
           >
             <Save className="h-4 w-4" />
-            {isSaving ? 'Applying Changes...' : 'Save Configuration'}
+            Save Configuration
+            <DemoBadge />
           </button>
         </div>
       </form>
