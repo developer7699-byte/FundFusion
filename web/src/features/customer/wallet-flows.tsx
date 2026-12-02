@@ -46,7 +46,7 @@ export type WalletSnap = {
   wallet: { availableUsdt: string; lockedUsdt: string; totalUsdt: string; inrEstimate: string }
   assets: { symbol: string; available: string; locked: string; total: string; displayOnly?: boolean }[]
   addresses: { id: string; network: string; address: string; isDefault: boolean }[]
-  activity: { id: string; type: string; status: string; amount: string; asset: string; createdAt: string }[]
+  activity: { id: string; type: string; status: string; amount: string; assetSymbol: string; createdAt: string }[]
 }
 
 function useWallet() {
@@ -205,7 +205,7 @@ export function WalletHome() {
 
               <div className="text-right">
                 <span className="text-xs font-black font-mono text-slate-900 dark:text-white block">
-                  {row.amount} {row.asset}
+                  {dp2(row.amount)} {row.assetSymbol}
                 </span>
                 <span className="text-[9px] font-extrabold px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
                   {row.status}
@@ -1713,9 +1713,9 @@ export function TransactionsFlow() {
 
   const allRows = [
     ...(q.data?.activity ?? []),
-    { id: 'tx-4', type: 'BILL_PAY', status: 'COMPLETED', amount: '3.25', asset: 'USDT', createdAt: new Date(Date.now() - 14400000).toISOString() },
-    { id: 'tx-5', type: 'GIFT_CARD', status: 'COMPLETED', amount: '5.46', asset: 'USDT', createdAt: new Date(Date.now() - 28800000).toISOString() },
-    { id: 'tx-6', type: 'RECHARGE', status: 'COMPLETED', amount: '2.17', asset: 'USDT', createdAt: new Date(Date.now() - 86400000).toISOString() },
+    { id: 'tx-4', type: 'BILL_PAY', status: 'COMPLETED', amount: '3.25', assetSymbol: 'USDT', createdAt: new Date(Date.now() - 14400000).toISOString() },
+    { id: 'tx-5', type: 'GIFT_CARD', status: 'COMPLETED', amount: '5.46', assetSymbol: 'USDT', createdAt: new Date(Date.now() - 28800000).toISOString() },
+    { id: 'tx-6', type: 'RECHARGE', status: 'COMPLETED', amount: '2.17', assetSymbol: 'USDT', createdAt: new Date(Date.now() - 86400000).toISOString() },
   ]
 
   const filtered = allRows.filter((r) => {
@@ -1824,7 +1824,7 @@ export function TransactionsFlow() {
                       isPositive ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'
                     )}
                   >
-                    {isPositive ? '+' : '-'}{item.amount} {item.asset}
+                    {isPositive ? '+' : '-'}{dp2(item.amount)} {item.assetSymbol}
                   </span>
                   <span className="text-[10px] text-slate-400 font-mono">
                     ≈ ₹{inrVal}
@@ -1875,7 +1875,7 @@ export function TransactionDetailFlow() {
             {row.status}
           </span>
           <h2 className="text-2xl font-black text-slate-900 dark:text-white mt-2 font-mono">
-            {dp2(row.amount)} {row.asset}
+            {dp2(row.amount)} {row.assetSymbol}
           </h2>
         </div>
 

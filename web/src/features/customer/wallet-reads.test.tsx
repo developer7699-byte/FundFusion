@@ -31,7 +31,7 @@ function mockSummary(over: Record<string, unknown> = {}) {
       } as never
     if (path === '/wallet/activity')
       return [
-        { id: 't1', type: 'DEPOSIT', status: 'DONE', amount: '5', asset: 'USDT', createdAt: 'x' },
+        { id: 't1', type: 'DEPOSIT', status: 'DONE', amount: '5', assetSymbol: 'USDT', createdAt: 'x' },
       ] as never
     return {} as never
   })

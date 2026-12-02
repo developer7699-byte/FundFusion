@@ -61,7 +61,7 @@ export class ActivityService {
       amount: r.entry.amount,
       assetSymbol: r.entry.assetSymbol,
       memo: r.memo,
-      at: r.at,
+      createdAt: r.at,
     }));
   }
 }
@@ -75,7 +75,7 @@ export interface ActivityRow {
   amount: string;
   assetSymbol: string;
   memo: string;
-  at: Date;
+  createdAt: Date;
 }
 
 export type ActivityKind =

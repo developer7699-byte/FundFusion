@@ -16,7 +16,7 @@ export type ActivityRow = {
   type: string
   status: string
   amount: string
-  asset: string
+  assetSymbol: string
   createdAt: string
 }
 
