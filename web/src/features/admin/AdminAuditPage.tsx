@@ -1,23 +1,19 @@
 import { useState, useMemo } from 'react'
 import {
-  ShieldCheck,
   Search,
   Download,
-  Filter,
   Clock,
-  User,
   Activity,
-  CheckCircle2,
-  AlertTriangle,
   FileText,
-  Lock,
 } from 'lucide-react'
-import { useAdminStore, type AdminAuditLog } from '@/lib/admin-store'
+import { useQuery } from '@tanstack/react-query'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 import { cn } from '@/lib/utils'
+import { fetchAdminAudit } from './admin-adapter'
 
 export function AdminAudit() {
-  const { auditLogs } = useAdminStore()
+  const q = useQuery({ queryKey: ['admin', 'audit'], queryFn: fetchAdminAudit })
+  const auditLogs = q.data ?? []
   const [searchQuery, setSearchQuery] = useState('')
   const [filterAction, setFilterAction] = useState<string>('ALL')
   const [toastMessage, setToastMessage] = useState<string | null>(null)
@@ -37,13 +33,13 @@ export function AdminAudit() {
         if (filterAction === 'SETTINGS' && !log.action.includes('SETTINGS') && !log.action.includes('CONFIG')) return false
       }
       if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase()
+        const query = searchQuery.toLowerCase()
         return (
-          log.actor.toLowerCase().includes(q) ||
-          log.action.toLowerCase().includes(q) ||
-          log.entity.toLowerCase().includes(q) ||
-          log.details.toLowerCase().includes(q) ||
-          log.ipAddress.toLowerCase().includes(q)
+          (log.actorId ?? '').toLowerCase().includes(query) ||
+          log.action.toLowerCase().includes(query) ||
+          log.entity.toLowerCase().includes(query) ||
+          (log.reason ?? '').toLowerCase().includes(query) ||
+          (log.ipAddress ?? '').toLowerCase().includes(query)
         )
       }
       return true
@@ -51,15 +47,15 @@ export function AdminAudit() {
   }, [auditLogs, filterAction, searchQuery])
 
   const exportCsv = () => {
-    const headers = ['ID', 'Timestamp', 'Actor', 'Action', 'Entity', 'Details', 'IP Address']
+    const headers = ['ID', 'Timestamp', 'Actor', 'Action', 'Entity', 'Reason', 'IP Address']
     const rows = filteredLogs.map((l) => [
       l.id,
-      `"${l.timestamp}"`,
-      `"${l.actor}"`,
+      `"${l.createdAt}"`,
+      `"${l.actorId ?? ''}"`,
       l.action,
       `"${l.entity}"`,
-      `"${l.details.replace(/"/g, '""')}"`,
-      l.ipAddress,
+      `"${(l.reason ?? '').replace(/"/g, '""')}"`,
+      l.ipAddress ?? '',
     ])
     const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n')
     const encodedUri = encodeURI(csvContent)
@@ -174,18 +170,18 @@ export function AdminAudit() {
                       <span className="text-xs font-semibold text-nx-text">
                         Entity: <span className="font-mono text-emerald-400">{log.entity}</span>
                       </span>
-                      <span className="text-xs text-nx-muted">by {log.actor}</span>
+                      <span className="text-xs text-nx-muted font-mono">by {log.actorId ?? 'system'}</span>
                     </div>
-                    <p className="text-sm text-nx-text leading-relaxed">{log.details}</p>
+                    <p className="text-sm text-nx-text leading-relaxed">{log.reason ?? '—'}</p>
                   </div>
 
                   <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1 text-xs text-nx-muted shrink-0">
                     <span className="inline-flex items-center gap-1">
                       <Clock className="h-3 w-3" />
-                      {log.timestamp}
+                      {new Date(log.createdAt).toLocaleString('en-IN')}
                     </span>
                     <span className="font-mono text-[11px] bg-nx-base px-2 py-0.5 rounded border border-nx-border/50">
-                      {log.ipAddress}
+                      {log.ipAddress ?? '—'}
                     </span>
                   </div>
                 </div>
