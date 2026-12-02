@@ -16,9 +16,10 @@ import {
   ArrowRight,
   TrendingUp,
 } from 'lucide-react'
-import { useMerchantStore, type MerchantOrder, type SettlementAccount } from '@/lib/merchant-store'
+import { useMerchantStore, type SettlementAccount } from '@/lib/merchant-store'
 import { cn } from '@/lib/utils'
 import { dp2, grp2 } from '@/features/customer/wallet-adapter'
+import type { OrderDetail } from '../../customer/orders-adapter'
 import type { FeedOrder } from '../merchant-orders-adapter'
 
 /* =========================================================================
@@ -446,25 +447,33 @@ export function ReleaseEscrowModal({
   order,
   isOpen,
   onClose,
-  onSuccess,
+  onConfirm,
+  busy = false,
+  error = null,
 }: {
-  order: MerchantOrder | null
+  order: OrderDetail | null
   isOpen: boolean
   onClose: () => void
-  onSuccess: (msg: string) => void
+  /** Fires the confirm-receipt mutation; the page owns the Idempotency-Key. */
+  onConfirm: () => void
+  busy?: boolean
+  /** Engine refusal, already `Failed:`-prefixed by the caller. */
+  error?: string | null
 }) {
-  const { releaseEscrow } = useMerchantStore()
   const [confirmed, setConfirmed] = useState(false)
 
   if (!isOpen || !order) return null
 
+  const payee = order.payeeInstruction
+  const payeeLine = payee
+    ? payee.type === 'UPI'
+      ? payee.upiVpa
+      : `${payee.accountNumber ?? ''} / ${payee.ifsc ?? ''}`
+    : null
+
   const handleRelease = () => {
-    if (!confirmed) return
-    const ok = releaseEscrow(order.id)
-    if (ok) {
-      onSuccess(`Escrow released! Order #${order.id} marked COMPLETED. Commission credited.`)
-      onClose()
-    }
+    if (!confirmed || busy) return
+    onConfirm()
   }
 
   return (
@@ -477,11 +486,12 @@ export function ReleaseEscrowModal({
             </div>
             <div>
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Confirm Bank Receipt</h3>
-              <p className="text-[11px] text-slate-500">Order #{order.id}</p>
+              <p className="text-[11px] text-slate-500">Order #{order.orderId}</p>
             </div>
           </div>
           <button
             type="button"
+            aria-label="Close"
             onClick={onClose}
             className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400"
           >
@@ -496,10 +506,11 @@ export function ReleaseEscrowModal({
               Buyer Submitted Bank UTR
             </p>
             <p className="font-mono text-base font-black text-slate-900 dark:text-white">
-              {order.utr || '429104829104'}
+              {order.utr ?? '-'}
             </p>
             <p className="text-[11px] text-slate-600 dark:text-slate-400">
-              Amount to verify: <span className="font-bold text-slate-900 dark:text-white">₹{order.inrAmount.toLocaleString('en-IN')}</span> via {order.paymentMethod}
+              Amount to verify: <span className="font-bold text-slate-900 dark:text-white">₹{grp2(order.inrAmount)}</span>
+              {payeeLine ? <> into <span className="font-mono">{payeeLine}</span></> : null}
             </p>
           </div>
 
@@ -511,17 +522,23 @@ export function ReleaseEscrowModal({
               className="mt-0.5 w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
             />
             <span className="text-[11px] text-slate-700 dark:text-slate-300 font-semibold leading-relaxed">
-              I have logged into my mobile bank app and confirmed receipt of <strong>₹{order.inrAmount.toLocaleString('en-IN')}</strong>. I authorize the release of <strong>{order.usdtAmount} USDT</strong> from escrow.
+              I have logged into my mobile bank app and confirmed receipt of <strong>₹{grp2(order.inrAmount)}</strong>. I authorize the release of <strong>{dp2(order.usdtAmount)} USDT</strong> from escrow.
             </span>
           </label>
 
+          {error && (
+            <p role="alert" className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+              {error}
+            </p>
+          )}
+
           <button
             type="button"
-            disabled={!confirmed}
+            disabled={!confirmed || busy}
             onClick={handleRelease}
             className="w-full py-3 rounded-2xl bg-[#22c55e] hover:bg-[#16a34a] disabled:opacity-40 text-white font-black text-xs shadow-md shadow-emerald-500/20 active:scale-95 transition-all cursor-pointer"
           >
-            Release USDT to Buyer
+            {busy ? 'Releasing...' : 'Release USDT to Buyer'}
           </button>
         </div>
       </div>
@@ -536,23 +553,27 @@ export function DisputeOrderModal({
   order,
   isOpen,
   onClose,
-  onSuccess,
+  onSubmit,
+  busy = false,
+  error = null,
 }: {
-  order: MerchantOrder | null
+  order: OrderDetail | null
   isOpen: boolean
   onClose: () => void
-  onSuccess: (msg: string) => void
+  /** Posts the dispute; the page owns the mutation (no idempotency key). */
+  onSubmit: (reason: string) => void
+  busy?: boolean
+  /** Engine refusal, already `Failed:`-prefixed by the caller. */
+  error?: string | null
 }) {
-  const { disputeOrder } = useMerchantStore()
   const [reason, setReason] = useState('Payment not received in bank account')
   const [details, setDetails] = useState('')
 
   if (!isOpen || !order) return null
 
   const handleDispute = () => {
-    disputeOrder(order.id, `${reason} - ${details}`)
-    onSuccess(`Dispute raised on Order #${order.id}. A 24/7 arbitrator has entered the trade.`)
-    onClose()
+    if (busy) return
+    onSubmit(details.trim() ? `${reason} - ${details.trim()}` : reason)
   }
 
   return (
@@ -565,11 +586,12 @@ export function DisputeOrderModal({
             </div>
             <div>
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Raise Escrow Dispute</h3>
-              <p className="text-[11px] text-slate-500">Order #{order.id}</p>
+              <p className="text-[11px] text-slate-500">Order #{order.orderId}</p>
             </div>
           </div>
           <button
             type="button"
+            aria-label="Close"
             onClick={onClose}
             className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400"
           >
@@ -604,12 +626,19 @@ export function DisputeOrderModal({
             />
           </div>
 
+          {error && (
+            <p role="alert" className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+              {error}
+            </p>
+          )}
+
           <button
             type="button"
+            disabled={busy}
             onClick={handleDispute}
             className="w-full py-3 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-black text-xs shadow-md shadow-rose-600/20 active:scale-95 transition-all cursor-pointer"
           >
-            Submit Dispute to Arbitrator
+            {busy ? 'Submitting...' : 'Submit Dispute'}
           </button>
         </div>
       </div>

@@ -1,0 +1,260 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+
+vi.mock('@/lib/api', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api')
+  return { ...actual, api: vi.fn() }
+})
+
+import { MerchantOrderDetail, MerchantOrders } from './pages'
+import { ApiError, api } from '@/lib/api'
+
+const mockApi = vi.mocked(api)
+
+type Over = Record<string, unknown>
+const order = (over: Over = {}) => ({
+  orderId: 'o1',
+  status: 'PAYMENT_SUBMITTED',
+  side: 'BUY',
+  usdtAmount: '50.000000000000000000',
+  inrAmount: '4575.00',
+  customerRate: '91.5',
+  platformFeeUsdt: '0.5',
+  role: 'MERCHANT',
+  merchantUserId: 'm1',
+  utr: '429104829104',
+  payeeInstruction: null,
+  broadcastAt: null,
+  updatedAt: '2026-12-01T00:00:00.000Z',
+  ...over,
+})
+
+function engine(o: Over | unknown, extra?: (path: string, init?: RequestInit) => unknown) {
+  mockApi.mockImplementation(async (path: string, init?: RequestInit) => {
+    const e = extra?.(path, init)
+    if (e !== undefined) return e as never
+    if (path === '/p2p/orders/o1') return o as never
+    return {} as never
+  })
+}
+
+function detail() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const spy = vi.spyOn(qc, 'invalidateQueries')
+  render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={['/merchant/orders/o1']}>
+        <Routes>
+          <Route path="/merchant/orders/:orderId" element={<MerchantOrderDetail />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  return { qc, spy }
+}
+
+function list(filter?: string) {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter>
+        <MerchantOrders filter={filter} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+const calls = (pred: (p: string, i?: RequestInit) => boolean) =>
+  mockApi.mock.calls.filter(([p, i]) => pred(p as string, i as RequestInit | undefined))
+
+beforeEach(() => vi.clearAllMocks())
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+
+it('lists only orders where role === MERCHANT (minePaged returns both)', async () => {
+  engine(null, (p) =>
+    p === '/p2p/orders'
+      ? [order({ orderId: 'm-1' }), order({ orderId: 'x-customer', role: 'CUSTOMER' })]
+      : undefined,
+  )
+  list()
+  await waitFor(() => expect(screen.getByText(/#m-1/)).toBeInTheDocument())
+  expect(screen.queryByText(/x-customer/)).toBeNull()
+  // money renders from server strings via dp2/grp2
+  expect(screen.getByText(/4,575\.00/)).toBeInTheDocument()
+  expect(screen.getByText(/50\.00 USDT/)).toBeInTheDocument()
+  // no gift-card voucher inputs on the live list
+  expect(screen.queryByText(/voucher/i)).toBeNull()
+})
+
+it('active vs completed tabs split on isTerminal', async () => {
+  const rows = [
+    order({ orderId: 'a-1', status: 'ACCEPTED' }),
+    order({ orderId: 'a-2', status: 'DISPUTED' }),
+    order({ orderId: 'd-1', status: 'COMPLETED' }),
+    order({ orderId: 'd-2', status: 'REFUNDED' }),
+    order({ orderId: 'd-3', status: 'EXPIRED' }),
+  ]
+  engine(null, (p) => (p === '/p2p/orders' ? rows : undefined))
+  list()
+  await screen.findByText(/#a-1/)
+  await userEvent.click(screen.getByRole('button', { name: /active escrows/i }))
+  expect(screen.getByText(/#a-1/)).toBeInTheDocument()
+  expect(screen.getByText(/#a-2/)).toBeInTheDocument()
+  expect(screen.queryByText(/#d-1/)).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: /^completed$/i }))
+  expect(screen.getByText(/#d-1/)).toBeInTheDocument()
+  expect(screen.getByText(/#d-2/)).toBeInTheDocument()
+  expect(screen.getByText(/#d-3/)).toBeInTheDocument()
+  expect(screen.queryByText(/#a-1/)).toBeNull()
+})
+
+it('BUY + PAYMENT_SUBMITTED shows the confirm-receipt control; others show a read-only wait', async () => {
+  engine(order())
+  detail()
+  expect(await screen.findByRole('button', { name: /verify bank receipt & release usdt/i })).toBeInTheDocument()
+  // the merchant never submits the UTR on BUY
+  expect(screen.queryByPlaceholderText(/manual utr/i)).toBeNull()
+  cleanup()
+
+  for (const o of [
+    order({ status: 'ACCEPTED' }),
+    order({ side: 'SELL', status: 'PAYMENT_SUBMITTED' }),
+    order({ role: 'CUSTOMER' }),
+    order({ status: 'COMPLETED' }),
+  ]) {
+    engine(o)
+    detail()
+    await screen.findByText(/#o1/)
+    expect(screen.queryByRole('button', { name: /verify bank receipt/i })).toBeNull()
+    expect(screen.queryByPlaceholderText(/manual utr/i)).toBeNull()
+    cleanup()
+  }
+})
+
+it('confirm-receipt sends the Idempotency-Key and on COMPLETED invalidates wallet/overview', async () => {
+  let done = false
+  engine(null, (p, init) => {
+    if (p === '/p2p/orders/o1/confirm') {
+      done = true
+      return order({ status: 'COMPLETED' })
+    }
+    if (p === '/p2p/orders/o1') return order({ status: done ? 'COMPLETED' : 'PAYMENT_SUBMITTED' })
+    return undefined
+  })
+  const { spy } = detail()
+  await userEvent.click(await screen.findByRole('button', { name: /verify bank receipt & release usdt/i }))
+  // server values in the modal
+  expect(screen.getAllByText('429104829104')).toHaveLength(2) // page + modal
+  const release = screen.getByRole('button', { name: /release usdt to buyer/i })
+  expect(release).toBeDisabled()
+  await userEvent.click(screen.getByRole('checkbox'))
+  await userEvent.click(release)
+  await waitFor(() => expect(calls((p) => p === '/p2p/orders/o1/confirm')).toHaveLength(1))
+  const [, init] = calls((p) => p === '/p2p/orders/o1/confirm')[0]
+  const key = new Headers(init?.headers).get('Idempotency-Key')
+  expect(key).toBeTruthy()
+  await waitFor(() => {
+    const keys = spy.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey: unknown }).queryKey))
+    expect(keys).toEqual(expect.arrayContaining(['["wallet"]', '["overview"]', '["merchant-orders"]']))
+  })
+})
+
+it('a retried confirm reuses the same Idempotency-Key', async () => {
+  let n = 0
+  engine(order(), (p) => {
+    if (p === '/p2p/orders/o1/confirm') {
+      n += 1
+      if (n === 1) throw new ApiError(500, 'INTERNAL', 'try again')
+      return order({ status: 'COMPLETED' })
+    }
+    return undefined
+  })
+  detail()
+  await userEvent.click(await screen.findByRole('button', { name: /verify bank receipt & release usdt/i }))
+  await userEvent.click(screen.getByRole('checkbox'))
+  await userEvent.click(screen.getByRole('button', { name: /release usdt to buyer/i }))
+  await screen.findByText(/failed: try again/i)
+  await userEvent.click(screen.getByRole('button', { name: /release usdt to buyer/i }))
+  await waitFor(() => expect(calls((p) => p === '/p2p/orders/o1/confirm')).toHaveLength(2))
+  const ks = calls((p) => p === '/p2p/orders/o1/confirm').map(([, i]) =>
+    new Headers((i as RequestInit).headers).get('Idempotency-Key'),
+  )
+  expect(ks[0]).toBeTruthy()
+  expect(ks[1]).toBe(ks[0])
+})
+
+it('a failed confirm/dispute renders with the "Failed:" prefix, not as green success', async () => {
+  engine(order(), (p) => {
+    if (p === '/p2p/orders/o1/confirm') throw new ApiError(409, 'BAD_STATE', 'order not payable')
+    if (p === '/p2p/orders/o1/dispute') throw new ApiError(409, 'BAD_STATE', 'dispute window closed')
+    return undefined
+  })
+  detail()
+  await userEvent.click(await screen.findByRole('button', { name: /verify bank receipt & release usdt/i }))
+  await userEvent.click(screen.getByRole('checkbox'))
+  await userEvent.click(screen.getByRole('button', { name: /release usdt to buyer/i }))
+  const f1 = await screen.findByText(/failed: order not payable/i)
+  expect(f1.className).not.toMatch(/emerald|green/)
+  expect(screen.queryByText(/escrow released/i)).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: /close/i }))
+
+  await userEvent.click(screen.getByRole('button', { name: /raise dispute/i }))
+  await userEvent.click(screen.getByRole('button', { name: /submit dispute/i }))
+  const f2 = await screen.findByText(/failed: dispute window closed/i)
+  expect(f2.className).not.toMatch(/emerald|green/)
+  expect(screen.queryByText(/dispute raised/i)).toBeNull()
+})
+
+it('detail polls every 4s and stops on a terminal status', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  let status = 'ACCEPTED'
+  engine(null, (p) => (p === '/p2p/orders/o1' ? order({ status }) : undefined))
+  detail()
+  const fetches = () => calls((p) => p === '/p2p/orders/o1').length
+  await waitFor(() => expect(fetches()).toBe(1))
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(4100)
+  })
+  await waitFor(() => expect(fetches()).toBe(2))
+  status = 'COMPLETED'
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(4100)
+  })
+  await waitFor(() => expect(fetches()).toBe(3))
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(12000)
+  })
+  expect(fetches()).toBe(3)
+})
+
+it('dispute posts the reason (no idempotency key) and moves to DISPUTED', async () => {
+  let disputed = false
+  engine(null, (p) => {
+    if (p === '/p2p/orders/o1/dispute') {
+      disputed = true
+      return {}
+    }
+    if (p === '/p2p/orders/o1') return order({ status: disputed ? 'DISPUTED' : 'PAYMENT_SUBMITTED' })
+    return undefined
+  })
+  detail()
+  await userEvent.click(await screen.findByRole('button', { name: /raise dispute/i }))
+  await userEvent.click(screen.getByRole('button', { name: /submit dispute/i }))
+  await waitFor(() => expect(calls((p) => p === '/p2p/orders/o1/dispute')).toHaveLength(1))
+  const [, init] = calls((p) => p === '/p2p/orders/o1/dispute')[0]
+  expect(new Headers(init?.headers).get('Idempotency-Key')).toBeNull()
+  expect(JSON.parse(String(init?.body)).reason).toMatch(/payment not received/i)
+  expect(await screen.findByText(/DISPUTED/)).toBeInTheDocument()
+})
+
+it('no dispute is offered on a customer-role row', async () => {
+  engine(order({ role: 'CUSTOMER' }))
+  detail()
+  await screen.findByText(/#o1/)
+  expect(screen.queryByRole('button', { name: /raise dispute/i })).toBeNull()
+})

@@ -26,15 +26,13 @@ import {
   EyeOff,
   UserCheck,
 } from 'lucide-react'
-import { useMerchantStore, type MerchantOrder } from '@/lib/merchant-store'
+import { useMerchantStore } from '@/lib/merchant-store'
 import { cn } from '@/lib/utils'
 import { useLanguage } from '@/lib/language'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 import {
   DepositLiquidityModal,
   WithdrawPayoutModal,
-  ReleaseEscrowModal,
-  DisputeOrderModal,
 } from './components/MerchantModals'
 
 export function MerchantHome() {
@@ -58,8 +56,6 @@ export function MerchantHome() {
   const [toastMessage, setToastMessage] = useState<string | null>(null)
   const [isDepositOpen, setIsDepositOpen] = useState(false)
   const [isWithdrawOpen, setIsWithdrawOpen] = useState(false)
-  const [selectedReleaseOrder, setSelectedReleaseOrder] = useState<MerchantOrder | null>(null)
-  const [selectedDisputeOrder, setSelectedDisputeOrder] = useState<MerchantOrder | null>(null)
   const [isBalanceVisible, setIsBalanceVisible] = useState(true)
 
   const showToast = (msg: string) => {
@@ -353,14 +349,14 @@ export function MerchantHome() {
                 <div className="flex gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={() => setSelectedReleaseOrder(order)}
+                    onClick={() => navigate(`/merchant/orders/${order.id}`)}
                     className="flex-1 py-2 px-3 rounded-xl bg-[#22c55e] hover:bg-[#16a34a] text-white text-xs font-black shadow-xs cursor-pointer active:scale-95 transition-all text-center"
                   >
                     Verify & Release USDT
                   </button>
                   <button
                     type="button"
-                    onClick={() => setSelectedDisputeOrder(order)}
+                    onClick={() => navigate(`/merchant/orders/${order.id}`)}
                     className="py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-rose-500 hover:bg-rose-500/10 text-xs font-bold transition-all cursor-pointer"
                   >
                     Dispute
@@ -444,18 +440,6 @@ export function MerchantHome() {
       <WithdrawPayoutModal
         isOpen={isWithdrawOpen}
         onClose={() => setIsWithdrawOpen(false)}
-        onSuccess={showToast}
-      />
-      <ReleaseEscrowModal
-        order={selectedReleaseOrder}
-        isOpen={!!selectedReleaseOrder}
-        onClose={() => setSelectedReleaseOrder(null)}
-        onSuccess={showToast}
-      />
-      <DisputeOrderModal
-        order={selectedDisputeOrder}
-        isOpen={!!selectedDisputeOrder}
-        onClose={() => setSelectedDisputeOrder(null)}
         onSuccess={showToast}
       />
     </div>
