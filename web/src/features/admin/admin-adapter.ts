@@ -85,3 +85,46 @@ export async function fetchAdminLedger(): Promise<AdminLedgerEntry[]> {
 export async function fetchAdminAudit(): Promise<AdminAuditEntry[]> {
   return api<AdminAuditEntry[]>('/admin/audit')
 }
+
+/** Mirrors `DisputeView` (dispute row + joined order/quote fields). Money is
+ *  strings. Resolve is a separate, money-moving mutation — not wired here. */
+export type AdminDispute = {
+  id: string
+  orderId: string
+  status: string
+  reason: string
+  openedBy: string | null
+  outcome: string | null
+  orderStatus: string
+  side: Side
+  usdtAmount: string
+  inrAmount: string
+  customerRate: string
+  platformFeeUsdt: string
+  customerId: string
+  merchantUserId: string | null
+  utr: string | null
+}
+
+export async function fetchDisputes(): Promise<AdminDispute[]> {
+  return api<AdminDispute[]>('/admin/disputes')
+}
+
+export async function fetchDispute(id: string): Promise<AdminDispute> {
+  return api<AdminDispute>(`/admin/disputes/${id}`)
+}
+
+/** One platform setting. Mirrors `SettingView`. `value`/`default` are strings
+ *  (money/number settings cross the boundary as strings). */
+export type AdminSetting = {
+  value: string
+  default: string
+  min: string | null
+  max: string | null
+  kind: string
+  description: string
+}
+
+export async function fetchSettings(): Promise<Record<string, AdminSetting>> {
+  return api<Record<string, AdminSetting>>('/admin/settings')
+}

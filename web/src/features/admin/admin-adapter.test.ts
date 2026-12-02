@@ -6,6 +6,9 @@ import {
   fetchAdminOrders,
   fetchAdminLedger,
   fetchAdminAudit,
+  fetchDisputes,
+  fetchDispute,
+  fetchSettings,
 } from './admin-adapter'
 
 vi.mock('@/lib/api', () => ({ api: vi.fn() }))
@@ -50,4 +53,20 @@ it('fetchAdminAudit GETs /admin/audit', async () => {
   mockApi.mockResolvedValue([] as never)
   await fetchAdminAudit()
   expect(callOf().path).toBe('/admin/audit')
+})
+
+it('fetchDisputes GETs /admin/disputes', async () => {
+  mockApi.mockResolvedValue([] as never)
+  await fetchDisputes()
+  expect(callOf().path).toBe('/admin/disputes')
+})
+
+it('fetchDispute GETs /admin/disputes/:id', async () => {
+  await fetchDispute('dsp-1')
+  expect(callOf().path).toBe('/admin/disputes/dsp-1')
+})
+
+it('fetchSettings GETs /admin/settings', async () => {
+  await fetchSettings()
+  expect(callOf().path).toBe('/admin/settings')
 })
