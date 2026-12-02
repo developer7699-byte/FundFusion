@@ -18,6 +18,8 @@ import {
 } from 'lucide-react'
 import { useMerchantStore, type MerchantOrder, type SettlementAccount } from '@/lib/merchant-store'
 import { cn } from '@/lib/utils'
+import { dp2, grp2 } from '@/features/customer/wallet-adapter'
+import type { FeedOrder } from '../merchant-orders-adapter'
 
 /* =========================================================================
    1. DEPOSIT LIQUIDITY MODAL
@@ -355,33 +357,18 @@ export function AcceptOrderModal({
   order,
   isOpen,
   onClose,
-  onSuccess,
+  onConfirm,
+  pending,
+  error,
 }: {
-  order: MerchantOrder | null
+  order: FeedOrder | null
   isOpen: boolean
   onClose: () => void
-  onSuccess: (msg: string) => void
+  onConfirm: () => void
+  pending: boolean
+  error: string | null
 }) {
-  const { availableUsdt, acceptOrder } = useMerchantStore()
-
   if (!isOpen || !order) return null
-
-  const canAfford = availableUsdt >= order.usdtAmount
-
-  const handleConfirm = () => {
-    const ok = acceptOrder(order.id)
-    if (ok) {
-      onSuccess(`Order #${order.id} accepted! ${order.usdtAmount.toFixed(2)} USDT locked in smart escrow.`)
-      onClose()
-    } else {
-      if (availableUsdt < order.usdtAmount) {
-        alert('Insufficient available USDT liquidity in desk vault.')
-      } else {
-        alert('⚡ Order already accepted by another merchant desk or expired!')
-        onClose()
-      }
-    }
-  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/65 backdrop-blur-sm animate-in fade-in duration-200">
@@ -393,7 +380,7 @@ export function AcceptOrderModal({
             </div>
             <div>
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Accept P2P Order</h3>
-              <p className="text-[11px] text-slate-500">Order #{order.id}</p>
+              <p className="text-[11px] text-slate-500">Order #{order.orderId}</p>
             </div>
           </div>
           <button
@@ -406,51 +393,42 @@ export function AcceptOrderModal({
         </div>
 
         <div className="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
-          {/* Order Snapshot Card */}
           <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 space-y-2.5">
-            <div className="flex justify-between items-center text-slate-500">
-              <span>Customer</span>
-              <span className="font-bold text-slate-900 dark:text-white">{order.buyerName} ({order.buyerRating})</span>
-            </div>
             <div className="flex justify-between items-center text-slate-500">
               <span>Settlement Amount</span>
               <span className="font-mono font-black text-emerald-600 dark:text-emerald-400 text-sm">
-                ₹{order.inrAmount.toLocaleString('en-IN')}
+                ₹{grp2(order.inrAmount)}
+              </span>
+            </div>
+            <div className="flex justify-between items-center text-slate-500">
+              <span>Order Size</span>
+              <span className="font-mono font-bold text-slate-900 dark:text-white">
+                {dp2(order.usdtAmount)} USDT
               </span>
             </div>
             <div className="flex justify-between items-center text-slate-500">
               <span>Escrow Lock</span>
               <span className="font-mono font-bold text-slate-900 dark:text-white">
-                {order.usdtAmount.toFixed(2)} USDT
-              </span>
-            </div>
-            <div className="flex justify-between items-center text-slate-500">
-              <span>Payment Channel</span>
-              <span className="font-bold text-slate-900 dark:text-white">{order.paymentMethod}</span>
-            </div>
-            <div className="flex justify-between items-center text-slate-500 pt-1 border-t border-slate-200 dark:border-slate-700">
-              <span>Your Estimated Commission</span>
-              <span className="font-mono font-bold text-amber-500">
-                +{((order.usdtAmount * 0.015)).toFixed(2)} USDT
+                {dp2(order.obligationUsdt)} USDT
               </span>
             </div>
           </div>
 
-          {!canAfford ? (
+          {error ? (
             <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 text-xs font-bold flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>Insufficient Available USDT. Please deposit at least {(order.usdtAmount - availableUsdt).toFixed(2)} USDT first.</span>
+              <span>{error}</span>
             </div>
           ) : (
             <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-[11px] font-semibold leading-relaxed">
-              Upon accepting, {order.usdtAmount} USDT will be locked in smart escrow. The buyer has 15 minutes to transfer rupees to your bank.
+              Upon accepting, {dp2(order.obligationUsdt)} USDT will be locked in escrow.
             </div>
           )}
 
           <button
             type="button"
-            disabled={!canAfford}
-            onClick={handleConfirm}
+            disabled={pending}
+            onClick={onConfirm}
             className="w-full py-3 rounded-2xl bg-[#0a2316] dark:bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black text-xs shadow-md active:scale-95 transition-all cursor-pointer"
           >
             Accept Order & Lock Escrow

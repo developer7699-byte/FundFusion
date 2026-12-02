@@ -33,7 +33,6 @@ import { ToastNotification } from '@/components/ui/ToastNotification'
 import {
   DepositLiquidityModal,
   WithdrawPayoutModal,
-  AcceptOrderModal,
   ReleaseEscrowModal,
   DisputeOrderModal,
 } from './components/MerchantModals'
@@ -59,7 +58,6 @@ export function MerchantHome() {
   const [toastMessage, setToastMessage] = useState<string | null>(null)
   const [isDepositOpen, setIsDepositOpen] = useState(false)
   const [isWithdrawOpen, setIsWithdrawOpen] = useState(false)
-  const [selectedAcceptOrder, setSelectedAcceptOrder] = useState<MerchantOrder | null>(null)
   const [selectedReleaseOrder, setSelectedReleaseOrder] = useState<MerchantOrder | null>(null)
   const [selectedDisputeOrder, setSelectedDisputeOrder] = useState<MerchantOrder | null>(null)
   const [isBalanceVisible, setIsBalanceVisible] = useState(true)
@@ -425,13 +423,12 @@ export function MerchantHome() {
                 <span className="text-[10px] font-bold text-amber-500">
                   Est. Commission: +{((order.usdtAmount * 0.015)).toFixed(2)} USDT
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setSelectedAcceptOrder(order)}
+                <Link
+                  to="/merchant/available-orders"
                   className="py-1.5 px-3.5 rounded-xl bg-[#0a2316] dark:bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-xs active:scale-95 transition-all cursor-pointer"
                 >
                   Accept Order
-                </button>
+                </Link>
               </div>
             </div>
           ))}
@@ -447,12 +444,6 @@ export function MerchantHome() {
       <WithdrawPayoutModal
         isOpen={isWithdrawOpen}
         onClose={() => setIsWithdrawOpen(false)}
-        onSuccess={showToast}
-      />
-      <AcceptOrderModal
-        order={selectedAcceptOrder}
-        isOpen={!!selectedAcceptOrder}
-        onClose={() => setSelectedAcceptOrder(null)}
         onSuccess={showToast}
       />
       <ReleaseEscrowModal
