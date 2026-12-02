@@ -128,3 +128,39 @@ it('an order gone from the feed on refetch disappears from the list', async () =
   await waitFor(() => expect(screen.queryByText(/f2/)).toBeNull())
   expect(screen.getByText(/f1/)).toBeInTheDocument()
 })
+
+const acceptKey = (i: number) =>
+  ((acceptCalls()[i][1] as RequestInit).headers as Record<string, string>)['Idempotency-Key']
+
+it('reuses the same Idempotency-Key when retrying the same order after a failure', async () => {
+  acceptImpl = () => {
+    throw new ApiError(403, 'MERCHANT_BOND_INSUFFICIENT', 'Bond too low')
+  }
+  setup()
+  await openAccept()
+  await confirm()
+  await screen.findByText(/Failed: Bond too low/)
+  await confirm()
+  await waitFor(() => expect(acceptCalls()).toHaveLength(2))
+  expect(acceptCalls().map(([p]) => p)).toEqual(['/p2p/orders/f1/accept', '/p2p/orders/f1/accept'])
+  expect(acceptKey(0)).toBeTruthy()
+  expect(acceptKey(1)).toBe(acceptKey(0))
+})
+
+it('uses a different Idempotency-Key for a different order', async () => {
+  feed = [feedOrder(), feedOrder({ orderId: 'f2' })]
+  acceptImpl = () => {
+    throw new ApiError(403, 'MERCHANT_BOND_INSUFFICIENT', 'Bond too low')
+  }
+  setup()
+  const buttons = await screen.findAllByRole('button', { name: /^accept order$/i })
+  await userEvent.click(buttons[0])
+  await confirm()
+  await screen.findByText(/Failed: Bond too low/)
+  await userEvent.click(screen.getAllByRole('button').find((b) => b.querySelector('svg.lucide-x'))!)
+  await userEvent.click((await screen.findAllByRole('button', { name: /^accept order$/i }))[1])
+  await confirm()
+  await waitFor(() => expect(acceptCalls()).toHaveLength(2))
+  expect(acceptCalls()[1][0]).toBe('/p2p/orders/f2/accept')
+  expect(acceptKey(1)).not.toBe(acceptKey(0))
+})
