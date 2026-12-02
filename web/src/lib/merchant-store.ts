@@ -79,6 +79,7 @@ export interface MerchantNotice {
   link?: string
 }
 
+// PARKED: no v1 surface (M5/M6) -- local demo mock state; the live desk reads the v1 api.
 export interface MerchantState {
   availableOrders: MerchantOrder[]
   myOrders: MerchantOrder[]
@@ -127,6 +128,8 @@ export function saveCustomerOrders(orders: CustomerOrder[]) {
   } catch {}
 }
 
+// PARKED: no v1 surface (M5/M6) -- availableOrders/myOrders feed the dashboard widget only;
+// ledger/earnings/notices/accounts/liquidity feed parked wallet, earnings, notices and liquidity modals.
 const INITIAL_STATE: MerchantState = {
   deskName: 'Orbit Desk LLP',
   isOnline: true,
@@ -419,6 +422,7 @@ function saveState(state: MerchantState) {
   } catch {}
 }
 
+// PARKED: no v1 surface (M5/M6) -- disputeOrder, liquidity, settle, limits, accounts, notices.
 export function useMerchantStore() {
   const [state, setState] = useState<MerchantState>(loadState)
 
@@ -432,286 +436,8 @@ export function useMerchantStore() {
     }
   }, [])
 
-  // 1. Accept Order from Available Book (First Merchant to Accept Locks Escrow)
-  const acceptOrder = useCallback(
-    (orderId: string, deskNameOverride?: string): boolean => {
-      const current = loadState()
-      const targetIndex = current.availableOrders.findIndex((o) => o.id === orderId)
-      if (targetIndex === -1) {
-        // Order already accepted by another desk or cancelled!
-        return false
-      }
-      const target = current.availableOrders[targetIndex]
-
-      if (current.availableUsdt < target.usdtAmount) {
-        return false // Insufficient liquidity
-      }
-
-      const activeDeskName = deskNameOverride || current.deskName
-      const defaultAccount = current.accounts.find((a) => a.isDefault) || current.accounts[0]
-
-      // Deduct from available, add to locked in escrow
-      const nextAvailable = current.availableUsdt - target.usdtAmount
-      const nextLocked = current.lockedUsdt + target.usdtAmount
-
-      const acceptedOrder: MerchantOrder = {
-        ...target,
-        status: 'AWAITING_PAYMENT',
-        createdAt: 'Just now',
-        expiresInMinutes: 15,
-        acceptedByDesk: activeDeskName,
-        acceptedDeskAccount: defaultAccount,
-        acceptedAt: 'Just now',
-      }
-
-      // Remove from available orders so NO OTHER merchant can accept it!
-      const updatedAvailable = current.availableOrders.filter((o) => o.id !== orderId)
-      const updatedMyOrders = [acceptedOrder, ...current.myOrders]
-
-      const newLedgerItem: MerchantLedgerItem = {
-        id: `led-${Date.now()}`,
-        title: `Escrow Locked · Order #${orderId}`,
-        type: 'ESCROW_LOCK',
-        amount: `-${target.usdtAmount.toFixed(2)} USDT`,
-        secondaryAmount: `₹${target.inrAmount.toLocaleString('en-IN')}`,
-        timestamp: 'Just now',
-        status: 'COMPLETED',
-      }
-
-      const nextState: MerchantState = {
-        ...current,
-        availableUsdt: nextAvailable,
-        lockedUsdt: nextLocked,
-        availableOrders: updatedAvailable,
-        myOrders: updatedMyOrders,
-        ledger: [newLedgerItem, ...current.ledger],
-      }
-
-      saveState(nextState)
-      setState(nextState)
-
-      // Also update Customer Orders store in real time!
-      const custOrders = loadCustomerOrders()
-      const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      const foundCust = custOrders.some((co) => co.id === orderId)
-      
-      let updatedCustOrders: CustomerOrder[]
-      if (foundCust) {
-        updatedCustOrders = custOrders.map((co) => {
-          if (co.id === orderId) {
-            return {
-              ...co,
-              status: 'ESCROW_LOCKED' as const,
-              beneficiary: activeDeskName,
-              acceptedByDesk: activeDeskName,
-              acceptedDeskAccount: defaultAccount,
-              upiId: defaultAccount?.upiVpa || 'orbitdesk@okaxis',
-              bankDetails: defaultAccount?.accountNumber
-                ? {
-                    accountNumber: defaultAccount.accountNumber,
-                    ifsc: defaultAccount.ifsc || 'HDFC0000128',
-                    holderName: defaultAccount.holderName || activeDeskName,
-                    bankName: defaultAccount.label || 'Current Account',
-                  }
-                : undefined,
-              timeline: [
-                ...co.timeline,
-                {
-                  at: nowTime,
-                  status: 'ESCROW_LOCKED',
-                  note: `${activeDeskName} accepted your order first & locked ${target.usdtAmount.toFixed(2)} USDT in escrow`,
-                },
-              ],
-            }
-          }
-          return co
-        })
-      } else {
-        // Prepend new customer order if customer initiated from merchant book
-        updatedCustOrders = [
-          {
-            id: orderId,
-            kind: 'BUY_USDT',
-            status: 'ESCROW_LOCKED',
-            usdtAmount: target.usdtAmount.toFixed(2),
-            inrAmount: target.inrAmount.toFixed(2),
-            rate: target.rate.toFixed(2),
-            beneficiary: activeDeskName,
-            acceptedByDesk: activeDeskName,
-            acceptedDeskAccount: defaultAccount,
-            upiId: defaultAccount?.upiVpa || 'orbitdesk@okaxis',
-            bankDetails: defaultAccount?.accountNumber
-              ? {
-                  accountNumber: defaultAccount.accountNumber,
-                  ifsc: defaultAccount.ifsc || 'HDFC0000128',
-                  holderName: defaultAccount.holderName || activeDeskName,
-                  bankName: defaultAccount.label || 'Current Account',
-                }
-              : undefined,
-            paymentMethod: target.paymentMethod,
-            paymentType: target.paymentType,
-            createdAt: 'Just now',
-            expiresInMinutes: 15,
-            timeline: [
-              { at: nowTime, status: 'CREATED', note: 'Order broadcasted to merchants' },
-              {
-                at: nowTime,
-                status: 'ESCROW_LOCKED',
-                note: `${activeDeskName} accepted your order first & locked ${target.usdtAmount.toFixed(2)} USDT in escrow`,
-              },
-            ],
-          },
-          ...custOrders,
-        ]
-      }
-      saveCustomerOrders(updatedCustOrders)
-
-      return true
-    },
-    []
-  )
-
-  // 2. Submit / Update UTR for an order
-  const submitUtr = useCallback((orderId: string, utr: string) => {
-    const current = loadState()
-    const target = current.myOrders.find((o) => o.id === orderId)
-
-    const updatedMyOrders = current.myOrders.map((o) => {
-      if (o.id === orderId) {
-        return {
-          ...o,
-          utr,
-          status: 'UTR_SUBMITTED' as const,
-        }
-      }
-      return o
-    })
-
-    const newNotice: MerchantNotice = {
-      id: `notice-${Date.now()}`,
-      title: 'Action Needed: Bank UTR Submitted',
-      desc: `Buyer submitted UTR: ${utr} for order #${orderId} (₹${(target?.inrAmount || 0).toLocaleString('en-IN')}). Verify bank receipt and release USDT.`,
-      time: 'Just now',
-      read: false,
-      type: 'UTR',
-      link: `/merchant/orders/${orderId}`,
-    }
-
-    const nextState: MerchantState = {
-      ...current,
-      myOrders: updatedMyOrders,
-      notices: [newNotice, ...current.notices],
-    }
-    saveState(nextState)
-    setState(nextState)
-
-    // Also update Customer Orders store
-    const custOrders = loadCustomerOrders()
-    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    const updatedCust = custOrders.map((co) => {
-      if (co.id === orderId) {
-        return {
-          ...co,
-          utr,
-          status: 'UTR_SUBMITTED' as const,
-          timeline: [
-            ...co.timeline,
-            {
-              at: nowTime,
-              status: 'UTR_SUBMITTED',
-              note: `UTR ${utr} submitted. Merchant is confirming receipt on banking app.`,
-            },
-          ],
-        }
-      }
-      return co
-    })
-    saveCustomerOrders(updatedCust)
-  }, [])
-
-  // 3. Confirm INR Receipt & Release USDT from Escrow
-  const releaseEscrow = useCallback((orderId: string): boolean => {
-    const current = loadState()
-    const target = current.myOrders.find((o) => o.id === orderId)
-    if (!target) return false
-
-    // Release locked USDT
-    const nextLocked = Math.max(0, current.lockedUsdt - target.usdtAmount)
-    const commission = (target.usdtAmount * current.commissionRate)
-
-    // Commission gets credited to available USDT balance
-    const nextAvailable = current.availableUsdt + commission
-
-    const updatedMyOrders = current.myOrders.map((o) => {
-      if (o.id === orderId) {
-        return {
-          ...o,
-          status: 'COMPLETED' as const,
-          commissionEarned: commission,
-        }
-      }
-      return o
-    })
-
-    const newLedgerItem: MerchantLedgerItem = {
-      id: `led-${Date.now()}`,
-      title: `Order Settled · #${orderId}`,
-      type: 'ESCROW_RELEASE',
-      amount: `+${commission.toFixed(2)} USDT Fee`,
-      secondaryAmount: `₹${target.inrAmount.toLocaleString('en-IN')} Received`,
-      timestamp: 'Just now',
-      status: 'COMPLETED',
-    }
-
-    const nextState: MerchantState = {
-      ...current,
-      availableUsdt: nextAvailable,
-      lockedUsdt: nextLocked,
-      myOrders: updatedMyOrders,
-      totalTrades: current.totalTrades + 1,
-      earnings: {
-        todayVolumeInr: current.earnings.todayVolumeInr + target.inrAmount,
-        todayCommissionUsdt: current.earnings.todayCommissionUsdt + commission,
-        totalVolumeInr: current.earnings.totalVolumeInr + target.inrAmount,
-        totalCommissionUsdt: current.earnings.totalCommissionUsdt + commission,
-      },
-      ledger: [newLedgerItem, ...current.ledger],
-    }
-
-    saveState(nextState)
-    setState(nextState)
-
-    // Credit Customer Wallet & update customer order status
-    const custOrders = loadCustomerOrders()
-    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    const updatedCust = custOrders.map((co) => {
-      if (co.id === orderId) {
-        return {
-          ...co,
-          status: 'COMPLETED' as const,
-          timeline: [
-            ...co.timeline,
-            {
-              at: nowTime,
-              status: 'COMPLETED',
-              note: `Merchant confirmed payment! ${target.usdtAmount.toFixed(2)} USDT released to your wallet.`,
-            },
-          ],
-        }
-      }
-      return co
-    })
-    saveCustomerOrders(updatedCust)
-
-    // Add USDT to customer wallet balance
-    try {
-      const currentCustBal = parseFloat(localStorage.getItem(CUSTOMER_BALANCE_KEY) || '0')
-      localStorage.setItem(CUSTOMER_BALANCE_KEY, (currentCustBal + target.usdtAmount).toFixed(2))
-      window.dispatchEvent(new Event(CUSTOMER_SYNC_EVENT))
-    } catch {}
-
-    return true
-  }, [])
+  // INT-5: acceptOrder / submitUtr / releaseEscrow removed -- the live merchant desk
+  // accepts and releases through the v1 api (merchant-orders-adapter / shared confirmReceipt).
 
   // 4. Raise Dispute on Order
   const disputeOrder = useCallback((orderId: string, reason: string) => {
@@ -900,9 +626,6 @@ export function useMerchantStore() {
     unreadNoticesCount,
     markAllNoticesRead,
     markNoticeRead,
-    acceptOrder,
-    submitUtr,
-    releaseEscrow,
     disputeOrder,
     depositLiquidity,
     withdrawLiquidity,
