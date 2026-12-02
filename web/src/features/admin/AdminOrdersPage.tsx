@@ -1,45 +1,40 @@
 import { useState } from 'react'
-import { useParams, Link } from 'react-router-dom'
-import {
-  ArrowLeftRight,
-  Search,
-  Lock,
-  CheckCircle2,
-  AlertTriangle,
-  Clock,
-  XCircle,
-  X,
-  ExternalLink,
-  ShieldAlert,
-} from 'lucide-react'
-import { useAdminStore, type AdminOrder } from '@/lib/admin-store'
+import { ArrowLeftRight, Search, X } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import { ToastNotification } from '@/components/ui/ToastNotification'
+import { DemoBadge } from '@/components/ui/DemoBadge'
 import { cn } from '@/lib/utils'
+import { fetchAdminOrders, type AdminOrderRow } from './admin-adapter'
+import { dp2, grp2 } from '../customer/wallet-adapter'
+
+/** Engine order vocabulary (INT-5): mock words (ESCROW_LOCKED, UTR_SUBMITTED,
+ *  CANCELLED) are not engine states. */
+type OrderFilter =
+  | 'ALL'
+  | 'AWAITING_MERCHANT'
+  | 'ACCEPTED'
+  | 'PAYMENT_SUBMITTED'
+  | 'COMPLETED'
+  | 'DISPUTED'
+  | 'REFUNDED'
 
 export function AdminOrders() {
-  const { orders, overrideOrder } = useAdminStore()
-  const { orderId: paramOrderId } = useParams()
-  const [filter, setFilter] = useState<'ALL' | 'ESCROW_LOCKED' | 'UTR_SUBMITTED' | 'COMPLETED' | 'DISPUTED' | 'CANCELLED'>('ALL')
+  const q = useQuery({ queryKey: ['admin', 'orders'], queryFn: fetchAdminOrders })
+  const orders = q.data ?? []
+  const [filter, setFilter] = useState<OrderFilter>('ALL')
   const [searchQuery, setSearchQuery] = useState('')
-  const [selectedOrder, setSelectedOrder] = useState<AdminOrder | null>(
-    paramOrderId ? orders.find((o) => o.id === paramOrderId) || null : null
-  )
+  const [selectedOrder, setSelectedOrder] = useState<AdminOrderRow | null>(null)
   const [toastMessage, setToastMessage] = useState<string | null>(null)
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg)
-    setTimeout(() => setToastMessage(null), 3500)
-  }
+  const detail = selectedOrder
 
   const filteredOrders = orders.filter((o) => {
     if (filter !== 'ALL' && o.status !== filter) return false
     if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase()
+      const query = searchQuery.toLowerCase()
       return (
-        o.id.toLowerCase().includes(q) ||
-        o.buyerName.toLowerCase().includes(q) ||
-        o.merchantName.toLowerCase().includes(q) ||
-        (o.utr && o.utr.toLowerCase().includes(q))
+        o.orderId.toLowerCase().includes(query) ||
+        o.customerId.toLowerCase().includes(query) ||
+        (o.merchantUserId ?? '').toLowerCase().includes(query)
       )
     }
     return true
@@ -73,13 +68,13 @@ export function AdminOrders() {
         <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-1">
           <span className="text-amber-400 font-bold uppercase text-[10px]">Escrow Locked</span>
           <p className="text-xl font-black text-amber-400 font-mono">
-            {orders.filter((o) => o.status === 'ESCROW_LOCKED').length} Orders
+            {orders.filter((o) => o.status === 'ACCEPTED').length} Orders
           </p>
         </div>
         <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-1">
           <span className="text-blue-400 font-bold uppercase text-[10px]">UTR Transferred</span>
           <p className="text-xl font-black text-blue-400 font-mono">
-            {orders.filter((o) => o.status === 'UTR_SUBMITTED').length} Orders
+            {orders.filter((o) => o.status === 'PAYMENT_SUBMITTED').length} Orders
           </p>
         </div>
         <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-1">
@@ -99,7 +94,7 @@ export function AdminOrders() {
       {/* Filter Tabs & Search */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         <div className="flex flex-wrap p-1 rounded-2xl bg-slate-900 border border-slate-800 gap-1 text-xs font-bold">
-          {(['ALL', 'ESCROW_LOCKED', 'UTR_SUBMITTED', 'COMPLETED', 'DISPUTED', 'CANCELLED'] as const).map((s) => (
+          {(['ALL', 'AWAITING_MERCHANT', 'ACCEPTED', 'PAYMENT_SUBMITTED', 'COMPLETED', 'DISPUTED', 'REFUNDED'] as const).map((s) => (
             <button
               key={s}
               type="button"
@@ -143,23 +138,25 @@ export function AdminOrders() {
             </thead>
             <tbody className="divide-y divide-slate-800/60 font-medium">
               {filteredOrders.map((o) => (
-                <tr key={o.id} className="hover:bg-slate-800/40 transition-colors">
+                <tr key={o.orderId} className="hover:bg-slate-800/40 transition-colors">
                   <td className="py-3.5 pl-4 font-mono font-bold text-white">
-                    {o.id}
-                    <span className="text-[10px] text-slate-500 block font-normal">{o.createdAt}</span>
+                    {o.orderId}
+                    <span className="text-[10px] text-slate-500 block font-normal">
+                      {new Date(o.createdAt).toLocaleString('en-IN')}
+                    </span>
                   </td>
 
-                  <td className="py-3.5 font-bold text-slate-300">{o.buyerName}</td>
-                  <td className="py-3.5 text-slate-300">{o.merchantName}</td>
+                  <td className="py-3.5 font-mono text-slate-300">{o.customerId}</td>
+                  <td className="py-3.5 font-mono text-slate-300">{o.merchantUserId ?? 'Unassigned'}</td>
 
                   <td className="py-3.5 font-mono">
-                    <span className="font-bold text-white block">₹{o.inrAmount.toLocaleString('en-IN')}</span>
-                    <span className="text-[11px] text-emerald-400">{o.usdtAmount.toFixed(2)} USDT</span>
+                    <span className="font-bold text-white block">₹{grp2(o.inrAmount)}</span>
+                    <span className="text-[11px] text-emerald-400">{dp2(o.usdtAmount)} USDT</span>
                   </td>
 
                   <td className="py-3.5">
-                    <span className="text-slate-300 block">{o.paymentMethod}</span>
-                    <span className="font-mono text-[10px] text-slate-500">UTR: {o.utr || 'Awaiting buyer transfer'}</span>
+                    <span className="text-slate-500 block">Rail & UTR <DemoBadge /></span>
+                    <span className="font-mono text-[10px] text-slate-500">on order detail</span>
                   </td>
 
                   <td className="py-3.5">
@@ -168,9 +165,10 @@ export function AdminOrders() {
                         'px-2.5 py-0.5 rounded-full text-[10px] font-black',
                         o.status === 'COMPLETED' && 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20',
                         o.status === 'DISPUTED' && 'bg-rose-500/15 text-rose-400 border border-rose-500/30 animate-pulse',
-                        o.status === 'ESCROW_LOCKED' && 'bg-amber-500/10 text-amber-400 border border-amber-500/20',
-                        o.status === 'UTR_SUBMITTED' && 'bg-blue-500/10 text-blue-400 border border-blue-500/20',
-                        o.status === 'CANCELLED' && 'bg-slate-800 text-slate-400'
+                        o.status === 'ACCEPTED' && 'bg-amber-500/10 text-amber-400 border border-amber-500/20',
+                        o.status === 'PAYMENT_SUBMITTED' && 'bg-blue-500/10 text-blue-400 border border-blue-500/20',
+                        o.status === 'AWAITING_MERCHANT' && 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20',
+                        (o.status === 'REFUNDED' || o.status === 'EXPIRED') && 'bg-slate-800 text-slate-400'
                       )}
                     >
                       {o.status}
@@ -194,7 +192,7 @@ export function AdminOrders() {
       </div>
 
       {/* Order Detail & Emergency Override Drawer / Modal */}
-      {selectedOrder && (
+      {detail && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="w-full max-w-lg bg-slate-900 rounded-3xl border border-slate-800 p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
@@ -203,7 +201,7 @@ export function AdminOrders() {
                   <ArrowLeftRight className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-sm text-white">Order Inspector #{selectedOrder.id}</h3>
+                  <h3 className="font-extrabold text-sm text-white">Order Inspector #{detail.orderId}</h3>
                   <p className="text-xs text-slate-400">Escrow smart contract state</p>
                 </div>
               </div>
@@ -219,75 +217,57 @@ export function AdminOrders() {
 
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-0.5">
-                <span className="text-slate-400 text-[10px]">Buyer Name</span>
-                <p className="font-bold text-white">{selectedOrder.buyerName}</p>
+                <span className="text-slate-400 text-[10px]">Buyer (Customer ID)</span>
+                <p className="font-mono font-bold text-white truncate">{detail.customerId}</p>
               </div>
               <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-0.5">
-                <span className="text-slate-400 text-[10px]">Merchant OTC Desk</span>
-                <p className="font-bold text-white">{selectedOrder.merchantName}</p>
+                <span className="text-slate-400 text-[10px]">Merchant (User ID)</span>
+                <p className="font-mono font-bold text-white truncate">{detail.merchantUserId ?? 'Unassigned'}</p>
               </div>
               <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-0.5">
                 <span className="text-slate-400 text-[10px]">Crypto Escrow</span>
-                <p className="font-mono font-bold text-emerald-400 text-sm">{selectedOrder.usdtAmount.toFixed(2)} USDT</p>
+                <p className="font-mono font-bold text-emerald-400 text-sm">{dp2(detail.usdtAmount)} USDT</p>
               </div>
               <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-0.5">
                 <span className="text-slate-400 text-[10px]">Fiat Settlement</span>
-                <p className="font-mono font-bold text-white text-sm">₹{selectedOrder.inrAmount.toLocaleString('en-IN')}</p>
+                <p className="font-mono font-bold text-white text-sm">₹{grp2(detail.inrAmount)}</p>
               </div>
             </div>
 
             <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 text-xs space-y-1.5 font-mono">
               <div className="flex justify-between">
                 <span className="text-slate-500">Exchange Rate:</span>
-                <span className="text-slate-200">₹{selectedOrder.rate} / USDT</span>
+                <span className="text-slate-200">₹{grp2(detail.customerRate)} / USDT</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Payment Channel:</span>
-                <span className="text-slate-200">{selectedOrder.paymentMethod}</span>
+                <span className="text-slate-500">Platform Fee:</span>
+                <span className="text-slate-200">{dp2(detail.platformFeeUsdt)} USDT</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Bank UTR Reference:</span>
-                <span className="text-white font-bold">{selectedOrder.utr || 'None submitted'}</span>
+                <span className="text-slate-500">Payment Channel / UTR:</span>
+                <span className="text-slate-400 inline-flex items-center gap-1">on order detail <DemoBadge /></span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Current Status:</span>
-                <span className="text-indigo-400 font-bold">{selectedOrder.status}</span>
+                <span className="text-indigo-400 font-bold">{detail.status}</span>
               </div>
             </div>
 
-            {/* Emergency Admin Overrides */}
-            {selectedOrder.status !== 'COMPLETED' && selectedOrder.status !== 'CANCELLED' && (
-              <div className="pt-2 border-t border-slate-800 space-y-2">
-                <span className="text-[10px] font-black uppercase text-amber-400 block">
-                  Emergency Smart Contract Overrides
-                </span>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      overrideOrder(selectedOrder.id, 'FORCE_COMPLETE')
-                      showToast(`Order #${selectedOrder.id} forcefully marked as COMPLETED`)
-                      setSelectedOrder(null)
-                    }}
-                    className="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md transition-colors"
-                  >
-                    Force Complete & Release
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      overrideOrder(selectedOrder.id, 'FORCE_CANCEL')
-                      showToast(`Order #${selectedOrder.id} forcefully CANCELLED & refunded`)
-                      setSelectedOrder(null)
-                    }}
-                    className="py-2.5 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 text-rose-400 font-bold text-xs border border-rose-500/30 transition-colors"
-                  >
-                    Force Cancel & Refund
-                  </button>
+            {/* Emergency Admin Overrides — no v1 route; admin movements are
+                compensating journals via dispute resolution, not a force flag. */}
+            {detail.status !== 'COMPLETED' &&
+              detail.status !== 'REFUNDED' &&
+              detail.status !== 'EXPIRED' && (
+                <div className="pt-2 border-t border-slate-800 space-y-2">
+                  <span className="text-[10px] font-black uppercase text-amber-400 inline-flex items-center gap-1.5">
+                    Emergency Smart Contract Overrides <DemoBadge />
+                  </span>
+                  <p className="text-[11px] text-slate-400">
+                    Not available on v1. An admin correction is a compensating journal
+                    through dispute resolution, not a direct order override.
+                  </p>
                 </div>
-              </div>
-            )}
+              )}
           </div>
         </div>
       )}

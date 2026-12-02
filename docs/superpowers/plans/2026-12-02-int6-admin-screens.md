@@ -27,7 +27,14 @@
 - `GET admin/users` → `{ id; email; displayName; status; emailVerifiedAt; mfaEnrolledAt; createdAt }[]`
 - `GET admin/orders` → `{ orderId; status; side; usdtAmount; inrAmount; customerRate; platformFeeUsdt; customerId; merchantUserId; broadcastAt; createdAt }[]`
 - `GET admin/ledger` → `{ id; transactionId; accountId; accountType; direction; amount; assetSymbol; memo; idempotency; at }[]`
-- `GET admin/audit` → audit trail (shape per `v1.auditTrail()` — confirm in Task 1).
+- `GET admin/audit` → `audit_log` rows: `{ id, actorId, action, entity, entityId, oldValue, newValue, ipAddress, reason, createdAt }[]`
+- `GET admin/disputes` → dispute queue; `GET admin/disputes/:id` → one dispute (Staff). `POST admin/disputes/:id/resolve` **moves money and requires an `Idempotency-Key`** (Admin only) — read `dispute.controller.ts` + `ResolveDisputeDto` before wiring.
+- `GET admin/settings` → platform settings; `PUT admin/settings/:key` → update one (confirm guard + body).
+- `POST admin/capabilities/grant` / `deny` → capability gating. Read `v1.controller.ts:121–150` for the exact body + capability keys before mapping any button; do NOT assume it means "suspend".
+
+## Revised task order (by how much v1 backs each screen)
+
+**Orders → Ledger/Audit → Disputes → Settings → Users (last, thinnest backing).** Dashboard (done) first. Users is last because v1 backs only identity/status/createdAt/verification — not roles, KYC (out-of-PRD §3), per-user balance, volume/trades, or its mutating actions.
 
 ---
 
@@ -82,9 +89,15 @@
 
 ---
 
+## Mutations — rules
+
+- **Dispute resolve** moves escrow → adapter sends an `Idempotency-Key`. Admin-guard only.
+- **Mock store actions on live rows** (Suspend, Approve KYC) must NOT silently no-op with a success toast. Keep them Demo; the toast must not claim success.
+- **Adjust Balance** uses `parseFloat` and writes no journal — never goes live. Stays mock, flagged.
+
 ## Out of scope (stays mock, no backend)
 
-Gift cards, settlements, wallets-as-mock, and every other out-of-PRD admin screen. Settings `GET/PUT admin/settings` and capabilities `POST admin/capabilities/grant|deny` exist on the engine but are **deferred** to a later task unless the client asks — flagged, not built here.
+Gift cards, settlements, wallets-as-mock, per-user balances, KYC/verification tiers (§3), volume/trade metrics, and every other out-of-PRD admin element. Marked with `<DemoBadge />`.
 
 ## INT-6 is done when
 
