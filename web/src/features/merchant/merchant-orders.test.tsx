@@ -258,3 +258,20 @@ it('no dispute is offered on a customer-role row', async () => {
   await screen.findByText(/#o1/)
   expect(screen.queryByRole('button', { name: /raise dispute/i })).toBeNull()
 })
+
+it('hero shows release copy only when the merchant can actually release (BUY), never on SELL', async () => {
+  engine(order())
+  detail()
+  await screen.findByText(/release ready/i)
+  cleanup()
+
+  for (const o of [order({ side: 'SELL' }), order({ side: 'SELL', status: 'ACCEPTED' })]) {
+    engine(o)
+    detail()
+    await screen.findByText(/#o1/)
+    expect(screen.queryByText(/release ready/i)).toBeNull()
+    expect(screen.queryByText(/click release usdt/i)).toBeNull()
+    expect(screen.queryByText(/settlement account/i)).toBeNull()
+    cleanup()
+  }
+})

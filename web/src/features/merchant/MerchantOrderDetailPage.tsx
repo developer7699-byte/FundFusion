@@ -121,6 +121,22 @@ export function MerchantOrderDetail() {
   const isUtrSubmitted = d.status === 'PAYMENT_SUBMITTED'
   const isAwaiting = d.status === 'ACCEPTED'
   const isDisputed = d.status === 'DISPUTED'
+  // Hero copy follows the one action the engine allows this desk, never bare status.
+  const hero =
+    action === 'CONFIRM_RECEIPT'
+      ? {
+          title: 'Buyer Submitted UTR · Release Ready',
+          body: 'Buyer states that INR has been sent. Check your bank statement and click Release USDT.',
+        }
+      : action === 'TERMINAL'
+      ? isCompleted
+        ? { title: 'Order Completed & Settled', body: 'USDT has been released from escrow.' }
+        : { title: 'Order Closed', body: 'No further action is available on this order.' }
+      : isDisputed
+      ? { title: 'Under Review', body: 'A dispute is open on this order.' }
+      : action === 'SUBMIT_UTR'
+      ? { title: 'Payment Step Pending', body: 'Paying the customer is not available on this screen yet.' }
+      : { title: 'Order In Progress', body: 'No action needed from you right now.' }
   const payee = d.payeeInstruction
   const payeeLine = payee
     ? payee.type === 'UPI'
@@ -146,7 +162,7 @@ export function MerchantOrderDetail() {
           className={cn(
             'px-2.5 py-0.5 rounded-full text-[10px] font-black',
             isCompleted && 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
-            isUtrSubmitted &&
+            action === 'CONFIRM_RECEIPT' &&
               'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 animate-pulse',
             isAwaiting && 'bg-blue-500/10 text-blue-600 dark:text-blue-400',
             isDisputed && 'bg-rose-500/10 text-rose-600 dark:text-rose-400',
@@ -162,7 +178,7 @@ export function MerchantOrderDetail() {
           'p-4.5 rounded-3xl text-white shadow-xl relative overflow-hidden space-y-2',
           isCompleted
             ? 'bg-gradient-to-tr from-emerald-800 via-teal-800 to-emerald-900'
-            : isUtrSubmitted
+            : action === 'CONFIRM_RECEIPT'
             ? 'bg-gradient-to-tr from-[#0a2316] via-[#0d3420] to-[#0a2316] border border-emerald-500/40'
             : 'bg-gradient-to-tr from-slate-900 via-indigo-950 to-slate-900',
         )}
@@ -171,28 +187,8 @@ export function MerchantOrderDetail() {
           <ShieldCheck className="w-4 h-4" />
           <span>Escrow Active</span>
         </div>
-        <h2 className="text-lg font-black tracking-tight">
-          {isCompleted
-            ? 'Order Completed & Settled'
-            : isUtrSubmitted
-            ? 'Buyer Submitted UTR · Release Ready'
-            : isAwaiting
-            ? 'Awaiting Buyer INR Transfer'
-            : isDisputed
-            ? 'Under Review'
-            : 'Order Closed'}
-        </h2>
-        <p className="text-xs text-slate-300 leading-relaxed">
-          {isCompleted
-            ? 'USDT has been released from escrow.'
-            : isUtrSubmitted
-            ? 'Buyer states that INR has been sent. Check your bank statement and click Release USDT.'
-            : isAwaiting
-            ? 'Waiting for the buyer to pay into your settlement account and submit the bank UTR.'
-            : isDisputed
-            ? 'A dispute is open on this order.'
-            : 'No further action is available on this order.'}
-        </p>
+        <h2 className="text-lg font-black tracking-tight">{hero.title}</h2>
+        <p className="text-xs text-slate-300 leading-relaxed">{hero.body}</p>
       </div>
 
       {/* Lifecycle Progress Tracker */}
@@ -317,7 +313,7 @@ export function MerchantOrderDetail() {
 
         {action === 'WAIT' && !isDisputed && (
           <div className="p-3.5 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-700 dark:text-blue-300 text-xs font-semibold">
-            {isAwaiting
+            {isAwaiting && d.side === 'BUY'
               ? 'Waiting for buyer to complete payment and submit bank UTR reference.'
               : 'No action needed from you right now.'}
           </div>
