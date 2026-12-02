@@ -1,33 +1,17 @@
 import { useState } from 'react'
-import {
-  Users,
-  Search,
-  ShieldCheck,
-  ShieldAlert,
-  UserCheck,
-  UserX,
-  CheckCircle2,
-  AlertCircle,
-  Clock,
-  MoreVertical,
-  X,
-  ExternalLink,
-  DollarSign,
-  TrendingUp,
-} from 'lucide-react'
-import { useAdminStore, type AdminUser } from '@/lib/admin-store'
+import { Users, Search, X } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import { ToastNotification } from '@/components/ui/ToastNotification'
+import { DemoBadge } from '@/components/ui/DemoBadge'
 import { cn } from '@/lib/utils'
+import { fetchAdminUsers, type AdminUser } from './admin-adapter'
 
 export function AdminUsers() {
-  const { users, toggleUserStatus, verifyUserKyc, adjustUserBalance } = useAdminStore()
-  const [roleFilter, setRoleFilter] = useState<'ALL' | 'CUSTOMER' | 'MERCHANT' | 'ADMIN'>('ALL')
+  const q = useQuery({ queryKey: ['admin', 'users'], queryFn: fetchAdminUsers })
+  const users = q.data ?? []
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'SUSPENDED'>('ALL')
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedUser, setSelectedUser] = useState<AdminUser | null>(null)
-  const [adjustAmount, setAdjustAmount] = useState('')
-  const [adjustReason, setAdjustReason] = useState('')
-  const [isAdjustingBalance, setIsAdjustingBalance] = useState(false)
   const [toastMessage, setToastMessage] = useState<string | null>(null)
 
   const showToast = (msg: string) => {
@@ -36,14 +20,13 @@ export function AdminUsers() {
   }
 
   const filteredUsers = users.filter((u) => {
-    if (roleFilter !== 'ALL' && !u.roles.includes(roleFilter)) return false
     if (statusFilter !== 'ALL' && u.status !== statusFilter) return false
     if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase()
+      const query = searchQuery.toLowerCase()
       return (
-        u.displayName.toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q) ||
-        u.id.toLowerCase().includes(q)
+        u.displayName.toLowerCase().includes(query) ||
+        u.email.toLowerCase().includes(query) ||
+        u.id.toLowerCase().includes(query)
       )
     }
     return true
@@ -81,16 +64,12 @@ export function AdminUsers() {
           </p>
         </div>
         <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-1">
-          <span className="text-emerald-400 font-bold uppercase text-[10px]">KYC Level 2 Verified</span>
-          <p className="text-xl font-black text-emerald-400 font-mono">
-            {users.filter((u) => u.kycStatus === 'VERIFIED').length}
-          </p>
+          <span className="text-emerald-400 font-bold uppercase text-[10px] inline-flex items-center gap-1.5">KYC Level 2 Verified <DemoBadge /></span>
+          <p className="text-xl font-black text-emerald-400 font-mono">—</p>
         </div>
         <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-1">
-          <span className="text-amber-400 font-bold uppercase text-[10px]">KYC Pending Review</span>
-          <p className="text-xl font-black text-amber-400 font-mono">
-            {users.filter((u) => u.kycStatus === 'PENDING').length}
-          </p>
+          <span className="text-amber-400 font-bold uppercase text-[10px] inline-flex items-center gap-1.5">KYC Pending Review <DemoBadge /></span>
+          <p className="text-xl font-black text-amber-400 font-mono">—</p>
         </div>
         <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-1">
           <span className="text-rose-400 font-bold uppercase text-[10px]">Suspended / Frozen</span>
@@ -103,23 +82,6 @@ export function AdminUsers() {
       {/* Filter Toolbar */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          {/* Role Filter */}
-          <div className="flex p-1 rounded-2xl bg-slate-900 border border-slate-800 gap-1 text-xs font-bold">
-            {(['ALL', 'CUSTOMER', 'MERCHANT', 'ADMIN'] as const).map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => setRoleFilter(r)}
-                className={cn(
-                  'px-3 py-1.5 rounded-xl transition-all cursor-pointer text-xs',
-                  roleFilter === r ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
-                )}
-              >
-                {r === 'ALL' ? 'All Roles' : r}
-              </button>
-            ))}
-          </div>
-
           {/* Status Filter */}
           <div className="flex p-1 rounded-2xl bg-slate-900 border border-slate-800 gap-1 text-xs font-bold">
             {(['ALL', 'ACTIVE', 'SUSPENDED'] as const).map((s) => (
@@ -182,40 +144,19 @@ export function AdminUsers() {
                   </td>
 
                   <td className="py-3.5">
-                    <div className="flex gap-1 flex-wrap">
-                      {u.roles.map((r) => (
-                        <span
-                          key={r}
-                          className="px-2 py-0.5 rounded-md text-[9px] font-black bg-indigo-500/15 text-indigo-300 border border-indigo-500/25"
-                        >
-                          {r}
-                        </span>
-                      ))}
-                    </div>
+                    <span className="inline-flex items-center gap-1 text-[10px] text-slate-400"><DemoBadge /></span>
                   </td>
 
                   <td className="py-3.5">
-                    <span
-                      className={cn(
-                        'px-2.5 py-1 rounded-full text-[10px] font-black flex items-center gap-1 w-fit',
-                        u.kycStatus === 'VERIFIED' && 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30',
-                        u.kycStatus === 'PENDING' && 'bg-amber-500/15 text-amber-400 border border-amber-500/30',
-                        u.kycStatus === 'UNVERIFIED' && 'bg-slate-800 text-slate-400 border border-slate-700'
-                      )}
-                    >
-                      {u.kycStatus === 'VERIFIED' && <ShieldCheck className="w-3 h-3" />}
-                      {u.kycStatus === 'PENDING' && <Clock className="w-3 h-3" />}
-                      <span>{u.kycStatus}</span>
-                    </span>
+                    <span className="inline-flex items-center gap-1 text-[10px] text-slate-400"><DemoBadge /></span>
                   </td>
 
-                  <td className="py-3.5 font-mono text-white font-bold">
-                    {u.walletBalanceUsdt.toFixed(2)} USDT
+                  <td className="py-3.5 inline-flex items-center gap-1 text-slate-400">
+                    <DemoBadge />
                   </td>
 
                   <td className="py-3.5 font-mono text-slate-300">
-                    ₹{u.totalVolumeInr.toLocaleString('en-IN')}
-                    <span className="text-[10px] text-slate-500 block font-normal">{u.totalTrades} trades</span>
+                    <span className="inline-flex items-center gap-1 text-slate-400"><DemoBadge /></span>
                   </td>
 
                   <td className="py-3.5">
@@ -232,34 +173,12 @@ export function AdminUsers() {
                   </td>
 
                   <td className="py-3.5 text-right pr-4 space-x-1.5 whitespace-nowrap">
-                    {u.kycStatus === 'PENDING' && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          verifyUserKyc(u.id)
-                          showToast(`KYC verified for ${u.displayName}`)
-                        }}
-                        className="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 font-bold text-[11px] border border-emerald-500/30 transition-colors cursor-pointer"
-                        title="Approve KYC"
-                      >
-                        Approve KYC
-                      </button>
-                    )}
-
                     <button
                       type="button"
-                      onClick={() => {
-                        toggleUserStatus(u.id)
-                        showToast(`Status toggled for ${u.displayName}`)
-                      }}
-                      className={cn(
-                        'px-2.5 py-1.5 rounded-lg font-bold text-[11px] border transition-colors cursor-pointer',
-                        u.status === 'ACTIVE'
-                          ? 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border-rose-500/30'
-                          : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
-                      )}
+                      onClick={() => showToast('Demo only — status changes are not wired on this build.')}
+                      className="px-2.5 py-1.5 rounded-lg font-bold text-[11px] border border-slate-700 bg-slate-800 text-slate-400 transition-colors cursor-pointer inline-flex items-center gap-1"
                     >
-                      {u.status === 'ACTIVE' ? 'Suspend' : 'Reactivate'}
+                      Suspend <DemoBadge />
                     </button>
 
                     <button
@@ -302,94 +221,47 @@ export function AdminUsers() {
 
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-0.5">
-                <span className="text-slate-400 text-[10px]">KYC Status</span>
-                <p className="font-bold text-white">{selectedUser.kycStatus}</p>
+                <span className="text-slate-400 text-[10px] inline-flex items-center gap-1">KYC Status <DemoBadge /></span>
+                <p className="font-bold text-slate-400">—</p>
               </div>
               <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-0.5">
                 <span className="text-slate-400 text-[10px]">Account Status</span>
                 <p className="font-bold text-white">{selectedUser.status}</p>
               </div>
               <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-0.5">
-                <span className="text-slate-400 text-[10px]">Vault Balance</span>
-                <p className="font-mono font-bold text-emerald-400">{selectedUser.walletBalanceUsdt.toFixed(2)} USDT</p>
+                <span className="text-slate-400 text-[10px] inline-flex items-center gap-1">Vault Balance <DemoBadge /></span>
+                <p className="font-mono font-bold text-slate-400">—</p>
               </div>
               <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-0.5">
-                <span className="text-slate-400 text-[10px]">Total Settled</span>
-                <p className="font-mono font-bold text-white">₹{selectedUser.totalVolumeInr.toLocaleString('en-IN')}</p>
+                <span className="text-slate-400 text-[10px] inline-flex items-center gap-1">Total Settled <DemoBadge /></span>
+                <p className="font-mono font-bold text-slate-400">—</p>
               </div>
             </div>
 
             <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 text-xs space-y-1">
               <span className="text-slate-400 text-[10px] uppercase font-bold block">Security Audit Details</span>
-              <p className="text-slate-300">Registered on: {selectedUser.joinedDate}</p>
-              <p className="text-slate-300">Assigned Roles: {selectedUser.roles.join(', ')}</p>
+              <p className="text-slate-300">Registered on: {new Date(selectedUser.createdAt).toLocaleString('en-IN')}</p>
+              <p className="text-slate-300">Email verified: {selectedUser.emailVerifiedAt ? 'Yes' : 'No'} · MFA: {selectedUser.mfaEnrolledAt ? 'Enrolled' : 'None'}</p>
               <p className="text-slate-300 font-mono">User ID: {selectedUser.id}</p>
             </div>
 
-            {/* Admin Balance Override Section */}
-            <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 text-xs space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-slate-400 text-[10px] uppercase font-bold block">Wallet Ledger Correction</span>
-                <button
-                  type="button"
-                  onClick={() => setIsAdjustingBalance(!isAdjustingBalance)}
-                  className="text-indigo-400 text-[11px] font-bold hover:underline"
-                >
-                  {isAdjustingBalance ? 'Cancel' : 'Adjust Balance'}
-                </button>
-              </div>
-
-              {isAdjustingBalance && (
-                <div className="space-y-2 pt-1 animate-in fade-in">
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="number"
-                      step="0.01"
-                      placeholder="USDT (+ or -)"
-                      value={adjustAmount}
-                      onChange={(e) => setAdjustAmount(e.target.value)}
-                      className="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Reason (e.g. Refund)"
-                      value={adjustReason}
-                      onChange={(e) => setAdjustReason(e.target.value)}
-                      className="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const delta = parseFloat(adjustAmount)
-                      if (!delta || isNaN(delta)) {
-                        showToast('Please enter a valid amount')
-                        return
-                      }
-                      adjustUserBalance(selectedUser.id, delta, adjustReason || 'Administrative Ledger Correction')
-                      showToast(`Adjusted ${delta >= 0 ? '+' : ''}${delta} USDT for ${selectedUser.displayName}`)
-                      setIsAdjustingBalance(false)
-                      setAdjustAmount('')
-                      setAdjustReason('')
-                      setSelectedUser((prev) => prev ? { ...prev, walletBalanceUsdt: Math.max(0, prev.walletBalanceUsdt + delta) } : null)
-                    }}
-                    className="w-full py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs"
-                  >
-                    Execute Balance Correction
-                  </button>
-                </div>
-              )}
+            {/* Wallet ledger correction — Demo: a correction is a compensating
+                journal via the engine, not a direct balance write. Not wired. */}
+            <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 text-xs space-y-1">
+              <span className="text-slate-400 text-[10px] uppercase font-bold inline-flex items-center gap-1.5">Wallet Ledger Correction <DemoBadge /></span>
+              <p className="text-slate-400">
+                A balance correction is a compensating journal entry on the engine (PRD §5.1),
+                not a direct write. Not available on this build.
+              </p>
             </div>
 
             <div className="flex gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => {
-                  showToast(`Password reset link and 2FA challenge dispatched to ${selectedUser.email}`)
-                }}
-                className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-indigo-400 font-bold text-xs"
+                onClick={() => showToast('Demo only — credential actions are not wired on this build.')}
+                className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-indigo-400 font-bold text-xs inline-flex items-center justify-center gap-1.5"
               >
-                Reset Password / 2FA
+                Reset Password / 2FA <DemoBadge />
               </button>
               <button
                 type="button"
