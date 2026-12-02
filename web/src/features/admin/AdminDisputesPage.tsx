@@ -1,26 +1,25 @@
 import { useState } from 'react'
 import {
   Scale,
-  ShieldCheck,
-  AlertTriangle,
   CheckCircle2,
   XCircle,
-  FileText,
   User,
   Store,
-  ArrowRight,
-  ExternalLink,
   MessageSquare,
-  Sparkles,
   X,
   Search,
 } from 'lucide-react'
-import { useAdminStore, type AdminDispute } from '@/lib/admin-store'
+import { useQuery } from '@tanstack/react-query'
 import { ToastNotification } from '@/components/ui/ToastNotification'
+import { DemoBadge } from '@/components/ui/DemoBadge'
 import { cn } from '@/lib/utils'
+import { fetchDisputes, type AdminDispute } from './admin-adapter'
+import { dp2, grp2 } from '../customer/wallet-adapter'
 
 export function AdminDisputes() {
-  const { disputes, resolveDispute, activeDisputesCount } = useAdminStore()
+  const q = useQuery({ queryKey: ['admin', 'disputes'], queryFn: fetchDisputes })
+  const disputes = q.data ?? []
+  const activeDisputesCount = disputes.filter((d) => d.status === 'OPEN').length
   const [filter, setFilter] = useState<'ACTIVE' | 'RESOLVED' | 'ALL'>('ACTIVE')
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedDispute, setSelectedDispute] = useState<AdminDispute | null>(null)
@@ -35,37 +34,30 @@ export function AdminDisputes() {
 
   const filteredDisputes = disputes.filter((d) => {
     if (filter === 'ACTIVE') {
-      if (d.status !== 'PENDING') return false
+      if (d.status !== 'OPEN') return false
     } else if (filter === 'RESOLVED') {
-      if (d.status === 'PENDING') return false
+      if (d.status === 'OPEN') return false
     }
 
     if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase()
+      const query = searchQuery.toLowerCase()
       return (
-        d.id.toLowerCase().includes(q) ||
-        d.orderId.toLowerCase().includes(q) ||
-        d.buyer.toLowerCase().includes(q) ||
-        d.merchant.toLowerCase().includes(q) ||
-        (d.utr && d.utr.toLowerCase().includes(q))
+        d.id.toLowerCase().includes(query) ||
+        d.orderId.toLowerCase().includes(query) ||
+        d.customerId.toLowerCase().includes(query) ||
+        (d.merchantUserId ?? '').toLowerCase().includes(query) ||
+        (d.utr ?? '').toLowerCase().includes(query)
       )
     }
     return true
   })
 
+  // Demo only: v1 resolve moves escrow and needs an Idempotency-Key + admin
+  // guard. Per the "reads live, Demo writes" decision it is NOT wired here.
   const handleConfirmRuling = (e: React.FormEvent) => {
     e.preventDefault()
     if (!selectedDispute || !rulingAction) return
-
-    const note = rulingNote.trim() || (rulingAction === 'RELEASE_TO_BUYER' ? 'Bank receipt verified' : 'Payment not received')
-    resolveDispute(selectedDispute.id, rulingAction, note)
-
-    showToast(
-      rulingAction === 'RELEASE_TO_BUYER'
-        ? `Dispute ${selectedDispute.id} ruled in favor of Buyer. ${selectedDispute.usdtAmount} USDT released!`
-        : `Dispute ${selectedDispute.id} ruled in favor of Merchant. ${selectedDispute.usdtAmount} USDT refunded!`
-    )
-
+    showToast('Demo only — dispute resolution is not wired on this build.')
     setSelectedDispute(null)
     setRulingAction(null)
     setRulingNote('')
@@ -181,7 +173,7 @@ export function AdminDisputes() {
                       <span className="text-slate-500">·</span>
                       <span className="font-mono text-xs text-slate-400">Order #{disp.orderId}</span>
                     </div>
-                    <p className="text-[11px] text-slate-500">{disp.createdAt}</p>
+                    <p className="text-[11px] text-slate-500">{new Date(disp.createdAt).toLocaleString('en-IN')}</p>
                   </div>
                 </div>
 
@@ -189,12 +181,12 @@ export function AdminDisputes() {
                   <span
                     className={cn(
                       'px-3 py-1 rounded-full text-xs font-black',
-                      disp.status === 'PENDING' && 'bg-rose-500/15 text-rose-400 border border-rose-500/30 animate-pulse',
-                      disp.status === 'RESOLVED_RELEASE' && 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30',
-                      disp.status === 'RESOLVED_REFUND' && 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
+                      disp.status === 'OPEN' && 'bg-rose-500/15 text-rose-400 border border-rose-500/30 animate-pulse',
+                      disp.status === 'RESOLVED_CUSTOMER' && 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30',
+                      disp.status === 'RESOLVED_MERCHANT' && 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
                     )}
                   >
-                    {disp.status === 'PENDING' ? 'ARBITRATION ACTIVE' : disp.status}
+                    {disp.status === 'OPEN' ? 'ARBITRATION ACTIVE' : disp.status}
                   </span>
                 </div>
               </div>
@@ -207,8 +199,8 @@ export function AdminDisputes() {
                     <User className="w-3.5 h-3.5 text-blue-400" />
                     <span>Buyer (Claiming Paid)</span>
                   </div>
-                  <p className="font-bold text-white text-sm">{disp.buyer}</p>
-                  <p className="text-slate-500 font-mono text-[11px]">Paid via {disp.paymentMethod}</p>
+                  <p className="font-mono font-bold text-white text-sm truncate">{disp.customerId}</p>
+                  <p className="text-slate-500 font-mono text-[11px] inline-flex items-center gap-1">Paid via <DemoBadge /></p>
                 </div>
 
                 {/* Merchant */}
@@ -217,7 +209,7 @@ export function AdminDisputes() {
                     <Store className="w-3.5 h-3.5 text-emerald-400" />
                     <span>Merchant (Escrow Holder)</span>
                   </div>
-                  <p className="font-bold text-white text-sm">{disp.merchant}</p>
+                  <p className="font-mono font-bold text-white text-sm truncate">{disp.merchantUserId ?? 'Unassigned'}</p>
                   <p className="text-slate-500 font-mono text-[11px]">UTR Claim: {disp.utr || 'None'}</p>
                 </div>
 
@@ -225,10 +217,10 @@ export function AdminDisputes() {
                 <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800/80 space-y-1">
                   <div className="text-slate-400 font-bold uppercase text-[10px]">Locked Escrow</div>
                   <p className="font-mono font-black text-emerald-400 text-sm">
-                    {disp.usdtAmount.toFixed(2)} USDT
+                    {dp2(disp.usdtAmount)} USDT
                   </p>
                   <p className="text-slate-400 font-mono text-[11px]">
-                    ₹{disp.inrAmount.toLocaleString('en-IN')} (Rate: ₹{disp.rate})
+                    ₹{grp2(disp.inrAmount)} (Rate: ₹{grp2(disp.customerRate)})
                   </p>
                 </div>
               </div>
@@ -242,30 +234,30 @@ export function AdminDisputes() {
                   <p className="text-slate-200 leading-relaxed font-medium">{disp.reason}</p>
                 </div>
 
-                {disp.chatSnippet && (
-                  <div className="pt-2 border-t border-slate-900 space-y-1">
-                    <span className="text-[10px] font-bold text-slate-400 flex items-center gap-1">
-                      <MessageSquare className="w-3 h-3 text-indigo-400" />
-                      <span>Encrypted P2P Trade Chat Transcript:</span>
-                    </span>
-                    <p className="font-mono text-[11px] text-slate-300 bg-slate-900/60 p-2.5 rounded-xl border border-slate-800/60">
-                      {disp.chatSnippet}
-                    </p>
-                  </div>
-                )}
+                <div className="pt-2 border-t border-slate-900 space-y-1">
+                  <span className="text-[10px] font-bold text-slate-400 flex items-center gap-1">
+                    <MessageSquare className="w-3 h-3 text-indigo-400" />
+                    <span className="inline-flex items-center gap-1">Trade chat transcript <DemoBadge /></span>
+                  </span>
+                </div>
 
-                {disp.resolutionNote && (
+                {disp.outcome && (
                   <div className="pt-2 border-t border-slate-900 text-emerald-400 text-xs">
                     <span className="font-black block uppercase text-[10px]">Admin Ruling Recorded:</span>
-                    <p className="font-medium">{disp.resolutionNote}</p>
-                    <span className="text-[10px] text-slate-500 font-mono">Resolved: {disp.resolvedAt}</span>
+                    <p className="font-medium">{disp.outcome}</p>
+                    {disp.resolvedAt && (
+                      <span className="text-[10px] text-slate-500 font-mono">
+                        Resolved: {new Date(disp.resolvedAt).toLocaleString('en-IN')}
+                      </span>
+                    )}
                   </div>
                 )}
               </div>
 
-              {/* Action Buttons for Pending Disputes */}
-              {disp.status === 'PENDING' && (
+              {/* Action Buttons for open disputes — Demo: resolve not wired */}
+              {disp.status === 'OPEN' && (
                 <div className="flex flex-col sm:flex-row items-center justify-end gap-2.5 pt-2">
+                  <span className="mr-auto"><DemoBadge /></span>
                   <button
                     type="button"
                     onClick={() => {
@@ -287,7 +279,7 @@ export function AdminDisputes() {
                     className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center justify-center gap-1.5 transition-all shadow-md shadow-emerald-600/30 cursor-pointer"
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>Force Release {disp.usdtAmount.toFixed(2)} USDT to Buyer</span>
+                    <span>Force Release {dp2(disp.usdtAmount)} USDT to Buyer</span>
                   </button>
                 </div>
               )}
@@ -333,11 +325,14 @@ export function AdminDisputes() {
               <span className="text-[10px] font-black uppercase text-slate-500">Ruling Execution Summary:</span>
               <p className="text-white font-bold">
                 {rulingAction === 'RELEASE_TO_BUYER'
-                  ? `Release ${selectedDispute.usdtAmount.toFixed(2)} USDT to Buyer ${selectedDispute.buyer}`
-                  : `Refund ${selectedDispute.usdtAmount.toFixed(2)} USDT back to Merchant ${selectedDispute.merchant}`}
+                  ? `Release ${dp2(selectedDispute.usdtAmount)} USDT to Buyer ${selectedDispute.customerId}`
+                  : `Refund ${dp2(selectedDispute.usdtAmount)} USDT back to Merchant ${selectedDispute.merchantUserId ?? 'Unassigned'}`}
               </p>
               <p className="text-[11px] text-slate-400">
-                INR Transaction Amount: ₹{selectedDispute.inrAmount.toLocaleString('en-IN')} (UTR: {selectedDispute.utr || 'N/A'})
+                INR Transaction Amount: ₹{grp2(selectedDispute.inrAmount)} (UTR: {selectedDispute.utr || 'N/A'})
+              </p>
+              <p className="text-[11px] text-amber-400 inline-flex items-center gap-1">
+                <DemoBadge /> resolution is not wired on this build
               </p>
             </div>
 

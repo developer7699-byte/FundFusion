@@ -95,6 +95,8 @@ export type AdminDispute = {
   reason: string
   openedBy: string | null
   outcome: string | null
+  resolvedAt: string | null
+  createdAt: string
   orderStatus: string
   side: Side
   usdtAmount: string
