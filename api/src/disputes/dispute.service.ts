@@ -25,7 +25,9 @@ export interface DisputeView extends Dispute {
   customerRate: string;
   platformFeeUsdt: string;
   customerId: string;
+  buyerName: string | null;
   merchantUserId: string | null;
+  merchantName: string | null;
   utr: string | null;
 }
 
@@ -157,6 +159,8 @@ export class DisputeService {
         quote: schema.p2pQuote,
         assignment: schema.merchantAssignment,
         proof: schema.paymentProof,
+        buyerName: schema.user.displayName,
+        merchantDeskName: schema.merchantProfile.deskName,
       })
       .from(schema.dispute)
       .innerJoin(
@@ -175,6 +179,11 @@ export class DisputeService {
         schema.paymentProof,
         eq(schema.paymentProof.orderId, schema.p2pOrder.id),
       )
+      .leftJoin(schema.user, eq(schema.user.id, schema.p2pOrder.customerId))
+      .leftJoin(
+        schema.merchantProfile,
+        eq(schema.merchantProfile.id, schema.merchantAssignment.merchantId),
+      )
       .where(where)
       .orderBy(desc(schema.dispute.createdAt));
 
@@ -187,7 +196,9 @@ export class DisputeService {
       customerRate: r.quote.customerRate,
       platformFeeUsdt: r.quote.platformFeeUsdt,
       customerId: r.order.customerId,
+      buyerName: r.buyerName ?? null,
       merchantUserId: r.assignment?.userId ?? null,
+      merchantName: r.merchantDeskName ?? null,
       utr: r.proof?.utr ?? null,
     }));
   }

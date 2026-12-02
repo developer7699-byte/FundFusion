@@ -149,8 +149,8 @@ export function AdminOrders() {
                     </span>
                   </td>
 
-                  <td className="py-3.5 font-mono text-slate-300">{o.customerId}</td>
-                  <td className="py-3.5 font-mono text-slate-300">{o.merchantUserId ?? 'Unassigned'}</td>
+                  <td className="py-3.5 font-bold text-slate-300">{o.buyerName ?? o.customerId}</td>
+                  <td className="py-3.5 text-slate-300">{o.merchantName ?? o.merchantUserId ?? 'Unassigned'}</td>
 
                   <td className="py-3.5 font-mono">
                     <span className="font-bold text-white block">₹{grp2(o.inrAmount)}</span>
@@ -220,12 +220,12 @@ export function AdminOrders() {
 
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-0.5">
-                <span className="text-slate-400 text-[10px]">Buyer (Customer ID)</span>
-                <p className="font-mono font-bold text-white truncate">{detail.customerId}</p>
+                <span className="text-slate-400 text-[10px]">Buyer Name</span>
+                <p className="font-bold text-white truncate">{detail.buyerName ?? detail.customerId}</p>
               </div>
               <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-0.5">
-                <span className="text-slate-400 text-[10px]">Merchant (User ID)</span>
-                <p className="font-mono font-bold text-white truncate">{detail.merchantUserId ?? 'Unassigned'}</p>
+                <span className="text-slate-400 text-[10px]">Merchant OTC Desk</span>
+                <p className="font-bold text-white truncate">{detail.merchantName ?? detail.merchantUserId ?? 'Unassigned'}</p>
               </div>
               <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-0.5">
                 <span className="text-slate-400 text-[10px]">Crypto Escrow</span>

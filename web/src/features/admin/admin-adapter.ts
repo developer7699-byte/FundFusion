@@ -32,7 +32,9 @@ export type AdminOrderRow = {
   customerRate: string
   platformFeeUsdt: string
   customerId: string
+  buyerName: string | null
   merchantUserId: string | null
+  merchantName: string | null
   broadcastAt: string | null
   createdAt: string
 }
@@ -104,7 +106,9 @@ export type AdminDispute = {
   customerRate: string
   platformFeeUsdt: string
   customerId: string
+  buyerName: string | null
   merchantUserId: string | null
+  merchantName: string | null
   utr: string | null
 }
 

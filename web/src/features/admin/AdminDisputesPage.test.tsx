@@ -28,7 +28,9 @@ const dispute = (over: Record<string, unknown> = {}) => ({
   customerRate: '91.5',
   platformFeeUsdt: '0.8325',
   customerId: 'cust-abc',
+  buyerName: null,
   merchantUserId: 'merch-xyz',
+  merchantName: null,
   utr: 'UTR12345',
   ...over,
 })
@@ -70,4 +72,10 @@ it('treats RESOLVED_CUSTOMER as resolved (hidden under the ACTIVE filter)', asyn
 it('keeps UNDER_REVIEW active (shown under the ACTIVE filter)', async () => {
   renderDisputes([dispute({ status: 'UNDER_REVIEW' })])
   await waitFor(() => expect(screen.getByText('UNDER_REVIEW')).toBeInTheDocument())
+})
+
+it('prefers buyer and merchant names when the read provides them', async () => {
+  renderDisputes([dispute({ buyerName: 'Alice Buyer', merchantName: 'Orbit Desk' })])
+  await waitFor(() => expect(screen.getByText('Alice Buyer')).toBeInTheDocument())
+  expect(screen.getByText('Orbit Desk')).toBeInTheDocument()
 })

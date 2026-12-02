@@ -209,7 +209,7 @@ export function AdminDisputes() {
                     <User className="w-3.5 h-3.5 text-blue-400" />
                     <span>Buyer (Claiming Paid)</span>
                   </div>
-                  <p className="font-mono font-bold text-white text-sm truncate">{disp.customerId}</p>
+                  <p className="font-bold text-white text-sm truncate">{disp.buyerName ?? disp.customerId}</p>
                   <p className="text-slate-500 font-mono text-[11px] inline-flex items-center gap-1">Paid via <DemoBadge /></p>
                 </div>
 
@@ -219,7 +219,7 @@ export function AdminDisputes() {
                     <Store className="w-3.5 h-3.5 text-emerald-400" />
                     <span>Merchant (Escrow Holder)</span>
                   </div>
-                  <p className="font-mono font-bold text-white text-sm truncate">{disp.merchantUserId ?? 'Unassigned'}</p>
+                  <p className="font-bold text-white text-sm truncate">{disp.merchantName ?? disp.merchantUserId ?? 'Unassigned'}</p>
                   <p className="text-slate-500 font-mono text-[11px]">UTR Claim: {disp.utr || 'None'}</p>
                 </div>
 
@@ -335,8 +335,8 @@ export function AdminDisputes() {
               <span className="text-[10px] font-black uppercase text-slate-500">Ruling Execution Summary:</span>
               <p className="text-white font-bold">
                 {rulingAction === 'RELEASE_TO_BUYER'
-                  ? `Release ${dp2(selectedDispute.usdtAmount)} USDT to Buyer ${selectedDispute.customerId}`
-                  : `Refund ${dp2(selectedDispute.usdtAmount)} USDT back to Merchant ${selectedDispute.merchantUserId ?? 'Unassigned'}`}
+                  ? `Release ${dp2(selectedDispute.usdtAmount)} USDT to Buyer ${selectedDispute.buyerName ?? selectedDispute.customerId}`
+                  : `Refund ${dp2(selectedDispute.usdtAmount)} USDT back to Merchant ${selectedDispute.merchantName ?? selectedDispute.merchantUserId ?? 'Unassigned'}`}
               </p>
               <p className="text-[11px] text-slate-400">
                 INR Transaction Amount: ₹{grp2(selectedDispute.inrAmount)} (UTR: {selectedDispute.utr || 'N/A'})

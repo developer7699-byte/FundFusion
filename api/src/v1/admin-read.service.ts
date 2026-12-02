@@ -44,6 +44,8 @@ export class AdminReadService {
         order: schema.p2pOrder,
         quote: schema.p2pQuote,
         assignment: schema.merchantAssignment,
+        buyerName: schema.user.displayName,
+        merchantDeskName: schema.merchantProfile.deskName,
       })
       .from(schema.p2pOrder)
       .innerJoin(
@@ -53,6 +55,11 @@ export class AdminReadService {
       .leftJoin(
         schema.merchantAssignment,
         eq(schema.merchantAssignment.orderId, schema.p2pOrder.id),
+      )
+      .leftJoin(schema.user, eq(schema.user.id, schema.p2pOrder.customerId))
+      .leftJoin(
+        schema.merchantProfile,
+        eq(schema.merchantProfile.id, schema.merchantAssignment.merchantId),
       )
       .orderBy(desc(schema.p2pOrder.createdAt))
       .limit(page(limit));
@@ -66,7 +73,9 @@ export class AdminReadService {
       customerRate: r.quote.customerRate,
       platformFeeUsdt: r.quote.platformFeeUsdt,
       customerId: r.order.customerId,
+      buyerName: r.buyerName ?? null,
       merchantUserId: r.assignment?.userId ?? null,
+      merchantName: r.merchantDeskName ?? null,
       broadcastAt: r.order.broadcastAt,
       createdAt: r.order.createdAt,
     }));

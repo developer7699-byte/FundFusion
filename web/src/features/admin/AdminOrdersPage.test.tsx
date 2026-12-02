@@ -22,7 +22,9 @@ const row = (over: Record<string, unknown> = {}) => ({
   customerRate: '91.5',
   platformFeeUsdt: '0.185185',
   customerId: 'cust-abc',
+  buyerName: null,
   merchantUserId: 'merch-xyz',
+  merchantName: null,
   broadcastAt: '2026-12-01T10:00:00.000Z',
   createdAt: '2026-12-01T09:59:00.000Z',
   ...over,
@@ -66,4 +68,10 @@ it('shows the customer id and engine status', async () => {
 it('renders Unassigned when no merchant is bound', async () => {
   renderOrders([row({ merchantUserId: null })])
   await waitFor(() => expect(screen.getByText('Unassigned')).toBeInTheDocument())
+})
+
+it('prefers buyer and merchant names when the read provides them', async () => {
+  renderOrders([row({ buyerName: 'Alice Buyer', merchantName: 'Orbit Desk' })])
+  await waitFor(() => expect(screen.getByText('Alice Buyer')).toBeInTheDocument())
+  expect(screen.getByText('Orbit Desk')).toBeInTheDocument()
 })
