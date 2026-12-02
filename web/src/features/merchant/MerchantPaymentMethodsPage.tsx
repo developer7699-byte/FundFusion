@@ -37,7 +37,7 @@ export function MerchantPaymentMethods() {
   const [showAddForm, setShowAddForm] = useState(false)
   const [type, setType] = useState<'BANK' | 'UPI'>('BANK')
   const [label, setLabel] = useState('')
-  const [holderName, setHolderName] = useState('Orbit Desk LLP')
+  const [holderName, setHolderName] = useState('')
   const [accountNumber, setAccountNumber] = useState('')
   const [ifsc, setIfsc] = useState('')
   const [upiVpa, setUpiVpa] = useState('')

@@ -349,14 +349,14 @@ export function MerchantHome() {
                 <div className="flex gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={() => navigate(`/merchant/orders/${order.id}`)}
+                    onClick={() => navigate('/merchant/orders')}
                     className="flex-1 py-2 px-3 rounded-xl bg-[#22c55e] hover:bg-[#16a34a] text-white text-xs font-black shadow-xs cursor-pointer active:scale-95 transition-all text-center"
                   >
                     Verify & Release USDT
                   </button>
                   <button
                     type="button"
-                    onClick={() => navigate(`/merchant/orders/${order.id}`)}
+                    onClick={() => navigate('/merchant/orders')}
                     className="py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-rose-500 hover:bg-rose-500/10 text-xs font-bold transition-all cursor-pointer"
                   >
                     Dispute

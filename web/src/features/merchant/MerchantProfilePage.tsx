@@ -48,7 +48,7 @@ export function MerchantProfile() {
   } = useMerchantStore()
 
   const qc = useQueryClient()
-  const { data: desk, isLoading: deskLoading } = useQuery({
+  const { data: desk, isError: deskError } = useQuery({
     queryKey: ['merchant-desk'],
     queryFn: fetchDesk,
   })
@@ -123,7 +123,7 @@ export function MerchantProfile() {
           </div>
         </div>
 
-        {!desk && !deskLoading && (
+        {desk === null && !deskError && (
           <form
             className="flex gap-2 pt-2 border-t border-emerald-500/20"
             onSubmit={(e) => {

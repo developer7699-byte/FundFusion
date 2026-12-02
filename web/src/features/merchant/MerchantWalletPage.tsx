@@ -25,7 +25,7 @@ import { ToastNotification } from '@/components/ui/ToastNotification'
 export function MerchantWallet() {
   const { t } = useLanguage()
   const { ledger } = useMerchantStore()
-  const { data: snap } = useQuery({ queryKey: ['wallet'], queryFn: fetchWallet })
+  const { data: snap, isError: walletError } = useQuery({ queryKey: ['wallet'], queryFn: fetchWallet })
   const { data: accounts = [] } = useQuery({
     queryKey: ['payment-methods'],
     queryFn: fetchPaymentMethods,
@@ -71,12 +71,15 @@ export function MerchantWallet() {
 
           <div className="flex items-baseline gap-2">
             <span className="text-3xl sm:text-4xl font-extrabold tracking-tight font-mono">
-              ${dp2(snap?.wallet.totalUsdt ?? '0')}
+              {snap ? `$${dp2(snap.wallet.totalUsdt)}` : '—'}
             </span>
             <span className="text-xs text-emerald-200/80 font-mono">
               {snap?.wallet.inrEstimate ? `(≈ ₹${grp2(snap.wallet.inrEstimate)})` : null}
             </span>
           </div>
+          {walletError ? (
+            <p className="text-[11px] text-rose-300">Failed: could not load balance</p>
+          ) : null}
         </div>
 
         {/* Split Details */}
@@ -84,7 +87,7 @@ export function MerchantWallet() {
           <div className="p-3 rounded-2xl bg-white/10 border border-white/10 space-y-0.5">
             <span className="text-emerald-200 text-[10px] block">Available to Trade</span>
             <span className="font-mono font-bold text-sm text-white">
-              {dp2(snap?.wallet.availableUsdt ?? '0')} USDT
+              {snap ? `${dp2(snap.wallet.availableUsdt)} USDT` : '—'}
             </span>
           </div>
 
@@ -93,7 +96,7 @@ export function MerchantWallet() {
               <Lock className="w-2.5 h-2.5" /> Locked Escrow
             </span>
             <span className="font-mono font-bold text-sm text-amber-300">
-              {dp2(snap?.wallet.lockedUsdt ?? '0')} USDT
+              {snap ? `${dp2(snap.wallet.lockedUsdt)} USDT` : '—'}
             </span>
           </div>
         </div>
