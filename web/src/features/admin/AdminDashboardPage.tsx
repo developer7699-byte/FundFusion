@@ -26,9 +26,13 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts'
+import { useQuery } from '@tanstack/react-query'
 import { useAdminStore } from '@/lib/admin-store'
 import { ToastNotification } from '@/components/ui/ToastNotification'
+import { DemoBadge } from '@/components/ui/DemoBadge'
 import { cn } from '@/lib/utils'
+import { fetchOverview } from './admin-adapter'
+import { dp2 } from '../customer/wallet-adapter'
 
 const chartData = [
   { day: 'Mon', volume: 1120000, revenue: 16800 },
@@ -52,8 +56,10 @@ export function AdminHome() {
     pendingSettlementsCount,
     pendingMerchantsCount,
     totalVolumeInr,
-    totalEscrowLockedUsdt,
   } = useAdminStore()
+
+  const overview = useQuery({ queryKey: ['admin', 'overview'], queryFn: fetchOverview })
+  const live = overview.data
 
   const [toastMessage, setToastMessage] = useState<string | null>(null)
 
@@ -98,7 +104,7 @@ export function AdminHome() {
             )}
           >
             <Scale className="w-4 h-4" />
-            <span>{activeDisputesCount} Active Disputes</span>
+            <span>{live ? live.openDisputes : activeDisputesCount} Active Disputes</span>
           </Link>
           <Link
             to="/admin/settings"
@@ -115,7 +121,7 @@ export function AdminHome() {
         {/* Total Platform Volume */}
         <div className="p-4 sm:p-5 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-md space-y-2">
           <div className="flex items-center justify-between text-slate-400 text-xs">
-            <span className="font-bold uppercase tracking-wider text-[11px]">24h Platform Volume</span>
+            <span className="font-bold uppercase tracking-wider text-[11px] flex items-center gap-1.5">24h Platform Volume <DemoBadge /></span>
             <div className="w-7 h-7 rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center">
               <TrendingUp className="w-4 h-4" />
             </div>
@@ -140,11 +146,11 @@ export function AdminHome() {
             </div>
           </div>
           <p className="text-2xl sm:text-3xl font-black text-emerald-400 font-mono tracking-tight">
-            +{(totalVolumeInr * 0.005 / settings.baseUsdtRate).toFixed(2)} USDT
+            {live ? `${dp2(live.revenueUsdt)} USDT` : '—'}
           </p>
           <div className="flex items-center gap-1.5 text-xs text-slate-500">
-            <span className="font-mono">≈ ₹{(totalVolumeInr * 0.005).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
-            <span>platform revenue</span>
+            <span className="text-emerald-400 font-bold">Live ledger</span>
+            <span>cumulative platform fees</span>
           </div>
         </div>
 
@@ -157,18 +163,18 @@ export function AdminHome() {
             </div>
           </div>
           <p className="text-2xl sm:text-3xl font-black text-white font-mono tracking-tight">
-            {totalEscrowLockedUsdt.toFixed(2)} USDT
+            {live ? `${dp2(live.escrowLockedUsdt)} USDT` : '—'}
           </p>
           <div className="flex items-center gap-1.5 text-xs">
-            <span className="text-amber-400 font-bold">100% Backed</span>
-            <span className="text-slate-500">in multi-sig smart contract</span>
+            <span className="text-amber-400 font-bold">Live ledger</span>
+            <span className="text-slate-500">escrow-locked balance</span>
           </div>
         </div>
 
         {/* Verified Merchants & Desks */}
         <div className="p-4 sm:p-5 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-md space-y-2">
           <div className="flex items-center justify-between text-slate-400 text-xs">
-            <span className="font-bold uppercase tracking-wider text-[11px]">Active Desks & Users</span>
+            <span className="font-bold uppercase tracking-wider text-[11px] flex items-center gap-1.5">Active Desks & Users <DemoBadge /></span>
             <div className="w-7 h-7 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center">
               <Store className="w-4 h-4" />
             </div>
@@ -189,8 +195,9 @@ export function AdminHome() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-rose-400">
               <ShieldAlert className="w-5 h-5 animate-pulse" />
-              <h2 className="text-sm font-black uppercase tracking-wider">
+              <h2 className="text-sm font-black uppercase tracking-wider flex items-center gap-1.5">
                 Priority Action Queue ({activeDisputesCount + pendingSettlementsCount} Items Requiring Decision)
+                <DemoBadge />
               </h2>
             </div>
             <span className="text-xs text-rose-400 font-mono">Live Escrow SLA: &lt; 15 mins</span>
@@ -251,6 +258,7 @@ export function AdminHome() {
             <h2 className="text-base font-extrabold text-white flex items-center gap-2">
               <Activity className="w-5 h-5 text-indigo-400" />
               <span>Platform Volume & Liquidity Settlement (7 Days)</span>
+              <DemoBadge />
             </h2>
             <p className="text-xs text-slate-400">Total processed INR order flow and platform fee capture</p>
           </div>
@@ -311,6 +319,7 @@ export function AdminHome() {
             <h2 className="text-base font-extrabold text-white flex items-center gap-2">
               <Clock className="w-5 h-5 text-blue-400" />
               <span>Recent Platform Orders & Escrow Operations</span>
+              <DemoBadge />
             </h2>
             <p className="text-xs text-slate-400">Live feed of transactions moving across smart contract rails</p>
           </div>
