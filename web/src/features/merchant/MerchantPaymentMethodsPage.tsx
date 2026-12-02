@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Building2,
   CreditCard,
@@ -10,12 +11,29 @@ import {
   Check,
 } from 'lucide-react'
 import { BackButton } from '@/components/ui/BackButton'
-import { useMerchantStore, type SettlementAccount } from '@/lib/merchant-store'
+import {
+  addPaymentMethod,
+  deletePaymentMethod,
+  fetchPaymentMethods,
+  methodDetails,
+} from '@/features/customer/payment-methods-adapter'
 import { cn } from '@/lib/utils'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 
 export function MerchantPaymentMethods() {
-  const { accounts, addAccount, deleteAccount } = useMerchantStore()
+  const qc = useQueryClient()
+  const { data: accounts = [] } = useQuery({
+    queryKey: ['payment-methods'],
+    queryFn: fetchPaymentMethods,
+  })
+  const addMut = useMutation({
+    mutationFn: addPaymentMethod,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['payment-methods'] }),
+  })
+  const delMut = useMutation({
+    mutationFn: deletePaymentMethod,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['payment-methods'] }),
+  })
   const [showAddForm, setShowAddForm] = useState(false)
   const [type, setType] = useState<'BANK' | 'UPI'>('BANK')
   const [label, setLabel] = useState('')
@@ -30,31 +48,32 @@ export function MerchantPaymentMethods() {
     setTimeout(() => setToastMessage(null), 3500)
   }
 
-  const handleAddAccount = (e: React.FormEvent) => {
+  const handleAddAccount = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (type === 'BANK') {
-      if (!label || !accountNumber || !ifsc) return
-      addAccount({
-        type: 'BANK',
-        label,
-        details: `A/C: •••• ${accountNumber.slice(-4)} · ${ifsc.toUpperCase()}`,
-        holderName,
-        accountNumber,
-        ifsc: ifsc.toUpperCase(),
-        isDefault: accounts.length === 0,
-      })
-      showToast(`${label} added to settlement accounts!`)
-    } else {
-      if (!label || !upiVpa) return
-      addAccount({
-        type: 'UPI',
-        label,
-        details: upiVpa.toLowerCase(),
-        holderName,
-        upiVpa: upiVpa.toLowerCase(),
-        isDefault: accounts.length === 0,
-      })
-      showToast(`${label} UPI ID added!`)
+    try {
+      if (type === 'BANK') {
+        if (!label || !accountNumber || !ifsc) return
+        await addMut.mutateAsync({
+          type: 'BANK',
+          label,
+          holderName,
+          accountNumber,
+          ifsc: ifsc.toUpperCase(),
+        })
+        showToast(`${label} added to settlement accounts!`)
+      } else {
+        if (!label || !upiVpa) return
+        await addMut.mutateAsync({
+          type: 'UPI',
+          label,
+          holderName,
+          upiVpa: upiVpa.toLowerCase(),
+        })
+        showToast(`${label} UPI ID added!`)
+      }
+    } catch (err) {
+      showToast(`Failed: ${err instanceof Error ? err.message : 'could not save'}`)
+      return
     }
 
     setLabel('')
@@ -212,7 +231,7 @@ export function MerchantPaymentMethods() {
                     </span>
                   )}
                 </div>
-                <p className="text-[11px] text-slate-400 font-mono pt-0.5">{acc.details}</p>
+                <p className="text-[11px] text-slate-400 font-mono pt-0.5">{methodDetails(acc)}</p>
                 <p className="text-[10px] text-slate-500">Holder: {acc.holderName}</p>
               </div>
             </div>
@@ -220,8 +239,10 @@ export function MerchantPaymentMethods() {
             <button
               type="button"
               onClick={() => {
-                deleteAccount(acc.id)
-                showToast(`${acc.label} deleted.`)
+                delMut.mutate(acc.id, {
+                  onSuccess: () => showToast(`${acc.label} deleted.`),
+                  onError: (err) => showToast(`Failed: ${err.message}`),
+                })
               }}
               className="p-2 rounded-xl text-rose-500 hover:bg-rose-500/10 transition-colors"
             >

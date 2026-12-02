@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Store,
@@ -26,6 +27,8 @@ import { useAuth } from '@/lib/auth'
 import { useTheme } from '@/lib/theme'
 import { useLanguage } from '@/lib/language'
 import { useMerchantStore } from '@/lib/merchant-store'
+import { fetchDesk, openDesk } from './merchant-orders-adapter'
+import { fetchPaymentMethods } from '@/features/customer/payment-methods-adapter'
 import { cn } from '@/lib/utils'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 
@@ -35,17 +38,30 @@ export function MerchantProfile() {
   const { theme, toggle } = useTheme()
   const { language, setLanguage, t } = useLanguage()
   const {
-    deskName,
     isOnline,
     toggleDeskOnline,
     rating,
     totalTrades,
-    accounts,
     minLimit,
     maxLimit,
     updateLimits,
   } = useMerchantStore()
 
+  const qc = useQueryClient()
+  const { data: desk, isLoading: deskLoading } = useQuery({
+    queryKey: ['merchant-desk'],
+    queryFn: fetchDesk,
+  })
+  const { data: accounts = [] } = useQuery({
+    queryKey: ['payment-methods'],
+    queryFn: fetchPaymentMethods,
+  })
+  const [newDeskName, setNewDeskName] = useState('')
+  const openMut = useMutation({
+    mutationFn: openDesk,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['merchant-desk'] }),
+  })
+  const deskName = desk?.deskName ?? ''
   const [toastMessage, setToastMessage] = useState<string | null>(null)
   const [isLimitsModalOpen, setIsLimitsModalOpen] = useState(false)
   const [isLanguageModalOpen, setIsLanguageModalOpen] = useState(false)
@@ -106,6 +122,36 @@ export function MerchantProfile() {
             </div>
           </div>
         </div>
+
+        {!desk && !deskLoading && (
+          <form
+            className="flex gap-2 pt-2 border-t border-emerald-500/20"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!newDeskName.trim()) return
+              openMut.mutate(newDeskName.trim(), {
+                onSuccess: () => showToast('Desk opened!'),
+                onError: (err) => showToast(`Failed: ${err.message}`),
+              })
+            }}
+          >
+            <input
+              type="text"
+              required
+              placeholder="Desk name"
+              value={newDeskName}
+              onChange={(e) => setNewDeskName(e.target.value)}
+              className="flex-1 px-3 py-1.5 rounded-xl bg-white/10 border border-white/20 text-xs text-white placeholder:text-emerald-200/50"
+            />
+            <button
+              type="submit"
+              disabled={openMut.isPending}
+              className="px-3 py-1 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-[10px] cursor-pointer disabled:opacity-60"
+            >
+              Open desk
+            </button>
+          </form>
+        )}
 
         {/* Online Switch */}
         <div className="flex items-center justify-between pt-2 border-t border-emerald-500/20 text-xs">

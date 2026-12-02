@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import {
   Wallet,
@@ -14,6 +15,8 @@ import {
 } from 'lucide-react'
 import { BackButton } from '@/components/ui/BackButton'
 import { useMerchantStore } from '@/lib/merchant-store'
+import { dp2, fetchWallet, grp2 } from '@/features/customer/wallet-adapter'
+import { fetchPaymentMethods, methodDetails } from '@/features/customer/payment-methods-adapter'
 import { DepositLiquidityModal, WithdrawPayoutModal } from './components/MerchantModals'
 import { cn } from '@/lib/utils'
 import { useLanguage } from '@/lib/language'
@@ -21,7 +24,12 @@ import { ToastNotification } from '@/components/ui/ToastNotification'
 
 export function MerchantWallet() {
   const { t } = useLanguage()
-  const { availableUsdt, lockedUsdt, inrReserve, ledger, accounts } = useMerchantStore()
+  const { ledger } = useMerchantStore()
+  const { data: snap } = useQuery({ queryKey: ['wallet'], queryFn: fetchWallet })
+  const { data: accounts = [] } = useQuery({
+    queryKey: ['payment-methods'],
+    queryFn: fetchPaymentMethods,
+  })
   const [isDepositOpen, setIsDepositOpen] = useState(false)
   const [isWithdrawOpen, setIsWithdrawOpen] = useState(false)
   const [toastMessage, setToastMessage] = useState<string | null>(null)
@@ -31,8 +39,6 @@ export function MerchantWallet() {
     setTimeout(() => setToastMessage(null), 3500)
   }
 
-  const totalVault = availableUsdt + lockedUsdt
-  const inrEstimate = totalVault * 91.5
   const defaultBank = accounts.find((a) => a.isDefault) || accounts[0]
 
   return (
@@ -59,16 +65,16 @@ export function MerchantWallet() {
           <div className="flex justify-between items-center text-xs text-emerald-300">
             <span>Total Desk Balance</span>
             <span className="font-mono font-bold bg-emerald-500/20 px-2 py-0.5 rounded-full">
-              Rate: ₹91.50
+              Rate: ₹{snap?.usdtInrRate ? dp2(snap.usdtInrRate) : '—'}
             </span>
           </div>
 
           <div className="flex items-baseline gap-2">
             <span className="text-3xl sm:text-4xl font-extrabold tracking-tight font-mono">
-              ${totalVault.toFixed(2)}
+              ${dp2(snap?.wallet.totalUsdt ?? '0')}
             </span>
             <span className="text-xs text-emerald-200/80 font-mono">
-              (≈ ₹{inrEstimate.toLocaleString('en-IN', { maximumFractionDigits: 0 })})
+              {snap?.wallet.inrEstimate ? `(≈ ₹${grp2(snap.wallet.inrEstimate)})` : null}
             </span>
           </div>
         </div>
@@ -78,7 +84,7 @@ export function MerchantWallet() {
           <div className="p-3 rounded-2xl bg-white/10 border border-white/10 space-y-0.5">
             <span className="text-emerald-200 text-[10px] block">Available to Trade</span>
             <span className="font-mono font-bold text-sm text-white">
-              {availableUsdt.toFixed(2)} USDT
+              {dp2(snap?.wallet.availableUsdt ?? '0')} USDT
             </span>
           </div>
 
@@ -87,7 +93,7 @@ export function MerchantWallet() {
               <Lock className="w-2.5 h-2.5" /> Locked Escrow
             </span>
             <span className="font-mono font-bold text-sm text-amber-300">
-              {lockedUsdt.toFixed(2)} USDT
+              {dp2(snap?.wallet.lockedUsdt ?? '0')} USDT
             </span>
           </div>
         </div>
@@ -128,7 +134,7 @@ export function MerchantWallet() {
                   Default
                 </span>
               </div>
-              <p className="text-[10px] text-slate-400 font-mono">{defaultBank.details}</p>
+              <p className="text-[10px] text-slate-400 font-mono">{methodDetails(defaultBank)}</p>
             </div>
           </div>
 
