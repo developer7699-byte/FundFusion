@@ -10,6 +10,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 import { cn } from '@/lib/utils'
 import { fetchAdminAudit } from './admin-adapter'
+import { AdminLoadError } from './AdminLoadError'
 
 export function AdminAudit() {
   const q = useQuery({ queryKey: ['admin', 'audit'], queryFn: fetchAdminAudit })
@@ -84,6 +85,8 @@ export function AdminAudit() {
     return 'bg-sky-500/10 text-sky-400 border-sky-500/20'
   }
 
+  if (q.isError) return <AdminLoadError error={q.error} />
+
   return (
     <div className="space-y-6">
       {toastMessage && (
@@ -152,7 +155,7 @@ export function AdminAudit() {
           </span>
         </div>
 
-        {filteredLogs.length === 0 ? (
+        {q.isSuccess && filteredLogs.length === 0 ? (
           <div className="p-12 text-center text-nx-muted">
             <FileText className="mx-auto h-8 w-8 opacity-40 mb-2" />
             <p className="text-sm">No audit logs found matching your filter criteria.</p>

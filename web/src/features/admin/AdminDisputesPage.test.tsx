@@ -66,3 +66,8 @@ it('treats RESOLVED_CUSTOMER as resolved (hidden under the ACTIVE filter)', asyn
   await waitFor(() => expect(mockApi).toHaveBeenCalled())
   expect(screen.queryByText('ARBITRATION ACTIVE')).not.toBeInTheDocument()
 })
+
+it('keeps UNDER_REVIEW active (shown under the ACTIVE filter)', async () => {
+  renderDisputes([dispute({ status: 'UNDER_REVIEW' })])
+  await waitFor(() => expect(screen.getByText('UNDER_REVIEW')).toBeInTheDocument())
+})

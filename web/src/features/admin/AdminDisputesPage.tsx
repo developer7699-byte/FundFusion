@@ -14,12 +14,18 @@ import { ToastNotification } from '@/components/ui/ToastNotification'
 import { DemoBadge } from '@/components/ui/DemoBadge'
 import { cn } from '@/lib/utils'
 import { fetchDisputes, type AdminDispute } from './admin-adapter'
+import { AdminLoadError } from './AdminLoadError'
 import { dp2, grp2 } from '../customer/wallet-adapter'
+
+// Engine `disputeStatus`: OPEN and UNDER_REVIEW are both still active; the
+// admin queue returns exactly those two. RESOLVED_CUSTOMER, RESOLVED_MERCHANT
+// and CLOSED are terminal.
+const isActiveDispute = (status: string) => status === 'OPEN' || status === 'UNDER_REVIEW'
 
 export function AdminDisputes() {
   const q = useQuery({ queryKey: ['admin', 'disputes'], queryFn: fetchDisputes })
   const disputes = q.data ?? []
-  const activeDisputesCount = disputes.filter((d) => d.status === 'OPEN').length
+  const activeDisputesCount = disputes.filter((d) => isActiveDispute(d.status)).length
   const [filter, setFilter] = useState<'ACTIVE' | 'RESOLVED' | 'ALL'>('ACTIVE')
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedDispute, setSelectedDispute] = useState<AdminDispute | null>(null)
@@ -34,9 +40,9 @@ export function AdminDisputes() {
 
   const filteredDisputes = disputes.filter((d) => {
     if (filter === 'ACTIVE') {
-      if (d.status !== 'OPEN') return false
+      if (!isActiveDispute(d.status)) return false
     } else if (filter === 'RESOLVED') {
-      if (d.status === 'OPEN') return false
+      if (isActiveDispute(d.status)) return false
     }
 
     if (searchQuery.trim()) {
@@ -62,6 +68,8 @@ export function AdminDisputes() {
     setRulingAction(null)
     setRulingNote('')
   }
+
+  if (q.isError) return <AdminLoadError error={q.error} />
 
   return (
     <div className="space-y-6">
@@ -102,7 +110,7 @@ export function AdminDisputes() {
           >
             <span>Active Disputes</span>
             <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-950/40 text-white">
-              {disputes.filter((d) => d.status === 'PENDING').length}
+              {disputes.filter((d) => isActiveDispute(d.status)).length}
             </span>
           </button>
           <button
@@ -115,7 +123,7 @@ export function AdminDisputes() {
                 : 'text-slate-400 hover:text-white'
             )}
           >
-            Resolved ({disputes.filter((d) => d.status !== 'PENDING').length})
+            Resolved ({disputes.filter((d) => !isActiveDispute(d.status)).length})
           </button>
           <button
             type="button"
@@ -145,7 +153,7 @@ export function AdminDisputes() {
 
       {/* Disputes List */}
       <div className="space-y-4">
-        {filteredDisputes.length === 0 ? (
+        {q.isSuccess && filteredDisputes.length === 0 ? (
           <div className="p-12 text-center rounded-3xl bg-slate-900/40 border border-slate-800 space-y-3">
             <div className="w-12 h-12 rounded-full bg-emerald-500/10 text-emerald-400 flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-6 h-6" />
@@ -182,8 +190,10 @@ export function AdminDisputes() {
                     className={cn(
                       'px-3 py-1 rounded-full text-xs font-black',
                       disp.status === 'OPEN' && 'bg-rose-500/15 text-rose-400 border border-rose-500/30 animate-pulse',
+                      disp.status === 'UNDER_REVIEW' && 'bg-amber-500/15 text-amber-400 border border-amber-500/30',
                       disp.status === 'RESOLVED_CUSTOMER' && 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30',
-                      disp.status === 'RESOLVED_MERCHANT' && 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
+                      disp.status === 'RESOLVED_MERCHANT' && 'bg-amber-500/15 text-amber-400 border border-amber-500/30',
+                      disp.status === 'CLOSED' && 'bg-slate-800 text-slate-400 border border-slate-700'
                     )}
                   >
                     {disp.status === 'OPEN' ? 'ARBITRATION ACTIVE' : disp.status}
@@ -255,7 +265,7 @@ export function AdminDisputes() {
               </div>
 
               {/* Action Buttons for open disputes — Demo: resolve not wired */}
-              {disp.status === 'OPEN' && (
+              {isActiveDispute(disp.status) && (
                 <div className="flex flex-col sm:flex-row items-center justify-end gap-2.5 pt-2">
                   <span className="mr-auto"><DemoBadge /></span>
                   <button

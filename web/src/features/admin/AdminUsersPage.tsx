@@ -5,6 +5,7 @@ import { ToastNotification } from '@/components/ui/ToastNotification'
 import { DemoBadge } from '@/components/ui/DemoBadge'
 import { cn } from '@/lib/utils'
 import { fetchAdminUsers, type AdminUser } from './admin-adapter'
+import { AdminLoadError } from './AdminLoadError'
 
 export function AdminUsers() {
   const q = useQuery({ queryKey: ['admin', 'users'], queryFn: fetchAdminUsers })
@@ -31,6 +32,8 @@ export function AdminUsers() {
     }
     return true
   })
+
+  if (q.isError) return <AdminLoadError error={q.error} />
 
   return (
     <div className="space-y-6">

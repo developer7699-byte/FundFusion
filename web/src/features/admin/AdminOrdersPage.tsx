@@ -5,6 +5,7 @@ import { ToastNotification } from '@/components/ui/ToastNotification'
 import { DemoBadge } from '@/components/ui/DemoBadge'
 import { cn } from '@/lib/utils'
 import { fetchAdminOrders, type AdminOrderRow } from './admin-adapter'
+import { AdminLoadError } from './AdminLoadError'
 import { dp2, grp2 } from '../customer/wallet-adapter'
 
 /** Engine order vocabulary (INT-5): mock words (ESCROW_LOCKED, UTR_SUBMITTED,
@@ -39,6 +40,8 @@ export function AdminOrders() {
     }
     return true
   })
+
+  if (q.isError) return <AdminLoadError error={q.error} />
 
   return (
     <div className="space-y-6">
