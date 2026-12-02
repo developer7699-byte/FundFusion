@@ -1,0 +1,87 @@
+import { api } from '@/lib/api'
+import type { Side } from '../customer/orders-adapter'
+
+/** Money metrics PRD §13.3 asks for. Mirrors `AdminReadService.overview()`.
+ *  Money fields are strings; render via dp2/grp2. */
+export type AdminOverview = {
+  ordersByStatus: Record<string, number>
+  escrowLockedUsdt: string
+  bondedUsdt: string
+  revenueUsdt: string
+  openDisputes: number
+}
+
+/** Mirrors `AdminReadService.users()`. Dates arrive as ISO strings. */
+export type AdminUser = {
+  id: string
+  email: string
+  displayName: string
+  status: string
+  emailVerifiedAt: string | null
+  mfaEnrolledAt: string | null
+  createdAt: string
+}
+
+/** Mirrors `AdminReadService.orders()`. Money is strings, dates ISO strings. */
+export type AdminOrderRow = {
+  orderId: string
+  status: string
+  side: Side
+  usdtAmount: string
+  inrAmount: string
+  customerRate: string
+  platformFeeUsdt: string
+  customerId: string
+  merchantUserId: string | null
+  broadcastAt: string | null
+  createdAt: string
+}
+
+/** Mirrors `AdminReadService.ledger()` — journal entries, newest first.
+ *  `amount` is a string; a balance is derived, never read from a column. */
+export type AdminLedgerEntry = {
+  id: string
+  transactionId: string
+  accountId: string
+  accountType: string
+  direction: string
+  amount: string
+  assetSymbol: string
+  memo: string
+  idempotency: string
+  at: string
+}
+
+/** Mirrors the `audit_log` row (`v1.auditTrail()`). */
+export type AdminAuditEntry = {
+  id: string
+  actorId: string | null
+  action: string
+  entity: string
+  entityId: string
+  oldValue: unknown
+  newValue: unknown
+  ipAddress: string | null
+  reason: string | null
+  createdAt: string
+}
+
+export async function fetchOverview(): Promise<AdminOverview> {
+  return api<AdminOverview>('/admin/overview')
+}
+
+export async function fetchAdminUsers(): Promise<AdminUser[]> {
+  return api<AdminUser[]>('/admin/users')
+}
+
+export async function fetchAdminOrders(): Promise<AdminOrderRow[]> {
+  return api<AdminOrderRow[]>('/admin/orders')
+}
+
+export async function fetchAdminLedger(): Promise<AdminLedgerEntry[]> {
+  return api<AdminLedgerEntry[]>('/admin/ledger')
+}
+
+export async function fetchAdminAudit(): Promise<AdminAuditEntry[]> {
+  return api<AdminAuditEntry[]>('/admin/audit')
+}

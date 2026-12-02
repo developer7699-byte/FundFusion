@@ -1,0 +1,94 @@
+# INT-6 — Admin screens on the v1 engine Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Wire the admin screens to the real v1 admin reads — overview, users, orders, ledger, audit — so an operator sees live ledger-derived figures in the UI, with no curl. Mirror the INT-4/INT-5 pattern: a thin `api()` adapter, then point the frozen admin screens at TanStack Query v5 reads.
+
+**Decision carried in (2026-12-02, client):** the superseded prototype controllers removed in commit `cbabc60` **stay removed and are not restored**; INT-6 does **not** delete or add further prototype surface. Out-of-PRD admin screens (gift cards, settlements, wallets-as-mock, …) stay client-side demo mock, no backend. See [`docs/decisions/2026-11-28-keep-out-of-prd-ui-on-mock.md`](../../decisions/2026-11-28-keep-out-of-prd-ui-on-mock.md) and memory `fundfusion-phasing`.
+
+**Architecture:** One `admin-adapter.ts` of `api()` calls against the existing `api/src/v1/v1.controller.ts` admin routes (`GET admin/overview|users|orders|ledger|audit`, backed by `AdminReadService`). Admin screens are currently 100% static mock (no `api()`/`useQuery`) — INT-6 replaces that mock data with live reads. No new backend route, table or migration.
+
+**Tech Stack:** React + TypeScript, TanStack Query v5 (object form), Vitest + Testing Library, shared `api()` client, `dp2`/`grp2` string money formatters.
+
+## Global Constraints
+
+- **The ledger is the only truth; no code writes a balance** (PRD §5.1). Admin screens only read server values.
+- **Money crosses the boundary as strings; a JS `number` never holds money** (PRD §5.3). Every admin figure renders via `dp2`/`grp2` on a server string. No `toFixed`, `parseFloat`, `* rate`, `type="number"` on a live money path.
+- **No new backend routes/tables/migrations.** The v1 admin reads already exist; INT-6 is UI wiring only.
+- **Prototype kept.** Do not restore or remove any prototype controller. (Reverses the old plan's Task 8 delete step, which is already banked in `cbabc60`.)
+- **UI visual freeze (CLAUDE.md 2026-11-28):** wire existing controls; a gap or wrong-for-v1 element is raised as a deviation Q, not invented.
+- **Commit messages:** conventional-commit shaped, one line, **no `Co-Authored-By:` or any attribution trailer** (repo CLAUDE.md — overrides the session attribution reminder).
+- **Role gate.** The admin reads sit behind `StaffGuard` / `AdminGuard` (`@RequiresStaff` / `@RequiresAdmin`). A non-staff user hitting an admin screen gets a 403; the screen must surface that honestly, not crash.
+- **TanStack Query v5 object form.**
+
+## Live endpoint shapes (from `AdminReadService`)
+
+- `GET admin/overview` → `{ ordersByStatus: Record<string, number>; escrowLockedUsdt: string; bondedUsdt: string; revenueUsdt: string; openDisputes: number }`
+- `GET admin/users` → `{ id; email; displayName; status; emailVerifiedAt; mfaEnrolledAt; createdAt }[]`
+- `GET admin/orders` → `{ orderId; status; side; usdtAmount; inrAmount; customerRate; platformFeeUsdt; customerId; merchantUserId; broadcastAt; createdAt }[]`
+- `GET admin/ledger` → `{ id; transactionId; accountId; accountType; direction; amount; assetSymbol; memo; idempotency; at }[]`
+- `GET admin/audit` → audit trail (shape per `v1.auditTrail()` — confirm in Task 1).
+
+---
+
+## Task 1: Admin adapter + types + tests
+
+**Files:**
+- Create: `web/src/features/admin/admin-adapter.ts`
+- Test: `web/src/features/admin/admin-adapter.test.ts`
+
+**Produces:**
+- Types mirroring the five shapes above (`AdminOverview`, `AdminUser`, `AdminOrderRow`, `AdminLedgerEntry`, `AdminAuditEntry`).
+- `fetchOverview()`, `fetchAdminUsers()`, `fetchAdminOrders()`, `fetchAdminLedger()`, `fetchAdminAudit()` → the matching `GET` paths via `api()`.
+
+- [ ] **Step 1: Write the failing tests** (mock `api`, assert URL + method).
+- [ ] **Step 2–4: RED, implement, GREEN.**
+- [ ] **Step 5: Commit** — `feat(web): admin v1 read adapter`
+
+## Task 2: Dashboard overview on v1
+
+**Files:** Modify `web/src/features/admin/AdminDashboardPage.tsx`; test alongside.
+
+- [ ] Wire `AdminHome` to `fetchOverview` via `useQuery`; render `escrowLockedUsdt`/`bondedUsdt`/`revenueUsdt` through `dp2`, `ordersByStatus`/`openDisputes` as counts. 403 → "staff access required", not a crash.
+- [ ] Commit — `feat(web): admin dashboard on the v1 overview`
+
+## Task 3: Users on v1
+
+**Files:** Modify `AdminUsersPage.tsx`; test.
+
+- [ ] Wire to `fetchAdminUsers`; status + verification/MFA columns from server fields; dates via existing date formatter.
+- [ ] Commit — `feat(web): admin users on the v1 read`
+
+## Task 4: Orders on v1
+
+**Files:** Modify `AdminOrdersPage.tsx`; test.
+
+- [ ] Wire to `fetchAdminOrders`; money via `dp2`/`grp2`; engine status vocabulary; no mock states.
+- [ ] Commit — `feat(web): admin orders on the v1 read`
+
+## Task 5: Ledger + audit on v1
+
+**Files:** Modify `AdminAuditPage.tsx` (and the `AdminLedger` view in `pages.tsx`); test.
+
+- [ ] Wire ledger to `fetchAdminLedger` (entries newest-first, amount via `dp2`, direction/account type as-is); audit to `fetchAdminAudit`.
+- [ ] Commit — `feat(web): admin ledger and audit on the v1 reads`
+
+## Task 6: Gate + demo
+
+- [ ] Non-staff reaching an admin screen is sent away or shown the 403 honestly (reuse the enrolment/gate pattern from the customer slice).
+- [ ] Record what each admin screen shows live vs what stays mock, in `docs/DEMO.md`.
+- [ ] Run the gate: `npm run lint && npm run typecheck && npm test --workspace web && npm run build --workspace web`.
+- [ ] Commit any doc/test updates.
+
+---
+
+## Out of scope (stays mock, no backend)
+
+Gift cards, settlements, wallets-as-mock, and every other out-of-PRD admin screen. Settings `GET/PUT admin/settings` and capabilities `POST admin/capabilities/grant|deny` exist on the engine but are **deferred** to a later task unless the client asks — flagged, not built here.
+
+## INT-6 is done when
+
+- An operator signs in with a staff/admin role and sees live overview, users, orders, ledger and audit on the admin screens, every figure from the ledger, no money through a JS number.
+- A non-staff user is refused honestly.
+- No prototype surface was restored or removed.
+- `lint`, `typecheck` (no new errors vs the INT-6 baseline), web `test` and web `build` pass.

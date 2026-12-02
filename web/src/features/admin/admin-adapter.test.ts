@@ -1,0 +1,53 @@
+import { beforeEach, expect, it, vi } from 'vitest'
+import { api } from '@/lib/api'
+import {
+  fetchOverview,
+  fetchAdminUsers,
+  fetchAdminOrders,
+  fetchAdminLedger,
+  fetchAdminAudit,
+} from './admin-adapter'
+
+vi.mock('@/lib/api', () => ({ api: vi.fn() }))
+
+const mockApi = vi.mocked(api)
+const callOf = () => {
+  const [path, init] = mockApi.mock.calls[0] as [string, RequestInit | undefined]
+  return { path, init }
+}
+
+beforeEach(() => {
+  mockApi.mockReset()
+  mockApi.mockResolvedValue({} as never)
+})
+
+it('fetchOverview GETs /admin/overview', async () => {
+  await fetchOverview()
+  const { path, init } = callOf()
+  expect(path).toBe('/admin/overview')
+  expect(init?.method ?? 'GET').toBe('GET')
+})
+
+it('fetchAdminUsers GETs /admin/users', async () => {
+  mockApi.mockResolvedValue([] as never)
+  await fetchAdminUsers()
+  expect(callOf().path).toBe('/admin/users')
+})
+
+it('fetchAdminOrders GETs /admin/orders', async () => {
+  mockApi.mockResolvedValue([] as never)
+  await fetchAdminOrders()
+  expect(callOf().path).toBe('/admin/orders')
+})
+
+it('fetchAdminLedger GETs /admin/ledger', async () => {
+  mockApi.mockResolvedValue([] as never)
+  await fetchAdminLedger()
+  expect(callOf().path).toBe('/admin/ledger')
+})
+
+it('fetchAdminAudit GETs /admin/audit', async () => {
+  mockApi.mockResolvedValue([] as never)
+  await fetchAdminAudit()
+  expect(callOf().path).toBe('/admin/audit')
+})
