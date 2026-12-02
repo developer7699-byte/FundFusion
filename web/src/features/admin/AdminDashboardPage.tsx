@@ -104,7 +104,7 @@ export function AdminHome() {
             )}
           >
             <Scale className="w-4 h-4" />
-            <span>{live ? live.openDisputes : activeDisputesCount} Active Disputes</span>
+            <span>{live ? live.openDisputes : '—'} Active Disputes</span>
           </Link>
           <Link
             to="/admin/settings"
@@ -149,8 +149,9 @@ export function AdminHome() {
             {live ? `${dp2(live.revenueUsdt)} USDT` : '—'}
           </p>
           <div className="flex items-center gap-1.5 text-xs text-slate-500">
-            <span className="text-emerald-400 font-bold">Live ledger</span>
-            <span>cumulative platform fees</span>
+            <span className="font-mono">≈ ₹{(totalVolumeInr * 0.005).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
+            <span>platform revenue</span>
+            <DemoBadge />
           </div>
         </div>
 
@@ -166,8 +167,8 @@ export function AdminHome() {
             {live ? `${dp2(live.escrowLockedUsdt)} USDT` : '—'}
           </p>
           <div className="flex items-center gap-1.5 text-xs">
-            <span className="text-amber-400 font-bold">Live ledger</span>
-            <span className="text-slate-500">escrow-locked balance</span>
+            <span className="text-amber-400 font-bold">100% Backed</span>
+            <span className="text-slate-500">in multi-sig smart contract</span>
           </div>
         </div>
 
