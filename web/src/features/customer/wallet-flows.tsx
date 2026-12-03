@@ -12,6 +12,7 @@ import {
   grp2,
 } from './wallet-adapter'
 import { createQuote, confirmOrder, type QuoteSnapshot } from './orders-adapter'
+import { fetchPaymentMethods, methodDetails, type PaymentMethod } from './payment-methods-adapter'
 import { newIdempotencyKey } from '@/lib/idempotency'
 import { QRCodeSVG } from 'qrcode.react'
 import {
@@ -968,7 +969,8 @@ export function AddressesFlow() {
   )
 }
 
-/** BUY is live on the v1 p2p engine; SELL stays the approved flagged mock. */
+/** BUY and SELL are live on the v1 p2p engine (SELL unparked 2026-12-03, with
+ *  client sign-off to add the amount/quote/confirm controls mirroring BUY). */
 export function QuoteFlow({ side }: { side: 'BUY' | 'SELL' }) {
   return <QuoteScreen side={side} />
 }
@@ -981,7 +983,7 @@ export function ConvertFlow() {
 function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const [step, setStep] = useState<'AMOUNT' | 'BANK' | 'CONFIRM'>(side === 'BUY' ? 'AMOUNT' : 'BANK')
+  const [step, setStep] = useState<'AMOUNT' | 'BANK' | 'CONFIRM'>(side === 'CONVERT' ? 'BANK' : 'AMOUNT')
   const [amount, setAmount] = useState('')
   const [hasPaymentMethod, setHasPaymentMethod] = useState(false)
   const [isManagePayments, setIsManagePayments] = useState(false)
@@ -998,17 +1000,28 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
   // stable across a retry of the same confirm.
   const keyRef = useRef<string>(newIdempotencyKey())
 
+  // SELL only: the customer's live payout methods (which account receives the
+  // rupees). The selected id is passed as the order's payeeInstruction.
+  const payeeMethods = useQuery({
+    queryKey: ['payment-methods'],
+    queryFn: fetchPaymentMethods,
+    enabled: side === 'SELL',
+  })
+  const [selectedMethodId, setSelectedMethodId] = useState<string | null>(null)
+  const sellMethods: PaymentMethod[] = side === 'SELL' ? (payeeMethods.data ?? []) : []
+  const selectedMethod = sellMethods.find((m) => m.id === selectedMethodId) ?? null
+
   const isValidAmount = /^\d*\.?\d*$/.test(amount) && /[1-9]/.test(amount)
 
   useEffect(() => {
-    if (side !== 'BUY') return
+    if (side === 'CONVERT') return
     const seq = ++quoteSeq.current
     setQuote(null)
     setQuoteError(null)
     if (!isValidAmount) return
     const t = setTimeout(() => {
       // "100." is accepted by the input gate; the engine only sees "100".
-      createQuote({ side: 'BUY', usdtAmount: amount.replace(/\.$/, '') })
+      createQuote({ side, usdtAmount: amount.replace(/\.$/, '') })
         .then((q) => {
           if (seq !== quoteSeq.current) return
           keyRef.current = newIdempotencyKey()
@@ -1023,7 +1036,11 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
   }, [side, amount, isValidAmount, requote])
 
   const confirm = useMutation({
-    mutationFn: (q: QuoteSnapshot) => confirmOrder({ quoteId: q.id }, keyRef.current),
+    mutationFn: (q: QuoteSnapshot) =>
+      confirmOrder(
+        { quoteId: q.id, paymentMethodId: side === 'SELL' ? (selectedMethodId ?? undefined) : undefined },
+        keyRef.current,
+      ),
     onSuccess: (order) => {
       void qc.invalidateQueries({ queryKey: ['wallet'] })
       void qc.invalidateQueries({ queryKey: ['overview'] })
@@ -1094,14 +1111,14 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
         {/* Live Market Rate Badge */}
         <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400 border border-amber-200/80 dark:border-amber-800/40">
           <span className="w-1.5 h-1.5 rounded-full bg-[#f7a83b] animate-pulse" />
-          <span>1 USDT = ₹{side === 'BUY' ? (quote ? grp2(quote.customerRate) : '—') : '91.50'}</span>
+          <span>1 USDT = ₹{side === 'CONVERT' ? '91.50' : (quote ? grp2(quote.customerRate) : '—')}</span>
         </div>
       </div>
 
       {/* ------------------------------------------------------------- */}
       {/* BUY USDT FLOW (Step 1: AMOUNT, Step 2: BANK, Step 3: CONFIRM) */}
       {/* ------------------------------------------------------------- */}
-      {side === 'BUY' && (
+      {(side === 'BUY' || side === 'SELL') && (
         <div className="space-y-3.5">
           {/* Step Progress Bar (Matching Reference Image 1) */}
           <div className="space-y-2 pt-0.5">
@@ -1156,7 +1173,7 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
                 <div className="rounded-[26px] bg-white dark:bg-[#121829] p-4.5 space-y-4">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <span>Amount to buy</span>
+                      <span>{side === 'SELL' ? 'Amount to sell' : 'Amount to buy'}</span>
                     </span>
                     <span className="text-[10px] font-extrabold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-2.5 py-0.5 rounded-full border border-blue-100 dark:border-blue-900/40">
                       1 - 10000 USDT
@@ -1193,7 +1210,7 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
                     {/* Live INR Calculated Value Display */}
                     {isValidAmount && quote && (
                       <div className="flex items-center justify-between pt-1 border-t border-slate-200/50 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400 animate-in fade-in duration-150">
-                        <span>You pay ≈</span>
+                        <span>{side === 'SELL' ? 'You receive ≈' : 'You pay ≈'}</span>
                         <span className="font-mono font-black text-emerald-600 dark:text-emerald-400 text-xs flex items-center gap-1">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                           <span>₹{quote ? grp2(quote.inrAmount) : ''} INR</span>
@@ -1273,56 +1290,77 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
                 <div>
                   <h3 className="text-sm font-black text-slate-900 dark:text-white">Bank account</h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                    Select the verified account you'll pay from.
+                    Select the account you'll receive the rupees into.
                   </p>
                 </div>
 
-                {!hasPaymentMethod && addedMethods.length === 0 ? (
+                {sellMethods.length === 0 ? (
                   <>
                     {/* Amber Warning Box (Matching Image 2) */}
                     <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/50 p-3.5 space-y-1">
                       <p className="text-xs font-extrabold text-amber-800 dark:text-amber-300">
-                        You don't have a verified bank account yet.
+                        {payeeMethods.isLoading ? 'Loading your payout accounts…' : "You don't have a payout account yet."}
                       </p>
                       <p className="text-[11px] font-medium text-amber-700/90 dark:text-amber-400">
-                        Add one and finish verification to continue.
+                        Add one in Manage Payments to continue.
                       </p>
                     </div>
 
-                    {/* Dashed Verify Bank Button */}
-                    <button
-                      onClick={() => setShowAddModal(true)}
+                    {/* Dashed Add Button → live Manage Payments */}
+                    <Link
+                      to="/customer/profile"
                       className="w-full rounded-xl border-2 border-dashed border-[#f7a83b] bg-amber-50/50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 font-extrabold py-3 text-xs flex items-center justify-center gap-1 cursor-pointer hover:bg-amber-100/50 transition-colors"
                     >
-                      <span>+ Verify a bank account</span>
-                    </button>
+                      <span>+ Add a payout account</span>
+                    </Link>
                   </>
                 ) : (
                   <div className="space-y-2">
-                    {addedMethods.map((m) => (
-                      <div key={m.id} className="p-3 rounded-xl border border-emerald-500/40 bg-emerald-50/30 dark:bg-emerald-950/20 flex items-center justify-between">
+                    {sellMethods.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setSelectedMethodId(m.id)}
+                        className={cn(
+                          'w-full text-left p-3 rounded-xl border flex items-center justify-between transition-colors cursor-pointer',
+                          selectedMethodId === m.id
+                            ? 'border-emerald-500/70 bg-emerald-50/50 dark:bg-emerald-950/30 ring-2 ring-emerald-500/30'
+                            : 'border-slate-200 dark:border-slate-800 hover:border-emerald-400/50'
+                        )}
+                      >
                         <div>
-                          <p className="text-xs font-black text-slate-900 dark:text-white">{m.title}</p>
-                          <p className="text-[10px] text-slate-500">{m.meta}</p>
+                          <p className="text-xs font-black text-slate-900 dark:text-white">{m.label}</p>
+                          <p className="text-[10px] text-slate-500">{methodDetails(m)}</p>
                         </div>
-                        <span className="text-xs font-bold text-emerald-600 bg-emerald-100 dark:bg-emerald-900/50 px-2 py-0.5 rounded-full">
-                          Verified
+                        <span className={cn(
+                          'text-xs font-bold px-2 py-0.5 rounded-full',
+                          selectedMethodId === m.id
+                            ? 'text-emerald-600 bg-emerald-100 dark:bg-emerald-900/50'
+                            : 'text-slate-400 bg-slate-100 dark:bg-slate-800'
+                        )}>
+                          {selectedMethodId === m.id ? 'Selected' : 'Select'}
                         </span>
-                      </div>
+                      </button>
                     ))}
-                    <button
-                      onClick={() => setShowAddModal(true)}
-                      className="w-full text-center text-xs font-extrabold text-amber-600 hover:underline pt-1 cursor-pointer"
+                    <Link
+                      to="/customer/profile"
+                      className="block w-full text-center text-xs font-extrabold text-amber-600 hover:underline pt-1 cursor-pointer"
                     >
-                      + Add another method
-                    </button>
+                      + Add another account
+                    </Link>
                   </div>
                 )}
               </div>
 
               <button
+                disabled={!selectedMethodId}
                 onClick={() => setStep('CONFIRM')}
-                className="w-full rounded-2xl py-3.5 text-xs font-black bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 shadow-lg shadow-amber-400/25 flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-98"
+                className={cn(
+                  'w-full rounded-2xl py-3.5 text-xs font-black flex items-center justify-center gap-1.5 transition-all active:scale-98',
+                  selectedMethodId
+                    ? 'bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 shadow-lg shadow-amber-400/25 cursor-pointer'
+                    : 'bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed'
+                )}
               >
                 <span>Review Order</span>
                 <span>→</span>
@@ -1349,7 +1387,7 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
                 </div>
                 <div className="space-y-2 text-xs divide-y divide-slate-100 dark:divide-slate-800">
                   <div className="flex justify-between py-1.5">
-                    <span className="text-slate-500">Buying</span>
+                    <span className="text-slate-500">{side === 'SELL' ? 'Selling' : 'Buying'}</span>
                     <span className="font-black text-slate-900 dark:text-white font-mono">{quote ? grp2(quote.usdtAmount) : amount} USDT</span>
                   </div>
                   <div className="flex justify-between py-1.5">
@@ -1363,9 +1401,11 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
                     </span>
                   </div>
                   <div className="flex justify-between py-1.5">
-                    <span className="text-slate-500">Payment Channel</span>
+                    <span className="text-slate-500">{side === 'SELL' ? 'Receive to' : 'Payment Channel'}</span>
                     <span className="font-bold text-slate-800 dark:text-slate-200">
-                      {addedMethods[0]?.title || 'Instant UPI (Google Pay / PhonePe)'}
+                      {side === 'SELL'
+                        ? (selectedMethod ? selectedMethod.label : '—')
+                        : (addedMethods[0]?.title || 'Instant UPI (Google Pay / PhonePe)')}
                     </span>
                   </div>
                 </div>
@@ -1378,13 +1418,13 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
                   <span>Multi-Merchant Order Broadcast</span>
                 </div>
                 <p className="text-[11px] text-amber-800/90 dark:text-amber-300/80 leading-relaxed">
-                  Upon confirmation, this buy request will be broadcasted to all online merchant desks simultaneously. <strong>The first merchant to accept will lock your USDT in escrow immediately.</strong>
+                  Upon confirmation, this {side === 'SELL' ? 'sell' : 'buy'} request will be broadcasted to all online merchant desks simultaneously. <strong>The first merchant to accept will lock your USDT in escrow immediately.</strong>
                 </p>
               </div>
 
               <button
                 type="button"
-                disabled={isBroadcasting || !quote}
+                disabled={isBroadcasting || !quote || (side === 'SELL' && !selectedMethodId)}
                 onClick={handleConfirmBuy}
                 className="w-full rounded-2xl py-3.5 text-xs font-black bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 shadow-lg shadow-amber-400/25 flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-98 disabled:opacity-60"
               >
@@ -1395,7 +1435,7 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
                   </>
                 ) : (
                   <>
-                    <span>Confirm Buy Order</span>
+                    <span>{side === 'SELL' ? 'Confirm Sell Order' : 'Confirm Buy Order'}</span>
                     <span>→</span>
                   </>
                 )}
@@ -1457,9 +1497,9 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
       )}
 
       {/* ------------------------------------------------------------- */}
-      {/* SELL USDT & MANAGE PAYMENTS FLOW (Matching User Images 1, 2, 3) */}
+      {/* CONVERT FLOW — client-side demo mock (SELL is now the live flow above) */}
       {/* ------------------------------------------------------------- */}
-      {side !== 'BUY' && (
+      {side === 'CONVERT' && (
         <div className="space-y-4 my-2">
           {!hasPaymentMethod && addedMethods.length === 0 ? (
             !isManagePayments ? (

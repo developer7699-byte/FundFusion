@@ -27,12 +27,28 @@ const quote = (o: Record<string, string> = {}, id = 'q1') => ({
 let confirmImpl: (body: unknown, key: string) => unknown
 let quoteImpl: (body: { usdtAmount: string }) => unknown
 
+const sellMethod = {
+  id: 'pm-1',
+  type: 'BANK',
+  label: 'HDFC Main',
+  holderName: 'Alice',
+  accountNumber: '50100123456789',
+  ifsc: 'HDFC0001234',
+  upiVpa: null,
+  isDefault: true,
+  createdAt: '2026-12-01T00:00:00.000Z',
+}
+let methodsImpl: () => unknown = () => [sellMethod]
+
 function engine() {
   mockApi.mockImplementation(async (path: string, init?: RequestInit) => {
     if (path === '/p2p/quotes') return quoteImpl(JSON.parse(String(init?.body))) as never
     if (path === '/p2p/orders' && init?.method === 'POST') {
       const key = (init.headers as Record<string, string>)['Idempotency-Key']
       return confirmImpl(JSON.parse(String(init.body)), key) as never
+    }
+    if (path === '/wallet/payment-methods' && (init?.method ?? 'GET') === 'GET') {
+      return methodsImpl() as never
     }
     return {} as never
   })
@@ -70,6 +86,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   quoteImpl = () => quote()
   confirmImpl = () => ({ id: 'o1' })
+  methodsImpl = () => [sellMethod]
   engine()
 })
 
@@ -212,11 +229,42 @@ it('BUY on success invalidates wallet/overview/orders and routes to the order', 
   expect(keysInv).toEqual(expect.arrayContaining(['["wallet"]', '["overview"]', '["orders"]']))
 })
 
-it('SELL stays a flagged mock, no v1 call', async () => {
+it('SELL is live: amount input quotes side SELL', async () => {
   mount(<QuoteFlow side="SELL" />)
-  expect(screen.getByText('No payment methods found')).toBeInTheDocument()
-  expect(screen.queryByPlaceholderText('0.00')).toBeNull()
-  expect(mockApi).not.toHaveBeenCalled()
+  expect(screen.getByPlaceholderText('0.00')).toBeInTheDocument()
+  await typeAmount('100')
+  await waitFor(() => expect(calls('/p2p/quotes')).toHaveLength(1))
+  expect(JSON.parse(String(calls('/p2p/quotes')[0][1]?.body))).toEqual({ side: 'SELL', usdtAmount: '100' })
+})
+
+it('SELL confirms with quoteId + the selected payout methodId + an Idempotency-Key', async () => {
+  let seenBody: { quoteId: string; paymentMethodId?: string } | null = null
+  let seenKey: string | undefined
+  confirmImpl = (body: { quoteId: string; paymentMethodId?: string }, key: string) => {
+    seenBody = body
+    seenKey = key
+    return { id: 'o-sell-1' }
+  }
+  mount(<QuoteFlow side="SELL" />)
+  const u = await typeAmount('100')
+  await waitFor(() => screen.getByText('₹10,088.50 INR'))
+  await u.click(screen.getByRole('button', { name: /next step/i }))
+  await u.click(screen.getByRole('button', { name: /HDFC Main/i }))
+  await u.click(screen.getByRole('button', { name: /review order/i }))
+  await u.click(screen.getByRole('button', { name: /confirm sell order/i }))
+  expect(await screen.findByText('ORDER PAGE')).toBeInTheDocument()
+  expect(seenBody).toEqual({ quoteId: 'q1', paymentMethodId: 'pm-1' })
+  expect(seenKey).toMatch(/.+/)
+})
+
+it('SELL cannot review or confirm without choosing a payout method', async () => {
+  methodsImpl = () => []
+  mount(<QuoteFlow side="SELL" />)
+  const u = await typeAmount('100')
+  await waitFor(() => screen.getByText('₹10,088.50 INR'))
+  await u.click(screen.getByRole('button', { name: /next step/i }))
+  expect(screen.getByRole('button', { name: /review order/i })).toBeDisabled()
+  expect(calls('/p2p/orders')).toHaveLength(0)
 })
 
 it('CONVERT stays a flagged mock (ConvertFlow), no v1 call', async () => {
