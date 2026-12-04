@@ -36,7 +36,7 @@ import { CustomerLayout } from '@/layouts/CustomerLayout'
 import { MerchantLayout } from '@/layouts/MerchantLayout'
 import { AdminLayout } from '@/layouts/AdminLayout'
 import { DeskLayout, adminLinks, merchantLinks } from '@/layouts/DeskLayout'
-import { useAuth } from '@/lib/auth'
+import { admits, homeFor, STAFF_ROLES, useAuth } from '@/lib/auth'
 import { Skeleton } from '@/components/ui/skeleton'
 import { CustomerProfilePage } from '@/features/customer/CustomerProfilePage'
 import { CustomerScanPayPage } from '@/features/customer/CustomerScanPayPage'
@@ -96,13 +96,13 @@ function PublicLayout() {
   )
 }
 
-function RequireAuth({ role }: { role?: string }) {
+function RequireAuth({ roles }: { roles?: string[] }) {
   const { user, loading } = useAuth()
   if (loading) return <Skeleton className="m-8 h-40" />
   if (!user) return <Navigate to="/login" replace />
-  if (role && !user.roles.includes(role) && !user.roles.includes('ADMIN')) {
-    return <Navigate to="/" replace />
-  }
+  // A signed-in user on the wrong surface goes to their own home, not the
+  // marketing page — being refused should still say where they belong.
+  if (roles && !admits(user, roles)) return <Navigate to={homeFor(user)} replace />
   // The money gate (PRD §9.1): no app surface until an authenticator is
   // enrolled. Enforced here so a reload or deep link can't slip past the
   // post-OTP redirect.
@@ -149,7 +149,7 @@ export function App() {
           <Route path="/verify-otp" element={<VerifyOtpPage />} />
           <Route path="/enrol" element={<MfaEnrollPage />} />
 
-          <Route element={<RequireAuth role="CUSTOMER" />}>
+          <Route element={<RequireAuth roles={['CUSTOMER']} />}>
             <Route path="/customer" element={<CustomerLayout />}>
               <Route index element={<Navigate to="dashboard" replace />} />
               <Route path="dashboard" element={<CustomerDashboard />} />
@@ -192,7 +192,7 @@ export function App() {
             </Route>
           </Route>
 
-          <Route element={<RequireAuth role="MERCHANT" />}>
+          <Route element={<RequireAuth roles={['MERCHANT']} />}>
             <Route path="/merchant" element={<MerchantLayout />}>
               <Route index element={<Navigate to="dashboard" replace />} />
               <Route path="dashboard" element={<MerchantHome />} />
@@ -212,7 +212,7 @@ export function App() {
               <Route path="settings" element={<MerchantProfile />} />
             </Route>
           </Route>
-          <Route element={<RequireAuth role="ADMIN" />}>
+          <Route element={<RequireAuth roles={STAFF_ROLES} />}>
             <Route path="/admin" element={<AdminLayout />}>
               <Route index element={<Navigate to="dashboard" replace />} />
               <Route path="dashboard" element={<AdminHome />} />

@@ -25,6 +25,20 @@ export type AuthContextValue = {
   logout: () => Promise<void>
 }
 
+// The engine's roles (PRD §9.2): CUSTOMER | MERCHANT | SUPPORT | SUPER_ADMIN.
+// It issues no 'ADMIN' role, so a gate must name these.
+export const STAFF_ROLES = ['SUPPORT', 'SUPER_ADMIN']
+
+// Whether a user may reach a surface gated on `allowed`. SUPER_ADMIN passes
+// every gate; the admin surface also admits SUPPORT, mirroring the server's
+// StaffGuard — the writes behind it are guarded separately by AdminGuard.
+export function admits(user: SessionUser, allowed: string[]): boolean {
+  return (
+    allowed.some((role) => user.roles.includes(role)) ||
+    user.roles.includes('SUPER_ADMIN')
+  )
+}
+
 // Where a signed-in user lands, by role. SUPPORT shares the admin surface
 // (reads only); everything non-merchant is a customer.
 export function homeFor(user: SessionUser): string {

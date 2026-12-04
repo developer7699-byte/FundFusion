@@ -191,3 +191,22 @@ it('homeFor maps roles to dashboards', async () => {
   expect(homeFor({ roles: ['MERCHANT'] } as never)).toBe('/merchant/dashboard')
   expect(homeFor({ roles: ['CUSTOMER'] } as never)).toBe('/customer/dashboard')
 })
+
+// The route gate reads the engine's role vocabulary (CUSTOMER | MERCHANT |
+// SUPPORT | SUPER_ADMIN, PRD §9.2). There is no 'ADMIN' role: a gate asking
+// for one locks every real operator out of the admin surface.
+it('admits the engine roles a surface is gated on', async () => {
+  const { admits, STAFF_ROLES } = await import('@/lib/auth')
+  expect(admits({ roles: ['SUPER_ADMIN'] } as never, STAFF_ROLES)).toBe(true)
+  expect(admits({ roles: ['SUPPORT'] } as never, STAFF_ROLES)).toBe(true)
+  expect(admits({ roles: ['CUSTOMER'] } as never, STAFF_ROLES)).toBe(false)
+  expect(admits({ roles: ['MERCHANT'] } as never, STAFF_ROLES)).toBe(false)
+})
+
+it('lets a SUPER_ADMIN through every surface, but SUPPORT only the staff one', async () => {
+  const { admits } = await import('@/lib/auth')
+  expect(admits({ roles: ['SUPER_ADMIN'] } as never, ['CUSTOMER'])).toBe(true)
+  expect(admits({ roles: ['SUPER_ADMIN'] } as never, ['MERCHANT'])).toBe(true)
+  expect(admits({ roles: ['SUPPORT'] } as never, ['MERCHANT'])).toBe(false)
+  expect(admits({ roles: ['CUSTOMER'] } as never, ['CUSTOMER'])).toBe(true)
+})
