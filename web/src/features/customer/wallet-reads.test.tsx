@@ -30,8 +30,19 @@ function mockSummary(over: Record<string, unknown> = {}) {
         ...over,
       } as never
     if (path === '/wallet/activity')
+      // The real v1 contract: kind/direction/bucket/memo/at, NOT type/status/createdAt.
       return [
-        { id: 't1', type: 'DEPOSIT', status: 'DONE', amount: '5', assetSymbol: 'USDT', createdAt: 'x' },
+        {
+          id: 't1',
+          kind: 'DEPOSIT',
+          bucket: 'AVAILABLE',
+          direction: 'CREDIT',
+          amount: '5',
+          assetSymbol: 'USDT',
+          memo: 'deposit 0xabc',
+          at: '2026-12-04T00:00:00.000Z',
+          amountInr: '450.00',
+        },
       ] as never
     return {} as never
   })
@@ -63,6 +74,29 @@ it('fetchWallet is USDT only and uses the engine total', async () => {
   expect(w.assets[0].symbol).toBe('USDT')
   expect(w.wallet.availableUsdt).toBe('12.000000000000000000')
   expect(w.wallet.totalUsdt).toBe('13.000000000000000000')
+})
+
+it('maps the v1 activity contract (kind/at) onto the web shape (type/createdAt)', async () => {
+  const w = await fetchWallet()
+  const row = w.activity[0]
+  // Real rows carry kind/at, not type/createdAt. The adapter must normalise so
+  // consumers reading r.type / r.createdAt never hit undefined (crash guard).
+  expect(row.type).toBe('DEPOSIT')
+  expect(row.createdAt).toBe('2026-12-04T00:00:00.000Z')
+  expect(typeof row.status).toBe('string')
+})
+
+it('fetchWallet surfaces BONDED collateral as a string, no client math', async () => {
+  mockSummary({
+    balances: {
+      AVAILABLE: '12.000000000000000000',
+      LOCKED: '0.000000000000000000',
+      BONDED: '7.500000000000000000',
+      PENDING: '0.000000000000000000',
+    },
+  })
+  const w = await fetchWallet()
+  expect(w.wallet.bondedUsdt).toBe('7.500000000000000000')
 })
 
 it('rate down → empty INR, never NaN', async () => {

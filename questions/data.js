@@ -905,3 +905,51 @@ round({ id:'int5-1', title:'INT-5 merchant desk', settled:false, qs:[
     o:['Wire the wallet rows to the real snap.activity (drop the mock ledger) in a short follow-up, OR park the list as clearly-flagged demo until then','Wire the real activity rows now','Leave the mock ledger beside the real balance'],
     r:0, why:'Honesty: a fabricated transaction history beside a real balance is the class of fake data the project removed elsewhere. The real rows already arrive on the wire; raised so the list is wired or flagged, not silently mock.' }
 ]});
+
+round({
+  id: 'int-merchant-dashboard-2026-12-03',
+  title: 'Merchant dashboard wired to v1 — deviations from the frozen mock',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'Unbacked desk stats on the merchant dashboard (rating, completion rate, period earnings/volume)',
+      ctx: 'The frozen mock showed a 4.9 rating, completion %, today volume and today commission. v1 exposes none of these, and money can never be summed client-side without a decimal library (PRD §5.1). The wired dashboard now renders them as "—" with "Not tracked in v1". Settled trades is kept because it is an integer count of COMPLETED orders, not money.',
+      o: ['Keep as "—" until an M5/M6 analytics surface exists', 'Build a merchant-stats endpoint now (out of current slice)', 'Remove the tiles entirely'],
+      r: 0,
+      why: 'Honest-fallback matches the INT pattern; no v1 data and no client money math is allowed.',
+    },
+    {
+      id: 'Q2',
+      t: 'Online/Pause desk toggle',
+      ctx: 'The mock had a Pause Desk / Go Online toggle writing to local state. There is no v1 endpoint to pause a desk (openDesk only creates one). The toggle is now a read-only status line driven by desk.status from GET /p2p/merchant/desk.',
+      o: ['Keep read-only desk status (demo-gated toggle removed)', 'Add a pause endpoint + wire the toggle (backend work)'],
+      r: 0,
+      why: 'No backend route exists; inventing a fake toggle would mislead. Raise as a deviation, do not build.',
+    },
+    {
+      id: 'Q3',
+      t: 'Deposit / Withdraw buttons on the dashboard',
+      ctx: 'The mock buttons opened modals calling mock depositLiquidity/withdrawLiquidity/settleToBank. The dashboard buttons now link to /merchant/wallet (the live-balance wallet page). NOTE: the wallet page deposit/withdraw MODALS are still mock and are shared with MerchantWallet (pre-existing, not introduced here). Real deposit = INT-3a address; real withdraw = INT-3b allowlist+OTP flow (needs its own UI).',
+      o: ['Follow-up slice to wire the shared modals to INT-3a/3b', 'Demo-gate the modals now (label clearly as demo)', 'Leave as-is for this slice'],
+      r: 0,
+      why: 'Out of the dashboard-wiring scope; the modals are a separate shared surface. Flag for a follow-up.',
+    },
+    {
+      id: 'Q4',
+      t: 'Escrow tile now shows three buckets (Available / Locked / Bond)',
+      ctx: 'The frozen tile showed two columns (Available, Locked Escrow). A merchant bond posts to BONDED on a SELL accept and to LOCKED on a BUY accept (api eligibility.service.ts, settlement-legs.ts). Showing LOCKED alone hid SELL collateral. The tile is now three columns; the buckets are shown side by side, never summed (no decimal lib on web).',
+      o: ['Keep three separate buckets', 'Sum locked+bond with a decimal library (adds a web dependency)'],
+      r: 0,
+      why: 'Correctly surfaces SELL collateral without a client-side money sum; a copy/layout deviation from the freeze.',
+    },
+    {
+      id: 'Q5',
+      t: 'MerchantEarnings, MerchantNotices pages and the nav notices badge stay on the mock store',
+      ctx: 'These surfaces have no v1 backing this slice and still read @/lib/merchant-store. They were left untouched and remain demo mock.',
+      o: ['Leave on mock and flag on-screen', 'Wire when an M5/M6 surface exists'],
+      r: 0,
+      why: 'No v1 data; consistent with the out-of-PRD-UI-on-mock decision.',
+    },
+  ],
+});

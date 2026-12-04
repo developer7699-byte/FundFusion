@@ -44,7 +44,7 @@ export type WalletSnap = {
   simulated: boolean
   label: string
   usdtInrRate: string
-  wallet: { availableUsdt: string; lockedUsdt: string; totalUsdt: string; inrEstimate: string }
+  wallet: { availableUsdt: string; lockedUsdt: string; bondedUsdt: string; totalUsdt: string; inrEstimate: string }
   assets: { symbol: string; available: string; locked: string; total: string; displayOnly?: boolean }[]
   addresses: { id: string; network: string; address: string; isDefault: boolean }[]
   activity: { id: string; type: string; status: string; amount: string; assetSymbol: string; createdAt: string }[]

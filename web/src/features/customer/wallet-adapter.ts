@@ -18,6 +18,38 @@ export type ActivityRow = {
   amount: string
   assetSymbol: string
   createdAt: string
+  /** DEBIT / CREDIT, carried through from the ledger entry for display. */
+  direction?: string
+}
+
+/** The raw /wallet/activity row as the v1 engine returns it (api
+ *  activity.service.ts): kind/direction/bucket/memo/at, not type/status/createdAt. */
+type RawActivityRow = {
+  id: string
+  kind: string
+  bucket: string
+  direction: 'DEBIT' | 'CREDIT'
+  amount: string
+  assetSymbol: string
+  memo: string
+  at: string
+  amountInr?: string | null
+}
+
+// Normalise the engine's activity row onto the web shape every consumer reads.
+// A ledger entry is final once posted, so status is COMPLETED; kind becomes the
+// displayed type and `at` the timestamp. Without this, r.type/.createdAt are
+// undefined on real rows and the transactions screen crashes.
+function toActivityRow(r: RawActivityRow): ActivityRow {
+  return {
+    id: r.id,
+    type: r.kind,
+    status: 'COMPLETED',
+    amount: r.amount,
+    assetSymbol: r.assetSymbol,
+    createdAt: r.at,
+    direction: r.direction,
+  }
 }
 
 export type CustomerOverview = {
@@ -46,16 +78,21 @@ export function grp2(s: string): string {
 }
 
 async function load(): Promise<{ s: Summary; activity: ActivityRow[] }> {
-  const [s, activity] = await Promise.all([
+  const [s, raw] = await Promise.all([
     api<Summary>('/wallet/summary'),
-    api<ActivityRow[]>('/wallet/activity'),
+    api<RawActivityRow[]>('/wallet/activity'),
   ])
-  return { s, activity }
+  return { s, activity: raw.map(toActivityRow) }
 }
 
 const walletView = (s: Summary) => ({
   availableUsdt: s.balances.AVAILABLE,
   lockedUsdt: s.balances.LOCKED,
+  // A merchant's collateral reserve against a rupee obligation (BONDED on a
+  // SELL accept; LOCKED carries a BUY accept). Customers read 0. Excluded from
+  // the server `total` by design (api wallet-totals.ts) — surfaced for display
+  // only, never summed client-side (PRD §5.1, no decimal lib on the web).
+  bondedUsdt: s.balances.BONDED,
   totalUsdt: s.total,
   // Server-computed; empty when the feed is down, which the UI reads as
   // "show USDT only". The UI never multiplies money (PRD §5.1).
@@ -98,10 +135,10 @@ export async function fetchAddress(): Promise<{ address: string; network: string
 }
 
 export async function fetchActivity(id: string): Promise<ActivityRow> {
-  const activity = await api<ActivityRow[]>('/wallet/activity')
-  const row = activity.find((r) => r.id === id)
+  const raw = await api<RawActivityRow[]>('/wallet/activity')
+  const row = raw.find((r) => r.id === id)
   if (!row) throw new Error('Transaction not found')
-  return row
+  return toActivityRow(row)
 }
 
 export type AllowlistEntry = {

@@ -14,18 +14,18 @@ import {
   CheckCircle2,
 } from 'lucide-react'
 import { BackButton } from '@/components/ui/BackButton'
-import { useMerchantStore } from '@/lib/merchant-store'
 import { dp2, fetchWallet, grp2 } from '@/features/customer/wallet-adapter'
 import { fetchPaymentMethods, methodDetails } from '@/features/customer/payment-methods-adapter'
 import { DepositLiquidityModal, WithdrawPayoutModal } from './components/MerchantModals'
-import { cn } from '@/lib/utils'
 import { useLanguage } from '@/lib/language'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 
 export function MerchantWallet() {
   const { t } = useLanguage()
-  const { ledger } = useMerchantStore()
   const { data: snap, isError: walletError } = useQuery({ queryKey: ['wallet'], queryFn: fetchWallet })
+  // The vault ledger is the user's own wallet activity from v1 (fetchWallet
+  // already returns it), newest-first; no mock list, no client-side money math.
+  const ledger = snap?.activity ?? []
   const { data: accounts = [] } = useQuery({
     queryKey: ['payment-methods'],
     queryFn: fetchPaymentMethods,
@@ -82,10 +82,11 @@ export function MerchantWallet() {
           ) : null}
         </div>
 
-        {/* Split Details */}
-        <div className="grid grid-cols-2 gap-2 text-[11px]">
+        {/* Split Details — available, locked escrow (BUY) and bond collateral
+            (SELL); three buckets, shown side by side, never summed client-side. */}
+        <div className="grid grid-cols-3 gap-2 text-[11px]">
           <div className="p-3 rounded-2xl bg-white/10 border border-white/10 space-y-0.5">
-            <span className="text-emerald-200 text-[10px] block">Available to Trade</span>
+            <span className="text-emerald-200 text-[10px] block">Available</span>
             <span className="font-mono font-bold text-sm text-white">
               {snap ? `${dp2(snap.wallet.availableUsdt)} USDT` : '—'}
             </span>
@@ -93,10 +94,19 @@ export function MerchantWallet() {
 
           <div className="p-3 rounded-2xl bg-amber-500/20 border border-amber-500/30 space-y-0.5">
             <span className="text-amber-200 text-[10px] block flex items-center gap-1">
-              <Lock className="w-2.5 h-2.5" /> Locked Escrow
+              <Lock className="w-2.5 h-2.5" /> Locked
             </span>
             <span className="font-mono font-bold text-sm text-amber-300">
               {snap ? `${dp2(snap.wallet.lockedUsdt)} USDT` : '—'}
+            </span>
+          </div>
+
+          <div className="p-3 rounded-2xl bg-sky-500/20 border border-sky-500/30 space-y-0.5">
+            <span className="text-sky-200 text-[10px] block flex items-center gap-1">
+              <ShieldCheck className="w-2.5 h-2.5" /> Bond
+            </span>
+            <span className="font-mono font-bold text-sm text-sky-300">
+              {snap ? `${dp2(snap.wallet.bondedUsdt)} USDT` : '—'}
             </span>
           </div>
         </div>
@@ -157,39 +167,32 @@ export function MerchantWallet() {
         </h2>
 
         <div className="space-y-2">
-          {ledger.map((item) => (
-            <div
-              key={item.id}
-              className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800/80 shadow-2xs flex items-center justify-between"
-            >
-              <div>
-                <span className="text-xs font-bold text-slate-900 dark:text-white block">
-                  {item.title}
-                </span>
-                <span className="text-[10px] text-slate-400 font-mono">
-                  {item.timestamp} · {item.secondaryAmount}
-                </span>
-              </div>
-
-              <div className="text-right">
-                <span
-                  className={cn(
-                    'font-mono font-black text-xs block',
-                    item.type === 'CREDIT' || item.type === 'COMMISSION'
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : item.type === 'ESCROW_LOCK'
-                      ? 'text-amber-500'
-                      : 'text-slate-900 dark:text-white'
-                  )}
-                >
-                  {item.amount}
-                </span>
-                <span className="text-[9px] font-bold text-slate-400 uppercase">
-                  {item.status}
-                </span>
-              </div>
+          {ledger.length === 0 ? (
+            <div className="p-6 text-center rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-200 dark:border-slate-800">
+              <p className="text-[11px] text-slate-500">No vault movements yet.</p>
             </div>
-          ))}
+          ) : (
+            ledger.map((item) => (
+              <div
+                key={item.id}
+                className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800/80 shadow-2xs flex items-center justify-between"
+              >
+                <div>
+                  <span className="text-xs font-bold text-slate-900 dark:text-white block">
+                    {item.type}
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-mono">{item.createdAt}</span>
+                </div>
+
+                <div className="text-right">
+                  <span className="font-mono font-black text-xs block text-slate-900 dark:text-white">
+                    {dp2(item.amount)} {item.assetSymbol}
+                  </span>
+                  <span className="text-[9px] font-bold text-slate-400 uppercase">{item.status}</span>
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </div>
 
