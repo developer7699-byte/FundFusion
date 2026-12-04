@@ -13,7 +13,9 @@ export function walletTotals(
   usdtInrRate: string | null,
 ): { total: string; totalInr: string | null } {
   const total = usdtString(
-    usdt(balances.AVAILABLE).plus(usdt(balances.LOCKED)).plus(usdt(balances.PENDING)),
+    usdt(balances.AVAILABLE)
+      .plus(usdt(balances.LOCKED))
+      .plus(usdt(balances.PENDING)),
   );
   return {
     total,

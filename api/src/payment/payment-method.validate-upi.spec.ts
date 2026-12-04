@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import verifyUPI from 'validate-upi-id';
 import { PaymentMethodService } from './payment-method.service';
 
@@ -9,9 +10,8 @@ const service = new PaymentMethodService(null as never, null as never);
 
 beforeEach(() => {
   lookup.mockReset();
-  jest
-    .spyOn((service as any).logger, 'warn')
-    .mockImplementation(() => undefined);
+  const { logger } = service as unknown as { logger: Logger };
+  jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
 });
 
 describe('PaymentMethodService.validateUpi', () => {

@@ -240,8 +240,8 @@ it('SELL is live: amount input quotes side SELL', async () => {
 it('SELL confirms with quoteId + the selected payout methodId + an Idempotency-Key', async () => {
   let seenBody: { quoteId: string; paymentMethodId?: string } | null = null
   let seenKey: string | undefined
-  confirmImpl = (body: { quoteId: string; paymentMethodId?: string }, key: string) => {
-    seenBody = body
+  confirmImpl = (body, key) => {
+    seenBody = body as { quoteId: string; paymentMethodId?: string }
     seenKey = key
     return { id: 'o-sell-1' }
   }

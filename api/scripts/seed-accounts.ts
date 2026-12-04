@@ -36,7 +36,9 @@ async function call<T>(
   path: string,
   options: { method?: string; token?: string; body?: unknown } = {},
 ): Promise<T> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
   if (options.token) headers.Authorization = `Bearer ${options.token}`;
   const res = await fetch(`${API}${path}`, {
     method: options.method ?? 'GET',
@@ -51,7 +53,9 @@ async function call<T>(
   };
   if (!res.ok || body.success === false) {
     const why = body.error?.message ?? body.message ?? res.statusText;
-    throw new Error(`${options.method ?? 'GET'} ${path} → ${res.status}: ${why}`);
+    throw new Error(
+      `${options.method ?? 'GET'} ${path} → ${res.status}: ${why}`,
+    );
   }
   return body.data as T;
 }
@@ -88,11 +92,22 @@ async function signUp(label: string): Promise<Party> {
     body: { code: totpCode(begun.secret, timeCounter(Date.now())) },
   });
 
-  return { label, email, userId: registered.userId, token, secret: begun.secret, note: 'CUSTOMER' };
+  return {
+    label,
+    email,
+    userId: registered.userId,
+    token,
+    secret: begun.secret,
+    note: 'CUSTOMER',
+  };
 }
 
 /** SUPER_ADMIN is a role, not a capability — no UI/API path, so set it in the DB. */
-async function grantRole(pool: Pool, userId: string, roleName: string): Promise<void> {
+async function grantRole(
+  pool: Pool,
+  userId: string,
+  roleName: string,
+): Promise<void> {
   const res = await pool.query(
     `INSERT INTO user_role (user_id, role_id)
      SELECT $1, id FROM role WHERE name = $2
@@ -100,9 +115,13 @@ async function grantRole(pool: Pool, userId: string, roleName: string): Promise<
     [userId, roleName],
   );
   if (res.rowCount === 0) {
-    const check = await pool.query(`SELECT 1 FROM role WHERE name = $1`, [roleName]);
+    const check = await pool.query(`SELECT 1 FROM role WHERE name = $1`, [
+      roleName,
+    ]);
     if (check.rowCount === 0) {
-      throw new Error(`Role ${roleName} does not exist — run /admin/seed first (ALLOW_SEED=true).`);
+      throw new Error(
+        `Role ${roleName} does not exist — run /admin/seed first (ALLOW_SEED=true).`,
+      );
     }
   }
 }
@@ -144,7 +163,9 @@ async function main() {
   await grantRole(pool, admin.userId, 'SUPER_ADMIN');
   admin.note = 'SUPER_ADMIN';
 
-  console.log('\n── Sign in at the web app (each in its own browser profile)\n');
+  console.log(
+    '\n── Sign in at the web app (each in its own browser profile)\n',
+  );
   for (const p of [customer, merchant, admin]) {
     console.log(`  ${p.label.toUpperCase()}  — ${p.note}`);
     console.log(`    email          ${p.email}`);
@@ -153,9 +174,15 @@ async function main() {
     console.log(`    TOTP secret    ${p.secret}`);
     console.log('');
   }
-  console.log('Add each TOTP secret to an authenticator app to pass the money gate.');
-  console.log('Fund the customer and merchant wallets by depositing USDT from MetaMask');
-  console.log('to each account\'s Wallet → Deposit address (the watcher credits on finality).\n');
+  console.log(
+    'Add each TOTP secret to an authenticator app to pass the money gate.',
+  );
+  console.log(
+    'Fund the customer and merchant wallets by depositing USDT from MetaMask',
+  );
+  console.log(
+    "to each account's Wallet → Deposit address (the watcher credits on finality).\n",
+  );
 
   await pool.end();
 }
