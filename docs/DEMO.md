@@ -305,3 +305,45 @@ deposit-address paths were not exercised end to end.
 Also note that the route names in section 2's table (`/enrol-authenticator`,
 `/customer/wallet/payment-methods`) predate the customer-slice router; the
 current paths are `/mfa/enroll` and `/customer/payment-methods`, as in 6.2.
+
+---
+
+## 8. The admin screens (INT-6)
+
+The operator console reads the v1 engine. Every figure on the live columns
+below is a string the ledger produced; nothing on these screens sums, scales
+or rounds money, and no admin control writes a balance.
+
+| Screen | Live, from the engine | Still demo mock |
+|---|---|---|
+| `/admin/dashboard` | `GET admin/overview` — escrow locked, bonded, cumulative revenue (all via `dp2`), open disputes, orders by status | 24h volume, net-fee rupee approximation, growth percentages, settlement and merchant queues |
+| `/admin/users` | `GET admin/users` — identity, status, email-verified and authenticator-enrolled timestamps | KYC tier, vault balance, total settled, Suspend, Reset password/2FA, balance correction |
+| `/admin/orders` | `GET admin/orders` — order id, side, status, USDT and INR amounts, customer rate, platform fee, buyer and desk names | rail/UTR column, emergency contract overrides |
+| `/admin/ledger`, `/admin/transactions`, `/admin/security` | `GET admin/ledger` and `GET admin/audit` — journal entries newest-first with direction, account type and memo; audit rows with actor, action, entity and reason | — |
+| `/admin/disputes` | `GET admin/disputes` — the queue, including `UNDER_REVIEW` | resolve (moves escrow; `AdminGuard` + `Idempotency-Key`, deliberately not wired on this build) |
+| `/admin/settings` | — | the whole screen. `GET admin/settings` exists, but the engine's setting model and this screen's fields do not line up; wiring it would have meant inventing fields |
+| `/admin/merchants`, `/admin/settlements`, `/admin/wallets`, `/admin/support`, `/admin/gift-cards` | — | out of PRD §3 or unbacked in v1; client-side mock under the 2026-11-28 UI exception |
+
+**The role gate.** The admin surface admits `SUPPORT` and `SUPER_ADMIN`,
+mirroring the server's `StaffGuard`; a customer or merchant who deep-links
+into it is sent to their own dashboard. Writes stay narrower than reads — a
+dispute resolution is `SUPER_ADMIN` only, enforced by `AdminGuard` on the
+server, not by the screen. A read that is refused renders "Admin / staff
+access required", never an empty list: an operator must never read a 403 as
+"nothing to see".
+
+**Mock controls do not claim success.** Suspend, Reset password/2FA, the
+killswitches and maintenance mode toast "Demo only — not wired to the
+engine". Balance correction is mock by design and stays that way: it uses a
+JavaScript number and writes no journal, so it can never go live as written
+(PRD §5 rules 1 and 3).
+
+**Signing in as an operator.** `npm run seed:accounts --workspace api`
+creates three sign-in-ready accounts — customer, merchant and a
+`SUPER_ADMIN` — and prints their credentials and authenticator secrets.
+`demo:seed` does not: it creates only the two trading accounts, so the admin
+screens cannot be reached with it alone.
+
+**Not run:** the admin screens were exercised by their own vitest suites
+against a mocked `api()`, not by an operator clicking through a live
+engine.

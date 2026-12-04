@@ -953,3 +953,43 @@ round({
     },
   ],
 });
+
+round({
+  id: 'int6-closeout-2026-12-05',
+  title: 'INT-6 close-out — the admin role gate, and what stays mock',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'The admin route gate asked for a role the engine never issues',
+      ctx: "App.tsx gated /admin on <RequireAuth role=\"ADMIN\" />, testing user.roles.includes('ADMIN'). v1 issues CUSTOMER | MERCHANT | SUPPORT | SUPER_ADMIN (capability.types.ts), so every real operator — including SUPER_ADMIN — was redirected off the admin surface, and the 'admins pass every gate' escape hatch never fired anywhere. Fixed: STAFF_ROLES + admits() now live beside homeFor in web/src/lib/auth.ts and mirror the server's StaffGuard (SUPPORT and SUPER_ADMIN read; AdminGuard still guards the writes).",
+      o: ['Keep the gate mirroring StaffGuard in web/src/lib/auth.ts', 'Gate on a capability read from /auth/me instead of a role name'],
+      r: 0,
+      why: 'The role vocabulary now has one owner on the web side, next to the only other place that reads it. Raised because the defect means no operator could have reached the admin screens on any build before this one.',
+    },
+    {
+      id: 'Q2',
+      t: 'A refused user is sent to their own dashboard, not the landing page',
+      ctx: "The gate redirected a wrong-surface user to '/' — the marketing page — with no explanation. It now redirects to homeFor(user). A live read that 403s renders 'Admin / staff access required' (AdminLoadError), now on the dashboard too, so a refusal never reads as an empty queue.",
+      o: ['Keep the redirect to the user\'s own home', 'Show a dedicated 403 page instead of redirecting'],
+      r: 0,
+      why: 'Consistent with the honest-refusal pattern used on the four admin list screens; no new surface.',
+    },
+    {
+      id: 'Q3',
+      t: 'Admin settings stays fully mock — the engine model and the screen do not line up',
+      ctx: "GET/PUT admin/settings exist, but the screen's fields (killswitches, maintenance mode, fee schedules, ticket limits) do not map onto the engine's setting keys. Wiring it would have meant inventing fields. fetchSettings and fetchDispute are therefore exported and tested but used by no screen — dead surface flagged for the INT-7 prune pass.",
+      o: ['Leave the screen mock and prune the unused adapter calls in INT-7', 'Reconcile the setting model and wire the screen now (backend work)'],
+      r: 0,
+      why: 'Out of INT-6 UI-wiring scope and it needs a backend model decision; raised rather than invented.',
+    },
+    {
+      id: 'Q4',
+      t: 'Admin balance correction can never go live as written',
+      ctx: "The Adjust Balance control uses a JavaScript number and writes no journal. It stays mock and toasts 'Demo only'. PRD §5 rules 1 and 3 mean a correction must be a compensating journal entry computed with a decimal library — i.e. a new engine route, not a wiring job.",
+      o: ['Keep it demo-flagged until an admin-correction route exists', 'Remove the control from the screen'],
+      r: 0,
+      why: 'Recorded so the control is never mistaken for a wiring gap; it is a money-rule gap.',
+    },
+  ],
+});

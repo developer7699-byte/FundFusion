@@ -1,6 +1,6 @@
 # INT-6 — Admin screens on the v1 engine Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Wire the admin screens to the real v1 admin reads — overview, users, orders, ledger, audit — so an operator sees live ledger-derived figures in the UI, with no curl. Mirror the INT-4/INT-5 pattern: a thin `api()` adapter, then point the frozen admin screens at TanStack Query v5 reads.
 
@@ -48,44 +48,44 @@
 - Types mirroring the five shapes above (`AdminOverview`, `AdminUser`, `AdminOrderRow`, `AdminLedgerEntry`, `AdminAuditEntry`).
 - `fetchOverview()`, `fetchAdminUsers()`, `fetchAdminOrders()`, `fetchAdminLedger()`, `fetchAdminAudit()` → the matching `GET` paths via `api()`.
 
-- [ ] **Step 1: Write the failing tests** (mock `api`, assert URL + method).
-- [ ] **Step 2–4: RED, implement, GREEN.**
-- [ ] **Step 5: Commit** — `feat(web): admin v1 read adapter`
+- [x] **Step 1: Write the failing tests** (mock `api`, assert URL + method).
+- [x] **Step 2–4: RED, implement, GREEN.**
+- [x] **Step 5: Commit** — `feat(web): admin v1 read adapter`
 
 ## Task 2: Dashboard overview on v1
 
 **Files:** Modify `web/src/features/admin/AdminDashboardPage.tsx`; test alongside.
 
-- [ ] Wire `AdminHome` to `fetchOverview` via `useQuery`; render `escrowLockedUsdt`/`bondedUsdt`/`revenueUsdt` through `dp2`, `ordersByStatus`/`openDisputes` as counts. 403 → "staff access required", not a crash.
-- [ ] Commit — `feat(web): admin dashboard on the v1 overview`
+- [x] Wire `AdminHome` to `fetchOverview` via `useQuery`; render `escrowLockedUsdt`/`bondedUsdt`/`revenueUsdt` through `dp2`, `ordersByStatus`/`openDisputes` as counts. 403 → "staff access required", not a crash.
+- [x] Commit — `feat(web): admin dashboard on the v1 overview`
 
 ## Task 3: Users on v1
 
 **Files:** Modify `AdminUsersPage.tsx`; test.
 
-- [ ] Wire to `fetchAdminUsers`; status + verification/MFA columns from server fields; dates via existing date formatter.
-- [ ] Commit — `feat(web): admin users on the v1 read`
+- [x] Wire to `fetchAdminUsers`; status + verification/MFA columns from server fields; dates via existing date formatter.
+- [x] Commit — `feat(web): admin users on the v1 read`
 
 ## Task 4: Orders on v1
 
 **Files:** Modify `AdminOrdersPage.tsx`; test.
 
-- [ ] Wire to `fetchAdminOrders`; money via `dp2`/`grp2`; engine status vocabulary; no mock states.
-- [ ] Commit — `feat(web): admin orders on the v1 read`
+- [x] Wire to `fetchAdminOrders`; money via `dp2`/`grp2`; engine status vocabulary; no mock states.
+- [x] Commit — `feat(web): admin orders on the v1 read`
 
 ## Task 5: Ledger + audit on v1
 
 **Files:** Modify `AdminAuditPage.tsx` (and the `AdminLedger` view in `pages.tsx`); test.
 
-- [ ] Wire ledger to `fetchAdminLedger` (entries newest-first, amount via `dp2`, direction/account type as-is); audit to `fetchAdminAudit`.
-- [ ] Commit — `feat(web): admin ledger and audit on the v1 reads`
+- [x] Wire ledger to `fetchAdminLedger` (entries newest-first, amount via `dp2`, direction/account type as-is); audit to `fetchAdminAudit`.
+- [x] Commit — `feat(web): admin ledger and audit on the v1 reads`
 
 ## Task 6: Gate + demo
 
-- [ ] Non-staff reaching an admin screen is sent away or shown the 403 honestly (reuse the enrolment/gate pattern from the customer slice).
-- [ ] Record what each admin screen shows live vs what stays mock, in `docs/DEMO.md`.
-- [ ] Run the gate: `npm run lint && npm run typecheck && npm test --workspace web && npm run build --workspace web`.
-- [ ] Commit any doc/test updates.
+- [x] Non-staff reaching an admin screen is sent away or shown the 403 honestly (reuse the enrolment/gate pattern from the customer slice).
+- [x] Record what each admin screen shows live vs what stays mock, in `docs/DEMO.md`.
+- [x] Run the gate: `npm run lint && npm run typecheck && npm test --workspace web && npm run build --workspace web`.
+- [x] Commit any doc/test updates.
 
 ---
 
@@ -105,3 +105,33 @@ Gift cards, settlements, wallets-as-mock, per-user balances, KYC/verification ti
 - A non-staff user is refused honestly.
 - No prototype surface was restored or removed.
 - `lint`, `typecheck` (no new errors vs the INT-6 baseline), web `test` and web `build` pass.
+
+---
+
+## Close-out (2026-12-05)
+
+Done. The five reads, disputes and the role gate are live; `docs/DEMO.md` §8
+records screen by screen what is live and what stays mock.
+
+**Found and fixed while closing out:** the route gate asked for a role the
+engine never issues. `<RequireAuth role="ADMIN" />` tested
+`user.roles.includes('ADMIN')`, but v1 issues `CUSTOMER | MERCHANT | SUPPORT
+| SUPER_ADMIN` (`capability.types.ts`), so **every real operator was bounced
+off `/admin`** and the escape hatch for admins never fired on any surface.
+The role vocabulary now lives beside `homeFor` in `web/src/lib/auth.ts`
+(`STAFF_ROLES`, `admits`), mirroring the server's `StaffGuard`, and a refused
+user is sent to their own dashboard rather than the marketing page.
+
+**Gate:** api `lint` and `typecheck` exit 0; web **210 tests / 29 files
+pass**; `bundle` builds. Web `typecheck` still reports **22 errors, all in
+inherited `main` mock files** untouched by any INT commit (`AdminMerchantsPage`,
+`MarketsTableSection`, `DashboardHeader`, `MarketSectorGrid`,
+`FullServicesMenu`, `SearchTokenModal`, `MobileSimulatorLayout`) — the
+baseline this plan allows. Every error INT work introduced is gone. `oxlint`
+errors are likewise confined to inherited mock modals, and web lint is not in
+the root gate.
+
+**Left to INT-7:** `fetchSettings` and `fetchDispute` are exported and tested
+but wired to no screen — dead surface for the prune pass. The settings screen
+stays fully mock until the engine's setting model and the screen's fields are
+reconciled.
