@@ -32,6 +32,7 @@ import { ToastNotification } from '@/components/ui/ToastNotification'
 import { DemoBadge } from '@/components/ui/DemoBadge'
 import { cn } from '@/lib/utils'
 import { fetchOverview } from './admin-adapter'
+import { AdminLoadError } from './AdminLoadError'
 import { dp2 } from '../customer/wallet-adapter'
 
 const chartData = [
@@ -115,6 +116,8 @@ export function AdminHome() {
           </Link>
         </div>
       </div>
+
+      {overview.isError && <AdminLoadError error={overview.error} />}
 
       {/* 4 Core Platform Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

@@ -9,7 +9,7 @@ vi.mock('@/lib/api', async () => {
 })
 
 import { AdminHome } from './AdminDashboardPage'
-import { api } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
 
 const mockApi = vi.mocked(api)
 
@@ -60,4 +60,21 @@ it('shows the live open-dispute count in the hero', async () => {
 it('GETs /admin/overview', async () => {
   renderHome()
   await waitFor(() => expect(mockApi).toHaveBeenCalledWith('/admin/overview'))
+})
+
+// A refused read must say the role is wrong. A bare '—' reads as "nothing
+// locked", which is the fake-data class the project removed elsewhere.
+it('surfaces a 403 on the overview read as an access refusal', async () => {
+  mockApi.mockImplementation(async () => {
+    throw new ApiError(403, 'FORBIDDEN', 'forbidden')
+  })
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter>
+        <AdminHome />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByText(/admin \/ staff access required/i)).toBeInTheDocument()
 })
