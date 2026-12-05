@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { assertOtpConfig } from './auth/v1/email-otp.service';
+import { shouldMountDocs } from './common/docs';
 import { platformConfig } from './config/platform.config';
 
 async function bootstrap() {
@@ -24,19 +25,29 @@ async function bootstrap() {
     }),
   );
 
-  const swagger = new DocumentBuilder()
-    .setTitle(`${platformConfig().platformName} API`)
-    .setDescription(
-      'Prototype REST API. All monetary operations are simulated. Not a licensed payments or VDA platform.',
-    )
-    .setVersion('0.1.0')
-    .addBearerAuth()
-    .build();
-  SwaggerModule.setup(
-    'api/docs',
-    app,
-    SwaggerModule.createDocument(app, swagger),
-  );
+  /**
+   * Not in production (PRD §13.5).
+   *
+   * The routes behind it are guarded, but the document is a map of the
+   * attack surface — every admin route, every body shape, every header a
+   * money operation expects — served to anyone who asks. It is a
+   * development aid, so it is mounted where development happens.
+   */
+  if (shouldMountDocs()) {
+    const swagger = new DocumentBuilder()
+      .setTitle(`${platformConfig().platformName} API`)
+      .setDescription(
+        'The v1 engine. Money moves on a double-entry ledger against BSC testnet; every money operation requires an Idempotency-Key. Not a licensed payments or VDA platform.',
+      )
+      .setVersion('1.0.0')
+      .addBearerAuth()
+      .build();
+    SwaggerModule.setup(
+      'api/docs',
+      app,
+      SwaggerModule.createDocument(app, swagger),
+    );
+  }
 
   await app.listen(Number(process.env.PORT ?? 3001));
 }

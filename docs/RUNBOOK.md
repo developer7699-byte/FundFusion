@@ -1,0 +1,176 @@
+# Runbook — operating the v1 engine
+
+PRD §14 M7. What runs, what fails quietly, and what to do when it does.
+
+This document assumes the engine is deployed and a person is on call. For
+getting it running on a laptop see [`RUNNING.md`](RUNNING.md); for driving the
+screens see [`DEMO.md`](DEMO.md).
+
+---
+
+## 1. What is running
+
+Every clock lives in `JobsService` and **none of them run unless
+`JOBS_ENABLED=true`**. That default is deliberate: a migration must never
+start watching a chain by accident. It is also the single most expensive
+thing to get wrong, because nothing errors when it is off.
+
+| Job | Interval | What stops if it does not run |
+|---|---|---|
+| `deposits` | 5 s | **Deposits are never credited.** A customer sends USDT and the balance never moves. |
+| `orders` | 30 s | Order windows never expire. Escrow stays locked and merchants hold bonds against orders nobody will complete (PRD §6.9). |
+| `sweeps` | 5 min | Deposits stay on their derived addresses. Withdrawals eventually fail for want of hot-wallet balance (PRD §8.3). |
+| `notifications` | 15 s | The email leg never sends. The in-app centre is unaffected — it was written inside the money transaction. |
+| `otp-purge` | daily 04:00 | `otp_challenge` grows without bound. No user-visible effect for a long time. |
+| `reconciliation` | daily 03:00 | **Nobody is asking whether the ledger still matches the chain** (PRD §13.1). |
+
+A job that throws is logged and the next tick runs; a job already running is
+skipped rather than stacked.
+
+**First question on any incident: is `JOBS_ENABLED` true on this instance?**
+
+---
+
+## 2. The five alerts (PRD §13.3)
+
+### Hot wallet ceiling
+
+*Symptom:* hot-wallet balance above the configured ceiling.
+
+More is held hot than the business needs for a few days of payouts, so more
+is exposed to a key compromise than planned. Move the excess to cold. This is
+a loss-limiting control, not an outage — do it in business hours, with two
+people.
+
+### Gas wallet floor
+
+*Symptom:* gas wallet below `wallet.gasFloorBnb`.
+
+**This fails silently.** `SweepService` refuses to sweep without gas rather
+than broadcasting a transaction that cannot be mined, so deposits simply stop
+being swept and nothing errors. Top the gas wallet up; sweeps resume on the
+next 5-minute tick. If withdrawals are also stalled, check the hot wallet's
+own gas, which is the same failure one address along.
+
+### Reconciliation drift
+
+*Symptom:* `ERROR [ReconciliationService] Reconciliation drift: ledger …,
+chain …, drift …`.
+
+This is the alert that matters, because its two sides are produced by
+independent systems (PRD §13.1).
+
+1. Read `unbalancedJournals` in the same line. **Non-zero means the ledger
+   itself is wrong** — stop money movement and investigate before anything
+   else. A balanced ledger with drift is an accounting question; an
+   unbalanced one is a correctness bug.
+2. Drift **negative** (chain holds less than the ledger says): an
+   unauthorised withdrawal, or a sweep that moved funds somewhere unexpected.
+   Treat as a security incident.
+3. Drift **positive** (chain holds more): a missed credit — most often the
+   deposit watcher being behind, stopped, or started at the wrong cursor. It
+   usually resolves itself once the watcher catches up; if it does not, the
+   deposit needs crediting through the watcher, never by hand. There is no
+   route that writes a balance, and there must not be: a correction is a
+   compensating journal (PRD §5 rule 1).
+
+Never "fix" drift by editing a balance. There is no balance column to edit.
+
+### Watcher lag
+
+*Symptom:* the deposit watcher's cursor falling behind the finalized head.
+
+**Also fails silently.** Deposits stop being credited and no request errors.
+Check the RPC endpoint first — a dead or rate-limited node is the usual
+cause, and `JobsService` logs `Scheduled job "deposits" failed`. The watcher
+reads at the finalized head and advances a cursor, so it catches up on its
+own once the node answers; it never needs to be rewound by hand, and must not
+be rewound past a credited deposit.
+
+### Stuck orders
+
+*Symptom:* dispute queue depth rising, or orders sitting in one state past
+their window.
+
+Check `orders` is running. If the window genuinely elapsed, the engine
+escalates to `DISPUTED` and **never releases escrow on a timeout** — that is
+by design (PRD §6.9). The resolution is a person: `/admin/disputes`, a
+SUPER_ADMIN, a typed reason, one journal.
+
+---
+
+## 3. Incidents
+
+### A reorg reversed a deposit
+
+The watcher credits at 15 confirmations and reverses a reorged deposit with a
+compensating journal (PRD §8.2, §15 item 6). No action unless the compensating
+entry is missing, which is a reconciliation drift and is handled above. The
+customer sees both the credit and its reversal in their activity; that is the
+honest record, not a presentation bug.
+
+### An order will not move
+
+Read the order's state first, then the clock that owns it. Confirm with the
+party whose confirmation the state is waiting on — **whoever receives the
+rupees confirms them** (PRD §6.8), and no amount of admin action substitutes
+for that. If both parties are blocked, open a dispute rather than editing the
+order.
+
+### A dispute cannot be resolved
+
+`POST admin/disputes/:id/resolve` is SUPER_ADMIN only, needs an
+`Idempotency-Key`, and refuses a second resolution of the same dispute with a
+409. If the screen shows a 403 the account is SUPPORT: escalate, do not widen
+the role. `SPLIT` and `REFUND_WITH_PENALTY` have no screen control yet and
+are reachable by API only.
+
+### Mail is not arriving
+
+The outbox drains from `notifications`; the in-app centre is unaffected. Check
+`RESEND_API_KEY` and `MAIL_FROM` — on the shared `onboarding@resend.dev`
+sender every recipient except the key owner is refused, and each one
+dead-letters on first sight. A permanently refused message is marked `FAILED`
+and does not block the queue.
+
+### Someone is flooding sign-in
+
+The credential routes allow 10 requests a minute and everything else 120
+(PRD §13.5). A flood collects 429s. The `otp_challenge` row holds who asked
+and how many attempts failed — that is the brute-force signal, and it is why
+the challenge lives in PostgreSQL rather than in a cache that forgets.
+
+---
+
+## 4. Release gates
+
+These are **not** code tasks. Nothing merges them away.
+
+1. **Seven clean reconciliation days on staging** (PRD §15.7). Starts when
+   staging is deployed with `JOBS_ENABLED=true`, not before.
+2. **Provider key rotation.** Both the Rooter key and the A1Topup token
+   arrived through a chat window and are compromised. Rooter must not be
+   switched to `DRY_RUN=false`, and A1Topup must not be pointed at its live
+   base URL, until both are rotated into the hosting secret manager and the
+   server IP is whitelisted. See
+   [`decisions/2026-12-05-phase-2-store-and-recharge.md`](decisions/2026-12-05-phase-2-store-and-recharge.md).
+3. **`OTP_STATIC_DEV` must be absent in production.** The API refuses to boot
+   with it set under `NODE_ENV=production`, so this gate enforces itself.
+4. **A restore drill** (PRD §13.2). An untested backup is a belief, not a
+   capability. Restore to a scratch instance and run reconciliation against
+   it.
+
+---
+
+## 5. Things that are true and worth remembering at 3 a.m.
+
+- **No code writes a balance.** Every correction is a journal entry. If an
+  instruction tells you to update a balance, the instruction is wrong.
+- **Money crosses every boundary as a string.** A figure that arrived as a
+  number has already lost precision; do not carry it further.
+- **The quote snapshot is law.** An order settles at its quoted rate however
+  far the market moved. Nothing is ever recomputed at a current rate — not
+  for a receipt, not for a report, not for a dispute.
+- **A timeout never releases escrow.** It escalates.
+- **Two silent failures own most incidents:** the gas wallet floor and
+  watcher lag. Neither raises a 500. Check them early.
