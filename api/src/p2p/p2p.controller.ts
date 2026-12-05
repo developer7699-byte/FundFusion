@@ -9,6 +9,7 @@ import { AssignmentService } from './assignment.service';
 import { OrderFeedService } from './order-feed.service';
 import { OrderService } from './order.service';
 import { MerchantService } from './merchant.service';
+import { MerchantStatsService } from './merchant-stats.service';
 import {
   AcceptOrderDto,
   ConfirmOrderDto,
@@ -40,6 +41,7 @@ export class P2pController {
     private readonly settlement: SettlementService,
     private readonly feed: OrderFeedService,
     private readonly merchants: MerchantService,
+    private readonly merchantStats: MerchantStatsService,
   ) {}
 
   /**
@@ -55,6 +57,15 @@ export class P2pController {
   @Get('merchant/desk')
   async desk(@CurrentUser() user: AuthUser) {
     return ok(await this.merchants.profile(user.sub));
+  }
+
+  /**
+   * What this desk has settled. Scoped to the caller's own assignments — no
+   * desk id is accepted, so there is nothing to tamper with (PRD §13.5).
+   */
+  @Get('merchant/stats')
+  async merchantStatsRead(@CurrentUser() user: AuthUser) {
+    return ok(await this.merchantStats.forUser(user.sub));
   }
 
   /** A price, snapshotted. Everything downstream settles against this row. */

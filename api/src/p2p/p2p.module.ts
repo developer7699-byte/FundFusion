@@ -17,6 +17,7 @@ import { AbandonmentService } from './abandonment.service';
 import { AssignmentService } from './assignment.service';
 import { EligibilityService } from './eligibility.service';
 import { MerchantService } from './merchant.service';
+import { MerchantStatsService } from './merchant-stats.service';
 import { OrderFeedService } from './order-feed.service';
 import { P2pController } from './p2p.controller';
 import { P2pGateway } from './p2p.gateway';
@@ -125,6 +126,11 @@ import { TimeoutService } from './timeout.service';
       inject: [DbService, CapabilityService],
     },
     {
+      provide: MerchantStatsService,
+      useFactory: (db: DbService) => new MerchantStatsService(db.db),
+      inject: [DbService],
+    },
+    {
       provide: OrderFeedService,
       useFactory: (
         db: DbService,
@@ -218,6 +224,7 @@ import { TimeoutService } from './timeout.service';
     OrderService,
     OrderFeedService,
     MerchantService,
+    MerchantStatsService,
     EligibilityService,
     AssignmentService,
     SettlementService,
