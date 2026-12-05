@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { ScheduleModule } from '@nestjs/schedule';
 import { CHAIN_SERVICES, type ChainServices } from '../chain/chain.module';
 import { P2pModule } from '../p2p/p2p.module';
+import { DeliveryService } from '../notifications/delivery.service';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { TimeoutService } from '../p2p/timeout.service';
 import { JobsService, type JobTargets } from './jobs.service';
 
@@ -10,11 +12,15 @@ import { JobsService, type JobTargets } from './jobs.service';
  * something — and it is deliberately the only place that knows how often.
  */
 @Module({
-  imports: [ScheduleModule.forRoot(), P2pModule],
+  imports: [ScheduleModule.forRoot(), P2pModule, NotificationsModule],
   providers: [
     {
       provide: JobsService,
-      useFactory: (chain: ChainServices | null, timeouts: TimeoutService) => {
+      useFactory: (
+        chain: ChainServices | null,
+        timeouts: TimeoutService,
+        delivery: DeliveryService,
+      ) => {
         const targets: JobTargets = {
           // The order clocks need no chain, and they are the ones that
           // return escrowed funds — they run wherever the API runs.
@@ -32,6 +38,9 @@ import { JobsService, type JobTargets } from './jobs.service';
           reconcile: async () => {
             if (chain?.reconciliation) await chain.reconciliation.check();
           },
+          deliverNotifications: async () => {
+            await delivery.deliverOnce();
+          },
         };
         return new JobsService(targets, {
           // Off unless asked for, so a migration or a script never starts
@@ -39,7 +48,7 @@ import { JobsService, type JobTargets } from './jobs.service';
           enabled: process.env.JOBS_ENABLED === 'true',
         });
       },
-      inject: [CHAIN_SERVICES, TimeoutService],
+      inject: [CHAIN_SERVICES, TimeoutService, DeliveryService],
     },
   ],
   exports: [JobsService],

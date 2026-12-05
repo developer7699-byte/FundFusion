@@ -3,11 +3,21 @@ import { JobsService, type JobTargets } from './jobs.service';
 function targets(over: Partial<JobTargets> = {}): JobTargets & {
   calls: Record<string, number>;
 } {
-  const calls = { deposits: 0, orders: 0, sweeps: 0, reconcile: 0 };
+  const calls = {
+    deposits: 0,
+    orders: 0,
+    sweeps: 0,
+    reconcile: 0,
+    notifications: 0,
+  };
   return {
     calls,
     scanDeposits: () => {
       calls.deposits++;
+      return Promise.resolve();
+    },
+    deliverNotifications: () => {
+      calls.notifications++;
       return Promise.resolve();
     },
     expireOrders: () => {
@@ -147,6 +157,7 @@ describe('scheduled work', () => {
       orders: 0,
       sweeps: 0,
       reconcile: 0,
+      notifications: 0,
     });
   });
 });

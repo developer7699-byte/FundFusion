@@ -8,6 +8,8 @@ export interface JobTargets {
   sweepDeposits(): Promise<void>;
   /** PRD §13.1. Daily, because it reads every deposit address from the chain. */
   reconcile(): Promise<void>;
+  /** PRD §10. Drains the email copies the money transactions queued. */
+  deliverNotifications(): Promise<void>;
 }
 
 export interface JobsConfig {
@@ -57,6 +59,15 @@ export class JobsService {
   @Cron(CronExpression.EVERY_5_MINUTES)
   sweepDeposits(): Promise<void> {
     return this.run('sweeps', () => this.targets.sweepDeposits());
+  }
+
+  /**
+   * PRD §10. The in-app copy was delivered the moment its journal committed;
+   * this is only the email leg, and a receipt is not a countdown.
+   */
+  @Interval(15_000)
+  deliverNotifications(): Promise<void> {
+    return this.run('notifications', () => this.targets.deliverNotifications());
   }
 
   /**
