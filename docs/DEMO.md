@@ -444,3 +444,74 @@ committed.
 **Removed:** the seeded notification array, including the "Amazon Voucher
 Delivered" row, which advertised a gift-card feature PRD §3 excludes from v1.
 An empty centre is now the honest state for a new account.
+
+---
+
+## 10. The merchant surfaces, and what stays mock (phase-1 close)
+
+| Screen | Live, from the engine | Still demo mock |
+|---|---|---|
+| `/merchant/notices` | `GET v1/notifications` — the same durable rows the bell reads; mark one read, mark all read | — |
+| `/merchant/profile` | `GET v1/p2p/merchant/desk` — desk name and status; `GET v1/wallet/payment-methods` — settlement accounts | pausing a desk and per-desk trading limits (no engine route; both toast "not wired"), rating and tier |
+| `/merchant/earnings` | — | the whole screen, by the client's answer in round `phase1-close-2026-12-06`. Its engine read exists — `GET v1/p2p/merchant/stats` — and is integrated later |
+
+**`GET v1/p2p/merchant/stats`** returns `completedTrades`, `settledUsdt`,
+`settledInr`, `platformFeesPaidUsdt` and today's figures, scoped to the
+caller's own assignments. PostgreSQL does the addition and the sums cross the
+boundary as strings, because a browser may not add money (PRD §5.1).
+
+There is deliberately **no merchant commission figure**. The merchant's margin
+is their own spread, realised in rupees outside the system (PRD §6.4) — on a
+buy the merchant *pays* the platform a fee. The mock earnings screen still
+shows a "1.50% commission" and converts USDT at a hardcoded 91.5 in
+JavaScript; that is why it carries a demo badge.
+
+---
+
+## 11. The M7 pass — what is enforced, and what a soak must still prove
+
+### Enforced now
+
+| Baseline (PRD §13.5, §13.3) | Where |
+|---|---|
+| API rate limiting | `ThrottlerGuard` as an `APP_GUARD`; 120 requests a minute |
+| OTP / credential rate limiting | `@Throttle` on register, login, their verify routes, and MFA begin/confirm — 10 a minute |
+| Limits bucketed by the real caller | `TRUST_PROXY_HOPS`; 0 trusts no `X-Forwarded-For`, 1 is right behind one balancer |
+| Request traceable end to end | `RequestContextMiddleware` — a request id on every response, the `Idempotency-Key` in the log line, no body, no token, no amount |
+| No API documentation in production | `shouldMountDocs()`; `api/docs` is development only |
+| Tests never reach a live provider | `jest.setup.ts` blanks `RESEND_API_KEY`; the suite was posting to Resend on every registration |
+| Runbook | [`RUNBOOK.md`](RUNBOOK.md) |
+
+### Where the definition of done (PRD §15) is proven
+
+| # | Requirement | Evidence |
+|---|---|---|
+| 1 | Sell-side math exact | `p2p/settlement.service.spec.ts` — "100 USDT at ₹97 yields ₹9,700 … 97.00 to the merchant and 3.00 to revenue" |
+| 2 | Buy-side math exact, fee from the merchant | same file — "the platform fee posts from the merchant in the settlement journal" |
+| 3 | Only the obligation is bonded | `p2p/assignment.service.spec.ts` — "bonds exactly the obligation, not the buffer" |
+| 4 | Five accept, one wins | `p2p/concurrency.spec.ts` — "yields exactly one winner", "tells the other four ORDER_ALREADY_ASSIGNED" |
+| 5 | Receiver timeout escalates, never releases | `p2p/timeout.service.spec.ts` — "receiver silence escalates to DISPUTED and never releases escrow" |
+| 6 | A reorged deposit is reversed by journal | `chain/reversal.service.spec.ts` — "reverses by compensating journal, never by deleting the original" |
+| 7 | **Seven clean reconciliation days on staging** | **Not provable by any commit.** The job, its drift report and its tests exist; the seven days have to elapse on a deployed environment |
+
+Alongside these, `ledger/invariant.spec.ts` runs random sequences of deposits,
+locks, bonds, releases, settlements and refunds and asserts every journal sums
+to zero with no negative balance — the layer PRD §13.4 calls the highest-value
+one. Every ledger and matching test runs against real PostgreSQL; none mock it.
+
+### Known gaps, carried as release gates
+
+1. **The seven-day soak** (§15.7) — starts when staging is deployed with
+   `JOBS_ENABLED=true`.
+2. **Provider key rotation** before Rooter leaves `DRY_RUN` or A1Topup is
+   pointed at its live URL.
+3. **No alert transport.** The five §13.3 signals are log lines; routing them
+   to a pager or Sentry is deployment work, and error tracking is not wired.
+4. **No hot wallet ceiling threshold.** No setting holds the figure, so it is
+   a manual check today.
+5. **No restore drill has been run** (§13.2).
+6. **Sessions live in `localStorage`.** Standard for this shape of app and
+   exposed to XSS; moving to httpOnly cookies is a change to every call site
+   and a decision the client has not been asked for.
+7. **`SPLIT` and `REFUND_WITH_PENALTY`** are API-only — no control on the
+   confirmed arbitration screen (round 13 Q2).
