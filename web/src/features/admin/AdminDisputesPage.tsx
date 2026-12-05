@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   Scale,
   CheckCircle2,
@@ -9,11 +9,14 @@ import {
   X,
   Search,
 } from 'lucide-react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 import { DemoBadge } from '@/components/ui/DemoBadge'
 import { cn } from '@/lib/utils'
-import { fetchDisputes, type AdminDispute } from './admin-adapter'
+import { ApiError } from '@/lib/api'
+import { useAuth } from '@/lib/auth'
+import { newIdempotencyKey } from '@/lib/idempotency'
+import { fetchDisputes, resolveDispute, type AdminDispute } from './admin-adapter'
 import { AdminLoadError } from './AdminLoadError'
 import { dp2, grp2 } from '../customer/wallet-adapter'
 
@@ -22,6 +25,25 @@ import { dp2, grp2 } from '../customer/wallet-adapter'
 // and CLOSED are terminal.
 const isActiveDispute = (status: string) => status === 'OPEN' || status === 'UNDER_REVIEW'
 
+// The two outcomes the confirmed screen carries a control for. SPLIT and
+// REFUND_WITH_PENALTY are engine outcomes with no control here (UI freeze) --
+// asked in `questions/data.js` round int7-dispute-resolution-2026-12-06.
+type Ruling = 'RELEASE' | 'REFUND'
+
+const customerOf = (d: AdminDispute) => d.buyerName ?? d.customerId
+const merchantOf = (d: AdminDispute) => d.merchantName ?? d.merchantUserId ?? 'Unassigned'
+
+/**
+ * Who the escrow reaches, per PRD §6.10 as `ResolutionService.plan()` posts it.
+ * RELEASE runs the settlement that would have happened, so it pays the
+ * counterparty -- the merchant on a SELL, the customer on a BUY. REFUND sends
+ * the escrow back to whoever escrowed it, which is the other party each time.
+ */
+function recipientOf(d: AdminDispute, ruling: Ruling): string {
+  const paysMerchant = ruling === 'RELEASE' ? d.side === 'SELL' : d.side === 'BUY'
+  return paysMerchant ? merchantOf(d) : customerOf(d)
+}
+
 export function AdminDisputes() {
   const q = useQuery({ queryKey: ['admin', 'disputes'], queryFn: fetchDisputes })
   const disputes = q.data ?? []
@@ -29,9 +51,35 @@ export function AdminDisputes() {
   const [filter, setFilter] = useState<'ACTIVE' | 'RESOLVED' | 'ALL'>('ACTIVE')
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedDispute, setSelectedDispute] = useState<AdminDispute | null>(null)
-  const [rulingAction, setRulingAction] = useState<'RELEASE_TO_BUYER' | 'REFUND_TO_MERCHANT' | null>(null)
+  const [rulingAction, setRulingAction] = useState<Ruling | null>(null)
   const [rulingNote, setRulingNote] = useState('')
+  const [rulingError, setRulingError] = useState<string | null>(null)
   const [toastMessage, setToastMessage] = useState<string | null>(null)
+  const { user } = useAuth()
+  const qc = useQueryClient()
+
+  // PRD §9.2: SUPPORT reads the queue and moves no money, so it is not shown a
+  // control that could only ever collect the server's 403.
+  const canResolve = !!user?.roles.includes('SUPER_ADMIN')
+
+  // One key per opened ruling (PRD §5 rule 2): a retry of the same ruling
+  // replays rather than paying twice, and a different ruling is a new request.
+  const keyRef = useRef<string>(newIdempotencyKey())
+
+  const openRuling = (disp: AdminDispute, ruling: Ruling) => {
+    keyRef.current = newIdempotencyKey()
+    setRulingError(null)
+    setRulingNote('')
+    setSelectedDispute(disp)
+    setRulingAction(ruling)
+  }
+
+  const closeRuling = () => {
+    setSelectedDispute(null)
+    setRulingAction(null)
+    setRulingNote('')
+    setRulingError(null)
+  }
 
   const showToast = (msg: string) => {
     setToastMessage(msg)
@@ -58,15 +106,33 @@ export function AdminDisputes() {
     return true
   })
 
-  // Demo only: v1 resolve moves escrow and needs an Idempotency-Key + admin
-  // guard. Per the "reads live, Demo writes" decision it is NOT wired here.
+  // The engine posts one journal for the ruling and returns the resolved row.
+  // A refusal leaves the modal open with the server's own message: a toast
+  // claiming success over a 403 or a 409 is worse than no toast at all.
+  const ruling = useMutation({
+    mutationFn: (input: { id: string; outcome: Ruling; reason: string }) =>
+      resolveDispute(input.id, { outcome: input.outcome, reason: input.reason }, keyRef.current),
+    onSuccess: (resolved) => {
+      qc.invalidateQueries({ queryKey: ['admin', 'disputes'] })
+      qc.invalidateQueries({ queryKey: ['admin', 'overview'] })
+      showToast(`Dispute ${resolved?.id ?? ''} resolved.`.replace('  ', ' '))
+      closeRuling()
+    },
+    onError: (error: unknown) =>
+      setRulingError(
+        error instanceof ApiError ? error.message : 'The resolution did not post.',
+      ),
+  })
+
   const handleConfirmRuling = (e: React.FormEvent) => {
     e.preventDefault()
     if (!selectedDispute || !rulingAction) return
-    showToast('Demo only — dispute resolution is not wired on this build.')
-    setSelectedDispute(null)
-    setRulingAction(null)
-    setRulingNote('')
+    setRulingError(null)
+    ruling.mutate({
+      id: selectedDispute.id,
+      outcome: rulingAction,
+      reason: rulingNote.trim(),
+    })
   }
 
   if (q.isError) return <AdminLoadError error={q.error} />
@@ -264,34 +330,35 @@ export function AdminDisputes() {
                 )}
               </div>
 
-              {/* Action Buttons for open disputes — Demo: resolve not wired */}
-              {isActiveDispute(disp.status) && (
+              {/* The two rulings the engine posts from this screen. The named
+                  party comes from the order side, because a release pays the
+                  counterparty and that is a different person each way. */}
+              {isActiveDispute(disp.status) && canResolve && (
                 <div className="flex flex-col sm:flex-row items-center justify-end gap-2.5 pt-2">
-                  <span className="mr-auto"><DemoBadge /></span>
                   <button
                     type="button"
-                    onClick={() => {
-                      setSelectedDispute(disp)
-                      setRulingAction('REFUND_TO_MERCHANT')
-                    }}
+                    onClick={() => openRuling(disp, 'REFUND')}
                     className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer border border-amber-500/20"
                   >
                     <XCircle className="w-4 h-4 text-amber-400" />
-                    <span>Refund Escrow to Merchant</span>
+                    <span>Refund Escrow to {recipientOf(disp, 'REFUND')}</span>
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => {
-                      setSelectedDispute(disp)
-                      setRulingAction('RELEASE_TO_BUYER')
-                    }}
+                    onClick={() => openRuling(disp, 'RELEASE')}
                     className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center justify-center gap-1.5 transition-all shadow-md shadow-emerald-600/30 cursor-pointer"
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>Force Release {dp2(disp.usdtAmount)} USDT to Buyer</span>
+                    <span>Force Release {dp2(disp.usdtAmount)} USDT to {recipientOf(disp, 'RELEASE')}</span>
                   </button>
                 </div>
+              )}
+
+              {isActiveDispute(disp.status) && !canResolve && (
+                <p className="pt-2 text-[11px] text-slate-500 text-right">
+                  Ruling on escrow is SUPER_ADMIN only (PRD §9.2) — escalate this case.
+                </p>
               )}
             </div>
           ))
@@ -309,7 +376,7 @@ export function AdminDisputes() {
               <div className="flex items-center gap-2.5">
                 <div className={cn(
                   'w-8 h-8 rounded-xl flex items-center justify-center font-bold',
-                  rulingAction === 'RELEASE_TO_BUYER' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'
+                  rulingAction === 'RELEASE' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'
                 )}>
                   <Scale className="w-4 h-4" />
                 </div>
@@ -321,10 +388,7 @@ export function AdminDisputes() {
 
               <button
                 type="button"
-                onClick={() => {
-                  setSelectedDispute(null)
-                  setRulingAction(null)
-                }}
+                onClick={closeRuling}
                 className="p-1.5 rounded-full text-slate-400 hover:text-white"
               >
                 <X className="w-4 h-4" />
@@ -334,17 +398,23 @@ export function AdminDisputes() {
             <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-1.5 text-xs">
               <span className="text-[10px] font-black uppercase text-slate-500">Ruling Execution Summary:</span>
               <p className="text-white font-bold">
-                {rulingAction === 'RELEASE_TO_BUYER'
-                  ? `Release ${dp2(selectedDispute.usdtAmount)} USDT to Buyer ${selectedDispute.buyerName ?? selectedDispute.customerId}`
-                  : `Refund ${dp2(selectedDispute.usdtAmount)} USDT back to Merchant ${selectedDispute.merchantName ?? selectedDispute.merchantUserId ?? 'Unassigned'}`}
+                {rulingAction === 'RELEASE'
+                  ? `Release ${dp2(selectedDispute.usdtAmount)} USDT to ${recipientOf(selectedDispute, 'RELEASE')}`
+                  : `Refund ${dp2(selectedDispute.usdtAmount)} USDT back to ${recipientOf(selectedDispute, 'REFUND')}`}
               </p>
               <p className="text-[11px] text-slate-400">
                 INR Transaction Amount: ₹{grp2(selectedDispute.inrAmount)} (UTR: {selectedDispute.utr || 'N/A'})
               </p>
-              <p className="text-[11px] text-amber-400 inline-flex items-center gap-1">
-                <DemoBadge /> resolution is not wired on this build
+              <p className="text-[11px] text-slate-500">
+                The engine posts one journal for this ruling and notifies both parties.
               </p>
             </div>
+
+            {rulingError && (
+              <p className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-semibold">
+                {rulingError}
+              </p>
+            )}
 
             <div className="space-y-1.5 text-xs">
               <label className="font-bold text-slate-300">
@@ -363,10 +433,7 @@ export function AdminDisputes() {
             <div className="flex gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => {
-                  setSelectedDispute(null)
-                  setRulingAction(null)
-                }}
+                onClick={closeRuling}
                 className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs"
               >
                 Cancel
@@ -374,9 +441,10 @@ export function AdminDisputes() {
 
               <button
                 type="submit"
+                disabled={ruling.isPending}
                 className={cn(
-                  'flex-1 py-2.5 rounded-xl text-white font-black text-xs shadow-md transition-all',
-                  rulingAction === 'RELEASE_TO_BUYER'
+                  'flex-1 py-2.5 rounded-xl text-white font-black text-xs shadow-md transition-all disabled:opacity-60',
+                  rulingAction === 'RELEASE'
                     ? 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-600/30'
                     : 'bg-amber-600 hover:bg-amber-500 shadow-amber-600/30'
                 )}
