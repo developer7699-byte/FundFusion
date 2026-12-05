@@ -1,5 +1,6 @@
 import {
   index,
+  integer,
   jsonb,
   pgTable,
   text,
@@ -25,9 +26,32 @@ export const notification = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
+
+    /**
+     * The email leg, and the reason this table is also the outbox.
+     *
+     * The in-app channel needs no delivery record — the insert *is* the
+     * delivery, and it commits with the journal that caused it. Only email
+     * can fail after the fact, so only email needs state. A third channel
+     * would want a `notification_delivery` table instead; web push and SMS
+     * are both out of v1 (PRD §18), so columns are the narrower choice.
+     *
+     * `NONE` means in-app only. `PENDING` is the claimable state.
+     */
+    emailState: text('email_state').notNull().default('NONE'),
+    attempts: integer('attempts').notNull().default(0),
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }),
   },
   (t) => [
     index('notification_user_id_created_at_idx').on(t.userId, t.createdAt),
+    /** The claim query: PENDING rows that are due, oldest first. */
+    index('notification_email_state_next_attempt_at_idx').on(
+      t.emailState,
+      t.nextAttemptAt,
+    ),
   ],
 );
 

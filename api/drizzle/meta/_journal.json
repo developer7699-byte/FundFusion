@@ -120,6 +120,13 @@
       "when": 1795348111207,
       "tag": "0016_wooden_santa_claus",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796504325155,
+      "tag": "0017_zippy_red_ghost",
+      "breakpoints": true
     }
   ]
 }
