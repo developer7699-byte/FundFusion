@@ -371,3 +371,50 @@ screens cannot be reached with it alone.
 **Not run:** the admin screens were exercised by their own vitest suites
 against a mocked `api()`, not by an operator clicking through a live
 engine.
+
+---
+
+## 9. The notification centre (M6)
+
+The bell reads the engine. `web/src/lib/notifications.ts` no longer holds a
+seeded array — the hook's shape is unchanged, so the centre page, the services
+menu badge and the mobile layout badge were not touched, but everything behind
+it is a server read.
+
+| Event | Who is told | Email |
+|---|---|---|
+| A deposit is credited (15 confirmations, finalized head) | the depositor | yes |
+| An order settles | both parties | yes |
+| A dispute is resolved | both parties | yes |
+
+**The row commits with the journal.** `NotificationService.post(input, tx)`
+takes the caller's transaction handle, the way `PostingService.post` does, and
+is called from inside the transactions that already existed in
+`SettlementService`, `ResolutionService` and the deposit watcher. A receipt
+cannot outlive a rolled-back journal, and a credit cannot happen silently.
+The deposit path additionally skips the notification when the posting replays,
+so re-scanning a block does not tell anyone twice.
+
+**Delivery is an outbox, not a queue product.** The email leg lives in columns
+on `notification` (`email_state`, `attempts`, `next_attempt_at`,
+`delivered_at`). `JobsService.deliverNotifications` claims a bounded batch with
+`FOR UPDATE SKIP LOCKED`, counts the attempt and pushes the backoff *inside the
+claiming transaction*, then sends. A process that dies mid-send therefore
+retries after its backoff with the attempt already counted — delivery is **at
+least once**, which is the honest guarantee for any outbox. After five failures
+a row becomes `FAILED`: a dead letter an operator can query, not a queue that
+spins. One row failing never stops the pass.
+
+No Redis and no BullMQ. Neither is installed; Redis runs in compose unused.
+They are the upgrade path for a second API instance, and the write side — the
+part that cannot be retrofitted — does not change when they arrive.
+
+**What the centre cannot show yet.** Email is only as real as `EmailSender`:
+the bound implementation is `LoggingEmailSender`, which writes the message to
+the log. Until a Resend key exists (`docs/DEPENDENCIES.md` §1.3) the outbox
+drains into the application log, correctly and idempotently, but no mail
+leaves. The in-app channel is unaffected — it was delivered when it committed.
+
+**Removed:** the seeded notification array, including the "Amazon Voucher
+Delivered" row, which advertised a gift-card feature PRD §3 excludes from v1.
+An empty centre is now the honest state for a new account.

@@ -46,8 +46,8 @@ The in-app channel needs no delivery record — the insert *is* the delivery. On
 - `attempts` integer default 0, `nextAttemptAt` timestamptz default now, `deliveredAt` timestamptz
 - Index on `(emailState, nextAttemptAt)` for the claim query
 
-- [ ] **Step 1: Schema + `npm run db:generate --workspace api`**
-- [ ] **Step 2: Commit** — `feat(notifications): outbox columns on the notification table`
+- [x] **Step 1: Schema + `npm run db:generate --workspace api`**
+- [x] **Step 2: Commit** — `feat(notifications): outbox columns on the notification table`
 
 ---
 
@@ -59,7 +59,7 @@ The in-app channel needs no delivery record — the insert *is* the delivery. On
 
 `SettlementService` and `ResolutionService` already run inside `this.db.transaction`; the call goes in there. The deposit watcher does not, so its credit and its notification are wrapped in one.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 it('writes the notification in the caller transaction, so a rollback takes both', ...)   // Review Focus #1
@@ -69,8 +69,8 @@ it('posts to both parties when a dispute is resolved', ...)
 it('renders the amount as the string the ledger holds', ...)                              // PRD §5.1
 ```
 
-- [ ] **Step 2–4: RED, implement, GREEN**
-- [ ] **Step 5: Commit** — `feat(notifications): post the record inside the money transaction`
+- [x] **Step 2–4: RED, implement, GREEN**
+- [x] **Step 5: Commit** — `feat(notifications): post the record inside the money transaction`
 
 ---
 
@@ -80,7 +80,7 @@ it('renders the amount as the string the ledger holds', ...)                    
 
 Claim with `SELECT … FOR UPDATE SKIP LOCKED LIMIT n` — worth nothing on one instance and the difference between one email and two on the day there are two. A send failure increments `attempts`, pushes `nextAttemptAt` out, and leaves every other row claimable; it never stops the queue.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 it('sends a PENDING row and marks it SENT', ...)
@@ -92,8 +92,8 @@ it('keeps draining after one row fails', ...)                        // Review F
 it('claims with SKIP LOCKED so a second worker takes different rows', ...)
 ```
 
-- [ ] **Step 2–4: RED, implement, GREEN**
-- [ ] **Step 5: Commit** — `feat(notifications): drain the outbox from a jobs target`
+- [x] **Step 2–4: RED, implement, GREEN**
+- [x] **Step 5: Commit** — `feat(notifications): drain the outbox from a jobs target`
 
 ---
 
@@ -107,7 +107,7 @@ it('claims with SKIP LOCKED so a second worker takes different rows', ...)
 
 Behind `V1AuthGuard`, **not** `MoneyGateGuard`: a user who has not finished enrolling an authenticator must still be able to read a security alert.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 it('lists only my notifications, newest first', ...)                 // Review Focus #3
@@ -117,8 +117,8 @@ it('caps the page size', ...)
 it('is reachable before the authenticator is enrolled', ...)
 ```
 
-- [ ] **Step 2–4: RED, implement, GREEN**
-- [ ] **Step 5: Commit** — `feat(notifications): the read surface`
+- [x] **Step 2–4: RED, implement, GREEN**
+- [x] **Step 5: Commit** — `feat(notifications): the read surface`
 
 ---
 
@@ -130,7 +130,7 @@ it('is reachable before the authenticator is enrolled', ...)
 
 `DEFAULT_NOTIFICATIONS` goes, including the gift-card row that advertises a feature PRD §3 excludes.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 it('renders what the server returned, not a seeded array', ...)
@@ -139,16 +139,16 @@ it('marks one read and refetches', ...)
 it('shows an empty centre rather than invented rows', ...)           // Review Focus #4
 ```
 
-- [ ] **Step 2–4: RED, implement, GREEN**
-- [ ] **Step 5: Commit** — `feat(web): the notification centre on v1`
+- [x] **Step 2–4: RED, implement, GREEN**
+- [x] **Step 5: Commit** — `feat(web): the notification centre on v1`
 
 ---
 
 ### Task 6: Gate and record
 
-- [ ] `npm run lint && npm run typecheck && npm test && npm test --workspace web`
-- [ ] Record in `docs/DEMO.md` what the centre shows live and what no longer exists
-- [ ] Commit — `docs(demo): the notification centre`
+- [x] `npm run lint && npm run typecheck && npm test && npm test --workspace web`
+- [x] Record in `docs/DEMO.md` what the centre shows live and what no longer exists
+- [x] Commit — `docs(demo): the notification centre`
 
 ## Out of scope
 
@@ -157,3 +157,38 @@ Web push and SMS (both dropped from v1, PRD §18), a per-user preference matrix,
 ## Done when
 
 A deposit credit, a completed order and a resolved dispute each produce a notification that commits with its journal, the email leg is delivered exactly once per row, the bell shows the caller's own rows and nothing invented, and the full gate is green.
+
+---
+
+## Close-out (2026-12-06)
+
+Built in order, test-first, each task committed on green.
+
+| Task | Commit |
+|---|---|
+| 1 Outbox columns + migration `0017` | `fbfff9c` |
+| 2 Settlement receipt in the money transaction | `8df71ff` |
+| 2 Deposit and dispute receipts | `b9a3e91` |
+| 3 The drain job | `042e7ed` |
+| 4 The read surface | (with task 4) |
+| 5 The bell on v1 | `682103a` |
+
+**Found while building.** Three things worth recording:
+
+1. **`wallet_account` holds no user id.** The deposit path reaches the owner
+   through `wallet_account -> wallet -> user`.
+2. **The deposit credit had no outer transaction.** `PostingService.post`
+   opened its own, so the credit, the `deposit` row and the notification are
+   now wrapped in one transaction together — and the notification is skipped
+   when the posting replays, so a re-scan does not notify twice.
+3. **`ResolutionService` and `DepositWatcherService` take the service
+   optionally**, so existing construction sites kept compiling; every
+   production wiring passes one.
+
+**Deliberately left:** `toggleRead` in the web hook now marks read rather than
+toggling. The server has no un-read, and inventing a local toggle would put a
+state the engine does not hold back on the screen.
+
+**Dependency, not a defect:** the bound `EmailSender` is `LoggingEmailSender`.
+The outbox drains correctly but no mail leaves until a Resend key exists
+(`docs/DEPENDENCIES.md` §1.3). The in-app channel does not depend on it.
