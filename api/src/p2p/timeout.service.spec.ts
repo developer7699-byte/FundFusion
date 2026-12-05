@@ -17,6 +17,7 @@ import { EligibilityService } from './eligibility.service';
 import { OrderService } from './order.service';
 import { ORDER_STATES } from './order.state';
 import { QuoteService } from './quote.service';
+import { NotificationService } from '../notifications/notification.service';
 import { SettlementService } from './settlement.service';
 import { TimeoutService } from './timeout.service';
 
@@ -78,6 +79,7 @@ beforeEach(async () => {
     eligibility,
     posting,
     accounts,
+    new NotificationService(t.db),
   );
   timeouts = new TimeoutService(t.db, posting, accounts);
 

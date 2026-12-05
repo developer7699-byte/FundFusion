@@ -22,6 +22,7 @@ import { P2pController } from './p2p.controller';
 import { P2pGateway } from './p2p.gateway';
 import { OrderService } from './order.service';
 import { QuoteService } from './quote.service';
+import { NotificationService } from '../notifications/notification.service';
 import { SettlementService } from './settlement.service';
 import { TimeoutService } from './timeout.service';
 
@@ -176,7 +177,15 @@ import { TimeoutService } from './timeout.service';
         eligibility: EligibilityService,
         posting: PostingService,
         accounts: AccountService,
-      ) => new SettlementService(db.db, quotes, eligibility, posting, accounts),
+      ) =>
+        new SettlementService(
+          db.db,
+          quotes,
+          eligibility,
+          posting,
+          accounts,
+          new NotificationService(db.db),
+        ),
       inject: [
         DbService,
         QuoteService,

@@ -14,6 +14,7 @@ import { AssignmentService } from '../p2p/assignment.service';
 import { EligibilityService } from '../p2p/eligibility.service';
 import { OrderService } from '../p2p/order.service';
 import { QuoteService } from '../p2p/quote.service';
+import { NotificationService } from '../notifications/notification.service';
 import { SettlementService } from '../p2p/settlement.service';
 import { MockRateProvider } from '../rates/rate.provider';
 import { RateService } from '../rates/rate.service';
@@ -79,6 +80,7 @@ beforeEach(async () => {
     eligibility,
     posting,
     accounts,
+    new NotificationService(t.db),
   );
   disputes = new DisputeService(t.db, new AuditService(t.db));
 

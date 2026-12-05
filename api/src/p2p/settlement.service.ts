@@ -11,6 +11,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../db/schema';
 import { AccountService, DRIZZLE } from '../ledger/account.service';
 import { PostingService } from '../ledger/posting.service';
+import { NotificationService } from '../notifications/notification.service';
 import { buyLegs, sellLegs } from './settlement-legs';
 import { EligibilityService } from './eligibility.service';
 import type { Order } from './order.service';
@@ -44,6 +45,7 @@ export class SettlementService {
     private readonly eligibility: EligibilityService,
     private readonly posting: PostingService,
     private readonly accounts: AccountService,
+    private readonly notifications: NotificationService,
   ) {}
 
   /**
@@ -179,6 +181,22 @@ export class SettlementService {
         .set({ status: 'COMPLETED', updatedAt: new Date() })
         .where(eq(schema.p2pOrder.id, orderId))
         .returning();
+
+      // Inside the settlement transaction, on purpose (PRD §10). A receipt
+      // that outlives a rolled-back journal describes money that never moved.
+      const receipt = `${quote.usdtAmount} USDT for ₹${quote.inrAmount} at ₹${quote.customerRate}.`;
+      for (const partyId of [parties.payerId, parties.receiverId]) {
+        await this.notifications.post(
+          {
+            userId: partyId,
+            type: 'SETTLEMENT',
+            title: `${quote.side} order complete`,
+            body: receipt,
+            email: true,
+          },
+          tx,
+        );
+      }
 
       return row;
     });

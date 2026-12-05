@@ -17,6 +17,7 @@ import { AssignmentService } from './assignment.service';
 import { EligibilityService } from './eligibility.service';
 import { OrderService } from './order.service';
 import { QuoteService } from './quote.service';
+import { NotificationService } from '../notifications/notification.service';
 import { SettlementService } from './settlement.service';
 
 let t: TestDb;
@@ -84,6 +85,7 @@ beforeEach(async () => {
     eligibility,
     posting,
     accounts,
+    new NotificationService(t.db),
   );
 
   customerId = await seedUser(t.pool, 'customer@example.test');
@@ -231,6 +233,21 @@ describe('sell-side settlement (PRD §6.3)', () => {
 });
 
 /** PRD §15 item 2. */
+describe('telling the parties (PRD §10)', () => {
+  it('tells both parties the order settled', async () => {
+    const { order } = await sellToSettlement();
+    await settlement.submitUtr(order.id, merchantId, 'UTR-9700');
+    await settlement.confirmReceipt(order.id, customerId, 'settle-1');
+
+    const rows = await t.pool.query<{ user_id: string }>(
+      `SELECT user_id FROM notification WHERE type = 'SETTLEMENT'`,
+    );
+    expect(rows.rows.map((r) => r.user_id).sort()).toEqual(
+      [customerId, merchantId].sort(),
+    );
+  });
+});
+
 describe('buy-side settlement (PRD §6.4)', () => {
   it('the customer receives exactly the quantity they asked for', async () => {
     const { order, quote } = await buyToSettlement('97');
@@ -381,6 +398,7 @@ describe('a fee the business has not set yet', () => {
         eligibility,
         posting,
         accounts,
+        new NotificationService(t.db),
       ),
     };
   }
