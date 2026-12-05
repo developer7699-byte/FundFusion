@@ -163,8 +163,8 @@ const translations: Record<Language, Record<string, string>> = {
     // Merchant Wallet & Earnings
     'merchantWallet.title': 'Merchant Vault & Wallet',
     'merchantWallet.subtitle': 'Non-custodial desk liquidity management',
-    'merchantEarnings.title': 'Earnings & Commission',
-    'merchantEarnings.subtitle': 'P2P liquidity spread & trade rebates',
+    'merchantEarnings.title': 'Settled Volume & Fees',
+    'merchantEarnings.subtitle': 'What this desk settled, and what the platform charged',
   },
   hi: {
     // Dock Navigation
@@ -317,8 +317,8 @@ const translations: Record<Language, Record<string, string>> = {
     // Merchant Wallet & Earnings
     'merchantWallet.title': 'मर्चेंट वॉल्ट और वॉलेट',
     'merchantWallet.subtitle': 'गैर-कस्टोडियल डेस्क लिक्विडिटी प्रबंधन',
-    'merchantEarnings.title': 'कमाई और कमीशन',
-    'merchantEarnings.subtitle': 'P2P लिक्विडिटी स्प्रेड और ट्रेड छूट',
+    'merchantEarnings.title': 'निपटान मात्रा और शुल्क',
+    'merchantEarnings.subtitle': 'इस डेस्क ने कितना निपटाया, और प्लेटफ़ॉर्म ने कितना शुल्क लिया',
   },
 }
 

@@ -51,3 +51,18 @@ export async function openDesk(deskName: string): Promise<MerchantDesk> {
     body: JSON.stringify({ deskName }),
   })
 }
+
+/** What this desk has settled. Mirrors the engine's `MerchantStats`; every
+ *  money field is a string the database summed (PRD §5.1). */
+export type MerchantStats = {
+  completedTrades: number
+  settledUsdt: string
+  settledInr: string
+  platformFeesPaidUsdt: string
+  todaySettledUsdt: string
+  todaySettledInr: string
+}
+
+export async function fetchMerchantStats(): Promise<MerchantStats> {
+  return api<MerchantStats>('/p2p/merchant/stats')
+}
