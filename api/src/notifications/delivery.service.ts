@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import {
@@ -61,7 +61,12 @@ export class DeliveryService {
   constructor(
     @Inject(DRIZZLE) private readonly db: Db,
     @Inject(EMAIL_SENDER) private readonly email: EmailSender,
-    private readonly batch: number = DeliveryService.BATCH,
+    /**
+     * Tests narrow this; the container has no `Number` to give and must be
+     * told so explicitly, or it tries to resolve one and the whole module
+     * fails to instantiate.
+     */
+    @Optional() private readonly batch: number = DeliveryService.BATCH,
   ) {}
 
   async deliverOnce(): Promise<DeliveryResult> {
