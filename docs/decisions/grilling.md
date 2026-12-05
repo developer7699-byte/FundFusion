@@ -474,3 +474,45 @@ nobody reads.
 The shape of the answer is the same one that settled the notification queue a
 round earlier: **do not add a datastore to a money path to solve a problem
 that was not measured.**
+
+## Round 13 — Wiring the arbitration desk (`int7-dispute-resolution-2026-12-06`)
+
+Asked while wiring `POST admin/disputes/:id/resolve` into the admin screen,
+the last unwired money control in the operator console. All four answered on
+the recommendation.
+
+| Question | Chosen answer | Comment |
+|---|---|---|
+| Q1 The buttons name the wrong party on a SELL | **Derive the named party from the order side** | — |
+| Q2 SPLIT and REFUND_WITH_PENALTY have no control | **Ship the two that exist; ask for a split/penalty screen as its own slice** | — |
+| Q3 SUPPORT would see a button that only 403s | **Hide the ruling controls; say resolution is SUPER_ADMIN only** | — |
+| Q4 The card headings call the customer the buyer | **Leave them for a copy pass** | — |
+
+## How the answers shaped the work
+
+The question that mattered was Q1, and it was a reading defect rather than a
+styling one. The screen's controls read "Force Release … to Buyer" and
+"Refund Escrow to Merchant", which is what a BUY looks like. The engine's
+`RELEASE` runs the settlement that would have happened, so it pays the
+**counterparty** — the merchant on a SELL — and `REFUND` returns the escrow to
+whoever escrowed it. On a SELL both labels therefore named the opposite party,
+on the one screen in the product where a person decides who gets the money.
+The dispute row already carries `side`, so the party is now derived and the
+layout is untouched.
+
+Q2 and Q4 drew the same line in two places: fix what can cause a wrong
+payment, raise what cannot. A split needs an amount, its validation and a
+preview of what each party receives — a screen, not a button — so it is asked
+for rather than invented inside a wiring slice. The read-only card headings
+are wrong in the same way the buttons were, but no money hangs off them, and
+the wording is the client's to settle across several admin screens at once.
+
+Q3 mirrors the server instead of guessing at it: SUPPORT reads the queue and
+sees a line telling them to escalate, which is the answer a support agent
+needs, rather than a button that collects a 403 and reads as a broken system.
+
+**Found while building.** The screen's own test file had
+`beforeEach(() => mockApi.mockReset())`. `mockReset()` returns the mock, and
+vitest treats a value returned from `beforeEach` as a cleanup hook — so the
+mocked `api()` was being called with no arguments after every test. It was
+invisible while the mock resolved and failed two tests the moment it rejected.

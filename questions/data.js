@@ -1306,3 +1306,66 @@ answer('otp-storage-2026-12-06', {
   Q3: [0, ''],
   Q4: [0, ''],
 });
+
+round({
+  id: 'int7-dispute-resolution-2026-12-06',
+  title: 'INT-7 — wiring dispute resolution to the engine',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'The arbitration buttons name the wrong party on a SELL',
+      ctx: "The screen's two controls read 'Force Release … USDT to Buyer' and 'Refund Escrow to Merchant'. The engine does not work that way. RELEASE runs the settlement that would have happened, so it pays the counterparty — the merchant on a SELL, the customer on a BUY. REFUND returns the escrow to whoever escrowed it — the customer on a SELL, the merchant on a BUY. On a SELL both labels therefore name the opposite party, and an operator who reads the button gets the payment backwards. The dispute row already carries `side`, so the party can be derived rather than written.",
+      o: [
+        'Derive the named party from the order side; keep both controls, their placement and their styling',
+        'Leave the list buttons and name the party correctly only inside the confirmation modal',
+        'Rename the controls to the engine words — RELEASE and REFUND — and name no party',
+      ],
+      r: 0,
+      why: 'A money button that states who gets paid has to state it correctly on both sides of the book; this is the smallest change that makes it true, and it touches no layout. Option 3 is safe but makes the operator translate the engine vocabulary under time pressure, which is where a wrong click comes from.',
+    },
+    {
+      id: 'Q2',
+      t: 'Two of the four outcomes have no control on the screen',
+      ctx: "The engine resolves a dispute as RELEASE, REFUND, SPLIT or REFUND_WITH_PENALTY. The confirmed screen offers two buttons. SPLIT pays the counterparty a partial amount and returns the rest; REFUND_WITH_PENALTY returns the escrow and compensates from the defaulting desk's bond. Both are built, tested and reachable by API; neither has a control, and the UI freeze says a missing control is raised rather than invented.",
+      o: [
+        'Ship INT-7 with the two controls that exist; ask the client for a split/penalty screen as its own slice',
+        'Add an amount field and a third and fourth button now',
+        'Treat SPLIT and REFUND_WITH_PENALTY as API-only for v1 and say so on the screen',
+      ],
+      r: 0,
+      why: 'A split needs an amount input, a validation story and a preview of what each party receives — that is a screen, not a button, and inventing it inside a wiring slice is exactly what the freeze is meant to stop. Nothing is blocked meanwhile: the two common outcomes are the ones the queue fills with.',
+    },
+    {
+      id: 'Q3',
+      t: 'A SUPPORT account would see a button that can only be refused',
+      ctx: "Resolution is SUPER_ADMIN only (PRD §9.2) — a support account able to release escrow is the insider-fraud path the split exists to close. SUPPORT can read the dispute queue. If the ruling buttons render for them, every click returns 403.",
+      o: [
+        'Hide the ruling controls from SUPPORT and show a line saying resolution is SUPER_ADMIN only',
+        'Show them disabled, with the reason on hover',
+        'Leave them live and surface the engine 403 when it comes back',
+      ],
+      r: 0,
+      why: 'Mirrors the server guard instead of guessing at it, and tells a support agent what to do next — escalate — rather than letting them believe the system is broken. The server stays the authority either way; this only decides what is drawn.',
+    },
+    {
+      id: 'Q4',
+      t: 'The dispute card still calls the customer the buyer on a SELL',
+      ctx: "Beside the action buttons, the two party cards are headed 'Buyer (Claiming Paid)' and 'Merchant (Escrow Holder)'. On a SELL the customer is the seller and the one holding escrow is the customer, so both headings are wrong there too. Unlike the buttons, these are read-only: the names and ids under them are right, and no money moves from them.",
+      o: [
+        'Leave the card headings for a copy pass; fix only the controls that move money in INT-7',
+        'Make the card headings side-aware in this slice as well',
+        'Drop the role words and head the cards with the party names alone',
+      ],
+      r: 0,
+      why: 'Keeps the slice to the defect that can cost money and keeps the diff reviewable. The headings are worth fixing, but they are a copy question across several admin screens, not a wiring one — and the client has the final say on arbitration-desk wording.',
+    },
+  ],
+});
+
+answer('int7-dispute-resolution-2026-12-06', {
+  Q1: [0, ''],
+  Q2: [0, ''],
+  Q3: [0, ''],
+  Q4: [0, ''],
+});
