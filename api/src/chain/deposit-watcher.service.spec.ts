@@ -29,8 +29,11 @@ class FakeChain implements ChainClient {
   nativeBalance(): Promise<string> {
     return Promise.resolve('0');
   }
-  tokenBalance(): Promise<string> {
-    return Promise.resolve('0');
+  tokenHoldings = new Map<string, string>();
+  tokenBalance(_token: string, address: string): Promise<string> {
+    return Promise.resolve(
+      this.tokenHoldings.get(address.toLowerCase()) ?? '0',
+    );
   }
   finalizedBlockNumber(): Promise<bigint> {
     return Promise.resolve(this.finalized);
@@ -224,6 +227,33 @@ describe('where the watcher reads', () => {
     await watcher.scanOnce();
 
     expect(chain.ranges[0][0]).toBe(40_000_000n);
+  });
+
+  /**
+   * The hazard (DEMO.md §5): the watcher was started after a deposit had
+   * already landed, so the cursor opened at the finalized head and the block
+   * holding that transfer was behind it forever. Money sitting at a deposit
+   * address that the watcher has never scanned is the one state where
+   * defaulting to the head is destructive, so that is the state it refuses.
+   */
+  it('refuses to default to the head when an address already holds tokens', async () => {
+    chain.tokenHoldings.set(depositAddress.toLowerCase(), '150');
+
+    await expect(watcher.scanOnce()).rejects.toThrow(/BSC_START_BLOCK/);
+  });
+
+  it('honours an explicit start block even when an address holds tokens', async () => {
+    chain.tokenHoldings.set(depositAddress.toLowerCase(), '150');
+    const recovering = new DepositWatcherService(t.db, chain, posting, {
+      tokenAddress: TOKEN,
+      networkCode: 'BSC_TESTNET',
+      maxBlockRange: 500n,
+      startBlock: 10n,
+    });
+
+    await recovering.scanOnce();
+
+    expect(chain.ranges[0][0]).toBe(11n);
   });
 
   it('never reads past the finalized head', async () => {

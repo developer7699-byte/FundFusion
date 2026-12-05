@@ -25,8 +25,9 @@ class FakeChain implements ChainClient {
   assertNetwork(): Promise<void> {
     return Promise.resolve();
   }
+  finalized = 1n;
   finalizedBlockNumber(): Promise<bigint> {
-    return Promise.resolve(1n);
+    return Promise.resolve(this.finalized);
   }
   transferLogs(): Promise<TransferLog[]> {
     return Promise.resolve([]);
@@ -106,6 +107,9 @@ beforeEach(async () => {
   chain = new FakeChain();
   signer = new FakeSigner();
   chain.native.set(GAS.toLowerCase(), '1');
+  // Every sweep below assumes the watcher has credited what it is about to
+  // move. The tests that remove this assumption put it back deliberately.
+  await scannedTo(chain.finalized);
   sweeps = new SweepService(t.db, chain, signer, fixedSettings(), {
     tokenAddress: TOKEN,
     hotWalletAddress: HOT,
@@ -117,10 +121,68 @@ afterAll(async () => {
   await t.close();
 });
 
+/** Where the deposit watcher has reached. */
+async function scannedTo(block: bigint | null) {
+  await t.pool.query(`DELETE FROM chain_cursor`);
+  if (block === null) return;
+  await t.pool.query(
+    `INSERT INTO chain_cursor (network_id, last_scanned_block)
+     SELECT id, $1 FROM blockchain_network WHERE code = 'BSC_TESTNET'`,
+    [block.toString()],
+  );
+}
+
 function holds(usdt: string, bnb = '0') {
   chain.token.set(depositAddress.toLowerCase(), usdt);
   chain.native.set(depositAddress.toLowerCase(), bnb);
 }
+
+/**
+ * The hazard this guards against (DEMO.md §5): a sweep decided purely on an
+ * address's on-chain balance moves a customer's USDT into the treasury while
+ * the watcher is still behind, so nothing ever credits it. The sweep is
+ * housekeeping; it may only move what the ledger already knows about.
+ */
+describe('sweeping only what the watcher has credited', () => {
+  it('sweeps when the watcher has reached the finalized head', async () => {
+    chain.finalized = 40n;
+    await scannedTo(40n);
+    holds('100');
+
+    const result = await sweeps.sweepOnce();
+
+    expect(result.swept).toHaveLength(1);
+  });
+
+  it('refuses to sweep while the watcher is behind', async () => {
+    chain.finalized = 40n;
+    await scannedTo(39n);
+    holds('100');
+
+    const result = await sweeps.sweepOnce();
+
+    expect(result.swept).toEqual([]);
+    expect(signer.sent).toEqual([]);
+  });
+
+  it('spends no gas on an address it will not sweep', async () => {
+    chain.finalized = 40n;
+    await scannedTo(39n);
+    holds('100', '0');
+
+    await sweeps.sweepOnce();
+
+    expect(signer.sent.map((s) => s.kind)).toEqual([]);
+  });
+
+  it('refuses outright when the watcher has never completed a scan', async () => {
+    await scannedTo(null);
+    holds('100');
+
+    await expect(sweeps.sweepOnce()).rejects.toThrow(/never/i);
+    expect(signer.sent).toEqual([]);
+  });
+});
 
 describe('sweeping (PRD §8.3)', () => {
   it('sweeps an address that is over the threshold', async () => {

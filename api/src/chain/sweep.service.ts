@@ -34,6 +34,13 @@ export interface SweepResult {
  * **A sweep posts no ledger journal.** It changes where the platform keeps
  * its own custody, not who owns what. Posting one would double-count every
  * deposit.
+ *
+ * **A sweep moves only what the ledger already knows about.** An address's
+ * on-chain balance is not evidence that anyone was credited for it: whenever
+ * the watcher is behind, a balance can be money nobody has recorded. Sweeping
+ * it pools a customer's deposit into the treasury, where the address it came
+ * from no longer identifies its owner. So the watcher's cursor, not the token
+ * balance, decides whether this runs at all.
  */
 @Injectable()
 export class SweepService {
@@ -48,13 +55,19 @@ export class SweepService {
   ) {}
 
   async sweepOnce(): Promise<SweepResult> {
+    const networkId = await this.networkId();
+    if (!networkId) return { swept: [] };
+    if (!(await this.watcherHasCreditedEverything(networkId))) {
+      return { swept: [] };
+    }
+
     const threshold = new Decimal(
       await this.settings.money('wallet.sweepThresholdUsdt'),
     );
     const topUp = await this.settings.money('wallet.gasTopUpBnb');
     const floor = new Decimal(await this.settings.money('wallet.gasFloorBnb'));
 
-    const addresses = await this.depositAddresses();
+    const addresses = await this.depositAddresses(networkId);
     const swept: SweepResult['swept'] = [];
 
     for (const row of addresses) {
@@ -101,24 +114,60 @@ export class SweepService {
     }
   }
 
-  private async depositAddresses(): Promise<
-    { address: string; derivationIndex: number }[]
-  > {
+  /**
+   * The precondition that keeps a deposit from being swept before it is
+   * credited. Being behind is ordinary — the watcher runs every five seconds
+   * and a block can finalize between these two reads — so it costs a pass,
+   * not an alarm. Having never scanned at all is different: that is the state
+   * in which every balance on every address is unaccounted for, and it is how
+   * deposits were taken into the treasury once already.
+   */
+  private async watcherHasCreditedEverything(
+    networkId: string,
+  ): Promise<boolean> {
+    const [cursor] = await this.db
+      .select({ block: schema.chainCursor.lastScannedBlock })
+      .from(schema.chainCursor)
+      .where(eq(schema.chainCursor.networkId, networkId))
+      .limit(1);
+
+    if (!cursor) {
+      throw new Error(
+        'The deposit watcher has never completed a scan, so no balance here is known to belong to anyone. Sweeping stops rather than moving unattributed deposits into the hot wallet.',
+      );
+    }
+
+    const finalized = await this.chain.finalizedBlockNumber();
+    if (BigInt(cursor.block) < finalized) {
+      this.log.log(
+        `Watcher is at block ${cursor.block}, finalized head is ${finalized}. Skipping this sweep.`,
+      );
+      return false;
+    }
+
+    return true;
+  }
+
+  private async networkId(): Promise<string | null> {
     const [network] = await this.db
       .select({ id: schema.blockchainNetwork.id })
       .from(schema.blockchainNetwork)
       .where(eq(schema.blockchainNetwork.code, this.config.networkCode))
       .limit(1);
 
-    if (!network) return [];
+    return network?.id ?? null;
+  }
 
+  private async depositAddresses(
+    networkId: string,
+  ): Promise<{ address: string; derivationIndex: number }[]> {
     const rows = await this.db
       .select({
         address: schema.walletAddress.address,
         derivationIndex: schema.walletAddress.derivationIndex,
       })
       .from(schema.walletAddress)
-      .where(eq(schema.walletAddress.networkId, network.id));
+      .where(eq(schema.walletAddress.networkId, networkId));
 
     return rows
       .filter((r) => r.derivationIndex !== null)

@@ -10,6 +10,12 @@ export interface ChainConfig {
   chainId: number;
   /** Empty until the stand-in token is deployed (DEPENDENCIES §2.4). */
   usdtAddress: `0x${string}` | '';
+  /**
+   * Where the deposit watcher begins when it has no cursor. Unset is right
+   * for a database that has never taken a deposit; a database that has needs
+   * a block at or before the earliest one, or the watcher refuses to start.
+   */
+  startBlock?: bigint;
 }
 
 function required(env: Record<string, string | undefined>, key: string) {
@@ -51,10 +57,18 @@ export function chainConfigFrom(
     );
   }
 
+  const rawStartBlock = env.BSC_START_BLOCK?.trim();
+  if (rawStartBlock !== undefined && !/^\d+$/.test(rawStartBlock)) {
+    throw new Error(
+      `BSC_START_BLOCK must be a block number; got "${rawStartBlock}".`,
+    );
+  }
+
   return {
     httpUrl,
     wsUrl,
     chainId,
     usdtAddress: usdtAddress as `0x${string}` | '',
+    ...(rawStartBlock ? { startBlock: BigInt(rawStartBlock) } : {}),
   };
 }

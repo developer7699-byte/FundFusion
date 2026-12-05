@@ -16,8 +16,9 @@ export interface WatcherConfig {
   maxBlockRange: bigint;
   /**
    * Where a watcher with no cursor begins. Defaults to the current finalized
-   * head: a fresh install has no deposits behind it, because an address only
-   * exists once a user asked for one. Set it to recover from an outage.
+   * head, which is right only while no deposit address holds anything — see
+   * `cursor`. Set it to recover from an outage, or to start a watcher on a
+   * database that has already taken deposits.
    */
   startBlock?: bigint;
 }
@@ -172,10 +173,38 @@ export class DepositWatcherService {
 
     if (row) return BigInt(row.block);
 
-    // First run. Starting at zero would scan the chain from genesis; the
-    // block before the finalized head means the first scan still covers it.
-    const start = this.config.startBlock ?? finalized - 1n;
+    if (this.config.startBlock !== undefined) {
+      return this.config.startBlock < 0n ? 0n : this.config.startBlock;
+    }
+
+    // First run, and nobody said where to begin. Starting at zero would scan
+    // the chain from genesis; the block before the finalized head means the
+    // first scan still covers it.
+    //
+    // That default is safe only while no deposit address is holding anything.
+    // A balance sitting at an address this watcher has never scanned is money
+    // whose arriving block is about to fall behind the cursor forever — and
+    // the sweep would then move it into the hot wallet, uncredited and no
+    // longer attributable to the address it came from. There is no safe guess
+    // at how far back to look, so it refuses rather than guessing.
+    await this.assertNoUnscannedHoldings(networkId);
+
+    const start = finalized - 1n;
     return start < 0n ? 0n : start;
+  }
+
+  private async assertNoUnscannedHoldings(networkId: string): Promise<void> {
+    for (const { address } of await this.ownedAddresses(networkId)) {
+      const held = await this.chain.tokenBalance(
+        this.config.tokenAddress,
+        address,
+      );
+      if (usdt(held).gt(0)) {
+        throw new Error(
+          `Deposit address ${address} already holds ${held} and this watcher has no cursor, so the block that delivered it is unknown. Set BSC_START_BLOCK to a block at or before that deposit and restart; the credit is idempotent, so re-scanning cannot double-credit.`,
+        );
+      }
+    }
   }
 
   private async advance(networkId: string, block: bigint): Promise<void> {

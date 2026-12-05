@@ -126,6 +126,7 @@ export class ChainModule {
                   tokenAddress: config.usdtAddress,
                   networkCode: 'BSC_TESTNET',
                   maxBlockRange: 500n,
+                  startBlock: config.startBlock,
                 })
               : null,
           inject: [DbService, CHAIN_CLIENT, PostingService, CHAIN_CONFIG],
