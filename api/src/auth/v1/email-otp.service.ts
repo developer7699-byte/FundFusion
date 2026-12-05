@@ -7,6 +7,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
+import { randomInt } from 'crypto';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../../db/schema';
@@ -43,10 +44,19 @@ export class EmailOtpService {
     private readonly mail: EmailSender = new LoggingEmailSender(),
   ) {}
 
+  /**
+   * From the CSPRNG, not `Math.random`.
+   *
+   * V8 implements `Math.random` as xorshift128+. Its state is recoverable
+   * from a modest run of outputs, and outputs are free to collect — anyone
+   * can request codes to their own address all day. Predicting the next code
+   * then defeats the gate standing in front of every money operation
+   * (PRD §9.1). `randomInt` is uniform over the range and costs nothing here.
+   */
   private code(): string {
     const fixed = process.env.OTP_STATIC_DEV;
     if (fixed && fixed.trim()) return fixed.trim();
-    return String(Math.floor(100000 + Math.random() * 900000));
+    return String(randomInt(100000, 1000000));
   }
 
   async request(userId: string, email: string, purpose: OtpPurpose) {

@@ -58,6 +58,43 @@ describe('sending a code (PRD §9.1)', () => {
   });
 });
 
+describe('how the code is generated', () => {
+  const fixed = process.env.OTP_STATIC_DEV;
+  beforeEach(() => {
+    delete process.env.OTP_STATIC_DEV;
+  });
+  afterEach(() => {
+    process.env.OTP_STATIC_DEV = fixed;
+  });
+
+  /**
+   * `Math.random` is xorshift128+ in V8: unpredictable to a casual reader,
+   * recoverable to anyone who collects enough outputs — and collecting them
+   * costs nothing, because anyone can request codes to their own address.
+   * This code is the gate in front of money (PRD §9.1), so it comes from the
+   * CSPRNG.
+   */
+  it('never draws the code from Math.random', async () => {
+    const spy = jest.spyOn(Math, 'random');
+
+    await otp.request(userId, 'reader@example.test', 'LOGIN');
+
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it('is always six digits', async () => {
+    for (let i = 0; i < 25; i++) {
+      await otp.request(userId, 'reader@example.test', 'LOGIN');
+    }
+
+    expect(sent.length).toBe(25);
+    for (const m of sent) {
+      expect(m.body).toMatch(/^\d{6} —/);
+    }
+  });
+});
+
 describe('consuming a code', () => {
   it('accepts the right code', async () => {
     await otp.request(userId, EMAIL, 'LOGIN');
