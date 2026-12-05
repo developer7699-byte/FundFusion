@@ -300,3 +300,56 @@ Three answers did most of the reshaping:
 
 The recurring principle underneath all three: **the platform can only enforce
 what it custodies.** Every control in this design reduces to that sentence.
+
+---
+
+# Phase 2 grilling — the store and recharge
+
+The v1 grilling above is closed. This section begins a separate session, on a
+feature that was deliberately left out of v1 and whose door PRD §18 designed.
+
+## Round 10 — Gift cards and recharge: the client APIs arrived (`giftcard-recharge-r1-2026-12-05`)
+
+| Question | Chosen answer | Comment |
+|---|---|---|
+| Q1 Re-entry vs the mock-only rule | **New decision doc amending 2026-11-28; §3 unchanged** | "One normal feature, built in phase 2." |
+| Q2 Pricing and cost data | **Strip cost/margin in the backend, charge `customer_price`, delete the fake cashback badges** | Not certain. Hit every relevant endpoint on both providers, read the real responses, shape them to our use case. Client: `/api/v1/admin/*` is their control plane — the website uses the non-admin endpoints with the `web_live_…` key, not `x-admin-secret`. |
+| Q3 What the wallet is debited in | **USDT at a rate locked on the order row; INR is metadata** | ₹100 card at ₹102.34/USDT → `0.97149` USDT. |
+| Q4 The journal shape | **Mirror the withdrawal journal; `MANUAL_REVIEW` money stays `LOCKED`** | — |
+| Q5 Catalog storage | **Cached backend proxy, no catalog tables, pack snapshotted onto the order** | — |
+| Q6 Webhook or polling | **Changed from the recommendation — webhook *and* polling** | Webhook configuration to be confirmed with the client; polling stays the safety net. |
+| Q7 Mock compatibility | **One provider port, mock adapter chosen by env** | — |
+| Q8 The admin screen | **Provider-facing; own-inventory and Simulator stay Demo** | — |
+| Q9 Provider floats | **Convert and validate at the adapter boundary; refuse anything lossy** | "Be cautious — this is related to real money." |
+| Q10 Recharge documentation | **Hold lifted; provider-agnostic port stands** | The screenshot identifies **A1Topup**, not Rooter: token auth, one recharge URL, whitelisted-IP check. A credential, not a contract. |
+| Q11 Capability grants | *Unanswered* | Carried into round 11. |
+
+## How the answers shaped the feature
+
+The feature arrived looking like two integrations and leaves as **one port with
+three adapters** — Rooter, A1Topup and a mock chosen by env. Everything else
+follows from two sentences.
+
+**"The UI screen is the source of truth."** The backend is built to the
+confirmed screens, which settles the admin question before it is asked: the
+gift-card screen's provider-facing half goes live, its own-inventory half stays
+Demo, and nothing is deleted to make the backend's life easier.
+
+**"The platform can only enforce what it custodies"** — the same principle that
+shaped v1 — decides the money. The wallet holds USDT, so USDT is what is
+debited, at a rate locked on the order row; an INR wallet would mean a new
+bucket, a new deposit path and new reconciliation for one feature. The journal
+is the withdrawal journal, which makes the client's never-auto-refund rule
+structural rather than a comment someone can delete.
+
+The one answer that moved against the recommendation was **Q6**: build the
+webhook as well, rather than polling alone. That is a larger claim than it
+looks — an unverified endpoint that can mark an order `COMPLETED` mints free
+vouchers — so it is accepted on the condition the client supplies the signing
+secret and signature scheme first, with polling kept as the safety net either
+way.
+
+Round 10 also moved the frontier rather than closing it: **what arrived from
+A1Topup was a credential, not a contract.** Round 11 asks for the operator and
+circle lists, a status endpoint and the error vocabulary, and asks for that
+token to be rotated — it has been through a chat window.
