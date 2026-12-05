@@ -1190,3 +1190,35 @@ round({
     },
   ],
 });
+
+round({
+  id: 'notifications-r1-2026-12-06',
+  title: 'M6 notifications — how they are written, delivered and seen',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'Write the notification in the same transaction as the money',
+      ctx: "The notification table already exists (db/schema/ops.ts) with user, type, title, body, read_at and a (user_id, created_at) index — nothing in the API references it. PostingService already writes a balanced journal in one transaction under an idempotency key, so a notification row is one more insert inside that transaction. The alternative is emitting after the commit, which loses a notification whenever the process dies in between and duplicates it whenever a retry succeeds twice.",
+      o: ['Transactional outbox — the row commits with the journal; a worker delivers from it', 'Emit after the journal commits, and accept the gap', 'Write notifications from the web client when a mutation returns'],
+      r: 0,
+      why: 'PRD §10 already calls the in-app centre the durable record of everything. Only a row written inside the money transaction can actually be that. It also reuses the transaction machinery the ledger already has.',
+    },
+    {
+      id: 'Q2',
+      t: 'The outbox worker is a JobsService target, not a queue product',
+      ctx: "JobsService already owns every clock (scanDeposits, expireOrders, sweepDeposits, reconcile) with an overlap guard. A deliverNotifications target beside them claims rows with SELECT … FOR UPDATE SKIP LOCKED and carries attempts plus next_attempt_at for backoff. Redis runs in docker-compose but nothing in the API connects to it, and neither redis nor bullmq is installed — PRD §11's 'Redis+BullMQ' diagram is aspirational.",
+      o: ['A JobsService target over a Postgres outbox, claimed with FOR UPDATE SKIP LOCKED', 'Install BullMQ and Redis now and run notifications on a real queue', 'Send inline from the request that caused the event'],
+      r: 0,
+      why: 'SKIP LOCKED costs nothing today and is what stops a double send the day a second instance exists. BullMQ is a dependency and an ops surface for one feature on a single-instance system — it is the upgrade path, not the start.',
+    },
+    {
+      id: 'Q3',
+      t: 'How the browser finds out',
+      ctx: "The web app has no socket client — socket.io-client is not a dependency and nothing in web/src opens a socket. Every live screen polls (4s on the merchant dashboard, 12s on the wallet). The Socket.IO gateway on /p2p exists server-side with handshake auth and a merchants room, and its own comment says the missing Redis adapter is a deployment fact rather than an oversight. Whichever is chosen, the push carries no content: it says something changed and the client refetches the authenticated read, so a dropped connection costs latency and never data.",
+      o: ['Poll the notifications read, like every other live screen already does', 'Reuse the Socket.IO gateway with a per-user room; add socket.io-client to web', 'Server-sent events — native EventSource, no client dependency'],
+      r: 0,
+      why: 'A bell icon does not need sub-second delivery, and this is already a polling application. The outbox design is identical under all three, so the socket stays available later as a one-file optimisation rather than a rewrite.',
+    },
+  ],
+});
