@@ -157,15 +157,39 @@ and into the hot wallet, while `DepositWatcherService` credited **neither** —
 its cursor starts at the finalized head, so the blocks holding those two
 transfers had already passed and were never scanned.
 
-`SweepService.sweepOnce` decides purely on an address's on-chain balance. It
-does not ask whether that balance was ever recorded as a deposit or credited
-to a journal. Whenever the watcher is behind, newly initialised, or was off
-while a deposit landed, a customer's USDT is taken into the treasury and
-never appears in their balance.
+`SweepService.sweepOnce` decided purely on an address's on-chain balance. It
+did not ask whether that balance was ever recorded as a deposit or credited
+to a journal. Whenever the watcher was behind, newly initialised, or was off
+while a deposit landed, a customer's USDT was taken into the treasury and
+never appeared in their balance.
 
-This is M3 code and outside M4.6's scope, so it was recorded rather than
-fixed. The second run — with the watcher already live before the transfers
-landed — credited both correctly, which is the run recorded above.
+The second run — with the watcher already live before the transfers landed —
+credited both correctly, which is the run recorded above.
+
+### Fixed, 2026-12-06
+
+Two changes, because the obvious one does not reach the case above.
+
+**The sweep now has a precondition.** It reads `chain_cursor` before it reads
+any balance. A cursor behind the finalized head costs that pass and logs why;
+no cursor at all — a watcher that has never completed a scan — throws, in the
+same spirit as the gas-floor check. Sweeping is housekeeping, and it may only
+move what the ledger already knows about.
+
+**The watcher no longer opens at the head on a database holding funds.**
+`cursor()` defaulted to `finalized - 1n`, which is exactly how the deposits
+above ended up behind the cursor forever — and that default looks *current* to
+the precondition, so the sweep guard alone would still have swept them. It now
+refuses to pick a start block while any deposit address holds a balance it has
+never scanned, naming `BSC_START_BLOCK` as the way to say where to begin.
+Credits are idempotent per transfer (`deposit:{txHash}:{logIndex}`), so
+re-scanning from too far back cannot double-credit.
+
+Worth recording, since the original note implied otherwise: this was never
+undetectable. `ReconciliationService` counts the hot wallet *and* every
+deposit address against the ledger, so an uncredited deposit shows as positive
+drift and the 3am job logs it. What the sweep destroyed was attribution — once
+pooled into the hot wallet, the address no longer identifies the owner.
 
 ---
 
