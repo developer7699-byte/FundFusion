@@ -1,4 +1,6 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useCallback } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api } from './api'
 
 export interface AppNotification {
   id: string
@@ -9,162 +11,102 @@ export interface AppNotification {
   unread: boolean
 }
 
-export const DEFAULT_NOTIFICATIONS: AppNotification[] = [
-  {
-    id: 'n-1',
-    title: 'P2P Escrow Succeeded',
-    body: 'Your buy order of 50.00 USDT has been released safely to your wallet vault.',
-    time: '12m ago',
-    type: 'ORDERS',
-    unread: true,
-  },
-  {
-    id: 'n-2',
-    title: 'Amazon Voucher Delivered',
-    body: 'Your ₹1,000 Amazon Pay gift voucher code is now active and ready to use.',
-    time: '1h ago',
-    type: 'ORDERS',
-    unread: true,
-  },
-  {
-    id: 'n-3',
-    title: 'Instant Bill Payment Complete',
-    body: 'Jio Mobile Prepaid ₹299 recharge completed successfully via USDT.',
-    time: '2h ago',
-    type: 'ORDERS',
-    unread: true,
-  },
-  {
-    id: 'n-4',
-    title: 'Login from New Device',
-    body: 'Chrome on Windows 11 was authenticated successfully at 14:02 IST.',
-    time: '3h ago',
-    type: 'SYSTEM',
-    unread: true,
-  },
-  {
-    id: 'n-5',
-    title: 'USDT Deposit Confirmed',
-    body: '100.00 USDT deposit via TRC20 network has been credited to your vault.',
-    time: '5h ago',
-    type: 'ORDERS',
-    unread: true,
-  },
-  {
-    id: 'n-6',
-    title: 'Zero-Fee Weekend Promo',
-    body: 'Enjoy zero merchant fees on all UPI QR code transactions this Saturday & Sunday!',
-    time: 'Yesterday',
-    type: 'SYSTEM',
-    unread: false,
-  },
-  {
-    id: 'n-7',
-    title: 'Price Alert: USDT hit ₹91.50',
-    body: 'USDT/INR exchange rate reached your target alert threshold.',
-    time: 'Yesterday',
-    type: 'SYSTEM',
-    unread: true,
-  },
-  {
-    id: 'n-8',
-    title: 'Referral Reward Credited',
-    body: 'You earned +12.40 USDT from your tier-1 invited friend trade.',
-    time: '2d ago',
-    type: 'ORDERS',
-    unread: true,
-  },
-  {
-    id: 'n-9',
-    title: 'Security: 2FA Authentication Active',
-    body: 'Your account security level was upgraded to Maximum.',
-    time: '3d ago',
-    type: 'SYSTEM',
-    unread: true,
-  },
-  {
-    id: 'n-10',
-    title: 'Welcome to FundFusion 2.0',
-    body: 'Explore instant UPI scan & pay, digital gift cards, and P2P trading.',
-    time: '4d ago',
-    type: 'SYSTEM',
-    unread: true,
-  },
-]
-
-const STORAGE_KEY = 'fundfusion_notifications_state'
-const EVENT_NAME = 'fundfusion_notifs_change'
-
-let memoryNotifs: AppNotification[] | null = null
-
-function getInitialNotifs(): AppNotification[] {
-  if (memoryNotifs) return memoryNotifs
-  try {
-    const raw = sessionStorage.getItem(STORAGE_KEY)
-    if (raw) {
-      memoryNotifs = JSON.parse(raw)
-      return memoryNotifs!
-    }
-  } catch {
-    // fallback
-  }
-  memoryNotifs = DEFAULT_NOTIFICATIONS
-  return memoryNotifs
+interface ServerNotification {
+  id: string
+  type: string
+  title: string
+  body: string
+  readAt: string | null
+  createdAt: string
 }
 
-function saveNotifs(notifs: AppNotification[]) {
-  memoryNotifs = notifs
-  try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(notifs))
-  } catch {
-    // ignore
+interface NotificationsResponse {
+  rows: ServerNotification[]
+  unreadCount: number
+}
+
+/**
+ * The notification centre, on the engine (PRD §10).
+ *
+ * The rows are written inside the transaction that moved the money, so this
+ * is a plain read of a durable record — there is nothing to reconcile and no
+ * local copy to keep. The old seeded array is gone, including the gift-card
+ * row, which advertised a feature PRD §3 excludes from v1.
+ *
+ * It polls, like every other live screen here. A bell is not a countdown, so
+ * the interval is slower than the order screens on purpose.
+ */
+const POLL_MS = 20_000
+
+/** The engine's vocabulary, mapped onto the two groups the UI renders. */
+function group(type: string): AppNotification['type'] {
+  return type === 'SETTLEMENT' || type === 'DEPOSIT' || type === 'DISPUTE'
+    ? 'ORDERS'
+    : 'SYSTEM'
+}
+
+function ago(iso: string): string {
+  const seconds = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000)
+  if (seconds < 60) return 'just now'
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes}m ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h ago`
+  return `${Math.floor(hours / 24)}d ago`
+}
+
+function toAppNotification(row: ServerNotification): AppNotification {
+  return {
+    id: row.id,
+    title: row.title,
+    body: row.body,
+    time: ago(row.createdAt),
+    type: group(row.type),
+    unread: row.readAt === null,
   }
-  window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: notifs }))
 }
 
 export function useNotifications() {
-  const [notifications, setNotifications] = useState<AppNotification[]>(getInitialNotifs)
+  const client = useQueryClient()
 
-  useEffect(() => {
-    const handleChange = () => {
-      setNotifications([...getInitialNotifs()])
-    }
-    window.addEventListener(EVENT_NAME, handleChange)
-    return () => window.removeEventListener(EVENT_NAME, handleChange)
-  }, [])
+  const { data } = useQuery({
+    queryKey: ['notifications'],
+    queryFn: () => api<NotificationsResponse>('/notifications'),
+    refetchInterval: POLL_MS,
+  })
 
-  const unreadCount = notifications.filter((n) => n.unread).length
+  const invalidate = useCallback(() => {
+    void client.invalidateQueries({ queryKey: ['notifications'] })
+  }, [client])
 
-  const markAllAsRead = useCallback(() => {
-    const updated = notifications.map((n) => ({ ...n, unread: false }))
-    saveNotifs(updated)
-    setNotifications(updated)
-  }, [notifications])
+  const readOne = useMutation({
+    mutationFn: (id: string) =>
+      api(`/notifications/${id}/read`, { method: 'POST' }),
+    onSuccess: invalidate,
+  })
+
+  const readAll = useMutation({
+    mutationFn: () => api('/notifications/read-all', { method: 'POST' }),
+    onSuccess: invalidate,
+  })
 
   const markAsRead = useCallback(
-    (id: string) => {
-      const updated = notifications.map((n) => (n.id === id ? { ...n, unread: false } : n))
-      saveNotifs(updated)
-      setNotifications(updated)
-    },
-    [notifications]
+    (id: string) => readOne.mutate(id),
+    [readOne],
   )
-
-  const toggleRead = useCallback(
-    (id: string) => {
-      const updated = notifications.map((n) => (n.id === id ? { ...n, unread: !n.unread } : n))
-      saveNotifs(updated)
-      setNotifications(updated)
-    },
-    [notifications]
-  )
+  const markAllAsRead = useCallback(() => readAll.mutate(), [readAll])
 
   return {
-    notifications,
-    unreadCount,
+    notifications: (data?.rows ?? []).map(toAppNotification),
+    unreadCount: data?.unreadCount ?? 0,
     markAllAsRead,
     markAsRead,
-    toggleRead,
+    /**
+     * Kept so the centre's existing control still compiles. The server has
+     * no un-read: a notification that has been seen has been seen, and
+     * inventing a local toggle would put a state the engine does not hold
+     * back on the screen.
+     */
+    toggleRead: markAsRead,
   }
 }
-
