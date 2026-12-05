@@ -3,6 +3,7 @@ import { EMAIL_SENDER, LoggingEmailSender } from '../auth/v1/email-sender';
 import { DbService } from '../db/db.service';
 import { DRIZZLE } from '../ledger/account.service';
 import { DeliveryService } from './delivery.service';
+import { NotificationController } from './notification.controller';
 import { NotificationService } from './notification.service';
 
 /**
@@ -15,6 +16,7 @@ import { NotificationService } from './notification.service';
  * the container: the delivery job and the read surface.
  */
 @Module({
+  controllers: [NotificationController],
   providers: [
     {
       provide: DRIZZLE,

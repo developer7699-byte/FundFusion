@@ -8,6 +8,7 @@ import { AuditModule } from './audit/audit.module';
 import { V1Module } from './v1/v1.module';
 import { P2pModule } from './p2p/p2p.module';
 import { SettingsModule } from './settings/settings.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { JobsModule } from './jobs/jobs.module';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { HealthController } from './health.controller';
@@ -28,6 +29,7 @@ import { PaymentModule } from './payment/payment.module';
     V1Module,
     P2pModule,
     DisputesModule,
+    NotificationsModule,
     SettingsModule,
     JobsModule,
     WalletV1Module,
