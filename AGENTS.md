@@ -22,8 +22,10 @@ Instructions for coding agents in this repo. CLAUDE.md holds the same shared rul
 
 ## Asking me questions
 
-- If the questions are few and simple, ask them in the chat.
-- Otherwise use the repo's questions page: `questions/questions.html` (fixed template) and `questions/data.js` (append-only data). This is a standing exception to "ask first before any HTML page".
+- **Always** use the repo's questions page: `questions/questions.html` (fixed
+  template) and `questions/data.js` (append-only data). Every time, however few
+  or simple the questions are — never ask them in the chat instead. This is a
+  standing exception to "ask first before any HTML page".
 - Give each question its options and your recommended answer, with a short reason.
 - Never read or rewrite questions.html or data.js. Append to data.js with a heredoc (`cat >> questions/data.js <<'EOF'`). Append a round: `round({ id, title, settled, qs:[ { id, t, ctx, o:[...], r, why } ] });` (r = index of the recommended option).
 - When I paste answers back, append `answer(roundId, { Q1:[pickedIndex, "comment"], ... });`. Move unanswered questions into the next round.
