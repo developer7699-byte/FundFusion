@@ -9,6 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { ok } from '../common/http';
 import { CurrentUser, type AuthUser } from '../auth/current-user';
 import { MfaService } from '../auth/v1/mfa.service';
@@ -31,6 +32,13 @@ import {
   RefreshDto,
   RegisterV1Dto,
 } from './v1.dto';
+
+/**
+ * PRD §13.5. The credential routes get a far smaller budget than the general
+ * API: they mail codes, they verify codes, and they are where a brute force
+ * starts. Ten a minute is generous for a person and useless for a script.
+ */
+const CREDENTIAL_LIMIT = { default: { ttl: 60_000, limit: 10 } };
 
 @ApiTags('v1')
 @Controller('v1')
@@ -57,24 +65,28 @@ export class V1Controller {
   }
 
   @Post('auth/register')
+  @Throttle(CREDENTIAL_LIMIT)
   async register(@Body() dto: RegisterV1Dto) {
     return ok(await this.v1.register(dto.email, dto.password, dto.displayName));
   }
 
   /** The code sent at registration. Returns a session (PRD §9.1). */
   @Post('auth/register/verify')
+  @Throttle(CREDENTIAL_LIMIT)
   async verifyEmail(@Body() dto: EmailCodeDto) {
     return ok(await this.v1.verifyEmail(dto.email, dto.code));
   }
 
   /** Step one: email and password. No session yet — a code goes out. */
   @Post('auth/login')
+  @Throttle(CREDENTIAL_LIMIT)
   async login(@Body() dto: LoginDto) {
     return ok(await this.v1.login(dto.email, dto.password));
   }
 
   /** Step two: the emailed code becomes a session. */
   @Post('auth/login/verify')
+  @Throttle(CREDENTIAL_LIMIT)
   async loginVerify(@Body() dto: EmailCodeDto) {
     return ok(await this.v1.loginVerify(dto.email, dto.code));
   }
@@ -84,12 +96,14 @@ export class V1Controller {
    * is shown once, here, and never again.
    */
   @Post('auth/mfa/begin')
+  @Throttle(CREDENTIAL_LIMIT)
   @UseGuards(V1AuthGuard)
   async beginMfa(@CurrentUser() user: AuthUser) {
     return ok(await this.mfa.beginEnrolment(user.sub));
   }
 
   @Post('auth/mfa/confirm')
+  @Throttle(CREDENTIAL_LIMIT)
   @UseGuards(V1AuthGuard)
   async confirmMfa(@CurrentUser() user: AuthUser, @Body() dto: MfaCodeDto) {
     await this.mfa.confirmEnrolment(user.sub, dto.code);

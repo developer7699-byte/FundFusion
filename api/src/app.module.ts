@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { platformConfig } from './config/platform.config';
 import { DbModule } from './db/db.module';
@@ -11,7 +12,7 @@ import { SettingsModule } from './settings/settings.module';
 import { EmailModule } from './auth/v1/email.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { JobsModule } from './jobs/jobs.module';
-import { ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { HealthController } from './health.controller';
 import { ChainModule } from './chain/chain.module';
 import { DisputesModule } from './disputes/disputes.module';
@@ -21,6 +22,16 @@ import { PaymentModule } from './payment/payment.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, load: [platformConfig] }),
+    /**
+     * PRD §13.5: API rate limiting and OTP rate limiting.
+     *
+     * 120 requests a minute is the ordinary API budget. The credential
+     * routes override it with a much smaller one of their own (`@Throttle`
+     * in `v1.controller.ts`), because one of them mails a code and all of
+     * them are where a brute force starts. The guard below is what makes
+     * either limit real — the module on its own limits nothing, which is the
+     * state this file was in until M7.
+     */
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
     DbModule,
     LedgerModule,
@@ -38,5 +49,6 @@ import { PaymentModule } from './payment/payment.module';
     PaymentModule,
   ],
   controllers: [HealthController],
+  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule {}
