@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, type NestModule } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { platformConfig } from './config/platform.config';
@@ -18,6 +18,7 @@ import { ChainModule } from './chain/chain.module';
 import { DisputesModule } from './disputes/disputes.module';
 import { WalletV1Module } from './wallet/v1/wallet-v1.module';
 import { PaymentModule } from './payment/payment.module';
+import { RequestContextMiddleware } from './common/request-context.middleware';
 
 @Module({
   imports: [
@@ -51,4 +52,9 @@ import { PaymentModule } from './payment/payment.module';
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  /** Every route, so no request is untraceable (PRD §13.3). */
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(RequestContextMiddleware).forRoutes('*');
+  }
+}
