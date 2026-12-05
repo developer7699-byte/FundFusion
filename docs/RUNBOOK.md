@@ -142,7 +142,13 @@ and does not block the queue.
 ### Someone is flooding sign-in
 
 The credential routes allow 10 requests a minute and everything else 120
-(PRD §13.5). A flood collects 429s. The `otp_challenge` row holds who asked
+(PRD §13.5). A flood collects 429s.
+
+**Check `TRUST_PROXY_HOPS` matches the deployment.** The limiter buckets by
+client IP, which behind a load balancer is only recoverable from
+`X-Forwarded-For`. Set to 0 behind a balancer, every request looks like the
+balancer and ten bad attempts lock out the whole platform — the symptom is
+users reporting 429s they did nothing to earn. The `otp_challenge` row holds who asked
 and how many attempts failed — that is the brute-force signal, and it is why
 the challenge lives in PostgreSQL rather than in a cache that forgets.
 

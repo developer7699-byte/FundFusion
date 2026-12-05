@@ -1,9 +1,11 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { assertOtpConfig } from './auth/v1/email-otp.service';
 import { shouldMountDocs } from './common/docs';
+import { trustProxyHops } from './common/trust-proxy';
 import { platformConfig } from './config/platform.config';
 
 async function bootstrap() {
@@ -11,8 +13,14 @@ async function bootstrap() {
   // point of serving a request with a fixed sign-in code.
   assertOtpConfig();
 
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   app.setGlobalPrefix('api');
+
+  // The rate limiter buckets by client IP, which behind a proxy is only
+  // recoverable from X-Forwarded-For — and only trustworthy to a known
+  // number of hops (PRD §13.5).
+  const hops = trustProxyHops();
+  if (hops > 0) app.set('trust proxy', hops);
   app.enableCors({
     origin: process.env.WEB_ORIGIN ?? 'http://localhost:5173',
     credentials: true,
