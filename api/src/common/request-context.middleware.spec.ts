@@ -64,7 +64,7 @@ describe('request context (PRD §13.3)', () => {
     const { res, headers, finish } = fakeRes();
 
     middleware.use(
-      fakeReq({ headers: { 'x-request-id': 'edge-42' } as Request['headers'] }),
+      fakeReq({ headers: { 'x-request-id': 'edge-42' } }),
       res,
       () => {},
     );
@@ -79,7 +79,7 @@ describe('request context (PRD §13.3)', () => {
 
     middleware.use(
       fakeReq({
-        headers: { 'x-request-id': 'drop table\nlogs' } as Request['headers'],
+        headers: { 'x-request-id': 'drop table\nlogs' },
       }),
       res,
       () => {},
@@ -95,7 +95,7 @@ describe('request context (PRD §13.3)', () => {
 
     middleware.use(
       fakeReq({
-        headers: { 'idempotency-key': 'key-7' } as Request['headers'],
+        headers: { 'idempotency-key': 'key-7' },
       }),
       res,
       () => {},
@@ -131,7 +131,7 @@ describe('request context (PRD §13.3)', () => {
 
     middleware.use(
       fakeReq({
-        headers: { authorization: 'Bearer secret-token' } as Request['headers'],
+        headers: { authorization: 'Bearer secret-token' },
         body: { password: 'hunter2', amount: '100.00' },
       }),
       res,
