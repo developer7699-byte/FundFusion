@@ -101,7 +101,15 @@ the client asked for one voucher and one top-up test before switching
 
 ## Security note
 
-The A1Topup token arrived inside a screenshot. A secret that has been pasted
-into a conversation is **compromised and must be rotated** before phase 2
-begins (`docs/DEPENDENCIES.md`, preamble). No provider secret is committed to
-this repository; both live in the hosting platform's secret manager.
+Both provider secrets — the A1Topup token and the Rooter `web_live_…` key —
+arrived through a chat window. A secret that has been pasted into a
+conversation is **compromised and must be rotated** (`docs/DEPENDENCIES.md`,
+preamble).
+
+**Deferred by the client on 2026-12-06: rotation happens at production
+cut-over, not now.** That is workable because Rooter is `DRY_RUN=true` and
+A1Topup development runs against the sandbox, so neither key can move real
+money in the meantime. It becomes a **release gate**: Rooter must not be
+switched to `DRY_RUN=false`, and A1Topup must not be pointed at its live base
+URL, until both keys have been rotated into the hosting secret manager and the
+server IP is whitelisted. No provider secret is committed to this repository.
