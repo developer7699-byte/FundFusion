@@ -35,20 +35,26 @@ skipped rather than stacked.
 
 ### Hot wallet ceiling
 
-*Symptom:* hot-wallet balance above the configured ceiling.
+*Symptom:* hot-wallet balance above the policy ceiling.
 
-More is held hot than the business needs for a few days of payouts, so more
-is exposed to a key compromise than planned. Move the excess to cold. This is
-a loss-limiting control, not an outage — do it in business hours, with two
-people.
+**No setting holds this figure and nothing emits this alert yet** — PRD §13.3
+asks for it and v1 ships without it, so today it is a manual check of the hot
+wallet's balance against whatever the business decided to hold. When it is
+breached, more is held hot than a few days of payouts need, so more is
+exposed to a key compromise than planned. Move the excess to cold: a
+loss-limiting action, not an outage, done in business hours with two people.
+
+The reconciliation report already reads the hot wallet's balance, so this is
+the natural place to add the threshold when the figure is decided.
 
 ### Gas wallet floor
 
 *Symptom:* gas wallet below `wallet.gasFloorBnb`.
 
-**This fails silently.** `SweepService` refuses to sweep without gas rather
-than broadcasting a transaction that cannot be mined, so deposits simply stop
-being swept and nothing errors. Top the gas wallet up; sweeps resume on the
+**This fails quietly.** `SweepService` refuses to sweep without gas rather
+than broadcasting a transaction that cannot be mined: it logs
+`The gas wallet holds … below the … floor. Sweeping stops here` and stops.
+No request errors, so nobody finds out from a user. Top the gas wallet up; sweeps resume on the
 next 5-minute tick. If withdrawals are also stalled, check the hot wallet's
 own gas, which is the same failure one address along.
 
@@ -162,7 +168,22 @@ These are **not** code tasks. Nothing merges them away.
 
 ---
 
-## 5. Things that are true and worth remembering at 3 a.m.
+## 5. What v1 does not have
+
+Named here so nobody goes looking for it at 3 a.m.
+
+- **No alert transport.** Every signal above is a log line. Routing them to a
+  pager, Sentry or a channel is deployment work, and §13.3's error tracking
+  is not wired.
+- **No hot wallet ceiling threshold** (above).
+- **No restore drill has been run** (PRD §13.2).
+- **No admin balance-correction route**, deliberately. A correction is a
+  compensating journal, and the screen for it is demo-flagged until that
+  route exists.
+
+---
+
+## 6. Things that are true and worth remembering at 3 a.m.
 
 - **No code writes a balance.** Every correction is a journal entry. If an
   instruction tells you to update a balance, the instruction is wrong.
