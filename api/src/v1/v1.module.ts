@@ -5,7 +5,6 @@ import { LedgerModule } from '../ledger/ledger.module';
 import { CapabilityModule } from '../capability/capability.module';
 import { AuditModule } from '../audit/audit.module';
 import { EmailOtpService } from '../auth/v1/email-otp.service';
-import { EMAIL_SENDER, LoggingEmailSender } from '../auth/v1/email-sender';
 import { MfaService } from '../auth/v1/mfa.service';
 import { SessionService } from '../auth/v1/session.service';
 import { MoneyGateGuard } from '../auth/v1/money-gate.guard';
@@ -30,7 +29,6 @@ import { V1Service } from './v1.service';
       inject: [DbService],
     },
     V1Service,
-    { provide: EMAIL_SENDER, useClass: LoggingEmailSender },
     EmailOtpService,
     MfaService,
     SessionService,

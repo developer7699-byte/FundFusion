@@ -11,6 +11,29 @@ export interface EmailSender {
 }
 
 /**
+ * A failure that retrying cannot fix: a rejected address, a blocked
+ * recipient, a key the provider will not accept.
+ *
+ * The distinction is not cosmetic. An outbox that retries everything spends
+ * five attempts and an hour of backoff discovering what the provider said
+ * plainly the first time, and buries the real reason under four repeats of
+ * it. A transient failure — a timeout, a 429, a 5xx — is the one worth
+ * retrying; everything else is a dead letter the moment it is read.
+ */
+export class PermanentEmailError extends Error {
+  readonly permanent = true as const;
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'PermanentEmailError';
+  }
+}
+
+export function isPermanent(err: unknown): boolean {
+  return err instanceof PermanentEmailError;
+}
+
+/**
  * Development: the code goes to the log, never to a response body.
  *
  * A development shortcut that leaks into an API response is the same shortcut

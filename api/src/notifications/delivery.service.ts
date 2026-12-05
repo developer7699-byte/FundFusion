@@ -1,7 +1,11 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { EMAIL_SENDER, type EmailSender } from '../auth/v1/email-sender';
+import {
+  EMAIL_SENDER,
+  type EmailSender,
+  isPermanent,
+} from '../auth/v1/email-sender';
 import * as schema from '../db/schema';
 import { DRIZZLE } from '../ledger/account.service';
 
@@ -40,9 +44,10 @@ export interface DeliveryResult {
  * between one email and two on the day there is a second. It is one clause
  * now and a rewrite later.
  *
- * **A failure is bounded and findable.** After `MAX_ATTEMPTS` the row becomes
- * `FAILED` rather than retrying forever — a dead letter an operator can
- * query, not a queue that quietly spins.
+ * **A failure is bounded and findable.** A row becomes `FAILED` either after
+ * `MAX_ATTEMPTS` or the moment the provider says something another attempt
+ * will not change — a rejected address, a refused key. Either way it is a
+ * dead letter an operator can query, not a queue that quietly spins.
  */
 @Injectable()
 export class DeliveryService {
@@ -76,7 +81,10 @@ export class DeliveryService {
         // One row's provider failure is not the queue's problem. Every other
         // claimed row still gets its turn in this same pass.
         failed++;
-        const dead = row.attempts >= DeliveryService.MAX_ATTEMPTS;
+        // Two ways to be done with a row: out of attempts, or told something
+        // another attempt will not change.
+        const dead =
+          isPermanent(err) || row.attempts >= DeliveryService.MAX_ATTEMPTS;
         if (dead) {
           await this.db
             .update(schema.notification)
@@ -84,7 +92,7 @@ export class DeliveryService {
             .where(eq(schema.notification.id, row.id));
         }
         this.log.error(
-          `Notification ${row.id} email attempt ${row.attempts} failed: ${(err as Error).message}.${dead ? ' Giving up; marked FAILED.' : ''}`,
+          `Notification ${row.id} email attempt ${row.attempts} failed: ${(err as Error).message}.${dead ? ` Marked FAILED (${isPermanent(err) ? 'permanent' : 'out of attempts'}).` : ''}`,
         );
       }
     }

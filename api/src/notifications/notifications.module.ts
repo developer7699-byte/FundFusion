@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { EMAIL_SENDER, LoggingEmailSender } from '../auth/v1/email-sender';
 import { DbService } from '../db/db.service';
 import { DRIZZLE } from '../ledger/account.service';
 import { DeliveryService } from './delivery.service';
@@ -23,7 +22,6 @@ import { NotificationService } from './notification.service';
       useFactory: (db: DbService) => db.db,
       inject: [DbService],
     },
-    { provide: EMAIL_SENDER, useClass: LoggingEmailSender },
     NotificationService,
     DeliveryService,
   ],

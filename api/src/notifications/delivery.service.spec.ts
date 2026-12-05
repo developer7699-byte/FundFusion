@@ -1,4 +1,4 @@
-import type { EmailSender } from '../auth/v1/email-sender';
+import { type EmailSender, PermanentEmailError } from '../auth/v1/email-sender';
 import { makeTestDb, seedUser, type TestDb } from '../ledger/test-db';
 import { DeliveryService } from './delivery.service';
 import { NotificationService } from './notification.service';
@@ -7,10 +7,15 @@ class FakeEmail implements EmailSender {
   sent: { to: string; subject: string }[] = [];
   failFor: string | null = null;
   failAlways = false;
+  permanently = false;
 
   send(to: string, subject: string): Promise<void> {
     if (this.failAlways || (this.failFor && subject.includes(this.failFor))) {
-      return Promise.reject(new Error('the provider refused it'));
+      return Promise.reject(
+        this.permanently
+          ? new PermanentEmailError('that address will never accept it')
+          : new Error('the provider refused it'),
+      );
     }
     this.sent.push({ to, subject });
     return Promise.resolve();
@@ -155,6 +160,37 @@ describe('draining the outbox (PRD §10)', () => {
     expect(await state('Deposit credited')).toMatchObject({
       email_state: 'FAILED',
       attempts: DeliveryService.MAX_ATTEMPTS,
+    });
+  });
+
+  /**
+   * With no verified sending domain, Resend answers "you can only send to
+   * your own address" — and will answer it identically in an hour. Spending
+   * four more attempts and an hour of backoff on that is how a real reason
+   * gets buried under repeats of itself.
+   */
+  it('dead-letters a permanent failure on the first attempt', async () => {
+    await queue('Deposit credited');
+    email.failAlways = true;
+    email.permanently = true;
+
+    const result = await delivery.deliverOnce();
+
+    expect(result.failed).toBe(1);
+    expect(await state('Deposit credited')).toMatchObject({
+      email_state: 'FAILED',
+      attempts: 1,
+    });
+  });
+
+  it('still retries an ordinary failure rather than dead-lettering it', async () => {
+    await queue('Deposit credited');
+    email.failAlways = true;
+
+    await delivery.deliverOnce();
+
+    expect(await state('Deposit credited')).toMatchObject({
+      email_state: 'PENDING',
     });
   });
 

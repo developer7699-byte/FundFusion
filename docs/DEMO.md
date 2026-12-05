@@ -409,11 +409,25 @@ No Redis and no BullMQ. Neither is installed; Redis runs in compose unused.
 They are the upgrade path for a second API instance, and the write side — the
 part that cannot be retrofitted — does not change when they arrive.
 
-**What the centre cannot show yet.** Email is only as real as `EmailSender`:
-the bound implementation is `LoggingEmailSender`, which writes the message to
-the log. Until a Resend key exists (`docs/DEPENDENCIES.md` §1.3) the outbox
-drains into the application log, correctly and idempotently, but no mail
-leaves. The in-app channel is unaffected — it was delivered when it committed.
+**Email, and what it can reach.** `EMAIL_SENDER` is bound once for the whole
+process (`EmailModule`), chosen by environment: with no `RESEND_API_KEY` the
+message goes to the application log, which is the right binding for testnet —
+the seeded demo accounts are not real mailboxes. With a key set, mail goes
+through Resend.
+
+Until the client supplies a **domain**, `MAIL_FROM` stays unset and mail is
+sent as `onboarding@resend.dev`, Resend's shared sender. That address delivers
+**only to the address that owns the API key**; every other recipient is
+refused with a 403. The system treats that correctly rather than hopefully:
+`ResendEmailSender` raises `PermanentEmailError` for any 4xx that is not a
+429, and the outbox dead-letters such a row on its **first** attempt instead
+of spending five tries and an hour of backoff rediscovering the same answer.
+A 429 or a 5xx is still transient and still retried, and sends are paced to
+Resend's two-per-second limit inside the adapter, so a drained batch does not
+walk into a wall of rate-limit errors.
+
+The in-app channel is unaffected by any of this — it was delivered when it
+committed.
 
 **Removed:** the seeded notification array, including the "Amazon Voucher
 Delivered" row, which advertised a gift-card feature PRD §3 excludes from v1.
