@@ -9,10 +9,11 @@ import { ToastNotification } from '@/components/ui/ToastNotification'
 import { DemoBadge } from '@/components/ui/DemoBadge'
 import { cn } from '@/lib/utils'
 
-// v1 `GET admin/settings` exists (fetchSettings) but its keys are engine
-// params (rate.markupBps, order.minUsdt, quote.ttlSeconds, windows) — a
-// different model from this mock form. Per "reads live, Demo writes" the
-// writes here are Demo-gated and the model mismatch is a flagged deviation.
+// v1 `GET/PUT admin/settings` exist, but their keys are engine params
+// (rate.markupBps, order.minUsdt, quote.ttlSeconds, windows) — a different
+// model from this mock form. The screen stays mock until the two are
+// reconciled (grilling round 11, INT-6 Q3); its adapter call was pruned in
+// INT-7 rather than left exported with no caller.
 export function AdminSettings() {
   const { settings } = useAdminStore()
   const [formData, setFormData] = useState({

@@ -344,8 +344,8 @@ or rounds money, and no admin control writes a balance.
 | `/admin/users` | `GET admin/users` — identity, status, email-verified and authenticator-enrolled timestamps | KYC tier, vault balance, total settled, Suspend, Reset password/2FA, balance correction |
 | `/admin/orders` | `GET admin/orders` — order id, side, status, USDT and INR amounts, customer rate, platform fee, buyer and desk names | rail/UTR column, emergency contract overrides |
 | `/admin/ledger`, `/admin/transactions`, `/admin/security` | `GET admin/ledger` and `GET admin/audit` — journal entries newest-first with direction, account type and memo; audit rows with actor, action, entity and reason | — |
-| `/admin/disputes` | `GET admin/disputes` — the queue, including `UNDER_REVIEW` | resolve (moves escrow; `AdminGuard` + `Idempotency-Key`, deliberately not wired on this build) |
-| `/admin/settings` | — | the whole screen. `GET admin/settings` exists, but the engine's setting model and this screen's fields do not line up; wiring it would have meant inventing fields |
+| `/admin/disputes` | `GET admin/disputes` — the queue, including `UNDER_REVIEW`; `POST admin/disputes/:id/resolve` — a `SUPER_ADMIN` rules `RELEASE` or `REFUND` and the engine posts the journal (INT-7) | `SPLIT` and `REFUND_WITH_PENALTY` (no control on the confirmed screen), the "paid via" rail and the trade chat transcript |
+| `/admin/settings` | — | the whole screen. `GET/PUT admin/settings` exist, but the engine's setting model and this screen's fields do not line up; wiring it would have meant inventing fields. INT-7 pruned the unused adapter call rather than leave dead surface behind a live route |
 | `/admin/merchants`, `/admin/settlements`, `/admin/wallets`, `/admin/support`, `/admin/gift-cards` | — | out of PRD §3 or unbacked in v1; client-side mock under the 2026-11-28 UI exception |
 
 **The role gate.** The admin surface admits `SUPPORT` and `SUPER_ADMIN`,
@@ -355,6 +355,18 @@ dispute resolution is `SUPER_ADMIN` only, enforced by `AdminGuard` on the
 server, not by the screen. A read that is refused renders "Admin / staff
 access required", never an empty list: an operator must never read a 403 as
 "nothing to see".
+
+**Ruling on a dispute (INT-7).** The two controls on an active case post to
+the engine with an `Idempotency-Key` minted when the modal opens, so a retry
+of the same ruling replays rather than paying twice. The party each control
+names is derived from the order's side, because `RELEASE` runs the settlement
+that would have happened — paying the merchant on a SELL and the customer on a
+BUY — while `REFUND` returns the escrow to whoever escrowed it. A `SUPPORT`
+account sees the queue and no ruling control, mirroring the server's
+`AdminGuard`; a refusal (403, or 409 on an already-resolved case) is shown in
+the modal, which stays open. On success the queue and the dashboard's open
+count refetch, and both parties are notified inside the resolution
+transaction.
 
 **Mock controls do not claim success.** Suspend, Reset password/2FA, the
 killswitches and maintenance mode toast "Demo only — not wired to the

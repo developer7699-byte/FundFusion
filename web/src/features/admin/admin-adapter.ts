@@ -116,24 +116,6 @@ export async function fetchDisputes(): Promise<AdminDispute[]> {
   return api<AdminDispute[]>('/admin/disputes')
 }
 
-export async function fetchDispute(id: string): Promise<AdminDispute> {
-  return api<AdminDispute>(`/admin/disputes/${id}`)
-}
-
-/** One platform setting. Mirrors `SettingView`. `value`/`default` are strings
- *  (money/number settings cross the boundary as strings). */
-export type AdminSetting = {
-  value: string
-  default: string
-  min: string | null
-  max: string | null
-  kind: string
-  description: string
-}
-
-export async function fetchSettings(): Promise<Record<string, AdminSetting>> {
-  return api<Record<string, AdminSetting>>('/admin/settings')
-}
 
 /** PRD §6.10. A closed list, mirroring `ResolveDisputeDto` — RELEASE runs the
  *  settlement that would have happened, REFUND returns the escrow to whoever

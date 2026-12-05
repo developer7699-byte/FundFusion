@@ -7,8 +7,6 @@ import {
   fetchAdminLedger,
   fetchAdminAudit,
   fetchDisputes,
-  fetchDispute,
-  fetchSettings,
   resolveDispute,
 } from './admin-adapter'
 
@@ -60,16 +58,6 @@ it('fetchDisputes GETs /admin/disputes', async () => {
   mockApi.mockResolvedValue([] as never)
   await fetchDisputes()
   expect(callOf().path).toBe('/admin/disputes')
-})
-
-it('fetchDispute GETs /admin/disputes/:id', async () => {
-  await fetchDispute('dsp-1')
-  expect(callOf().path).toBe('/admin/disputes/dsp-1')
-})
-
-it('fetchSettings GETs /admin/settings', async () => {
-  await fetchSettings()
-  expect(callOf().path).toBe('/admin/settings')
 })
 
 it('resolveDispute POSTs /admin/disputes/:id/resolve with the outcome and reason', async () => {
