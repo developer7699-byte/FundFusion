@@ -353,3 +353,79 @@ Round 10 also moved the frontier rather than closing it: **what arrived from
 A1Topup was a credential, not a contract.** Round 11 asks for the operator and
 circle lists, a status endpoint and the error vocabulary, and asks for that
 token to be rotated — it has been through a chat window.
+
+## Round 11 — INT-6 close-out, phase-2 follow-ups, and M6 notifications (2026-12-06)
+
+Four rounds answered in one pass, every one on the recommendation. Four older
+rounds (`int3b-1`, `int4-1`, `int5-1`, `int-merchant-dashboard-2026-12-03`)
+were **closed rather than answered**: their slices shipped while the questions
+sat open, and the decisions are recorded in each slice's plan close-out.
+Inventing picks for them would have put answers nobody gave into the record.
+
+### INT-6 close-out (`int6-closeout-2026-12-05`)
+
+| Question | Chosen answer | Comment |
+|---|---|---|
+| Q1 The route gate asked for a role the engine never issues | **Keep the gate mirroring `StaffGuard` in `web/src/lib/auth.ts`** | — |
+| Q2 A refused user's destination | **Their own dashboard, not the landing page** | — |
+| Q3 Admin settings screen | **Stays mock; prune the unused adapter calls in INT-7** | — |
+| Q4 Admin balance correction | **Demo-flagged until an admin-correction route exists** | — |
+
+### Phase 2 follow-ups (`giftcard-recharge-r2`, `phase2-probe`)
+
+| Question | Chosen answer | Comment |
+|---|---|---|
+| Capability grants | **`GIFT_CARD` to CUSTOMER and MERCHANT; `UTILITY` in the enum, granted to nobody** | — |
+| A1Topup contract | **Gift cards first; recharge as the second adapter** | "I have provided the docs — do not ask in chat again what you need." |
+| Rotate the A1Topup token | **Rotate now, secret manager, confirm the IP whitelist** | "I have provided the docs." |
+| A real Player UID | **Ask the client for one they control** | "Tell me what to ask, in chat, with everything else." |
+| Provider label and denomination | **Render our own from `face_value` + `customer_price`** | — |
+| The public catalog | **Report it; ask them to require the secret on catalog and prices** | "Okay." |
+| Recharge sequencing | **Second adapter, built against the A1Topup sandbox** | — |
+| Rotate both secrets | **Before Rooter goes `DRY_RUN=false`** | — |
+| Next phase-1 item | **The sweep hazard** | — |
+
+**The A1Topup "ask" is void and the question was already stale when answered.**
+Round 2 Q2 was written before the published documentation was read. It is
+complete: live and sandbox base URLs, six endpoints, token auth with an IP
+whitelist on live only, operator and circle tables, the
+`Success | Failure | Pending` vocabulary, five named errors and a callback
+format. Nothing further is needed from the client for recharge. What remains
+outstanding is Rooter's — a Player UID — and that is a different provider.
+
+### M6 notifications (`notifications-r1-2026-12-06`)
+
+| Question | Chosen answer | Comment |
+|---|---|---|
+| Where the row is written | **Transactional outbox — commits with the journal** | — |
+| What delivers it | **A `JobsService` target over a Postgres outbox, `FOR UPDATE SKIP LOCKED`** | — |
+| How the browser finds out | **Poll, like every other live screen already does** | "How do Binance and other big players handle this?" |
+
+## How the answers shaped the work
+
+Nothing was contested, so the shaping is in what the three groups have in
+common: **each answer refused to add a second source of truth.**
+
+The admin round kept every mock control mock rather than wiring a screen to a
+model that does not fit it — a balance correction that uses a JavaScript
+number and writes no journal cannot be made live by connecting it to
+something, so it stays visibly demo until a real admin-correction route
+exists.
+
+The phase-2 round moved the same way. One margin, owned by the provider; no
+catalog tables, because stock is the field most likely to be wrong in a copy;
+and the adapter builds its own display strings rather than passing through
+the provider's, now that those strings are known to carry our cost.
+
+The notification round is the clearest case. The row commits inside the money
+transaction, so there is exactly one place that decides a notification
+happened, and every channel is a copy of it. The push carries no content; the
+client refetches the authorised read. That is why polling was acceptable as
+the first transport — under this design the transport cannot be a source of
+truth, so choosing the cheapest one costs nothing and can be upgraded in one
+file.
+
+The sweep hazard, chosen as the next phase-1 item, was fixed the same day
+(`b431955`): the sweep now refuses to move what the watcher has not credited,
+and the watcher refuses to open at the finalized head on a database already
+holding funds.

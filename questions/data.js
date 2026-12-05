@@ -1231,3 +1231,31 @@ settle('int3b-1', 'Closed 2026-12-06 — INT-3b shipped. The withdraw screens ar
 settle('int4-1', 'Closed 2026-12-06 — INT-4 shipped. Customer orders, order detail and the state-side action matrix are live on v1; the freeze deviations were recorded in the plan as they were made. See docs/superpowers/plans/2026-12-01-int4-p2p-orders.md.');
 settle('int5-1', 'Closed 2026-12-06 — INT-5 shipped. The merchant desk, feed, accept, payees and balance run on v1; the parked and deferred-flagged items are listed in the plan. See docs/superpowers/plans/2026-12-02-int5-merchant-desk.md.');
 settle('int-merchant-dashboard-2026-12-03', 'Closed 2026-12-06 — the merchant dashboard is wired to v1 and its remaining mock tiles are recorded in docs/DEMO.md §8 and in merchant-store.ts. Superseded by the INT-5 close-out.');
+
+answer('int6-closeout-2026-12-05', {
+  Q1: [0, ""],
+  Q2: [0, ""],
+  Q3: [0, ""],
+  Q4: [0, ""],
+});
+
+answer('giftcard-recharge-r2-2026-12-05', {
+  Q1: [0, ""],
+  Q2: [0, "I have provided the docs for this — do not ask in chat again what you need."],
+  Q3: [0, "I have provided the docs."],
+});
+
+answer('phase2-probe-2026-12-06', {
+  Q1: [0, "Tell me what to ask, in chat, together with everything else that needs asking."],
+  Q2: [0, ""],
+  Q3: [0, "Okay."],
+  Q4: [0, ""],
+  Q5: [0, ""],
+  Q6: [0, ""],
+});
+
+answer('notifications-r1-2026-12-06', {
+  Q1: [0, ""],
+  Q2: [0, ""],
+  Q3: [0, "How do Binance and other big players handle this feature?"],
+});
