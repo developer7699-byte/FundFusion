@@ -37,15 +37,11 @@ export function MerchantProfile() {
   const navigate = useNavigate()
   const { theme, toggle } = useTheme()
   const { language, setLanguage, t } = useLanguage()
-  const {
-    isOnline,
-    toggleDeskOnline,
-    rating,
-    totalTrades,
-    minLimit,
-    maxLimit,
-    updateLimits,
-  } = useMerchantStore()
+  // Still local mock: the engine has no route that pauses a desk or sets a
+  // per-desk limit, so these controls are flagged rather than wired. The
+  // figures the engine does hold -- the desk's own name and status -- come
+  // from `fetchDesk` below.
+  const { totalTrades, minLimit, maxLimit } = useMerchantStore()
 
   const qc = useQueryClient()
   const { data: desk, isError: deskError } = useQuery({
@@ -74,13 +70,13 @@ export function MerchantProfile() {
     setTimeout(() => setToastMessage(null), 3500)
   }
 
+  // Per-desk limits are a platform setting in the engine (`order.minUsdt`,
+  // `order.maxUsdt`), not a desk column, so there is nothing to save. The
+  // control stays and says so, rather than toasting a change nobody made.
   const handleSaveLimits = (e: React.FormEvent) => {
     e.preventDefault()
-    const minVal = parseFloat(newMin) || 500
-    const maxVal = parseFloat(newMax) || 100000
-    updateLimits(minVal, maxVal)
     setIsLimitsModalOpen(false)
-    showToast(`Trading limits updated: ₹${minVal.toLocaleString('en-IN')} - ₹${maxVal.toLocaleString('en-IN')}`)
+    showToast('Demo only — per-desk trading limits are not wired on this build.')
   }
 
   return (
@@ -116,7 +112,7 @@ export function MerchantProfile() {
                 </span>
               </div>
               <p className="text-[11px] text-emerald-200/80 font-medium">
-                {t('merchantProfile.verified')} · {rating}
+                {desk?.status ?? '—'}
               </p>
               <p className="text-[10px] text-slate-400 font-mono pt-0.5">{user?.email}</p>
             </div>
@@ -153,29 +149,32 @@ export function MerchantProfile() {
           </form>
         )}
 
-        {/* Online Switch */}
+        {/* Online Switch -- the engine has no pause route; see the toast. */}
         <div className="flex items-center justify-between pt-2 border-t border-emerald-500/20 text-xs">
           <div className="flex items-center gap-2">
             <span
               className={cn(
                 'w-2.5 h-2.5 rounded-full',
-                isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'
+                desk?.status === 'ACTIVE' ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'
               )}
             />
             <span className="text-[11px] font-bold text-emerald-100">
-              {isOnline ? t('merchantProfile.online') : t('merchantProfile.offline')}
+              {desk?.status === 'ACTIVE'
+                ? t('merchantProfile.online')
+                : t('merchantProfile.offline')}
             </span>
           </div>
 
           <button
             type="button"
-            onClick={() => {
-              toggleDeskOnline()
-              showToast(isOnline ? 'Desk set to Offline' : 'Desk set to Online!')
-            }}
+            onClick={() =>
+              showToast('Demo only — pausing a desk is not wired on this build.')
+            }
             className="px-3 py-1 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-[10px] transition-transform active:scale-95 cursor-pointer"
           >
-            {isOnline ? t('merchantProfile.pause') : t('merchantProfile.resume')}
+            {desk?.status === 'ACTIVE'
+              ? t('merchantProfile.pause')
+              : t('merchantProfile.resume')}
           </button>
         </div>
       </div>
