@@ -20,6 +20,7 @@ import { fixedSettings } from '../settings/platform-settings';
 import { AuditService } from '../audit/audit.service';
 import { DefaultTrackerService } from './default-tracker.service';
 import { DisputeService } from './dispute.service';
+import { NotificationService } from '../notifications/notification.service';
 import { ResolutionService } from './resolution.service';
 
 let t: TestDb;
@@ -86,6 +87,7 @@ function build(overrides: Record<string, string | number> = {}) {
     audit,
     settings,
     new DefaultTrackerService(t.db, audit, settings),
+    new NotificationService(t.db),
   );
   return capabilities;
 }
@@ -183,6 +185,21 @@ const RELEASE = {
   reason: 'bank statement shows the transfer',
 };
 const REFUND = { outcome: 'REFUND' as const, reason: 'no transfer found' };
+
+describe('telling the parties (PRD §10)', () => {
+  it('notifies both parties when a dispute is resolved', async () => {
+    const dispute = await disputedSell();
+
+    await resolution.resolve(dispute.id, adminId, RELEASE, 'resolve-notify');
+
+    const rows = await t.pool.query<{ user_id: string; type: string }>(
+      `SELECT user_id, type FROM notification WHERE type = 'DISPUTE'`,
+    );
+    expect(rows.rows.map((r) => r.user_id).sort()).toEqual(
+      [customerId, merchantId].sort(),
+    );
+  });
+});
 
 describe('RELEASE — the payer did pay (PRD §6.10)', () => {
   it('pays the merchant and takes the platform fee on a sell', async () => {

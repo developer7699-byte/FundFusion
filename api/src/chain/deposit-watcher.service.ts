@@ -4,6 +4,7 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../db/schema';
 import { DRIZZLE } from '../ledger/account.service';
 import { PostingService } from '../ledger/posting.service';
+import { NotificationService } from '../notifications/notification.service';
 import { usdt, usdtString } from '../money/money';
 import type { ChainClient, TransferLog } from './chain.types';
 
@@ -51,6 +52,7 @@ export class DepositWatcherService {
     private readonly chain: ChainClient,
     private readonly posting: PostingService,
     private readonly config: WatcherConfig,
+    private readonly notifications?: NotificationService,
   ) {}
 
   async scanOnce(): Promise<ScanResult> {
@@ -113,40 +115,78 @@ export class DepositWatcherService {
   ): Promise<boolean> {
     const amount = usdtString(usdt(log.amount));
 
-    const result = await this.posting.post({
-      idempotencyKey: `deposit:${log.txHash}:${log.logIndex}`,
-      memo: `deposit ${log.txHash}`,
-      lines: [
+    // One transaction for the journal, the deposit row and the notification.
+    // A receipt that survives a rolled-back credit describes money the user
+    // does not have; a credit with no receipt is money that arrived silently.
+    const credited = await this.db.transaction(async (tx) => {
+      const result = await this.posting.post(
         {
+          idempotencyKey: `deposit:${log.txHash}:${log.logIndex}`,
+          memo: `deposit ${log.txHash}`,
+          lines: [
+            {
+              accountId,
+              accountType: 'AVAILABLE',
+              direction: 'CREDIT',
+              amount,
+              assetSymbol: 'USDT',
+            },
+            {
+              accountType: 'EXTERNAL',
+              direction: 'DEBIT',
+              amount,
+              assetSymbol: 'USDT',
+            },
+          ],
+        },
+        tx,
+      );
+
+      // A re-scan replays the same log. The journal is idempotent by
+      // construction; the notification has to be told not to repeat.
+      if (result.replayed) return false;
+
+      await tx
+        .insert(schema.deposit)
+        .values({
           accountId,
-          accountType: 'AVAILABLE',
-          direction: 'CREDIT',
+          networkId,
           amount,
-          assetSymbol: 'USDT',
-        },
-        {
-          accountType: 'EXTERNAL',
-          direction: 'DEBIT',
-          amount,
-          assetSymbol: 'USDT',
-        },
-      ],
+          status: 'CREDITED',
+          txHash: log.txHash,
+          logIndex: log.logIndex,
+          blockNumber: log.blockNumber,
+        })
+        .onConflictDoNothing();
+
+      // wallet_account -> wallet -> user: the account holds no user id itself.
+      const [owner] = await tx
+        .select({ userId: schema.wallet.userId })
+        .from(schema.walletAccount)
+        .innerJoin(
+          schema.wallet,
+          eq(schema.wallet.id, schema.walletAccount.walletId),
+        )
+        .where(eq(schema.walletAccount.id, accountId))
+        .limit(1);
+
+      if (owner && this.notifications) {
+        await this.notifications.post(
+          {
+            userId: owner.userId,
+            type: 'DEPOSIT',
+            title: 'Deposit credited',
+            body: `${amount} USDT is now available in your wallet.`,
+            email: true,
+          },
+          tx,
+        );
+      }
+
+      return true;
     });
 
-    if (result.replayed) return false;
-
-    await this.db
-      .insert(schema.deposit)
-      .values({
-        accountId,
-        networkId,
-        amount,
-        status: 'CREDITED',
-        txHash: log.txHash,
-        logIndex: log.logIndex,
-        blockNumber: log.blockNumber,
-      })
-      .onConflictDoNothing();
+    if (!credited) return false;
 
     this.log.log(`Credited ${amount} USDT from ${log.txHash}`);
     return true;

@@ -10,6 +10,7 @@ import { PlatformSettingsService } from '../settings/platform-settings.service';
 import { SettingsModule } from '../settings/settings.module';
 import { chainConfigFrom, type ChainConfig } from './chain.config';
 import { hotAccount } from './derivation';
+import { NotificationService } from '../notifications/notification.service';
 import { DepositWatcherService } from './deposit-watcher.service';
 import { HdWalletService } from './hd-wallet.service';
 import { ReconciliationService } from './reconciliation.service';
@@ -122,12 +123,18 @@ export class ChainModule {
             config: ChainConfig,
           ): DepositWatcherService | null =>
             config.usdtAddress
-              ? new DepositWatcherService(db.db, client, posting, {
-                  tokenAddress: config.usdtAddress,
-                  networkCode: 'BSC_TESTNET',
-                  maxBlockRange: 500n,
-                  startBlock: config.startBlock,
-                })
+              ? new DepositWatcherService(
+                  db.db,
+                  client,
+                  posting,
+                  {
+                    tokenAddress: config.usdtAddress,
+                    networkCode: 'BSC_TESTNET',
+                    maxBlockRange: 500n,
+                    startBlock: config.startBlock,
+                  },
+                  new NotificationService(db.db),
+                )
               : null,
           inject: [DbService, CHAIN_CLIENT, PostingService, CHAIN_CONFIG],
         },

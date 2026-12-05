@@ -8,6 +8,7 @@ import {
   type TestDb,
 } from '../ledger/test-db';
 import type { ChainClient, TransferLog } from './chain.types';
+import { NotificationService } from '../notifications/notification.service';
 import { DepositWatcherService } from './deposit-watcher.service';
 import { HdWalletService } from './hd-wallet.service';
 import { generateMnemonic } from '@scure/bip39';
@@ -104,11 +105,17 @@ beforeEach(async () => {
   depositAddress = await wallets.addressFor(userId);
 
   chain = new FakeChain();
-  watcher = new DepositWatcherService(t.db, chain, posting, {
-    tokenAddress: TOKEN,
-    networkCode: NETWORK,
-    maxBlockRange: 50n,
-  });
+  watcher = new DepositWatcherService(
+    t.db,
+    chain,
+    posting,
+    {
+      tokenAddress: TOKEN,
+      networkCode: NETWORK,
+      maxBlockRange: 50n,
+    },
+    new NotificationService(t.db),
+  );
 });
 
 afterAll(async () => {
@@ -144,6 +151,31 @@ describe('crediting a deposit (PRD §8.2)', () => {
     expect(await balances.balance(accountId, 'AVAILABLE')).toBe(
       '100.000000000000000000',
     );
+  });
+
+  it('tells the depositor, in the transaction that credited them', async () => {
+    chain.logs = [transfer()];
+
+    await watcher.scanOnce();
+
+    const rows = await t.pool.query<{
+      user_id: string;
+      type: string;
+      email_state: string;
+    }>(`SELECT user_id, type, email_state FROM notification`);
+    expect(rows.rows).toEqual([
+      { user_id: userId, type: 'DEPOSIT', email_state: 'PENDING' },
+    ]);
+  });
+
+  it('does not tell them twice when the same log is re-scanned', async () => {
+    chain.logs = [transfer()];
+    await watcher.scanOnce();
+    await watcher.resetCursorTo(0n);
+    await watcher.scanOnce();
+
+    const rows = await t.pool.query(`SELECT 1 FROM notification`);
+    expect(rows.rowCount).toBe(1);
   });
 
   it('records the deposit against its transaction', async () => {

@@ -13,6 +13,7 @@ import { SettingsModule } from '../settings/settings.module';
 import { DefaultTrackerService } from './default-tracker.service';
 import { DisputeController } from './dispute.controller';
 import { DisputeService } from './dispute.service';
+import { NotificationService } from '../notifications/notification.service';
 import { ResolutionService } from './resolution.service';
 
 /**
@@ -66,6 +67,7 @@ import { ResolutionService } from './resolution.service';
           audit,
           settings,
           defaults,
+          new NotificationService(db.db),
         ),
       inject: [
         DbService,

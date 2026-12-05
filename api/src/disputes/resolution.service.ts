@@ -12,6 +12,7 @@ import * as schema from '../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { AccountService, DRIZZLE } from '../ledger/account.service';
 import { PostingService } from '../ledger/posting.service';
+import { NotificationService } from '../notifications/notification.service';
 import type { PostingLine } from '../ledger/ledger.types';
 import {
   Decimal,
@@ -105,6 +106,11 @@ export class ResolutionService {
      * decides whether a desk keeps trading, not whether the money moved.
      */
     private readonly defaults?: DefaultTrackerService,
+    /**
+     * Optional only so the existing construction sites keep compiling; a
+     * resolution that moves money should always carry one.
+     */
+    private readonly notifications?: NotificationService,
   ) {}
 
   async resolve(
@@ -200,6 +206,26 @@ export class ResolutionService {
           updatedAt: new Date(),
         })
         .where(eq(schema.p2pOrder.id, context.order.id));
+
+      // Both parties, inside the resolution transaction (PRD §10). An
+      // outcome message that outlives a rolled-back resolution is worse
+      // than no message: it is the platform telling someone their dispute
+      // ended when it did not.
+      for (const partyId of [
+        context.order.customerId,
+        context.merchantUserId,
+      ]) {
+        await this.notifications?.post(
+          {
+            userId: partyId,
+            type: 'DISPUTE',
+            title: `Dispute resolved — ${decision.outcome}`,
+            body: decision.reason.trim(),
+            email: true,
+          },
+          tx,
+        );
+      }
 
       return {
         ...row,
