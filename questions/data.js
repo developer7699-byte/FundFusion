@@ -1259,3 +1259,43 @@ answer('notifications-r1-2026-12-06', {
   Q2: [0, ""],
   Q3: [0, "How do Binance and other big players handle this feature?"],
 });
+
+round({
+  id: 'otp-storage-2026-12-06',
+  title: 'Where the sign-in OTP lives',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'Keep the challenge in Postgres; the retrieval was never the slow part',
+      ctx: "Measured against the dev database and the real verify path: the challenge lookup takes 0.077 ms, and the bcrypt.compare beside it takes 61.8 ms. The lookup is 0.1% of consume(); the other 99.9% is bcrypt, which is slow on purpose because that is what makes a leaked hash useless. Redis would make the 0.077 ms faster. It would also put a second datastore on the sign-in path — if Redis is down, nobody signs in, including an admin resolving a dispute — and it would drop the otp_challenge row, which is the only record of who requested codes and how many attempts failed. That row is a brute-force signal and evidence in any account-access dispute.",
+      o: ['Keep it in Postgres', 'Move the OTP challenge to Redis with a TTL', 'Write both — Redis for reads, Postgres for the audit trail'],
+      r: 0,
+      why: 'Redis is a genuinely good fit for OTP in the abstract — native TTL, atomic INCR — and if the lookup were the bottleneck I would say move it. It is not: it is a thousandth of the operation. What it would add is a second single point of failure on the financial gate. Dual-writing is the worst of the three: two places to disagree about whether a code was already used.',
+    },
+    {
+      id: 'Q2',
+      t: 'otp_challenge has no index — that is the real performance finding',
+      ctx: "The table has only its primary key. consume() filters on user_id, destination, purpose and consumed_at IS NULL, ordered by created_at — today a sequential scan. It is 0.077 ms on an empty table and it will not stay that way. One partial index on the open challenges covers it exactly.",
+      o: ['Add a partial index on the open challenges (user_id, destination, purpose) WHERE consumed_at IS NULL', 'Add a plain composite index', 'Leave it until the table is large enough to matter'],
+      r: 0,
+      why: 'A partial index only holds the rows the query actually looks at — open challenges — so it stays small no matter how much history the table accumulates. It is one migration and it is the fix Redis was being asked to provide.',
+    },
+    {
+      id: 'Q3',
+      t: 'Expired challenges need a cleanup, which is the one thing Redis would have given free',
+      ctx: "Nothing deletes from otp_challenge. Every code ever requested stays forever, and at a code per sign-in that grows without bound. Redis TTL would have handled it; in Postgres it is a job. JobsService already owns every clock in the system. Consumed and expired rows older than a retention window can go, while recent ones stay for the audit and brute-force signal.",
+      o: ['A JobsService target that deletes challenges older than a retention window (say 30 days)', 'Delete a user’s expired challenges whenever they request a new code', 'Leave it; the table is small'],
+      r: 0,
+      why: 'It keeps the audit window explicit and bounded rather than tying cleanup to whether a user happens to come back. The second option never cleans up after a user who leaves, which is exactly the account you most want history for.',
+    },
+    {
+      id: 'Q4',
+      t: 'OTP_STATIC_DEV must be impossible to inherit into production',
+      ctx: "The generator short-circuits to a fixed code when OTP_STATIC_DEV is set — correct for demo:seed, which reads the code from the log. There is nothing stopping that variable from being copied into a production environment file, and if it is, every account shares one sign-in code and the financial gate is open. Now that the code itself comes from the CSPRNG, this is the remaining way to make it predictable.",
+      o: ['Refuse to start when OTP_STATIC_DEV is set and NODE_ENV is production', 'Log a loud warning at startup instead', 'Leave it to deployment discipline'],
+      r: 0,
+      why: 'A warning in a log nobody reads is how this gets to production. Refusing to boot is the one response that cannot be ignored, and it costs a developer nothing because they never set NODE_ENV=production locally.',
+    },
+  ],
+});
