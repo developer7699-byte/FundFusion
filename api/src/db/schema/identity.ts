@@ -1,5 +1,6 @@
-import { relations } from 'drizzle-orm';
+import { relations, sql } from 'drizzle-orm';
 import {
+  index,
   bigint,
   boolean,
   integer,
@@ -95,19 +96,34 @@ export const session = pgTable('session', {
     .defaultNow(),
 });
 
-export const otpChallenge = pgTable('otp_challenge', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  userId: uuid('user_id').references(() => user.id, { onDelete: 'cascade' }),
-  destination: text('destination').notNull(),
-  purpose: otpPurpose('purpose').notNull(),
-  codeHash: text('code_hash').notNull(),
-  attempts: integer('attempts').notNull().default(0),
-  consumedAt: timestamp('consumed_at', { withTimezone: true }),
-  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const otpChallenge = pgTable(
+  'otp_challenge',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').references(() => user.id, { onDelete: 'cascade' }),
+    destination: text('destination').notNull(),
+    purpose: otpPurpose('purpose').notNull(),
+    codeHash: text('code_hash').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    consumedAt: timestamp('consumed_at', { withTimezone: true }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    /**
+     * The lookup `consume` runs, and only the rows it can match.
+     *
+     * Partial on `consumed_at IS NULL`, so the index holds open challenges
+     * rather than every code ever issued — it stays the size of the work in
+     * flight however much history accumulates behind it.
+     */
+    index('otp_challenge_open_idx')
+      .on(t.userId, t.destination, t.purpose)
+      .where(sql`${t.consumedAt} IS NULL`),
+  ],
+);
 
 export const customerProfile = pgTable('customer_profile', {
   id: uuid('id').primaryKey().defaultRandom(),

@@ -1,0 +1,1 @@
+CREATE INDEX "otp_challenge_open_idx" ON "otp_challenge" USING btree ("user_id","destination","purpose") WHERE "otp_challenge"."consumed_at" IS NULL;

@@ -2,7 +2,9 @@ import { Module } from '@nestjs/common';
 import { ScheduleModule } from '@nestjs/schedule';
 import { CHAIN_SERVICES, type ChainServices } from '../chain/chain.module';
 import { P2pModule } from '../p2p/p2p.module';
+import { EmailOtpService } from '../auth/v1/email-otp.service';
 import { DeliveryService } from '../notifications/delivery.service';
+import { V1Module } from '../v1/v1.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { TimeoutService } from '../p2p/timeout.service';
 import { JobsService, type JobTargets } from './jobs.service';
@@ -12,7 +14,7 @@ import { JobsService, type JobTargets } from './jobs.service';
  * something — and it is deliberately the only place that knows how often.
  */
 @Module({
-  imports: [ScheduleModule.forRoot(), P2pModule, NotificationsModule],
+  imports: [ScheduleModule.forRoot(), P2pModule, NotificationsModule, V1Module],
   providers: [
     {
       provide: JobsService,
@@ -20,6 +22,7 @@ import { JobsService, type JobTargets } from './jobs.service';
         chain: ChainServices | null,
         timeouts: TimeoutService,
         delivery: DeliveryService,
+        otp: EmailOtpService,
       ) => {
         const targets: JobTargets = {
           // The order clocks need no chain, and they are the ones that
@@ -41,6 +44,9 @@ import { JobsService, type JobTargets } from './jobs.service';
           deliverNotifications: async () => {
             await delivery.deliverOnce();
           },
+          purgeOtpChallenges: async () => {
+            await otp.purgeOlderThan();
+          },
         };
         return new JobsService(targets, {
           // Off unless asked for, so a migration or a script never starts
@@ -48,7 +54,12 @@ import { JobsService, type JobTargets } from './jobs.service';
           enabled: process.env.JOBS_ENABLED === 'true',
         });
       },
-      inject: [CHAIN_SERVICES, TimeoutService, DeliveryService],
+      inject: [
+        CHAIN_SERVICES,
+        TimeoutService,
+        DeliveryService,
+        EmailOtpService,
+      ],
     },
   ],
   exports: [JobsService],

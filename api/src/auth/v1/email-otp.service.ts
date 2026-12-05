@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { randomInt } from 'crypto';
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNull, lt, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../../db/schema';
 import { DRIZZLE } from '../../ledger/account.service';
@@ -24,6 +24,27 @@ const MAX_ATTEMPTS = 5;
 const TTL_MINUTES = 10;
 
 export type OtpPurpose = 'REGISTER' | 'LOGIN' | 'RESET_PASSWORD' | 'ADMIN_2FA';
+
+/** How long a spent challenge is kept as evidence before it is purged. */
+export const RETENTION_DAYS = 30;
+
+/**
+ * Checked at startup, not at first use (the reasoning in `chainConfigFrom`).
+ *
+ * `OTP_STATIC_DEV` makes every account share one sign-in code. That is what
+ * `demo:seed` needs and what production must never have, and the only
+ * reliable way to keep the two apart is to refuse to start.
+ */
+export function assertOtpConfig(
+  env: Record<string, string | undefined> = process.env,
+): void {
+  if (env.NODE_ENV !== 'production') return;
+  if (!env.OTP_STATIC_DEV?.trim()) return;
+
+  throw new Error(
+    'OTP_STATIC_DEV is set and NODE_ENV is production. That fixes every sign-in code to one value and opens the gate in front of every money operation. Refusing to start.',
+  );
+}
 
 /**
  * One-time codes by email (PRD §9.1, revised 2026-11-21).
@@ -77,6 +98,28 @@ export class EmailOtpService {
     );
 
     return { sent: true as const };
+  }
+
+  /**
+   * Drop challenges past the retention window (PRD §13.1).
+   *
+   * Nothing else deletes from this table, and a row is written per sign-in,
+   * so without this it grows for the life of the system. Age alone decides:
+   * an old challenge that was never consumed is no more useful as evidence
+   * than one that was.
+   */
+  async purgeOlderThan(days: number = RETENTION_DAYS): Promise<number> {
+    const rows = await this.db
+      .delete(schema.otpChallenge)
+      .where(
+        lt(
+          schema.otpChallenge.createdAt,
+          sql`now() - (${String(days)} || ' days')::interval`,
+        ),
+      )
+      .returning({ id: schema.otpChallenge.id });
+
+    return rows.length;
   }
 
   /**

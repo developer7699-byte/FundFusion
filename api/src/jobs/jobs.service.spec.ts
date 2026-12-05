@@ -9,6 +9,7 @@ function targets(over: Partial<JobTargets> = {}): JobTargets & {
     sweeps: 0,
     reconcile: 0,
     notifications: 0,
+    otpPurge: 0,
   };
   return {
     calls,
@@ -18,6 +19,10 @@ function targets(over: Partial<JobTargets> = {}): JobTargets & {
     },
     deliverNotifications: () => {
       calls.notifications++;
+      return Promise.resolve();
+    },
+    purgeOtpChallenges: () => {
+      calls.otpPurge++;
       return Promise.resolve();
     },
     expireOrders: () => {
@@ -158,6 +163,7 @@ describe('scheduled work', () => {
       sweeps: 0,
       reconcile: 0,
       notifications: 0,
+      otpPurge: 0,
     });
   });
 });

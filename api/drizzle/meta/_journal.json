@@ -127,6 +127,13 @@
       "when": 1796504325155,
       "tag": "0017_zippy_red_ghost",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796510599967,
+      "tag": "0018_confused_nova",
+      "breakpoints": true
     }
   ]
 }

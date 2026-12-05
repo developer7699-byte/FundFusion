@@ -1,5 +1,5 @@
 import { makeTestDb, seedUser, type TestDb } from '../../ledger/test-db';
-import { EmailOtpService } from './email-otp.service';
+import { assertOtpConfig, EmailOtpService } from './email-otp.service';
 import type { EmailSender } from './email-sender';
 
 let t: TestDb;
@@ -55,6 +55,79 @@ describe('sending a code (PRD §9.1)', () => {
       `SELECT code_hash FROM otp_challenge`,
     );
     expect(r.rows[0].code_hash).not.toContain(CODE);
+  });
+});
+
+describe('refusing a development shortcut in production (PRD §9.1)', () => {
+  /**
+   * The generator short-circuits to a fixed code when OTP_STATIC_DEV is set —
+   * right for `demo:seed`, which reads the code out of the log. Carried into
+   * a production environment file it hands every account the same sign-in
+   * code, and the financial gate is simply open. A warning in a log nobody
+   * reads is how that reaches production; refusing to boot is not ignorable.
+   */
+  it('refuses a production boot with a fixed code configured', () => {
+    expect(() =>
+      assertOtpConfig({ NODE_ENV: 'production', OTP_STATIC_DEV: '246810' }),
+    ).toThrow(/OTP_STATIC_DEV/);
+  });
+
+  it('allows it anywhere else', () => {
+    expect(() =>
+      assertOtpConfig({ NODE_ENV: 'development', OTP_STATIC_DEV: '246810' }),
+    ).not.toThrow();
+    expect(() => assertOtpConfig({ OTP_STATIC_DEV: '246810' })).not.toThrow();
+  });
+
+  it('allows production with no fixed code', () => {
+    expect(() => assertOtpConfig({ NODE_ENV: 'production' })).not.toThrow();
+    expect(() =>
+      assertOtpConfig({ NODE_ENV: 'production', OTP_STATIC_DEV: '  ' }),
+    ).not.toThrow();
+  });
+});
+
+describe('purging spent challenges', () => {
+  async function challengeAgedDays(days: number, consumed: boolean) {
+    await otp.request(userId, EMAIL, 'LOGIN');
+    await t.pool.query(
+      `UPDATE otp_challenge
+          SET created_at = now() - ($1 || ' days')::interval,
+              expires_at = now() - ($1 || ' days')::interval,
+              consumed_at = CASE WHEN $2 THEN now() ELSE NULL END
+        WHERE consumed_at IS NULL`,
+      [String(days), consumed],
+    );
+  }
+
+  async function remaining() {
+    const r = await t.pool.query(
+      `SELECT count(*)::int AS n FROM otp_challenge`,
+    );
+    return (r.rows[0] as { n: number }).n;
+  }
+
+  it('deletes challenges past the retention window', async () => {
+    await challengeAgedDays(31, true);
+
+    const purged = await otp.purgeOlderThan(30);
+
+    expect(purged).toBe(1);
+    expect(await remaining()).toBe(0);
+  });
+
+  it('keeps recent history, which is the brute-force signal', async () => {
+    await challengeAgedDays(2, true);
+
+    expect(await otp.purgeOlderThan(30)).toBe(0);
+    expect(await remaining()).toBe(1);
+  });
+
+  /** An old row still open is still evidence; age alone decides. */
+  it('deletes an old challenge whether or not it was ever used', async () => {
+    await challengeAgedDays(31, false);
+
+    expect(await otp.purgeOlderThan(30)).toBe(1);
   });
 });
 

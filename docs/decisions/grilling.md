@@ -429,3 +429,48 @@ The sweep hazard, chosen as the next phase-1 item, was fixed the same day
 (`b431955`): the sweep now refuses to move what the watcher has not credited,
 and the watcher refuses to open at the finalized head on a database already
 holding funds.
+
+## Round 12 — Where the sign-in OTP lives (`otp-storage-2026-12-06`)
+
+Asked after a request to move the OTP challenge into Redis "for fast
+retrievals". All four answered on the recommendation.
+
+| Question | Chosen answer | Comment |
+|---|---|---|
+| Q1 Redis or Postgres | **Keep it in Postgres** | — |
+| Q2 The missing index | **A partial index on the open challenges** | — |
+| Q3 Unbounded growth | **A `JobsService` purge past a 30-day window** | — |
+| Q4 `OTP_STATIC_DEV` | **Refuse to start in production** | — |
+
+## How the answers shaped the work
+
+The premise was measured rather than argued. In `consume()` the challenge
+lookup takes **0.077 ms** and the `bcrypt.compare` beside it takes **61.8 ms**
+— the retrieval is a thousandth of the operation, and the other 99.9% is slow
+on purpose, because that slowness is what makes a leaked hash useless. Redis
+would have made the thousandth faster while putting a second datastore on the
+sign-in path: if it were down, nobody could sign in, including an admin
+resolving a dispute. It would also have discarded the `otp_challenge` row,
+which is the only record of who requested codes and how many attempts failed —
+a brute-force signal, and evidence in any account-access dispute.
+
+What the measurement *did* find is that the table had **no index at all**
+beyond its primary key. That was the real performance defect, and it is the
+thing Redis was being asked to provide. The index is partial on
+`consumed_at IS NULL`: against 50,000 spent rows and one open one, the planner
+moves from a sequential scan to `otp_challenge_open_idx`, and the index is
+**16 kB against a 5,720 kB table**, because it holds only the work in flight.
+
+The one genuine advantage Redis had — TTL, so expired entries disappear —
+became Q3. Nothing deleted from this table, and it grows by a row per sign-in.
+
+Two things were fixed alongside, both on the same path and both independent of
+where the row lives: the code now comes from `crypto.randomInt` rather than
+`Math.random`, whose state is recoverable from outputs anyone can collect for
+free; and `OTP_STATIC_DEV`, which fixes every sign-in code to one value, now
+refuses to boot under `NODE_ENV=production` instead of warning into a log
+nobody reads.
+
+The shape of the answer is the same one that settled the notification queue a
+round earlier: **do not add a datastore to a money path to solve a problem
+that was not measured.**

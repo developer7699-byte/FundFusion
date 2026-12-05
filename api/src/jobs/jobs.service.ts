@@ -10,6 +10,8 @@ export interface JobTargets {
   reconcile(): Promise<void>;
   /** PRD §10. Drains the email copies the money transactions queued. */
   deliverNotifications(): Promise<void>;
+  /** PRD §13.1. Drops spent sign-in challenges past the retention window. */
+  purgeOtpChallenges(): Promise<void>;
 }
 
 export interface JobsConfig {
@@ -68,6 +70,15 @@ export class JobsService {
   @Interval(15_000)
   deliverNotifications(): Promise<void> {
     return this.run('notifications', () => this.targets.deliverNotifications());
+  }
+
+  /**
+   * PRD §13.1. Daily is generous: the table grows by a row per sign-in and
+   * the window is measured in weeks.
+   */
+  @Cron(CronExpression.EVERY_DAY_AT_4AM)
+  purgeOtpChallenges(): Promise<void> {
+    return this.run('otp-purge', () => this.targets.purgeOtpChallenges());
   }
 
   /**

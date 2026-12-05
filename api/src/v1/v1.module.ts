@@ -37,5 +37,6 @@ import { V1Service } from './v1.service';
     StaffGuard,
     AdminReadService,
   ],
+  exports: [EmailOtpService],
 })
 export class V1Module {}
