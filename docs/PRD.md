@@ -5,6 +5,12 @@
 (36 decisions). Reference material: `PandaPay SOW & Engineering Master Blueprint
 V2.0`, `Crypto_UPI_Settlement_SOW V1.0` (superseded), `decisions/IDEA.md`.
 
+**Amended 2026-12-05:** PWA dropped from v1 (§10, §11, §14, §16, §18); the SMS
+channel and the TRAI DLT launch gate removed, v1 identity being email OTP plus
+an authenticator (§10, §17, §18); gift cards and recharge recorded as phase 2
+(§18) — `decisions/2026-12-05-phase-2-store-and-recharge.md`. **§3 is unchanged:
+none of it enters v1.**
+
 > The reference documents are **input, not requirement**. Where this PRD and a
 > reference document disagree, this PRD wins. Each such divergence is recorded
 > in section 16 with its reason.
@@ -475,12 +481,11 @@ is what lets gift cards and utilities drop in cleanly later.
 | Channel | Use |
 |---|---|
 | In-app notification centre | **Durable record of everything.** The only channel the platform controls and can replay. |
-| Web push (PWA) | Order events. |
-| Email | Receipts and security alerts. |
-| SMS | **OTP only.** The expensive channel. |
+| Email | Receipts, security alerts, and the sign-in OTP. |
 
-All providers sit behind one interface. The SMS vendor must handle Indian DLT
-well — this points at MSG91 or Gupshup rather than the usual global default.
+Providers sit behind one interface. **v1 has no SMS and no web push**
+(2026-12-05): identity is email OTP plus an authenticator, and the PWA is
+deferred. Both re-enter through that interface — see §18.
 
 ---
 
@@ -489,7 +494,7 @@ well — this points at MSG91 or Gupshup rather than the usual global default.
 ```
 ┌─────────────────────────────────────────────┐
 │  web/  Vite + React 19 + TS + Tailwind 4    │
-│  react-router 7 · TanStack Query · PWA      │
+│  react-router 7 · TanStack Query            │
 │  customer │ merchant │ admin  (role routing)│
 └──────────────────┬──────────────────────────┘
                    │ REST + WebSocket
@@ -509,7 +514,7 @@ well — this points at MSG91 or Gupshup rather than the usual global default.
 dashboard, where server rendering earns almost nothing — the data is per-user,
 private and uncacheable. Migrating ~21,900 lines to Next.js would buy SEO for
 one marketing page and make the ledger no more correct. The marketing page is
-prerendered or hosted separately. `vite-plugin-pwa` supplies install and push.
+prerendered or hosted separately. There is no PWA in v1 (§18).
 
 **Backend keeps NestJS and replaces Prisma with Drizzle.** NestJS is right here:
 modular monolith, DI, guards for RBAC. The case against Prisma is narrow but
@@ -634,7 +639,7 @@ never trusted at confirmation.
 | **M4** | P2P engine: quotes and snapshots, broadcast, atomic first-accept, bonds, state machine, timeouts, settlement postings. | Five-way concurrency yields exactly one winner |
 | **M4.5** | **Thin end-to-end spine** — minimal customer and merchant path, wired to the real API on testnet. | A full sell and buy complete on testnet |
 | **M5** | Disputes, admin surfaces, bond penalties, reconciliation job. | Every dispute outcome exercised |
-| **M6** | Surfaces built out, notifications, PWA. | Three roles usable end to end |
+| **M6** | Surfaces built out, notifications. | Three roles usable end to end |
 | **M7** | Hardening, load and concurrency testing, security pass, runbook, staging soak. | See definition of done |
 
 M4.5 exists because pure back-to-front risks discovering at M6 that the engine's
@@ -670,7 +675,7 @@ v1 is complete when, on BSC testnet:
 | Merchant eligibility | Available **INR** ≥ payout × (1+B) | Available **USDT** ≥ obligation × (1+B) | The platform holds no rupees, so a rupee balance is self-declared and unenforceable. |
 | Buy-side revenue | 3.75% merchant reward, basis undecided (D-01) | Merchant pays a **USDT** fee to the platform | The platform never sees the rupees, so it cannot take a cut of them. The 3.75% was always the merchant's own spread. |
 | Settlement proof | "payment callback/UTR or merchant confirms" | **The INR recipient confirms**; UTR is evidence only | With no PSP there is no callback. The recipient is the only party who can see their own bank. |
-| Frontend | Next.js + Flutter apps | Vite + React, PWA, web only | The app is ~95% authenticated dashboard. Native apps are out of contract. |
+| Frontend | Next.js + Flutter apps | Vite + React, web only | The app is ~95% authenticated dashboard. Native apps are out of contract. |
 | Data layer | Not specified beyond PostgreSQL | NestJS + **Drizzle** | Prisma has no first-class row locking, and row locking is this product's crux. |
 | Admin roles | Four-way split | Two in v1 | The essential separation is look-versus-move-money. |
 | Timeline | 45 days, 8 milestones, full agency team | Sequenced, no external deadline | Two people. 45 days assumed four to six in parallel. |
@@ -679,15 +684,17 @@ v1 is complete when, on BSC testnet:
 
 ## 17. Launch gates — not engineering tasks
 
-These block **real money**, not development. Start them early; both involve
+This blocks **real money**, not development. Start it early; it involves
 waiting on third parties.
 
 - **FIU-IND registration** and a KYC/AML programme, before any mainnet operation.
   India publishes VDA-specific AML/CFT guidance; this is not a purely technical
   deployment decision.
-- **TRAI DLT registration** for transactional SMS. Sender IDs and templates need
-  pre-approval, and each template is approved separately. Without it, OTP does
-  not work at all — and OTP is the financial gate.
+
+**TRAI DLT registration is no longer a gate** (2026-12-05). It was listed here
+because OTP was assumed to be SMS. v1's financial gate is an **email OTP plus
+an enrolled authenticator**, and no SMS is sent, so nothing waits on sender-ID
+or template approval. It returns only if SMS does — see §18.
 
 ---
 
@@ -696,8 +703,10 @@ waiting on third parties.
 | Deferred | Re-entry path |
 |---|---|
 | UPI QR scan-and-pay | Sell-side with a third-party payee. INR denomination already exists. |
-| Gift cards, game top-ups | Register a `GIFT_CARD` capability against a client-supplied fulfilment API. **Pending:** contract and API documentation from the client. The Rooter Playwright worker is not assumed and should not be costed. |
-| Utilities | Register a `UTILITY` capability against a client-supplied provider API. **Pending:** contract and API documentation from the client. |
+| Gift cards, game top-ups | **Phase 2, decided 2026-12-05.** The client's fulfilment API arrived (Rooter). Registers as a `GIFT_CARD` capability behind a provider port; the confirmed UI screens are the source of truth. The Rooter Playwright worker is not assumed and is not costed. See `decisions/2026-12-05-phase-2-store-and-recharge.md`. |
+| Utilities, recharge | **Phase 2, decided 2026-12-05.** A second provider (A1Topup), a second adapter behind the same port, as a `UTILITY` capability. See the same decision doc. |
+| PWA — install and web push | **Dropped from v1, 2026-12-05.** `vite-plugin-pwa` plus a web-push channel on the notification interface. The in-app centre is the durable record either way, so nothing is lost by waiting. |
+| SMS, as a notification channel | A provider behind the notification interface, after TRAI DLT registration. v1 needs neither, because OTP is email (§9.1). |
 | Verification tiers | The limit engine is built in v1; tiers become configuration. |
 | Weekly merchant bonus pool | Blocked on commercial decisions D-01 and D-02. |
 | TRC20 | Network is already a row in the schema. Config addition. |
