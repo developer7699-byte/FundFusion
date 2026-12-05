@@ -1369,3 +1369,79 @@ answer('int7-dispute-resolution-2026-12-06', {
   Q3: [0, ''],
   Q4: [0, ''],
 });
+
+round({
+  id: 'phase1-close-2026-12-06',
+  title: 'Closing phase 1 — the merchant screens and the M7 pass',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'The merchant earnings screen reports a commission the platform never pays',
+      ctx: "MerchantEarningsPage shows 'Total Net Revenue Earned', a '1.50% commission per trade' tier rate and a 'VIP Gold Liquidity Partner' badge, and converts USDT to rupees by multiplying by a hardcoded 91.5 in JavaScript. PRD §6.4 is explicit the other way: the merchant's margin is their own spread, realised in rupees, outside the system — and on a buy the merchant PAYS the platform a fee in USDT. There is no commission figure the engine can produce, and the multiplication breaks the rule that a JavaScript number never holds money.",
+      o: [
+        'Rebuild the screen on what the engine holds: settled USDT and INR volume, completed trades, and the platform fee the desk paid',
+        'Leave the whole screen as a client-side mock with a Demo badge',
+        'Show only the completed trade count and drop the money figures entirely',
+      ],
+      r: 0,
+      why: 'The three figures the engine can produce are the ones a liquidity desk actually needs — what I moved, and what it cost me. Keeping the screen on a mock leaves a number on a merchant\'s dashboard that looks like money owed to them and is not, which is the worst of the three outcomes if anyone ever believes it.',
+    },
+    {
+      id: 'Q2',
+      t: 'That screen needs a new backend read',
+      ctx: "Totals have to be summed by PostgreSQL: the browser may not add money (PRD §5.1), and the merchant's own orders are the only honest source. That means one new route, GET v1/p2p/merchant/stats, scoped to the caller's own assignments. It is a read; it writes nothing, and it adds no table and no migration. The 2026-11-28 mock-only rule bars backend work behind out-of-PRD screens — a merchant earnings view is not one of those, but it is still a route that did not exist.",
+      o: [
+        'Add the scoped read; it is ordinary M6 "surfaces built out" work',
+        'Leave the screen mock until phase 2 and ship phase 1 without it',
+        'Reuse GET /p2p/orders and total it in the browser',
+      ],
+      r: 0,
+      why: 'Option 3 is the one that is actually forbidden — it puts money arithmetic in JavaScript. Between the other two, a read scoped to the caller is a small, well-understood addition, and M6\'s done line is "three roles usable end to end"; a merchant who cannot see what they settled does not have that.',
+    },
+    {
+      id: 'Q3',
+      t: 'The rate limit is configured and not enforced',
+      ctx: "app.module.ts imports ThrottlerModule.forRoot([{ ttl: 60s, limit: 120 }]) and nothing registers ThrottlerGuard, so no route is limited. PRD §13.5 lists OTP rate limiting and API rate limiting in the baseline. Today POST auth/login — which mails a sign-in code — takes unlimited requests, and so does the code-verification route behind it. Enforcing the guard changes behaviour: callers over the line start receiving 429.",
+      o: [
+        'Enforce the guard globally at 120/min, and put the credential routes (register, login, mfa/begin) on a much tighter named limit of 10/min',
+        'Enforce the guard globally at 120/min and leave every route on that one limit',
+        'Leave it as it is and rate-limit at the reverse proxy instead',
+      ],
+      r: 0,
+      why: 'A sign-in code route and a balance read do not deserve the same budget: one of them mails something and seeds a brute-force surface. Option 3 is a real pattern, but it moves a PRD baseline requirement into infrastructure nobody has provisioned yet, and the proxy cannot see which route is a credential route.',
+    },
+    {
+      id: 'Q4',
+      t: 'Production would serve its own API documentation',
+      ctx: "main.ts mounts Swagger at api/docs unconditionally, so a deployed instance publishes every route — including every admin route — to an unauthenticated reader. Its description also still reads 'All monetary operations are simulated', which stopped being true at M1.",
+      o: [
+        'Mount Swagger only when NODE_ENV is not production, and correct the description',
+        'Keep it mounted but behind an admin guard',
+        'Leave it; the routes are guarded anyway',
+      ],
+      r: 0,
+      why: 'Guarded routes are not the point — the document is a map of the attack surface, including which admin routes exist and what they take. Option 2 is defensible but it is new auth code on a documentation endpoint, which is effort spent protecting something production does not need at all.',
+    },
+    {
+      id: 'Q5',
+      t: 'One part of the definition of done cannot be finished by writing code',
+      ctx: "PRD §15.7 requires reconciliation to be clean for seven consecutive days on staging. That is a calendar gate: the job, its drift alert and its tests can all be in place today, and the seven days still have to elapse on a deployed environment. Everything else in §15 is provable by test.",
+      o: [
+        'Declare phase 1 code-complete, record §15.7 as an open release gate with the key rotation gate, and start the soak when staging is deployed',
+        'Hold the phase-1 completion claim until the soak has run',
+        'Drop the soak requirement from the definition of done',
+      ],
+      r: 0,
+      why: 'The soak proves the deployment, not the code, and nothing further can be built against it until an environment exists. Recording it beside the Rooter and A1Topup key rotation gate keeps both visible as things that must happen before real money moves, rather than quietly disappearing into a "done" claim.',
+    },
+  ],
+});
+
+answer('phase1-close-2026-12-06', {
+  Q1: [1, 'leave the screen mock; the API is built and integrated later'],
+  Q2: [0, 'right just build the api we integrate it later.'],
+  Q3: [0, ''],
+  Q4: [0, ''],
+  Q5: [0, ''],
+});

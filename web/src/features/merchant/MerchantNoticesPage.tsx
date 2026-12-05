@@ -1,14 +1,28 @@
 import { useState } from 'react'
-import { CheckCheck, ChevronRight } from 'lucide-react'
+import { CheckCheck } from 'lucide-react'
 import { BackButton } from '@/components/ui/BackButton'
-import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
-import { useMerchantStore } from '@/lib/merchant-store'
+import { useNotifications } from '@/lib/notifications'
 import { useLanguage } from '@/lib/language'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 
+/**
+ * The merchant's alerts, on the notification centre (PRD §10, M6).
+ *
+ * The same durable rows the bell reads: each one was written inside the
+ * transaction that moved the money, so there is nothing here to reconcile
+ * and no local copy to keep. The seeded notices — including a commission
+ * credit nothing pays — are gone, and so is the per-notice deep link: the
+ * engine's rows carry no destination, and inventing one would mean guessing
+ * which order a message was about.
+ */
 export function MerchantNotices() {
-  const { notices, markAllNoticesRead, markNoticeRead, unreadNoticesCount } = useMerchantStore()
+  const {
+    notifications,
+    markAllAsRead,
+    markAsRead,
+    unreadCount: unreadNoticesCount,
+  } = useNotifications()
   const { t } = useLanguage()
   const [toastMessage, setToastMessage] = useState<string | null>(null)
 
@@ -18,7 +32,7 @@ export function MerchantNotices() {
   }
 
   const handleMarkAllRead = () => {
-    markAllNoticesRead()
+    markAllAsRead()
     showToast(t('merchantAlerts.toastMarked'))
   }
 
@@ -57,24 +71,25 @@ export function MerchantNotices() {
 
       {/* Notices List */}
       <div className="space-y-2.5">
-        {notices.map((n) => (
+        {notifications.map((n) => (
           <div
             key={n.id}
+            onClick={() => n.unread && markAsRead(n.id)}
             className={cn(
               'p-4 rounded-3xl border transition-all space-y-2 shadow-2xs',
-              !n.read
-                ? 'bg-white dark:bg-[#111827] border-emerald-500/40 shadow-xs'
+              n.unread
+                ? 'bg-white dark:bg-[#111827] border-emerald-500/40 shadow-xs cursor-pointer'
                 : 'bg-slate-50/70 dark:bg-slate-800/40 border-slate-100 dark:border-slate-800/80 opacity-75'
             )}
           >
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2">
-                {!n.read && (
+                {n.unread && (
                   <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 animate-pulse" />
                 )}
                 <h3 className={cn(
                   'text-xs font-black',
-                  !n.read ? 'text-slate-900 dark:text-white' : 'text-slate-700 dark:text-slate-300'
+                  n.unread ? 'text-slate-900 dark:text-white' : 'text-slate-700 dark:text-slate-300'
                 )}>
                   {n.title}
                 </h3>
@@ -82,18 +97,7 @@ export function MerchantNotices() {
               <span className="text-[10px] text-slate-400 font-mono shrink-0">{n.time}</span>
             </div>
 
-            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{n.desc}</p>
-
-            {n.link && (
-              <Link
-                to={n.link}
-                onClick={() => markNoticeRead(n.id)}
-                className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline pt-1"
-              >
-                <span>View Details</span>
-                <ChevronRight className="w-3 h-3" />
-              </Link>
-            )}
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{n.body}</p>
           </div>
         ))}
       </div>
