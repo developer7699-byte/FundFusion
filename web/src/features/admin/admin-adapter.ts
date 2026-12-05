@@ -134,3 +134,22 @@ export type AdminSetting = {
 export async function fetchSettings(): Promise<Record<string, AdminSetting>> {
   return api<Record<string, AdminSetting>>('/admin/settings')
 }
+
+/** PRD §6.10. A closed list, mirroring `ResolveDisputeDto` — RELEASE runs the
+ *  settlement that would have happened, REFUND returns the escrow to whoever
+ *  escrowed it, and which party that is depends on the order's side. */
+export type DisputeOutcome = 'RELEASE' | 'REFUND' | 'SPLIT' | 'REFUND_WITH_PENALTY'
+
+/** Money mutation: the server requires an Idempotency-Key (400 without), and
+ *  admits SUPER_ADMIN alone (PRD §9.2). */
+export async function resolveDispute(
+  id: string,
+  input: { outcome: DisputeOutcome; reason: string; counterpartyAmount?: string },
+  idempotencyKey: string,
+): Promise<AdminDispute> {
+  return api<AdminDispute>(`/admin/disputes/${id}/resolve`, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': idempotencyKey },
+    body: JSON.stringify(input),
+  })
+}

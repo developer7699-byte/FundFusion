@@ -9,6 +9,7 @@ import {
   fetchDisputes,
   fetchDispute,
   fetchSettings,
+  resolveDispute,
 } from './admin-adapter'
 
 vi.mock('@/lib/api', () => ({ api: vi.fn() }))
@@ -69,4 +70,34 @@ it('fetchDispute GETs /admin/disputes/:id', async () => {
 it('fetchSettings GETs /admin/settings', async () => {
   await fetchSettings()
   expect(callOf().path).toBe('/admin/settings')
+})
+
+it('resolveDispute POSTs /admin/disputes/:id/resolve with the outcome and reason', async () => {
+  await resolveDispute('dsp-1', { outcome: 'RELEASE', reason: 'bank statement checked' }, 'key-1')
+  const { path, init } = callOf()
+  expect(path).toBe('/admin/disputes/dsp-1/resolve')
+  expect(init?.method).toBe('POST')
+  expect(JSON.parse(String(init?.body))).toEqual({
+    outcome: 'RELEASE',
+    reason: 'bank statement checked',
+  })
+})
+
+it('resolveDispute sends the Idempotency-Key it was given', async () => {
+  await resolveDispute('dsp-1', { outcome: 'REFUND', reason: 'no transfer found' }, 'key-2')
+  const headers = new Headers(callOf().init?.headers)
+  expect(headers.get('Idempotency-Key')).toBe('key-2')
+})
+
+it('resolveDispute omits counterpartyAmount unless a split asks for one', async () => {
+  await resolveDispute(
+    'dsp-1',
+    { outcome: 'SPLIT', reason: 'partial delivery', counterpartyAmount: '40' },
+    'key-3',
+  )
+  expect(JSON.parse(String(callOf().init?.body))).toEqual({
+    outcome: 'SPLIT',
+    reason: 'partial delivery',
+    counterpartyAmount: '40',
+  })
 })
