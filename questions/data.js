@@ -1134,3 +1134,59 @@ round({
     },
   ],
 });
+
+round({
+  id: 'phase2-probe-2026-12-06',
+  title: 'Rooter probed live — what the real responses changed',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'Get a real Player UID from the client before claiming the top-up leg works',
+      ctx: "The voucher order went end to end: PENDING → PROCESSING → COMPLETED in 25s, returning a DRYRUN code and pin. The BGMI top-up FAILED after 30s with error_code INVALID_UID, 'Game UID verification failed on Rooter' — the UID is verified against the live game even under DRY_RUN, so an invented number can never pass. The client asked us to verify one voucher and one top-up before they switch DRY_RUN off.",
+      o: ['Ask the client for a test Player UID they control', 'Use a team member’s own BGMI / Free Fire UID', 'Report the voucher leg only and leave the top-up unverified until go-live'],
+      r: 0,
+      why: 'The UID belongs to a real game account and the order attaches to it. Borrowing a personal one puts a staff member’s account in the test path; the client can supply a throwaway.',
+    },
+    {
+      id: 'Q2',
+      t: 'Never show the provider’s own label or denomination to a customer',
+      ctx: "Round 1 Q2 settled that cost fields get stripped in the backend. The live catalog shows that is not enough: the display strings themselves carry the cost. A Flipkart pack has label AND denomination '10 ₹9.75 ₹10 -2.5%', and the order response repeats rooter_payable_price, margin_percent and net_profit. Only a few products (JioHotstar '12 Months', BGMI '60 UC') have clean strings.",
+      o: ['Render our own label from face_value + customer_price in the adapter; the provider’s label and denomination never reach the browser', 'Ask the client to strip cost from the label and denomination fields at their end', 'Pass the provider strings through and accept the leak'],
+      r: 0,
+      why: 'It is our own output we control, it works today without waiting on anyone, and it survives the client re-adding the cost to a string later. Worth asking them for option 1 as well, but not worth depending on.',
+    },
+    {
+      id: 'Q3',
+      t: 'Tell the client their catalog is readable with no secret',
+      ctx: 'Writes are properly gated — POST /orders with no secret or a wrong one returns 403, admin routes reject the website secret, and payment_verified:false is refused with 400. But GET /catalog, GET /catalog/{id}, GET /prices and GET /health answer 200 with no header at all, and those bodies carry rooter_payable_price, rooter_discount_percent, margin_percent and global_margin_percent. Anyone who learns the Railway URL reads the cost book.',
+      o: ['Report it and ask them to require the website secret on catalog and prices', 'Say nothing; we strip the fields in our backend anyway', 'Treat it as acceptable because the URL is unguessable'],
+      r: 0,
+      why: 'It is their exposure and their margin, and they would want to know. Our own stripping protects our browser surface, not their data.',
+    },
+    {
+      id: 'Q4',
+      t: 'Recharge is no longer blocked — A1Topup has a sandbox and a full contract',
+      ctx: "Round 2 Q2 asked whether to hold recharge for documentation. The published docs answer it: base URLs for live and sandbox, six endpoints (api, balance, status, complain, dispute raise/status), token auth with an IP whitelist on live only, the operator and circle code tables, the Success / Failure / Pending vocabulary, five named error strings, and a callback format. The sandbox runs from any IP, and the last digit of the test number picks the outcome — 7 is pending-then-failure, 8 pending-then-success, 9 failure.",
+      o: ['Keep gift cards first; recharge follows as the second adapter, developed against the sandbox', 'Build both adapters in parallel', 'Leave recharge out of phase 2 entirely'],
+      r: 0,
+      why: 'Nothing is blocked any more, but gift cards are the slice with a live counterparty waiting on our test results. The sandbox means the recharge adapter can be written and tested without spending a rupee.',
+    },
+    {
+      id: 'Q5',
+      t: 'Both provider secrets have been through a chat window — rotate both',
+      ctx: 'Round 2 Q3 covered the A1Topup token. The Rooter website secret has since arrived the same way, so the same rule applies to it. Rooter is still DRY_RUN=true, so there is a clean window before real money moves. A1Topup also offers an IP whitelist, which narrows the blast radius but does not un-leak a credential.',
+      o: ['Rotate both before Rooter goes DRY_RUN=false; store each in the hosting secret manager; confirm the server IP is whitelisted with A1Topup', 'Rotate the A1Topup token only, since Rooter cannot spend money yet', 'Rotate both at go-live'],
+      r: 0,
+      why: 'The rotation costs minutes now and has to happen before live either way. Doing it while DRY_RUN is on means the first real-money call is made with a credential that was never pasted anywhere.',
+    },
+    {
+      id: 'Q6',
+      t: 'Which phase-1 item to take next',
+      ctx: 'With the PWA dropped, phase 1 has: the sweep hazard (SweepService sweeps on on-chain balance alone, so an uncredited deposit goes to the treasury — recorded in DEMO.md §5, never fixed), the M6 notifications backend (none exists; the web client is a hardcoded array), admin settings and dispute-resolve wiring, the merchant mocks, and then all of M7.',
+      o: ['The sweep hazard', 'The notifications backend', 'Admin settings and dispute resolve'],
+      r: 0,
+      why: 'It is the only item on the list that can lose real money, it is small and contained, and M7’s seven-day soak would otherwise run on top of a known leak.',
+    },
+  ],
+});

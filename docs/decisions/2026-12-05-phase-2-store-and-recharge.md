@@ -53,17 +53,51 @@ machinery.
 > Not yet confirmed — carried to the next round: whether the default grant is
 > `CUSTOMER` + `MERCHANT` or `CUSTOMER` only.
 
-## Still missing from the client
+## Verified against the live APIs, 2026-12-06
 
-Phase 2 cannot be specified past its shape until these arrive:
+Both contracts are now first-hand, not second-hand.
 
-- **Rooter:** base URL, the website auth header name, the `web_live_…` key, and
-  the `/docs` link. Without them the response shapes in rule 3 and rule 8 are
-  taken from the client's message, not from a call anyone made.
-- **A1Topup:** anything beyond one URL pattern and a token. No operator or
-  circle code list, no status endpoint, no balance endpoint, no failure
-  vocabulary. A recharge is irreversible once it leaves, so this is not a gap
-  to guess at.
+**Rooter** — `Rooter Gift Card Fulfillment API 2.0.0`, Railway, `mode: DRY_RUN`,
+19 products, sync fresh, **1 of 5 accounts healthy**. Auth is a single
+`x-api-secret` header; the server decides website-versus-admin by the value.
+
+| Probe | Result |
+|---|---|
+| `POST /orders` → `GET /orders/{id}` (Flipkart ₹10 voucher) | `PENDING → PROCESSING → COMPLETED` in 25s, returning `code` and `pin` |
+| `POST /orders` with a `gaming_uid` (BGMI 60 UC) | `FAILED` after 30s, `INVALID_UID` — **the UID is verified against the live game even under `DRY_RUN`** |
+| Replayed `external_order_id` + `Idempotency-Key` | `duplicate: true`, same `order_id`, no second order |
+| `POST /orders` with no secret / a wrong secret | `403 Invalid website API secret` |
+| Website secret against `/admin/*` | `403 Invalid admin API secret` |
+| `payment_verified: false` | `400`, refused |
+| `GET /catalog`, `/catalog/{id}`, `/prices`, `/health` with **no** header | **`200`** — reads are unauthenticated |
+
+Two findings change how rule 3 is implemented:
+
+1. **Stripping the cost fields is not enough.** The provider's own display
+   strings carry the cost: a Flipkart pack's `label` *and* `denomination` are
+   both `"10 ₹9.75 ₹10 -2.5%"`. The adapter must build its own label from
+   `face_value` and `customer_price`; no provider display string reaches the
+   browser. The order response repeats `rooter_payable_price`,
+   `margin_percent` and `net_profit`, so the order read path needs the same
+   treatment as the catalog.
+2. **The catalog is public.** Anyone holding the Railway URL reads the cost
+   book without a secret. Our stripping protects our surface, not their data —
+   reported to the client.
+
+**A1Topup** — `https://business.a1topup.com/recharge/` live and
+`/sandbox/` for testing, token in the query string, IP whitelist on live only.
+Six endpoints: `api`, `balance`, `status`, `complain`, `api_dispute/raise`,
+`api_dispute/status`. Operator and circle code tables are published; the status
+vocabulary is `Success | Failure | Pending`, with named failures for invalid
+token, missing parameter, invalid IP, low balance and operator down. A callback
+exists (`?txid=&status=&opid=`). **The sandbox runs from any IP and the last
+digit of the test number selects the outcome** — so the recharge adapter can be
+built and tested without spending a rupee. The documentation gap that held
+recharge back is closed.
+
+**Still needed from the client:** a real Player UID to verify the top-up leg —
+the client asked for one voucher and one top-up test before switching
+`DRY_RUN` off, and the voucher half is done.
 
 ## Security note
 
