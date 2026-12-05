@@ -1222,3 +1222,12 @@ round({
     },
   ],
 });
+
+/* Overtaken by events, 2026-12-06. Each of these four rounds was asked while
+   its slice was being built; the slice shipped and the decision is recorded in
+   that slice's plan close-out. Closed rather than answered — nobody answered
+   them, and pretending otherwise would put invented picks in the record. */
+settle('int3b-1', 'Closed 2026-12-06 — INT-3b shipped. The withdraw screens are live on v1; the fee is shown from the server row as the recommendation read. See docs/superpowers/plans/2026-11-29-int3b-withdraw.md.');
+settle('int4-1', 'Closed 2026-12-06 — INT-4 shipped. Customer orders, order detail and the state-side action matrix are live on v1; the freeze deviations were recorded in the plan as they were made. See docs/superpowers/plans/2026-12-01-int4-p2p-orders.md.');
+settle('int5-1', 'Closed 2026-12-06 — INT-5 shipped. The merchant desk, feed, accept, payees and balance run on v1; the parked and deferred-flagged items are listed in the plan. See docs/superpowers/plans/2026-12-02-int5-merchant-desk.md.');
+settle('int-merchant-dashboard-2026-12-03', 'Closed 2026-12-06 — the merchant dashboard is wired to v1 and its remaining mock tiles are recorded in docs/DEMO.md §8 and in merchant-store.ts. Superseded by the INT-5 close-out.');

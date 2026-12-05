@@ -68,6 +68,9 @@
 const ROUNDS = [];
 const round = r => ROUNDS.push(r);
 const answer = (id, a) => Object.assign(ROUNDS.find(r => r.id === id), { done:true, answers:a });
+/* Closes a round that was overtaken by events — the slice shipped, the decision
+   was recorded elsewhere. Marks it done without claiming anyone answered it. */
+const settle = (id, note) => Object.assign(ROUNDS.find(r => r.id === id), { done:true, closed:true, settled:note });
 </script>
 <script src="data.js"></script>
 <script>
@@ -75,13 +78,22 @@ const answer = (id, a) => Object.assign(ROUNDS.find(r => r.id === id), { done:tr
    The last round without answers is the open one. */
 
 const open = ROUNDS.find(r => !r.done) || { id:"none", qs:[] };
-const KEY = `grill-round-${open.id}`;   // same key as the old per-round file, so answers already given carry over
-let state = {};
-try { state = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
+/* Keyed by round, because question ids repeat: every round has a Q1. One
+   shared bucket made Q1 of one open round overwrite Q1 of the next, and a
+   per-round copy button cannot work on top of that. */
+const KEY = "grill-rounds";
+let store = {};
+try { store = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+ROUNDS.filter(r => !r.done).forEach(r => {          // carry over the old single-bucket key
+  if (store[r.id]) return;
+  try { const old = JSON.parse(localStorage.getItem(`grill-round-${r.id}`)); if (old) store[r.id] = old; } catch {}
+});
+const stateFor = r => (store[r.id] ||= {});
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch {} };
 const esc = s => s.replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
 
 function pickLine(q, pick, note) {
+  if (pick == null || q.o[pick] === undefined) return "<i>not answered</i>";
   const rec = pick === q.r ? " (recommended)" : "";
   return `→ <b>${esc(q.o[pick])}</b>${rec}${note ? " · 💬" : ""}`;
 }
@@ -89,7 +101,8 @@ function pickLine(q, pick, note) {
 function renderQ(q, round, firstOpen) {
   const ro = round.done;
   const ans = round.answers?.[q.id];
-  const s = ro ? (ans ? { pick:ans[0], note:ans[1] } : { pick:q.a, note:q.n }) : (state[q.id] ||= { pick:q.r, note:"" });
+  const s = ro ? (ans ? { pick:ans[0], note:ans[1] } : { pick:q.a, note:q.n })
+               : (stateFor(round)[q.id] ||= { pick:q.r, note:"" });
   const d = document.createElement("details");
   d.className = "q" + (ro ? " ro" : "");
   d.open = !ro && firstOpen;
@@ -102,7 +115,7 @@ function renderQ(q, round, firstOpen) {
   q.o.forEach((txt, i) => {
     const l = document.createElement("label");
     l.className = "opt" + (s.pick === i ? " sel" : "");
-    l.innerHTML = `<input type="radio" name="${q.id}" ${s.pick === i ? "checked" : ""} ${ro ? "disabled" : ""}><span>${esc(txt)}${i === q.r ? '<span class="rec">recommended</span>' : ""}</span>`;
+    l.innerHTML = `<input type="radio" name="${round.id}:${q.id}" ${s.pick === i ? "checked" : ""} ${ro ? "disabled" : ""}><span>${esc(txt)}${i === q.r ? '<span class="rec">recommended</span>' : ""}</span>`;
     if (!ro) l.querySelector("input").onchange = () => {
       s.pick = i; save();
       b.querySelectorAll("label.opt").forEach((x, j) => x.classList.toggle("sel", j === i));
@@ -139,27 +152,42 @@ function render() {
     const d = document.createElement("details");
     d.className = "round";
     d.open = !r.done;
-    d.innerHTML = `<summary>${esc(r.title)}<span class="rmeta">${r.qs.length} questions · ${r.done ? "answered" : "open"}</span></summary>`;
+    const label = r.closed ? "closed" : r.done ? "answered" : "open";
+    d.innerHTML = `<summary>${esc(r.title)}<span class="rmeta">${r.qs.length} questions · ${label}</span></summary>`;
     if (r.settled) d.insertAdjacentHTML("beforeend", `<p class="settled">${esc(r.settled)}</p>`);
-    r.qs.forEach((q, i) => d.appendChild(renderQ(q, r, i === 0)));
+    if (!r.closed) r.qs.forEach((q, i) => d.appendChild(renderQ(q, r, i === 0)));
+    if (!r.done) {
+      const cp = document.createElement("button");
+      cp.className = "next sec";
+      cp.textContent = "Copy this round";
+      cp.onclick = () => copyRound(r);
+      d.appendChild(cp);
+    }
     root.appendChild(d);
   });
 }
 
-document.getElementById("copy").onclick = async () => {
-  const out = `Round ${open.id}\n\n` + open.qs.map(q => {
-    const s = state[q.id];
+function roundText(r) {
+  const st = stateFor(r);
+  return `Round ${r.id}\n\n` + r.qs.map(q => {
+    const s = st[q.id] || { pick:q.r, note:"" };
     const tag = s.pick === q.r ? " [recommended]" : "";
     return `${q.id} ${q.t}\n  → ${q.o[s.pick]}${tag}` + (s.note.trim() ? `\n  comment: ${s.note.trim()}` : "");
   }).join("\n\n");
+}
+
+async function copyRound(r) {
+  const out = roundText(r);
   const st = document.getElementById("status");
-  try { await navigator.clipboard.writeText(out); st.textContent = "Copied. Paste it in the chat."; }
+  try { await navigator.clipboard.writeText(out); st.textContent = `Copied ${r.id}. Paste it in the chat.`; }
   catch { prompt("Copy this:", out); }
-};
+}
+
+document.getElementById("copy").onclick = () => copyRound(open);
 const all = v => document.querySelectorAll("details").forEach(d => d.open = v);
 document.getElementById("expand").onclick = () => all(true);
 document.getElementById("collapse").onclick = () => all(false);
-document.getElementById("reset").onclick = () => { state = {}; save(); render(); };
+document.getElementById("reset").onclick = () => { store[open.id] = {}; save(); render(); };
 render();
 </script>
 </body>
