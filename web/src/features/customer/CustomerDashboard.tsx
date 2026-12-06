@@ -298,12 +298,13 @@ export function CustomerDashboard() {
       ) : (
         /* ================= 3. HOME DASHBOARD (SCREENSHOT 3 EXACT LAYOUT) ================= */
         <div className="space-y-3.5 sm:space-y-4 animate-in fade-in duration-200">
-          {/* 1. Total Balance Card Matching Screenshot 3 ($0.00, Green Deposit, Dark Forest Sell Crypto) */}
+          {/* 1. Total Balance Card (Deposit → at top right, Buy ↓ & Sell Crypto ↑ below) */}
           <TotalAssetsCard
             totalUsdt={totalUsdt}
             inrEstimate={inrEstimate}
             usdtInrRate={usdtInrRate}
             onOpenDeposit={() => setIsDepositOpen(true)}
+            onOpenBuy={() => navigate('/customer/buy')}
             onOpenSell={() => navigate('/customer/sell')}
           />
 
@@ -332,23 +333,23 @@ export function CustomerDashboard() {
           />
 
           {/* 6. Instant UPI & QR Scanner Floating Banner */}
-          <div className="rounded-[24px] bg-gradient-to-r from-amber-400/10 via-yellow-400/10 to-orange-400/10 border border-amber-400/25 p-3.5 sm:p-4 flex items-center justify-between gap-3 shadow-xs">
-            <div className="flex items-center gap-3 min-w-0 flex-1">
-              <div className="w-10 h-10 rounded-2xl bg-[#f7a83b] text-slate-950 flex items-center justify-center shadow-md shadow-amber-400/20 shrink-0">
-                <QrCode className="w-5 h-5" />
+          <div className="rounded-[24px] bg-gradient-to-r from-amber-400/10 via-yellow-400/10 to-orange-400/10 border border-amber-400/25 p-3 min-[380px]:p-3.5 sm:p-4 flex items-center justify-between gap-2.5 min-[380px]:gap-3 shadow-xs">
+            <div className="flex items-center gap-2.5 min-[380px]:gap-3 min-w-0 flex-1">
+              <div className="w-9 h-9 min-[380px]:w-10 min-[380px]:h-10 rounded-2xl bg-[#f7a83b] text-slate-950 flex items-center justify-center shadow-md shadow-amber-400/20 shrink-0">
+                <QrCode className="w-4.5 h-4.5 min-[380px]:w-5 min-[380px]:h-5" />
               </div>
               <div className="min-w-0 flex-1">
-                <span className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white block leading-snug">
+                <span className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white block leading-snug truncate">
                   Instant UPI & QR Settlements
                 </span>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 block leading-tight mt-0.5">
+                <span className="text-[10.5px] min-[380px]:text-[11px] text-slate-500 dark:text-slate-400 block leading-tight mt-0.5 line-clamp-2">
                   Scan any merchant QR code to pay with USDT at zero fee
                 </span>
               </div>
             </div>
             <Link
               to="/customer/pay/scan"
-              className="shrink-0 px-4 py-2 rounded-full text-xs font-black bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 transition-all shadow-xs active:scale-95 cursor-pointer"
+              className="shrink-0 px-3.5 min-[380px]:px-4 py-2 rounded-full text-[11px] min-[380px]:text-xs font-black bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 transition-all shadow-xs active:scale-95 cursor-pointer whitespace-nowrap"
             >
               Scan QR
             </Link>

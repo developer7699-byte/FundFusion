@@ -122,12 +122,12 @@ export function PromotionalCampaignBanner({
         <div className="relative z-10 space-y-3">
           {/* 1. Header Bar: Badge, Pill & Quick Switcher Arrows */}
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="inline-flex items-center gap-1 text-[10px] font-black tracking-wider uppercase px-2.5 py-0.5 rounded-full bg-[#f7a83b] text-slate-950 shadow-2xs">
-                <Sparkles className="w-3 h-3 shrink-0" />
+            <div className="flex items-center gap-1.5 flex-wrap min-w-0 flex-1">
+              <span className="inline-flex items-center gap-1 text-[9px] min-[380px]:text-[10px] font-black tracking-wider uppercase px-2 min-[380px]:px-2.5 py-0.5 rounded-full bg-[#f7a83b] text-slate-950 shadow-2xs whitespace-nowrap">
+                <Sparkles className="w-2.5 h-2.5 min-[380px]:w-3 min-[380px]:h-3 shrink-0" />
                 <span>{cur.badge}</span>
               </span>
-              <span className="text-[10px] font-mono font-bold text-amber-800 dark:text-amber-300 bg-amber-400/20 px-2 py-0.5 rounded-full border border-amber-400/25">
+              <span className="text-[9px] min-[380px]:text-[10px] font-mono font-bold text-amber-800 dark:text-amber-300 bg-amber-400/20 px-2 py-0.5 rounded-full border border-amber-400/25 whitespace-nowrap">
                 {cur.pill}
               </span>
             </div>
@@ -154,25 +154,25 @@ export function PromotionalCampaignBanner({
           </div>
 
           {/* 2. Main Content & 3D Visual Floating Badge Grid */}
-          <div className="flex items-center justify-between gap-3">
-            <div className="space-y-1.5 flex-1 min-w-0">
-              <h4 className="text-sm sm:text-base font-black text-slate-950 dark:text-white tracking-tight leading-snug">
+          <div className="flex items-center justify-between gap-2.5 min-[380px]:gap-3">
+            <div className="space-y-1 min-[380px]:space-y-1.5 flex-1 min-w-0">
+              <h4 className="text-[13px] min-[380px]:text-sm sm:text-base font-black text-slate-950 dark:text-white tracking-tight leading-snug">
                 {cur.title}
               </h4>
-              <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">
+              <p className="text-[10.5px] min-[380px]:text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">
                 {cur.description}
               </p>
             </div>
 
             {/* Eye-Catching Floating Reward Badge on Right */}
-            <div className="shrink-0 flex flex-col items-center justify-center w-16 h-16 sm:w-18 sm:h-18 rounded-2xl bg-gradient-to-tr from-amber-400/20 via-yellow-400/30 to-amber-300/20 border border-amber-400/40 shadow-xs relative p-1.5 text-center">
-              <div className="w-6 h-6 rounded-full bg-[#f7a83b] text-slate-950 flex items-center justify-center mb-0.5 shadow-2xs">
-                <FloatingIcon className="w-3.5 h-3.5 stroke-[2.5]" />
+            <div className="shrink-0 flex flex-col items-center justify-center w-14 h-14 min-[380px]:w-16 min-[380px]:h-16 sm:w-18 sm:h-18 rounded-2xl bg-gradient-to-tr from-amber-400/20 via-yellow-400/30 to-amber-300/20 border border-amber-400/40 shadow-xs relative p-1.5 text-center">
+              <div className="w-5 h-5 min-[380px]:w-6 min-[380px]:h-6 rounded-full bg-[#f7a83b] text-slate-950 flex items-center justify-center mb-0.5 shadow-2xs">
+                <FloatingIcon className="w-3 h-3 min-[380px]:w-3.5 min-[380px]:h-3.5 stroke-[2.5]" />
               </div>
-              <span className="text-[11px] font-black text-slate-950 dark:text-white font-mono leading-none block">
+              <span className="text-[10px] min-[380px]:text-[11px] font-black text-slate-950 dark:text-white font-mono leading-none block">
                 {cur.floatingBadge.value}
               </span>
-              <span className="text-[8px] font-bold text-amber-800 dark:text-amber-300 leading-none mt-0.5 block truncate max-w-full">
+              <span className="text-[7.5px] min-[380px]:text-[8px] font-bold text-amber-800 dark:text-amber-300 leading-none mt-0.5 block truncate max-w-full">
                 {cur.floatingBadge.label}
               </span>
             </div>
@@ -183,7 +183,7 @@ export function PromotionalCampaignBanner({
             {cur.stats.map((s) => (
               <span
                 key={s}
-                className="text-[9px] font-bold text-slate-600 dark:text-slate-300 bg-white/80 dark:bg-slate-800/80 px-2 py-0.5 rounded-lg border border-slate-200/50 dark:border-slate-700/50 shrink-0 shadow-2xs"
+                className="text-[9px] font-bold text-slate-600 dark:text-slate-300 bg-white/80 dark:bg-slate-800/80 px-2 py-0.5 rounded-lg border border-slate-200/50 dark:border-slate-700/50 shrink-0 shadow-2xs whitespace-nowrap"
               >
                 {s}
               </span>
@@ -191,23 +191,23 @@ export function PromotionalCampaignBanner({
           </div>
 
           {/* 4. CTA Button & Pagination Dots */}
-          <div className="flex items-center justify-between pt-1">
+          <div className="flex items-center justify-between gap-2 pt-1">
             {cur.action ? (
               <button
                 type="button"
                 onClick={cur.action}
-                className="px-4 py-2 rounded-xl bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-sm shadow-amber-400/30 active:scale-95 transition-all cursor-pointer hover:shadow-md"
+                className="px-3.5 min-[380px]:px-4 py-2 rounded-xl bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-[11px] min-[380px]:text-xs flex items-center gap-1.5 shadow-sm shadow-amber-400/30 active:scale-95 transition-all cursor-pointer hover:shadow-md whitespace-nowrap"
               >
                 <span>{cur.cta}</span>
-                <ArrowRight className="w-3.5 h-3.5 stroke-[2.5]" />
+                <ArrowRight className="w-3.5 h-3.5 stroke-[2.5] shrink-0" />
               </button>
             ) : (
               <Link
                 to={cur.link}
-                className="px-4 py-2 rounded-xl bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-sm shadow-amber-400/30 active:scale-95 transition-all cursor-pointer hover:shadow-md"
+                className="px-3.5 min-[380px]:px-4 py-2 rounded-xl bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-[11px] min-[380px]:text-xs flex items-center gap-1.5 shadow-sm shadow-amber-400/30 active:scale-95 transition-all cursor-pointer hover:shadow-md whitespace-nowrap"
               >
                 <span>{cur.cta}</span>
-                <ArrowRight className="w-3.5 h-3.5 stroke-[2.5]" />
+                <ArrowRight className="w-3.5 h-3.5 stroke-[2.5] shrink-0" />
               </Link>
             )}
 

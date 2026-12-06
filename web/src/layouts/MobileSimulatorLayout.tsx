@@ -360,17 +360,17 @@ export function MobileSimulatorLayout({
           !location.pathname.includes('/gift-cards') && (
             !isMerchant ? (
               /* CUSTOMER HEADER MATCHING REFERENCE SCREENSHOT 3 EXACTLY */
-              <header className="bg-white/95 dark:bg-[#0b1020]/95 backdrop-blur-md px-3 sm:px-4 pt-3.5 sm:pt-4 pb-2.5 flex items-center justify-between gap-2.5 border-b border-slate-100 dark:border-slate-800/80 z-20 shrink-0 sticky top-0 transition-colors">
-                {/* 1. Purple Gradient Profile Avatar Circle */}
+              <header className="bg-white/95 dark:bg-[#0b1020]/95 backdrop-blur-md px-2.5 min-[380px]:px-3 sm:px-4 pt-3 min-[380px]:pt-3.5 sm:pt-4 pb-2.5 flex items-center justify-between gap-2 min-[380px]:gap-2.5 border-b border-slate-100 dark:border-slate-800/80 z-20 shrink-0 sticky top-0 transition-colors">
+                {/* 1. Orange Profile Avatar Circle */}
                 <NavLink
                   to="/customer/profile"
                   title="My Profile"
                   className="relative group shrink-0 cursor-pointer"
                   aria-label="View user profile"
                 >
-                  <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-amber-400 via-amber-300 to-yellow-300 p-0.5 shadow-xs transition-transform group-hover:scale-105 active:scale-95 flex items-center justify-center">
+                  <div className="w-8 h-8 min-[380px]:w-9 min-[380px]:h-9 rounded-full bg-gradient-to-tr from-amber-400 via-amber-300 to-yellow-300 p-0.5 shadow-xs transition-transform group-hover:scale-105 active:scale-95 flex items-center justify-center">
                     <div className="w-full h-full rounded-full bg-gradient-to-tr from-[#f7a83b] to-amber-400 flex items-center justify-center text-slate-950 font-black">
-                      <User className="w-4.5 h-4.5 text-slate-950" />
+                      <User className="w-4 h-4 min-[380px]:w-4.5 min-[380px]:h-4.5 text-slate-950" />
                     </div>
                   </div>
                 </NavLink>
@@ -381,7 +381,7 @@ export function MobileSimulatorLayout({
                     type="button"
                     onClick={() => setIsSearchModalOpen(true)}
                     className={cn(
-                      'w-full flex items-center gap-2 px-3.5 py-1.5 sm:py-2 rounded-full text-left transition-all duration-200 cursor-pointer shadow-xs',
+                      'w-full flex items-center gap-1.5 min-[380px]:gap-2 px-2.5 min-[380px]:px-3.5 py-1.5 sm:py-2 rounded-full text-left transition-all duration-200 cursor-pointer shadow-xs',
                       'bg-slate-100/90 dark:bg-slate-800/70 border border-slate-200/60 dark:border-slate-700/60',
                       'hover:bg-slate-200/70 dark:hover:bg-slate-800',
                       'text-slate-500 dark:text-slate-400'
@@ -389,7 +389,7 @@ export function MobileSimulatorLayout({
                     aria-label="Search Gift Vouchers, Bills and Services"
                   >
                     <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400 shrink-0" />
-                    <span className="text-xs sm:text-sm font-medium tracking-tight truncate">
+                    <span className="text-[11.5px] min-[380px]:text-xs sm:text-sm font-medium tracking-tight truncate">
                       {t('header.search')}
                     </span>
                   </button>
@@ -539,7 +539,7 @@ export function MobileSimulatorLayout({
           !location.pathname.includes('/sell') &&
           !location.pathname.includes('/pay/scan') &&
           !location.pathname.includes('/deposit') && (
-            <div className="bg-white/95 dark:bg-[#0c1122]/95 backdrop-blur-xl border-t border-slate-100 dark:border-slate-800/90 px-3 py-2 grid grid-cols-5 items-center justify-items-center z-30 shrink-0 relative w-full shadow-lg">
+            <div className="bg-white/95 dark:bg-[#0c1122]/95 backdrop-blur-xl border-t border-slate-100 dark:border-slate-800/90 px-1.5 min-[380px]:px-3 py-2 grid grid-cols-5 items-center justify-items-center z-30 shrink-0 relative w-full shadow-lg">
               {bottomNav.map((item) => {
                 const isNavActive =
                   item.to.includes('?')
@@ -554,8 +554,8 @@ export function MobileSimulatorLayout({
                       className="-mt-7 flex flex-col items-center group cursor-pointer z-40"
                       title={isMerchant ? 'Available Orders' : 'Scan & Pay'}
                     >
-                      <div className="w-14 h-14 rounded-full bg-[#f7a83b] text-slate-950 flex items-center justify-center shadow-xl shadow-amber-400/35 border-[3.5px] border-white dark:border-[#0c1122] group-hover:scale-105 active:scale-95 transition-all duration-200">
-                        <item.icon className="w-6 h-6 stroke-[2.4] text-slate-950" />
+                      <div className="w-12 h-12 min-[380px]:w-14 min-[380px]:h-14 rounded-full bg-[#f7a83b] text-slate-950 flex items-center justify-center shadow-xl shadow-amber-400/35 border-[3.5px] border-white dark:border-[#0c1122] group-hover:scale-105 active:scale-95 transition-all duration-200">
+                        <item.icon className="w-5 h-5 min-[380px]:w-6 min-[380px]:h-6 stroke-[2.4] text-slate-950" />
                       </div>
                     </NavLink>
                   )
@@ -566,14 +566,14 @@ export function MobileSimulatorLayout({
                     key={item.to}
                     to={item.to}
                     className={cn(
-                      'flex flex-col items-center gap-0.5 py-1 px-2 rounded-xl text-[10px] font-bold transition-all duration-200 relative select-none',
+                      'flex flex-col items-center gap-0.5 py-1 px-1 min-[380px]:px-2 rounded-xl text-[9px] min-[380px]:text-[10px] font-bold transition-all duration-200 relative select-none whitespace-nowrap max-w-full',
                       isNavActive
                         ? 'text-[#f7a83b] dark:text-[#f7a83b] font-black scale-105'
                         : 'text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
                     )}
                   >
-                    <item.icon className={cn('w-5 h-5', isNavActive && 'stroke-[2.5px] text-[#f7a83b] dark:text-[#f7a83b]')} />
-                    <span className="tracking-tight">{item.label}</span>
+                    <item.icon className={cn('w-4.5 h-4.5 min-[380px]:w-5 min-[380px]:h-5', isNavActive && 'stroke-[2.5px] text-[#f7a83b] dark:text-[#f7a83b]')} />
+                    <span className="tracking-tight truncate max-w-full">{item.label}</span>
                     {isNavActive && (
                       <span className="w-1.5 h-1.5 rounded-full bg-[#f7a83b] absolute -bottom-0.5 shadow-2xs" />
                     )}
