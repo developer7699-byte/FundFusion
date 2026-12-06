@@ -40,6 +40,58 @@ It does **not** fund wallets. Deposit test USDT from MetaMask to the address
 on `/customer/wallet/deposit`, or run `npm run demo:seed --workspace api`,
 which funds both trading accounts.
 
+### 0.1 Money in, from an outside wallet
+
+The realistic test: the deposit arrives from a wallet the platform does not
+control, and the only thing that credits it is the watcher.
+
+BSC testnet has no official Tether, so the asset is this project's own
+BEP-20 — `0x15511d371397aBB0348d8a21E6010DEb3a41F6AB`, symbol `USDT`, 18
+decimals, documented in [`api/src/chain/test-token.md`](../api/src/chain/test-token.md).
+Its whole supply sits in the gas wallet, which is the faucet. **Nothing is
+ever sent to the contract address** — tokens sent there stay there.
+
+1. **Add the token to MetaMask.** Network: BSC testnet (chain 97). Import
+   tokens → Custom token → paste the contract address. Symbol and decimals
+   fill themselves in.
+
+2. **Give your MetaMask account something to send.** It starts with neither
+   the token nor the gas to move it:
+
+   ```bash
+   cd api
+   node --env-file=.env scripts/manual-fund.mjs 0x<yourMetaMaskAddress> 300
+   node --env-file=.env scripts/manual-fund.mjs 0x<yourMetaMaskAddress> 0.02 --bnb
+   ```
+
+   Run it with no arguments first — it prints the faucet's balances and sends
+   nothing.
+
+3. **Derive the deposit address.** Sign in as the customer and open
+   `/customer/wallet/deposit`. The address appears on that first visit and is
+   the account's forever. Do the same on `/merchant/wallet` for the merchant.
+
+4. **Send from MetaMask** to that address. Any amount; 150 makes the later
+   arithmetic easy to read.
+
+5. **Watch it credit.** Nothing happens for about 45 seconds: the watcher
+   polls every 5 s and waits 15 confirmations. Then the balance appears in
+   **Available**.
+
+**What it proves:** no screen, route or admin action credits a balance. The
+money arrived on chain from a wallet nobody here controls, and a journal —
+not a column — is what made it spendable.
+
+**If it never credits,** in this order: `JOBS_ENABLED=true` in `api/.env`
+(deposits are never credited without it); the API log for
+`Scheduled job "deposits" failed`, which means the RPC endpoint; and that you
+sent to the derived address rather than to the token contract.
+
+For accounts you do not want to fund by hand, the same money arrives with
+`npm run fund:accounts --workspace api -- <email> 150`, which sends from the
+faucet to that account's own derived address. It credits the same way,
+through the watcher, because there is no other way.
+
 ---
 
 ## 1. Arbitration on the engine (INT-7)
