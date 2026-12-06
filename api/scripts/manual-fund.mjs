@@ -3,8 +3,13 @@
 //
 //   Dry check (derive gas wallet, show balances):
 //     node --env-file=.env scripts/manual-fund.mjs
-//   Fund an address:
+//   Fund an address with test USDT:
 //     node --env-file=.env scripts/manual-fund.mjs 0x<depositAddress> 50
+//   Fund an address with testnet BNB, so it can pay its own gas:
+//     node --env-file=.env scripts/manual-fund.mjs 0x<address> 0.02 --bnb
+//
+// The --bnb mode exists for testing a deposit from an outside wallet: a
+// MetaMask account holding the token still cannot send it without gas.
 //
 // Throwaway dev utility; not part of the app.
 import {
@@ -12,6 +17,7 @@ import {
   createWalletClient,
   http,
   parseAbiItem,
+  parseEther,
   parseUnits,
   formatUnits,
   formatEther,
@@ -20,7 +26,9 @@ import {
 import { mnemonicToAccount } from 'viem/accounts'
 import { bscTestnet } from 'viem/chains'
 
-const [rawTo, amount = '50'] = process.argv.slice(2)
+const args = process.argv.slice(2)
+const sendBnb = args.includes('--bnb')
+const [rawTo, amount = sendBnb ? '0.02' : '50'] = args.filter((a) => a !== '--bnb')
 // EVM addresses are case-insensitive; lowercase it so a non-EIP-55-checksummed
 // copy from the UI still validates and sends.
 const to = rawTo ? rawTo.toLowerCase() : rawTo
@@ -55,18 +63,30 @@ if (!to) {
 if (!isAddress(to)) throw new Error(`Not an address: ${to}`)
 
 const wallet = createWalletClient({ account, chain: bscTestnet, transport: http(rpc) })
-console.log(`\nSending ${amount} test USDT → ${to} ...`)
-const hash = await wallet.writeContract({
-  account,
-  chain: bscTestnet,
-  address: usdt,
-  abi: [TRANSFER],
-  functionName: 'transfer',
-  args: [to, parseUnits(amount, 18)],
-})
+console.log(`\nSending ${amount} ${sendBnb ? 'BNB' : 'test USDT'} → ${to} ...`)
+const hash = sendBnb
+  ? await wallet.sendTransaction({
+      account,
+      chain: bscTestnet,
+      to,
+      value: parseEther(amount),
+    })
+  : await wallet.writeContract({
+      account,
+      chain: bscTestnet,
+      address: usdt,
+      abi: [TRANSFER],
+      functionName: 'transfer',
+      args: [to, parseUnits(amount, 18)],
+    })
 console.log('tx hash    :', hash)
 console.log('waiting for the transaction receipt (mined)...')
 const receipt = await pub.waitForTransactionReceipt({ hash })
 console.log('mined in block:', receipt.blockNumber, '· status:', receipt.status)
-console.log('\nNow the deposit watcher (every 5s) waits 15 confirmations (~45s)')
-console.log('before crediting the ledger. Refresh the wallet screen after that.')
+if (sendBnb) {
+  console.log('\nThat address can now pay its own gas. Nothing is credited by')
+  console.log('this: BNB is not the asset the ledger holds.')
+} else {
+  console.log('\nNow the deposit watcher (every 5s) waits 15 confirmations (~45s)')
+  console.log('before crediting the ledger. Refresh the wallet screen after that.')
+}
