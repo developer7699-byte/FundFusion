@@ -44,7 +44,7 @@ export function TotalAssetsCard({
             {/* Large Responsive Balance Display */}
             <div className="flex items-baseline gap-2 min-w-0">
               <span className="text-[26px] min-[380px]:text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white font-mono tabular-nums leading-tight truncate">
-                {isVisible ? `$${rawBalance.toFixed(2)}` : '$••••••'}
+                {isVisible ? `$${totalUsdt}` : '$••••••'}
               </span>
             </div>
           </div>
