@@ -1,5 +1,8 @@
 import { useState } from 'react'
-import { X, Copy, Check, QrCode, ShieldCheck, ArrowDownLeft, Zap } from 'lucide-react'
+import { X, Copy, Check, ShieldCheck, ArrowDownLeft } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { QRCodeSVG } from 'qrcode.react'
+import { fetchAddress } from '../wallet-adapter'
 
 interface DepositModalProps {
   isOpen: boolean
@@ -7,15 +10,34 @@ interface DepositModalProps {
   onDepositSuccess?: (amount: number) => void
 }
 
+/**
+ * The deposit address, from the engine.
+ *
+ * This modal used to render a hardcoded BEP-20 address with a copy button
+ * and a decorative QR beside it. Nobody holds the key to that address, so
+ * every deposit made from this screen was lost — on mainnet that is customer
+ * money, permanently. The address now comes from `GET /wallet/address`, which
+ * is the account's own derived address and the only one the deposit watcher
+ * scans, and the QR encodes that same string rather than a drawing of one.
+ *
+ * When the read has not answered, or refuses, the screen shows **no address
+ * at all**. A placeholder on a deposit screen is not a loading state.
+ */
 export function DepositModal({ isOpen, onClose }: DepositModalProps) {
+  const [copied, setCopied] = useState(false)
+  const addr = useQuery({
+    queryKey: ['address'],
+    queryFn: () => fetchAddress(),
+    enabled: isOpen,
+    retry: false,
+  })
+  const address = addr.data?.address ?? null
+
   if (!isOpen) return null
 
-  // Exclusively BEP20 (BNB Smart Chain) as requested
-  const bep20Address = '0x71C9484920492850294829482948294829482948'
-  const [copied, setCopied] = useState(false)
-
   const handleCopy = () => {
-    navigator.clipboard?.writeText(bep20Address)
+    if (!address) return
+    navigator.clipboard?.writeText(address)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
@@ -75,25 +97,13 @@ export function DepositModal({ isOpen, onClose }: DepositModalProps) {
           {/* QR Code Container */}
           <div className="flex flex-col items-center justify-center p-3.5 bg-slate-50 dark:bg-slate-800/30 rounded-2xl border border-slate-100 dark:border-slate-800/80">
             <div className="w-34 h-34 bg-white p-2.5 rounded-2xl shadow-sm flex items-center justify-center border border-slate-200/80">
-              {/* Simulated BEP20 QR Code SVG */}
-              <svg viewBox="0 0 100 100" className="w-full h-full text-slate-900" fill="currentColor">
-                <rect x="5" y="5" width="28" height="28" rx="4" />
-                <rect x="9" y="9" width="20" height="20" fill="white" rx="2" />
-                <rect x="13" y="13" width="12" height="12" rx="2" />
-                <rect x="67" y="5" width="28" height="28" rx="4" />
-                <rect x="71" y="9" width="20" height="20" fill="white" rx="2" />
-                <rect x="75" y="13" width="12" height="12" rx="2" />
-                <rect x="5" y="67" width="28" height="28" rx="4" />
-                <rect x="9" y="71" width="20" height="20" fill="white" rx="2" />
-                <rect x="13" y="75" width="12" height="12" rx="2" />
-                <circle cx="50" cy="50" r="10" fill="#f7a83b" />
-                <rect x="42" y="10" width="8" height="16" />
-                <rect x="42" y="74" width="8" height="16" />
-                <rect x="10" y="42" width="16" height="8" />
-                <rect x="74" y="42" width="16" height="8" />
-                <rect x="66" y="66" width="10" height="10" />
-                <rect x="80" y="80" width="10" height="10" />
-              </svg>
+              {address ? (
+                <QRCodeSVG value={address} size={120} level="M" />
+              ) : (
+                <span className="text-[10px] text-slate-400 font-bold text-center px-2">
+                  {addr.isError ? 'No address to show' : 'Loading your address…'}
+                </span>
+              )}
             </div>
             <p className="text-[11px] text-slate-500 font-bold mt-2 flex items-center gap-1">
               <span>Scan to deposit USDT (BEP20)</span>
@@ -108,16 +118,21 @@ export function DepositModal({ isOpen, onClose }: DepositModalProps) {
             </div>
             <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
               <span className="text-xs font-mono font-bold text-slate-800 dark:text-slate-200 truncate pr-2 select-all">
-                {bep20Address}
+                {address ??
+                  (addr.isError
+                    ? 'Could not load your deposit address'
+                    : 'Loading…')}
               </span>
-              <button
-                type="button"
-                onClick={handleCopy}
-                className="shrink-0 p-1.5 rounded-lg bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:text-amber-500 shadow-xs transition-colors flex items-center gap-1 text-[11px] font-bold cursor-pointer active:scale-95"
-              >
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copied ? 'Copied!' : 'Copy'}</span>
-              </button>
+              {address && (
+                <button
+                  type="button"
+                  onClick={handleCopy}
+                  className="shrink-0 p-1.5 rounded-lg bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:text-amber-500 shadow-xs transition-colors flex items-center gap-1 text-[11px] font-bold cursor-pointer active:scale-95"
+                >
+                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copied ? 'Copied!' : 'Copy'}</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -125,7 +140,7 @@ export function DepositModal({ isOpen, onClose }: DepositModalProps) {
           <div className="p-3 rounded-2xl bg-amber-400/10 border border-amber-400/20 flex items-start gap-2.5 text-[11px] text-slate-600 dark:text-slate-300">
             <ShieldCheck className="w-4 h-4 text-[#f7a83b] shrink-0 mt-0.5 stroke-[2.2]" />
             <p className="leading-snug">
-              Deposit strictly <strong>USDT via BNB Smart Chain (BEP20)</strong>. Any other asset sent to this address may be permanently lost.
+              Deposit strictly <strong>USDT via BNB Smart Chain (BEP20)</strong>. Any other asset sent to this address may be permanently lost. It credits after 15 confirmations.
             </p>
           </div>
         </div>
