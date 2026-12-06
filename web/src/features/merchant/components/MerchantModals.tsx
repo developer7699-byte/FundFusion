@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { QRCodeSVG } from 'qrcode.react'
+import { fetchAddress } from '@/features/customer/wallet-adapter'
 import {
   X,
   CheckCircle2,
@@ -25,35 +28,35 @@ import type { FeedOrder } from '../merchant-orders-adapter'
 /* =========================================================================
    1. DEPOSIT LIQUIDITY MODAL
    ========================================================================= */
+/**
+ * Where a desk tops up its liquidity, from the engine.
+ *
+ * It used to offer three networks and a hardcoded address for each, plus a
+ * button that wrote a balance into localStorage and toasted a successful
+ * deposit. None of those addresses belong to anyone here, so a desk
+ * following this screen lost whatever it sent. The address is now the
+ * account's own derived one, the only network offered is the one the watcher
+ * scans, and the simulated top-up is gone: a deposit is credited by the
+ * watcher at 15 confirmations or not at all.
+ */
 export function DepositLiquidityModal({
   isOpen,
   onClose,
-  onSuccess,
 }: {
   isOpen: boolean
   onClose: () => void
-  onSuccess: (msg: string) => void
+  onSuccess?: (msg: string) => void
 }) {
-  const { depositLiquidity } = useMerchantStore()
-  const [network, setNetwork] = useState<'TRC20' | 'ERC20' | 'BEP20'>('TRC20')
-  const [amount, setAmount] = useState('500')
   const [copied, setCopied] = useState(false)
+  const addr = useQuery({
+    queryKey: ['address'],
+    queryFn: () => fetchAddress(),
+    enabled: isOpen,
+    retry: false,
+  })
+  const address = addr.data?.address ?? null
 
   if (!isOpen) return null
-
-  const addresses = {
-    TRC20: 'TNxK9q8vP3L2y1M0z5A4B7c8D6e9F0G1H2',
-    ERC20: '0x71C2B5f8A19042b9c73e04a9F68B18e54728d1A3',
-    BEP20: '0x3a8F58e990b7218698B1a20D980c6517aEf51610',
-  }
-
-  const handleDeposit = () => {
-    const val = parseFloat(amount)
-    if (!val || val <= 0) return
-    depositLiquidity(val, network)
-    onSuccess(`Successfully deposited +${val.toFixed(2)} USDT (${network}) into liquidity vault!`)
-    onClose()
-  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/65 backdrop-blur-sm animate-in fade-in duration-200">
@@ -78,84 +81,47 @@ export function DepositLiquidityModal({
         </div>
 
         <div className="p-4 sm:p-5 overflow-y-auto space-y-3.5 text-xs">
-          {/* Network Selector Tabs */}
-          <div className="flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 gap-1">
-            {(['TRC20', 'ERC20', 'BEP20'] as const).map((net) => (
-              <button
-                key={net}
-                type="button"
-                onClick={() => setNetwork(net)}
-                className={cn(
-                  'flex-1 py-1.5 rounded-lg font-bold text-xs transition-all cursor-pointer',
-                  network === net
-                    ? 'bg-white dark:bg-[#1e293b] text-emerald-600 dark:text-emerald-400 shadow-xs'
-                    : 'text-slate-500 hover:text-slate-800'
-                )}
-              >
-                {net}
-              </button>
-            ))}
+          <div className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-center font-bold text-slate-600 dark:text-slate-300">
+            BNB Smart Chain (BEP-20) — the only network the engine watches
           </div>
 
           {/* QR Code Container */}
           <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-center space-y-2">
             <div className="w-28 h-28 bg-white p-2 rounded-xl shadow-inner mx-auto flex items-center justify-center border">
-              <QrCode className="w-24 h-24 text-slate-900" />
+              {address ? (
+                <QRCodeSVG value={address} size={96} level="M" />
+              ) : (
+                <span className="text-[10px] text-slate-400 font-bold px-2">
+                  {addr.isError ? 'No address to show' : 'Loading…'}
+                </span>
+              )}
             </div>
             <p className="text-[11px] text-slate-500 font-mono break-all px-2">
-              {addresses[network]}
+              {address ??
+                (addr.isError ? 'Could not load your deposit address' : 'Loading…')}
             </p>
-            <button
-              type="button"
-              onClick={() => {
-                navigator.clipboard?.writeText(addresses[network])
-                setCopied(true)
-                setTimeout(() => setCopied(false), 2000)
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-[10px] cursor-pointer"
-            >
-              {copied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
-              <span>{copied ? 'Copied!' : 'Copy Deposit Address'}</span>
-            </button>
+            {address && (
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(address)
+                  setCopied(true)
+                  setTimeout(() => setCopied(false), 2000)
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-[10px] cursor-pointer"
+              >
+                {copied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                <span>{copied ? 'Copied!' : 'Copy Deposit Address'}</span>
+              </button>
+            )}
           </div>
 
-          {/* Simulated Amount Input */}
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
-              Simulated Top-up Amount (USDT)
-            </label>
-            <div className="relative">
-              <input
-                type="number"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder="500"
-                className="w-full pl-8 pr-14 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono font-bold text-sm text-slate-900 dark:text-white"
-              />
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₮</span>
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">USDT</span>
-            </div>
-            <div className="flex gap-2 pt-1">
-              {[250, 500, 1000, 2500].map((quick) => (
-                <button
-                  key={quick}
-                  type="button"
-                  onClick={() => setAmount(String(quick))}
-                  className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-200 cursor-pointer"
-                >
-                  +{quick}
-                </button>
-              ))}
-            </div>
-          </div>
+          <p className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+            Send USDT to this address from any wallet. The deposit watcher
+            credits it after 15 confirmations — there is no button here that
+            adds a balance, because a balance is derived from the ledger.
+          </p>
 
-          <button
-            type="button"
-            onClick={handleDeposit}
-            className="w-full py-3 rounded-2xl bg-[#22c55e] hover:bg-[#16a34a] text-white font-black text-xs shadow-md shadow-emerald-500/20 active:scale-95 transition-all cursor-pointer"
-          >
-            Confirm Simulated Deposit
-          </button>
         </div>
       </div>
     </div>
