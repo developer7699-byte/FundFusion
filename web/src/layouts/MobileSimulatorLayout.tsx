@@ -441,15 +441,15 @@ export function MobileSimulatorLayout({
             ) : (
               /* MERCHANT DESK HEADER */
               <header className="bg-white/95 dark:bg-[#0b1020]/95 backdrop-blur-md px-3 sm:px-4 pt-3.5 sm:pt-4 pb-2.5 flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800/80 z-20 shrink-0 sticky top-0 transition-colors">
-                {/* 1. Green / Emerald Gradient Store Avatar Circle */}
+                {/* 1. Honey-Orange Gradient Store Avatar Circle */}
                 <NavLink
                   to="/merchant/profile"
                   title="Merchant Desk Profile"
                   className="relative group shrink-0 cursor-pointer"
                   aria-label="View merchant profile"
                 >
-                  <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-emerald-600 via-teal-600 to-cyan-500 p-0.5 shadow-xs transition-transform group-hover:scale-105 active:scale-95 flex items-center justify-center">
-                    <div className="w-full h-full rounded-full bg-gradient-to-tr from-emerald-500 to-teal-700 flex items-center justify-center text-white">
+                  <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-[#f7a83b] via-amber-400 to-yellow-300 p-0.5 shadow-xs transition-transform group-hover:scale-105 active:scale-95 flex items-center justify-center">
+                    <div className="w-full h-full rounded-full bg-gradient-to-tr from-[#f59e26] to-[#f7a83b] flex items-center justify-center text-slate-950">
                       <Store className="w-4.5 h-4.5" />
                     </div>
                   </div>
@@ -457,12 +457,12 @@ export function MobileSimulatorLayout({
 
                 {/* 2. Middle Desk Status Pill */}
                 <div className="flex-1 min-w-0 flex items-center justify-center">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/25">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                    <span className="font-black text-xs text-slate-800 dark:text-slate-200 tracking-tight truncate">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f7a83b]/15 dark:bg-[#f7a83b]/15 border border-[#f7a83b]/35">
+                    <span className="w-2 h-2 rounded-full bg-[#f7a83b] animate-pulse shrink-0" />
+                    <span className="font-black text-xs text-slate-800 dark:text-slate-100 tracking-tight truncate">
                       {t('merchantHeader.desk')}
                     </span>
-                    <span className="text-[9px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 px-1.5 py-0.2 rounded-full">
+                    <span className="text-[9px] font-bold text-amber-800 dark:text-[#f7a83b] bg-[#f7a83b]/20 px-1.5 py-0.2 rounded-full">
                       {t('merchantHeader.live')}
                     </span>
                   </div>

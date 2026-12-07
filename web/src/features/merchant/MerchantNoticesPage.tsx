@@ -60,7 +60,7 @@ export function MerchantNotices() {
           className={cn(
             'text-xs font-bold flex items-center gap-1 transition-all',
             unreadNoticesCount > 0
-              ? 'text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer'
+              ? 'text-amber-700 dark:text-[#f7a83b] hover:underline cursor-pointer'
               : 'text-slate-400 dark:text-slate-500 cursor-default opacity-80'
           )}
         >
@@ -78,14 +78,14 @@ export function MerchantNotices() {
             className={cn(
               'p-4 rounded-3xl border transition-all space-y-2 shadow-2xs',
               n.unread
-                ? 'bg-white dark:bg-[#111827] border-emerald-500/40 shadow-xs cursor-pointer'
+                ? 'bg-white dark:bg-[#111827] border-[#f7a83b]/55 shadow-xs cursor-pointer'
                 : 'bg-slate-50/70 dark:bg-slate-800/40 border-slate-100 dark:border-slate-800/80 opacity-75'
             )}
           >
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2">
                 {n.unread && (
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 animate-pulse" />
+                  <span className="w-2 h-2 rounded-full bg-[#f7a83b] shrink-0 animate-pulse" />
                 )}
                 <h3 className={cn(
                   'text-xs font-black',

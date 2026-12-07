@@ -98,30 +98,30 @@ export function MerchantProfile() {
       </div>
 
       {/* Hero Desk Card */}
-      <div className="rounded-3xl bg-gradient-to-tr from-[#0a2316] via-[#0d3420] to-[#0a2316] text-white p-5 shadow-xl border border-emerald-500/30 relative overflow-hidden space-y-4">
+      <div className="rounded-3xl bg-gradient-to-br from-[#fff9eb] via-[#ffefc7] to-[#fde09b] text-slate-950 dark:from-[#171624] dark:via-[#221c12] dark:to-[#131420] dark:text-white p-5 shadow-md dark:shadow-xl border border-[#f7a83b]/55 dark:border-[#f7a83b]/35 relative overflow-hidden space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-14 h-14 rounded-2xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center font-bold">
+            <div className="w-14 h-14 rounded-2xl bg-[#f7a83b] text-slate-950 border border-amber-300/60 dark:bg-[#f7a83b]/20 dark:text-[#f7a83b] dark:border-[#f7a83b]/30 flex items-center justify-center font-bold shadow-sm">
               <Store className="w-7 h-7" />
             </div>
             <div>
               <div className="flex items-center gap-1.5">
                 <h2 className="text-base font-black tracking-tight">{deskName}</h2>
-                <span className="p-0.5 rounded-full bg-emerald-400 text-slate-950 text-[9px] font-bold">
+                <span className="px-1 py-0.2 rounded-full bg-[#f7a83b] text-slate-950 text-[9px] font-black">
                   ✓
                 </span>
               </div>
-              <p className="text-[11px] text-emerald-200/80 font-medium">
+              <p className="text-[11px] text-amber-900/80 dark:text-amber-200/80 font-semibold">
                 {desk?.status ?? '—'}
               </p>
-              <p className="text-[10px] text-slate-400 font-mono pt-0.5">{user?.email}</p>
+              <p className="text-[10px] text-amber-950/60 dark:text-slate-400 font-mono pt-0.5">{user?.email}</p>
             </div>
           </div>
         </div>
 
         {desk === null && !deskError && (
           <form
-            className="flex gap-2 pt-2 border-t border-emerald-500/20"
+            className="flex gap-2 pt-2 border-t border-[#f7a83b]/30 dark:border-[#f7a83b]/20"
             onSubmit={(e) => {
               e.preventDefault()
               if (!newDeskName.trim()) return
@@ -137,12 +137,12 @@ export function MerchantProfile() {
               placeholder="Desk name"
               value={newDeskName}
               onChange={(e) => setNewDeskName(e.target.value)}
-              className="flex-1 px-3 py-1.5 rounded-xl bg-white/10 border border-white/20 text-xs text-white placeholder:text-emerald-200/50"
+              className="flex-1 px-3 py-1.5 rounded-xl bg-white/80 dark:bg-white/10 border border-[#f7a83b]/40 dark:border-white/20 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-amber-200/50"
             />
             <button
               type="submit"
               disabled={openMut.isPending}
-              className="px-3 py-1 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-[10px] cursor-pointer disabled:opacity-60"
+              className="px-3 py-1 rounded-full bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-[10px] cursor-pointer disabled:opacity-60"
             >
               Open desk
             </button>
@@ -150,15 +150,15 @@ export function MerchantProfile() {
         )}
 
         {/* Online Switch -- the engine has no pause route; see the toast. */}
-        <div className="flex items-center justify-between pt-2 border-t border-emerald-500/20 text-xs">
+        <div className="flex items-center justify-between pt-2 border-t border-[#f7a83b]/30 dark:border-[#f7a83b]/20 text-xs">
           <div className="flex items-center gap-2">
             <span
               className={cn(
                 'w-2.5 h-2.5 rounded-full',
-                desk?.status === 'ACTIVE' ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'
+                desk?.status === 'ACTIVE' ? 'bg-[#f59e26] dark:bg-[#f7a83b] animate-pulse' : 'bg-slate-400 dark:bg-slate-500'
               )}
             />
-            <span className="text-[11px] font-bold text-emerald-100">
+            <span className="text-[11px] font-bold text-slate-900 dark:text-amber-100">
               {desk?.status === 'ACTIVE'
                 ? t('merchantProfile.online')
                 : t('merchantProfile.offline')}
@@ -170,7 +170,7 @@ export function MerchantProfile() {
             onClick={() =>
               showToast('Demo only — pausing a desk is not wired on this build.')
             }
-            className="px-3 py-1 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-[10px] transition-transform active:scale-95 cursor-pointer"
+            className="px-3 py-1 rounded-full bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-[10px] transition-transform active:scale-95 cursor-pointer shadow-2xs"
           >
             {desk?.status === 'ACTIVE'
               ? t('merchantProfile.pause')
@@ -212,7 +212,7 @@ export function MerchantProfile() {
             className="w-full p-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group cursor-pointer text-left"
           >
             <div className="flex items-center gap-2.5">
-              <Sliders className="w-4 h-4 text-emerald-500" />
+              <Sliders className="w-4 h-4 text-[#f59e26]" />
               <span className="font-bold text-slate-900 dark:text-white">{t('merchantProfile.tradingLimits')}</span>
             </div>
             <div className="flex items-center gap-1.5 text-slate-400">
@@ -277,11 +277,11 @@ export function MerchantProfile() {
             className="w-full p-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group cursor-pointer text-left"
           >
             <div className="flex items-center gap-2.5">
-              <ShieldCheck className="w-4 h-4 text-teal-500" />
+              <ShieldCheck className="w-4 h-4 text-[#f59e26]" />
               <span className="font-bold text-slate-900 dark:text-white">{t('merchantProfile.supportDesk')}</span>
             </div>
             <div className="flex items-center gap-1.5 text-slate-400">
-              <span className="text-emerald-500 font-bold">24/7 Desk</span>
+              <span className="text-amber-700 dark:text-[#f7a83b] font-bold">24/7 Desk</span>
               <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
             </div>
           </button>
@@ -350,7 +350,7 @@ export function MerchantProfile() {
 
             <button
               type="submit"
-              className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-md"
+              className="w-full py-2.5 rounded-xl bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-xs shadow-md shadow-amber-500/20 cursor-pointer"
             >
               Save Limits
             </button>
@@ -384,12 +384,12 @@ export function MerchantProfile() {
                 className={cn(
                   'w-full p-3 rounded-xl border flex items-center justify-between transition-all cursor-pointer',
                   language === 'en'
-                    ? 'border-emerald-500 bg-emerald-500/10 font-bold text-emerald-600'
+                    ? 'border-[#f7a83b] bg-[#f7a83b]/15 font-bold text-amber-800 dark:text-[#f7a83b]'
                     : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 text-slate-700 dark:text-slate-300'
                 )}
               >
                 <span>🇬🇧 English</span>
-                {language === 'en' && <Check className="w-4 h-4 text-emerald-500" />}
+                {language === 'en' && <Check className="w-4 h-4 text-[#f59e26]" />}
               </button>
 
               <button
@@ -402,12 +402,12 @@ export function MerchantProfile() {
                 className={cn(
                   'w-full p-3 rounded-xl border flex items-center justify-between transition-all cursor-pointer',
                   language === 'hi'
-                    ? 'border-emerald-500 bg-emerald-500/10 font-bold text-emerald-600'
+                    ? 'border-[#f7a83b] bg-[#f7a83b]/15 font-bold text-amber-800 dark:text-[#f7a83b]'
                     : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 text-slate-700 dark:text-slate-300'
                 )}
               >
                 <span>🇮🇳 हिंदी (Hindi)</span>
-                {language === 'hi' && <Check className="w-4 h-4 text-emerald-500" />}
+                {language === 'hi' && <Check className="w-4 h-4 text-[#f59e26]" />}
               </button>
             </div>
           </div>
@@ -420,7 +420,7 @@ export function MerchantProfile() {
           <div className="w-full max-w-[360px] bg-white dark:bg-[#111827] rounded-[28px] border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden p-5 space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-teal-500" />
+                <ShieldCheck className="w-5 h-5 text-[#f59e26]" />
                 <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">
                   Merchant Arbitrator Support
                 </h3>
@@ -435,8 +435,8 @@ export function MerchantProfile() {
             </div>
 
             <div className="space-y-3 text-xs">
-              <div className="p-3.5 rounded-2xl bg-teal-500/10 border border-teal-500/20 space-y-1.5">
-                <span className="text-[10px] uppercase font-bold text-teal-600 dark:text-teal-400 block">
+              <div className="p-3.5 rounded-2xl bg-[#f7a83b]/15 border border-[#f7a83b]/30 space-y-1.5">
+                <span className="text-[10px] uppercase font-bold text-amber-800 dark:text-[#f7a83b] block">
                   Dedicated Desk SLA: &lt; 15 Minutes
                 </span>
                 <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
@@ -463,7 +463,7 @@ export function MerchantProfile() {
 
               <a
                 href="mailto:support@fundfusion.io?subject=Merchant%20Desk%20Dispute%20-%20Orbit%20Desk%20LLP"
-                className="w-full py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-black text-xs flex items-center justify-center gap-2 shadow-md"
+                className="w-full py-2.5 rounded-xl bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-xs flex items-center justify-center gap-2 shadow-md shadow-amber-500/20"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Email Arbitrator Desk</span>

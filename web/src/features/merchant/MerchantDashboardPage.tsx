@@ -16,6 +16,7 @@ import {
   UserCheck,
   Eye,
   EyeOff,
+  Wallet,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useLanguage } from '@/lib/language'
@@ -73,38 +74,38 @@ export function MerchantHome() {
   return (
     <div className="space-y-3.5 sm:space-y-4 max-w-lg mx-auto w-full pb-3 relative">
       {/* 1. DESK IDENTITY & STATUS */}
-      <div className="rounded-3xl bg-gradient-to-tr from-[#0a2316] via-[#0d3420] to-[#0a2316] text-white p-4.5 sm:p-5 shadow-xl border border-emerald-500/30 relative overflow-hidden space-y-3.5">
-        <div className="absolute -top-12 -right-12 w-36 h-36 bg-emerald-500/20 rounded-full blur-2xl pointer-events-none" />
+      <div className="rounded-3xl bg-gradient-to-br from-[#fff9eb] via-[#ffefc7] to-[#fde09b] text-slate-950 dark:from-[#171624] dark:via-[#221c12] dark:to-[#131420] dark:text-white p-4.5 sm:p-5 shadow-md dark:shadow-xl border border-[#f7a83b]/55 dark:border-[#f7a83b]/35 relative overflow-hidden space-y-3.5">
+        <div className="absolute -top-12 -right-12 w-36 h-36 bg-[#f7a83b]/25 dark:bg-[#f7a83b]/15 rounded-full blur-2xl pointer-events-none" />
         <div className="flex items-start justify-between gap-3 relative z-10">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center justify-center font-bold shadow-md">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-12 h-12 rounded-2xl bg-[#f7a83b] text-slate-950 border border-amber-300/60 dark:bg-[#f7a83b]/20 dark:text-[#f7a83b] dark:border-[#f7a83b]/40 flex items-center justify-center font-bold shadow-sm shrink-0">
               <Store className="w-6 h-6" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <h1 className="text-base font-black tracking-tight">{deskName}</h1>
-                <span className="p-0.5 rounded-full bg-emerald-400 text-slate-950 text-[9px] font-bold">✓</span>
+                <h1 className="text-base font-black tracking-tight truncate">{deskName}</h1>
+                <span className="px-1 py-0.2 rounded-full bg-[#f7a83b] text-slate-950 text-[9px] font-black shrink-0">✓</span>
               </div>
-              <p className="text-[11px] text-emerald-200/80 font-medium">
+              <p className="text-[11px] text-amber-900/80 dark:text-amber-200/75 font-semibold">
                 {settledTrades} Settled Trades · Rating {NA}
               </p>
             </div>
           </div>
-          <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold flex items-center gap-1 backdrop-blur-sm shrink-0">
-            <ShieldCheck className="w-3 h-3 text-emerald-400" />
+          <span className="px-2.5 py-1 rounded-full bg-white/75 dark:bg-[#f7a83b]/15 text-amber-900 dark:text-[#f7a83b] border border-[#f7a83b]/45 dark:border-[#f7a83b]/35 text-[10px] font-bold flex items-center gap-1 backdrop-blur-sm shrink-0 shadow-2xs">
+            <ShieldCheck className="w-3 h-3 text-amber-700 dark:text-[#f7a83b]" />
             <span>Verified Desk</span>
           </span>
         </div>
 
-        <div className="pt-1 flex items-center justify-between border-t border-emerald-500/20 text-xs">
+        <div className="pt-2 flex items-center justify-between border-t border-[#f7a83b]/30 dark:border-[#f7a83b]/20 text-xs">
           <div className="flex items-center gap-2">
             <span
               className={cn(
                 'w-2.5 h-2.5 rounded-full',
-                deskStatus === 'ACTIVE' ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500',
+                deskStatus === 'ACTIVE' ? 'bg-[#f59e26] dark:bg-[#f7a83b] animate-pulse' : 'bg-slate-400 dark:bg-slate-500',
               )}
             />
-            <span className="font-bold text-[11px] text-emerald-100">
+            <span className="font-bold text-[11px] text-slate-900 dark:text-amber-100">
               {desk.isError
                 ? 'Desk status unavailable'
                 : noDesk
@@ -117,7 +118,7 @@ export function MerchantHome() {
           {noDesk ? (
             <Link
               to="/merchant/profile"
-              className="px-3 py-1 rounded-full text-[10px] font-black bg-emerald-400 text-slate-950 hover:bg-emerald-300"
+              className="px-3 py-1 rounded-full text-[10px] font-black bg-[#f7a83b] text-slate-950 hover:bg-[#f59e26] shadow-2xs"
             >
               Open Desk
             </Link>
@@ -140,7 +141,7 @@ export function MerchantHome() {
                 {isBalanceVisible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
               </button>
             </div>
-            <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-500/10 px-2 py-0.5 rounded-full">
+            <span className="text-[10px] font-mono text-amber-800 dark:text-[#f7a83b] font-bold bg-[#f7a83b]/15 border border-[#f7a83b]/30 px-2.5 py-0.5 rounded-full">
               Rate: ₹{snap?.usdtInrRate ? dp2(snap.usdtInrRate) : NA} / USDT
             </span>
           </div>
@@ -162,27 +163,30 @@ export function MerchantHome() {
           {/* Available / Locked escrow (BUY) / Bond collateral (SELL) — three
               buckets side by side, never summed (no decimal lib on web). */}
           <div className="grid grid-cols-3 gap-2 pt-2 text-[11px]">
-            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
-              <span className="text-slate-400 block text-[10px]">{t('merchantDash.availableToTrade')}</span>
-              <span className="font-mono font-bold text-slate-900 dark:text-white">
+            <div className="p-2.5 rounded-2xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-800 space-y-0.5 min-w-0">
+              <span className="text-slate-500 dark:text-slate-400 text-[10px] font-semibold flex items-center gap-1 truncate">
+                <Wallet className="w-2.5 h-2.5 shrink-0 text-[#f59e26] dark:text-[#f7a83b]" />
+                <span className="truncate">Available</span>
+              </span>
+              <span className="font-mono font-bold text-slate-900 dark:text-white text-xs block truncate">
                 {money(snap?.wallet.availableUsdt)}
               </span>
             </div>
-            <div className="p-2.5 rounded-xl bg-amber-500/5 border border-amber-500/15">
-              <span className="text-amber-500 block text-[10px] flex items-center gap-1">
-                <Lock className="w-2.5 h-2.5" />
-                {t('merchantDash.lockedEscrow')}
+            <div className="p-2.5 rounded-2xl bg-amber-500/8 border border-amber-500/20 space-y-0.5 min-w-0">
+              <span className="text-amber-700 dark:text-[#f7a83b] text-[10px] font-semibold flex items-center gap-1 truncate">
+                <Lock className="w-2.5 h-2.5 shrink-0" />
+                <span className="truncate">Escrow</span>
               </span>
-              <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+              <span className="font-mono font-bold text-amber-800 dark:text-amber-300 text-xs block truncate">
                 {money(snap?.wallet.lockedUsdt)}
               </span>
             </div>
-            <div className="p-2.5 rounded-xl bg-sky-500/5 border border-sky-500/15">
-              <span className="text-sky-500 block text-[10px] flex items-center gap-1">
-                <ShieldCheck className="w-2.5 h-2.5" />
-                Bond
+            <div className="p-2.5 rounded-2xl bg-sky-500/8 border border-sky-500/20 space-y-0.5 min-w-0">
+              <span className="text-sky-700 dark:text-sky-300 text-[10px] font-semibold flex items-center gap-1 truncate">
+                <ShieldCheck className="w-2.5 h-2.5 shrink-0" />
+                <span className="truncate">Bond</span>
               </span>
-              <span className="font-mono font-bold text-sky-600 dark:text-sky-400">
+              <span className="font-mono font-bold text-sky-700 dark:text-sky-300 text-xs block truncate">
                 {money(snap?.wallet.bondedUsdt)}
               </span>
             </div>
@@ -193,14 +197,14 @@ export function MerchantHome() {
         <div className="grid grid-cols-2 gap-2.5 pt-1">
           <Link
             to="/merchant/wallet"
-            className="h-12 px-2.5 rounded-2xl bg-[#22c55e] hover:bg-[#16a34a] text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-sm shadow-emerald-500/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+            className="h-12 px-2.5 rounded-2xl bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-sm shadow-amber-500/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
           >
             <span>{t('merchantDash.deposit')}</span>
             <ArrowDown className="w-4 h-4 stroke-[2.5] shrink-0" />
           </Link>
           <Link
             to="/merchant/wallet"
-            className="h-12 px-2.5 rounded-2xl bg-[#0c2417] dark:bg-[#10291e] hover:bg-[#133321] text-emerald-100 dark:text-emerald-300 font-black text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all cursor-pointer border border-emerald-900/30 whitespace-nowrap"
+            className="h-12 px-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all cursor-pointer border border-slate-200/80 dark:border-slate-700/80 whitespace-nowrap"
           >
             <span>{t('merchantDash.withdraw')}</span>
             <ArrowUp className="w-4 h-4 stroke-[2.5] shrink-0" />
@@ -211,71 +215,93 @@ export function MerchantHome() {
       {/* 3. PERFORMANCE STATS — 2×2 frozen grid; unbacked values render — */}
       <div className="grid grid-cols-2 gap-2.5">
         <div className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 shadow-2xs space-y-1">
-          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-            {t('merchantDash.todayVolume')}
-          </span>
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 truncate">
+              {t('merchantDash.todayVolume')}
+            </span>
+            <TrendingUp className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 shrink-0" />
+          </div>
           <p className="text-base font-black text-slate-400 font-mono tracking-tight">{NA}</p>
           <span className="text-[10px] text-slate-400 block font-medium">Not tracked in v1</span>
         </div>
         <div className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 shadow-2xs space-y-1">
-          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-            {t('merchantDash.todayNetFee')}
-          </span>
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 truncate">
+              {t('merchantDash.todayNetFee')}
+            </span>
+            <ShieldCheck className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 shrink-0" />
+          </div>
           <p className="text-base font-black text-slate-400 font-mono tracking-tight">{NA}</p>
           <span className="text-[10px] text-slate-400 block font-medium">Not tracked in v1</span>
         </div>
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 shadow-2xs space-y-1">
-          <span className="text-[10px] font-black uppercase tracking-wider text-amber-500">
-            {t('merchantDash.activeEscrows')}
-          </span>
+        <div className="p-3.5 rounded-2xl bg-gradient-to-br from-[#fffaf0] to-white dark:from-[#191622] dark:to-[#111827] border border-[#f7a83b]/40 dark:border-[#f7a83b]/30 shadow-2xs space-y-1">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10px] font-black uppercase tracking-wider text-amber-700 dark:text-[#f7a83b] truncate">
+              {t('merchantDash.activeEscrows')}
+            </span>
+            <Lock className="w-3.5 h-3.5 text-[#f59e26] dark:text-[#f7a83b] shrink-0" />
+          </div>
           <p className="text-base font-black text-slate-900 dark:text-white font-mono tracking-tight">
             {activeCount} {t('merchantDash.orders')}
           </p>
-          <span className="text-[10px] text-amber-600 dark:text-amber-400 block font-mono">
+          <span className="text-[10px] text-amber-700 dark:text-amber-300 block font-mono truncate">
             {money(snap?.wallet.lockedUsdt, '')} locked · {money(snap?.wallet.bondedUsdt, '')} bond
           </span>
         </div>
         <div className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 shadow-2xs space-y-1">
-          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-            {t('merchantDash.completion')}
-          </span>
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 truncate">
+              {t('merchantDash.completion')}
+            </span>
+            <History className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 shrink-0" />
+          </div>
           <p className="text-base font-black text-slate-400 font-mono tracking-tight">{NA}</p>
           <span className="text-[10px] text-slate-400 block font-medium">Not tracked in v1</span>
         </div>
       </div>
 
       {/* 4. QUICK ACTIONS */}
-      <div className="grid grid-cols-4 gap-2 py-1">
-        {[
-          { label: t('merchantQuick.available'), icon: Store, to: '/merchant/available-orders', badge: `${feedOrders.length}` },
-          { label: t('merchantQuick.escrows'), icon: Lock, to: '/merchant/active-orders', badge: activeCount > 0 ? `${activeCount}` : undefined },
-          { label: t('merchantQuick.allOrders'), icon: History, to: '/merchant/orders' },
-          { label: t('merchantQuick.earnings'), icon: TrendingUp, to: '/merchant/earnings' },
-          { label: t('merchantQuick.banks'), icon: Building2, to: '/merchant/payment-methods' },
-          { label: t('merchantQuick.limits'), icon: Sliders, to: '/merchant/settings' },
-          { label: t('merchantQuick.alerts'), icon: Bell, to: '/merchant/notifications' },
-          { label: t('merchantQuick.profile'), icon: UserCheck, to: '/merchant/profile' },
-        ].map((item) => (
-          <Link
-            key={item.label}
-            to={item.to}
-            className="flex flex-col items-center justify-start group cursor-pointer text-center relative p-1"
-          >
-            <div className="relative mb-1">
-              {item.badge && (
-                <span className="absolute -top-1 -right-1 text-[8px] font-black px-1.5 py-0.2 rounded-full bg-emerald-500 text-white shadow-xs z-10">
-                  {item.badge}
-                </span>
-              )}
-              <div className="w-12 h-12 rounded-2xl flex items-center justify-center transition-all bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 group-hover:bg-slate-100 dark:group-hover:bg-slate-700 group-hover:scale-105 border border-slate-200/50 dark:border-slate-700/60 shadow-xs">
-                <item.icon className="w-5 h-5 group-hover:text-emerald-500 transition-colors" />
+      <div className="w-full rounded-[28px] bg-white dark:bg-[#111827] border border-slate-100/90 dark:border-slate-800/80 p-3.5 sm:p-4 shadow-xs space-y-2.5">
+        <div className="flex items-center justify-between px-0.5">
+          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+            Quick Actions
+          </span>
+          <span className="text-[10px] font-bold text-amber-700 dark:text-[#f7a83b]">
+            Desk Tools
+          </span>
+        </div>
+        <div className="grid grid-cols-4 gap-y-3 min-[380px]:gap-y-3.5 gap-x-1.5 min-[380px]:gap-x-2">
+          {[
+            { label: t('merchantQuick.available') || 'Available', icon: Store, to: '/merchant/available-orders', badge: feedOrders.length > 0 ? `${feedOrders.length}` : undefined },
+            { label: t('merchantQuick.escrows') || 'Escrows', icon: Lock, to: '/merchant/active-orders', badge: activeCount > 0 ? `${activeCount}` : undefined },
+            { label: t('merchantQuick.allOrders') || 'All Orders', icon: History, to: '/merchant/orders' },
+            { label: t('merchantQuick.earnings') || 'Earnings', icon: TrendingUp, to: '/merchant/earnings' },
+            { label: t('merchantQuick.banks') || 'Banks / UPI', icon: Building2, to: '/merchant/payment-methods' },
+            { label: t('merchantQuick.limits') || 'Limits', icon: Sliders, to: '/merchant/settings' },
+            { label: t('merchantQuick.alerts') || 'Alerts', icon: Bell, to: '/merchant/notifications' },
+            { label: t('merchantQuick.profile') || 'Desk Profile', icon: UserCheck, to: '/merchant/profile' },
+          ].map((item) => (
+            <Link
+              key={item.to}
+              to={item.to}
+              className="flex flex-col items-center justify-start group cursor-pointer text-center relative min-w-0 w-full py-0.5"
+            >
+              <div className="relative mb-1.5">
+                {item.badge && (
+                  <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 text-[9px] font-black rounded-full bg-[#f7a83b] text-slate-950 shadow-xs ring-2 ring-white dark:ring-[#111827] flex items-center justify-center z-10">
+                    {item.badge}
+                  </span>
+                )}
+                <div className="w-11 h-11 min-[380px]:w-12 min-[380px]:h-12 sm:w-13 sm:h-13 rounded-2xl flex items-center justify-center transition-all duration-200 bg-slate-50/90 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 group-hover:bg-[#f7a83b]/15 dark:group-hover:bg-[#f7a83b]/15 group-hover:border-[#f7a83b]/45 group-hover:scale-105 group-active:scale-95 border border-slate-200/70 dark:border-slate-700/60 shadow-2xs">
+                  <item.icon className="w-4.5 h-4.5 min-[380px]:w-5 min-[380px]:h-5 stroke-[1.8] group-hover:text-[#f59e26] dark:group-hover:text-[#f7a83b] transition-colors" />
+                </div>
               </div>
-            </div>
-            <span className="text-[10px] font-bold text-slate-700 dark:text-slate-300 truncate max-w-[72px]">
-              {item.label}
-            </span>
-          </Link>
-        ))}
+              <span className="text-[10px] min-[380px]:text-[11px] font-semibold text-slate-700 dark:text-slate-300 leading-tight line-clamp-2 max-w-full px-0.5 group-hover:text-slate-950 dark:group-hover:text-white transition-colors">
+                {item.label}
+              </span>
+            </Link>
+          ))}
+        </div>
       </div>
 
       {/* 5. ACTION REQUIRED (live orders needing the merchant) */}
@@ -302,12 +328,12 @@ export function MerchantHome() {
       <div className="space-y-2 pt-1">
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="w-2 h-2 rounded-full bg-[#f7a83b] animate-pulse" />
             Live Customer Orders
           </h2>
           <Link
             to="/merchant/available-orders"
-            className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-0.5"
+            className="text-[11px] font-bold text-amber-700 dark:text-[#f7a83b] hover:underline flex items-center gap-0.5"
           >
             <span>View All ({feedOrders.length})</span>
             <ChevronRight className="w-3.5 h-3.5" />
@@ -322,21 +348,44 @@ export function MerchantHome() {
               </p>
             </div>
           ) : feedOrders.length === 0 ? (
-            <div className="p-6 text-center rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-200 dark:border-slate-800">
-              <p className="text-[11px] text-slate-500">New customer orders appear here automatically.</p>
+            <div className="p-6 text-center rounded-3xl bg-white dark:bg-[#111827] border border-dashed border-slate-200 dark:border-slate-800 space-y-2 shadow-2xs">
+              <div className="w-10 h-10 rounded-2xl bg-[#f7a83b]/15 text-amber-700 dark:text-[#f7a83b] mx-auto flex items-center justify-center">
+                <Store className="w-5 h-5" />
+              </div>
+              <p className="text-xs font-bold text-slate-700 dark:text-slate-200">No live orders right now</p>
+              <p className="text-[11px] text-slate-400">New customer orders appear here automatically.</p>
+              <Link
+                to="/merchant/available-orders"
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 dark:text-[#f7a83b] hover:underline pt-0.5"
+              >
+                <span>Open Order Book</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </Link>
             </div>
           ) : (
             feedOrders.slice(0, 3).map((order) => (
               <div
                 key={order.orderId}
-                className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800/80 shadow-2xs hover:border-emerald-500/40 transition-all space-y-2.5"
+                className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800/80 shadow-2xs hover:border-[#f7a83b]/50 transition-all space-y-2.5"
               >
-                <div className="flex items-center justify-between">
-                  <div>
-                    <span className="font-extrabold text-xs text-slate-900 dark:text-white block">
-                      {order.side === 'BUY' ? 'Customer buying USDT' : 'Customer selling USDT'}
-                    </span>
-                    <span className="text-[10px] text-slate-400 font-mono">Order #{order.orderId}</span>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={cn(
+                          'px-1.5 py-0.5 rounded-md text-[9px] font-black tracking-wide',
+                          order.side === 'BUY'
+                            ? 'bg-[#f7a83b]/15 text-amber-800 dark:text-[#f7a83b]'
+                            : 'bg-sky-500/10 text-sky-700 dark:text-sky-300',
+                        )}
+                      >
+                        {order.side}
+                      </span>
+                      <span className="font-extrabold text-xs text-slate-900 dark:text-white truncate">
+                        {order.side === 'BUY' ? 'Customer buying USDT' : 'Customer selling USDT'}
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-slate-400 font-mono block pt-0.5">Order #{order.orderId}</span>
                   </div>
                   <div className="text-right">
                     <span className="font-mono font-black text-sm text-slate-900 dark:text-white block">
@@ -351,7 +400,7 @@ export function MerchantHome() {
                   </span>
                   <Link
                     to="/merchant/available-orders"
-                    className="py-1.5 px-3.5 rounded-xl bg-[#0a2316] dark:bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-xs active:scale-95 transition-all cursor-pointer"
+                    className="py-1.5 px-3.5 rounded-xl bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-xs shadow-xs active:scale-95 transition-all cursor-pointer"
                   >
                     Accept Order
                   </Link>
@@ -369,7 +418,7 @@ function ActionCard({ order }: { order: OrderDetail }) {
   const action = merchantAction(order)
   const label = action === 'CONFIRM_RECEIPT' ? 'Verify & Release' : 'Submit UTR'
   return (
-    <div className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border-2 border-emerald-500/40 shadow-md space-y-2.5">
+    <div className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border-2 border-[#f7a83b]/55 shadow-md space-y-2.5">
       <div className="flex justify-between items-start">
         <div>
           <span className="text-[10px] font-mono font-bold text-slate-400 block">Order #{order.orderId}</span>
@@ -378,13 +427,13 @@ function ActionCard({ order }: { order: OrderDetail }) {
           </span>
           <span className="text-xs text-slate-500 font-mono pl-1.5">({dp2(order.usdtAmount)} USDT)</span>
         </div>
-        <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+        <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-[#f7a83b]/15 text-amber-800 dark:text-[#f7a83b]">
           {order.status}
         </span>
       </div>
       <Link
         to={`/merchant/orders/${order.orderId}`}
-        className="block w-full py-2 px-3 rounded-xl bg-[#22c55e] hover:bg-[#16a34a] text-white text-xs font-black shadow-xs cursor-pointer active:scale-95 transition-all text-center"
+        className="block w-full py-2 px-3 rounded-xl bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 text-xs font-black shadow-xs cursor-pointer active:scale-95 transition-all text-center"
       >
         {label}
       </Link>

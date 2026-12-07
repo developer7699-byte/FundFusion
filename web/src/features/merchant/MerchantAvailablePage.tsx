@@ -83,7 +83,7 @@ export function MerchantAvailable() {
           <div>
             <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-1.5">
               <span>Available Order Book</span>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-mono font-bold">
+              <span className="text-xs px-2 py-0.5 rounded-full bg-[#f7a83b]/15 text-amber-800 dark:text-[#f7a83b] border border-[#f7a83b]/30 font-mono font-bold">
                 {orders.length}
               </span>
             </h1>
@@ -101,7 +101,7 @@ export function MerchantAvailable() {
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Search by order ID..."
-          className="w-full pl-9 pr-4 py-2 rounded-2xl bg-slate-100/80 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 text-xs font-semibold text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+          className="w-full pl-9 pr-4 py-2 rounded-2xl bg-slate-100/80 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 text-xs font-semibold text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#f7a83b]/45"
         />
       </div>
 
@@ -117,28 +117,39 @@ export function MerchantAvailable() {
           filteredOrders.map((order) => (
             <div
               key={order.orderId}
-              className="p-4 rounded-3xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800/90 shadow-2xs hover:border-emerald-500/40 transition-all space-y-3"
+              className="p-4 rounded-3xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800/90 shadow-2xs hover:border-[#f7a83b]/50 transition-all space-y-3"
             >
-              <div className="flex items-start justify-between">
-                <div>
-                  <span className="font-extrabold text-xs text-slate-900 dark:text-white">
-                    {order.side === 'BUY' ? 'Customer buying USDT' : 'Customer selling USDT'}
-                  </span>
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={
+                        order.side === 'BUY'
+                          ? 'px-1.5 py-0.5 rounded-md text-[9px] font-black bg-[#f7a83b]/15 text-amber-800 dark:text-[#f7a83b]'
+                          : 'px-1.5 py-0.5 rounded-md text-[9px] font-black bg-sky-500/10 text-sky-700 dark:text-sky-300'
+                      }
+                    >
+                      {order.side}
+                    </span>
+                    <span className="font-extrabold text-xs text-slate-900 dark:text-white truncate">
+                      {order.side === 'BUY' ? 'Customer buying USDT' : 'Customer selling USDT'}
+                    </span>
+                  </div>
                   <span className="text-[10px] text-slate-400 font-mono block pt-0.5">
                     Order #{order.orderId}
                   </span>
                 </div>
-                <div className="text-right">
+                <div className="text-right shrink-0">
                   <span className="text-base font-black text-slate-900 dark:text-white font-mono block">
                     ₹{grp2(order.inrAmount)}
                   </span>
-                  <span className="text-xs text-emerald-600 dark:text-emerald-400 font-mono font-bold">
+                  <span className="text-xs text-amber-700 dark:text-[#f7a83b] font-mono font-bold">
                     {dp2(order.usdtAmount)} USDT
                   </span>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between pt-1">
+              <div className="flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-slate-800/70">
                 <span className="text-[10px] text-slate-400">
                   Escrow lock {dp2(order.obligationUsdt)} USDT
                 </span>
@@ -148,7 +159,7 @@ export function MerchantAvailable() {
                     setAcceptError(null)
                     setSelectedOrder(order)
                   }}
-                  className="py-2 px-5 rounded-xl bg-[#0a2316] dark:bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-md active:scale-95 transition-all cursor-pointer"
+                  className="py-2 px-5 rounded-xl bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-xs shadow-md shadow-amber-500/20 active:scale-95 transition-all cursor-pointer"
                 >
                   Accept Order
                 </button>

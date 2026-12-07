@@ -128,6 +128,16 @@ const translations: Record<Language, Record<string, string>> = {
     'merchantDash.limits': 'Limits',
     'merchantDash.alerts': 'Alerts',
 
+    // Merchant Quick Actions Grid
+    'merchantQuick.available': 'Available',
+    'merchantQuick.escrows': 'Escrows',
+    'merchantQuick.allOrders': 'All Orders',
+    'merchantQuick.earnings': 'Earnings',
+    'merchantQuick.banks': 'Banks / UPI',
+    'merchantQuick.limits': 'Limits',
+    'merchantQuick.alerts': 'Alerts',
+    'merchantQuick.profile': 'Desk Profile',
+
     // Merchant Profile & Preferences
     'merchantProfile.title': 'Merchant Desk Profile',
     'merchantProfile.subtitle': 'Desk credentials & operational settings',
@@ -282,6 +292,16 @@ const translations: Record<Language, Record<string, string>> = {
     'merchantDash.banksUpi': 'बैंक / यूपीआई',
     'merchantDash.limits': 'सीमाएं',
     'merchantDash.alerts': 'अलर्ट्स',
+
+    // Merchant Quick Actions Grid
+    'merchantQuick.available': 'उपलब्ध',
+    'merchantQuick.escrows': 'एस्क्रो',
+    'merchantQuick.allOrders': 'सभी ऑर्डर्स',
+    'merchantQuick.earnings': 'कमाई',
+    'merchantQuick.banks': 'बैंक / यूपीआई',
+    'merchantQuick.limits': 'सीमाएं',
+    'merchantQuick.alerts': 'अलर्ट्स',
+    'merchantQuick.profile': 'डेस्क प्रोफ़ाइल',
 
     // Merchant Profile & Preferences
     'merchantProfile.title': 'मर्चेंट डेस्क प्रोफ़ाइल',

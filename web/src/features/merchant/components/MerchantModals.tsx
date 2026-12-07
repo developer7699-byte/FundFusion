@@ -63,7 +63,7 @@ export function DepositLiquidityModal({
       <div className="w-full max-w-[360px] bg-white dark:bg-[#111827] rounded-[28px] border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[85%]">
         <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold">
+            <div className="w-8 h-8 rounded-full bg-[#f7a83b]/20 text-amber-800 dark:text-[#f7a83b] flex items-center justify-center font-bold">
               ₮
             </div>
             <div>
@@ -110,7 +110,7 @@ export function DepositLiquidityModal({
                 }}
                 className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-[10px] cursor-pointer"
               >
-                {copied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                {copied ? <Check className="w-3 h-3 text-[#f59e26]" /> : <Copy className="w-3 h-3" />}
                 <span>{copied ? 'Copied!' : 'Copy Deposit Address'}</span>
               </button>
             )}
@@ -217,7 +217,7 @@ export function WithdrawPayoutModal({
               className={cn(
                 'flex-1 py-1.5 rounded-lg font-bold text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5',
                 tab === 'CRYPTO'
-                  ? 'bg-white dark:bg-[#1e293b] text-emerald-600 dark:text-emerald-400 shadow-xs'
+                  ? 'bg-white dark:bg-[#1e293b] text-amber-700 dark:text-[#f7a83b] shadow-xs'
                   : 'text-slate-500'
               )}
             >
@@ -305,7 +305,7 @@ export function WithdrawPayoutModal({
               <button
                 type="button"
                 onClick={handleWithdrawCrypto}
-                className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-md shadow-emerald-500/20 active:scale-95 transition-all cursor-pointer"
+                className="w-full py-3 rounded-2xl bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-xs shadow-md shadow-amber-500/20 active:scale-95 transition-all cursor-pointer"
               >
                 Confirm USDT Withdrawal
               </button>
@@ -342,7 +342,7 @@ export function AcceptOrderModal({
       <div className="w-full max-w-[360px] bg-white dark:bg-[#111827] rounded-[28px] border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[85%]">
         <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold">
+            <div className="w-8 h-8 rounded-full bg-[#f7a83b]/20 text-amber-800 dark:text-[#f7a83b] flex items-center justify-center font-bold">
               <Lock className="w-4 h-4" />
             </div>
             <div>
@@ -363,7 +363,7 @@ export function AcceptOrderModal({
           <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 space-y-2.5">
             <div className="flex justify-between items-center text-slate-500">
               <span>Settlement Amount</span>
-              <span className="font-mono font-black text-emerald-600 dark:text-emerald-400 text-sm">
+              <span className="font-mono font-black text-amber-700 dark:text-[#f7a83b] text-sm">
                 ₹{grp2(order.inrAmount)}
               </span>
             </div>
@@ -387,7 +387,7 @@ export function AcceptOrderModal({
               <span>{error}</span>
             </div>
           ) : (
-            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-[11px] font-semibold leading-relaxed">
+            <div className="p-3 rounded-xl bg-[#f7a83b]/15 border border-[#f7a83b]/30 text-amber-900 dark:text-[#f7a83b] text-[11px] font-semibold leading-relaxed">
               Upon accepting, {dp2(order.obligationUsdt)} USDT will be locked in escrow.
             </div>
           )}
@@ -396,7 +396,7 @@ export function AcceptOrderModal({
             type="button"
             disabled={pending}
             onClick={onConfirm}
-            className="w-full py-3 rounded-2xl bg-[#0a2316] dark:bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black text-xs shadow-md active:scale-95 transition-all cursor-pointer"
+            className="w-full py-3 rounded-2xl bg-[#f7a83b] hover:bg-[#f59e26] disabled:opacity-50 text-slate-950 font-black text-xs shadow-md shadow-amber-500/20 active:scale-95 transition-all cursor-pointer"
           >
             Accept Order & Lock Escrow
           </button>
@@ -447,7 +447,7 @@ export function ReleaseEscrowModal({
       <div className="w-full max-w-[360px] bg-white dark:bg-[#111827] rounded-[28px] border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[85%]">
         <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold">
+            <div className="w-8 h-8 rounded-full bg-[#f7a83b]/20 text-amber-800 dark:text-[#f7a83b] flex items-center justify-center font-bold">
               <CheckCircle2 className="w-4 h-4" />
             </div>
             <div>
@@ -467,8 +467,8 @@ export function ReleaseEscrowModal({
 
         <div className="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
           {/* UTR Verification Pill */}
-          <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 space-y-1.5">
-            <p className="text-[10px] font-black uppercase text-emerald-600 dark:text-emerald-400 tracking-wider">
+          <div className="p-4 rounded-2xl bg-[#f7a83b]/15 border border-[#f7a83b]/30 space-y-1.5">
+            <p className="text-[10px] font-black uppercase text-amber-800 dark:text-[#f7a83b] tracking-wider">
               Buyer Submitted Bank UTR
             </p>
             <p className="font-mono text-base font-black text-slate-900 dark:text-white">
@@ -485,7 +485,7 @@ export function ReleaseEscrowModal({
               type="checkbox"
               checked={confirmed}
               onChange={(e) => setConfirmed(e.target.checked)}
-              className="mt-0.5 w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
+              className="mt-0.5 w-4 h-4 rounded accent-[#f7a83b] text-[#f7a83b] focus:ring-[#f7a83b]"
             />
             <span className="text-[11px] text-slate-700 dark:text-slate-300 font-semibold leading-relaxed">
               I have logged into my mobile bank app and confirmed receipt of <strong>₹{grp2(order.inrAmount)}</strong>. I authorize the release of <strong>{dp2(order.usdtAmount)} USDT</strong> from escrow.
@@ -502,7 +502,7 @@ export function ReleaseEscrowModal({
             type="button"
             disabled={!confirmed || busy}
             onClick={handleRelease}
-            className="w-full py-3 rounded-2xl bg-[#22c55e] hover:bg-[#16a34a] disabled:opacity-40 text-white font-black text-xs shadow-md shadow-emerald-500/20 active:scale-95 transition-all cursor-pointer"
+            className="w-full py-3 rounded-2xl bg-[#f7a83b] hover:bg-[#f59e26] disabled:opacity-40 text-slate-950 font-black text-xs shadow-md shadow-amber-500/20 active:scale-95 transition-all cursor-pointer"
           >
             {busy ? 'Releasing...' : 'Release USDT to Buyer'}
           </button>

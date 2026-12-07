@@ -20,6 +20,18 @@ import { DepositLiquidityModal, WithdrawPayoutModal } from './components/Merchan
 import { useLanguage } from '@/lib/language'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 
+function formatVaultDate(raw: string): string {
+  if (!raw || raw === '—') return '—'
+  const ts = Date.parse(raw)
+  if (Number.isNaN(ts)) return raw
+  return new Date(ts).toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
 export function MerchantWallet() {
   const { t } = useLanguage()
   const { data: snap, isError: walletError } = useQuery({ queryKey: ['wallet'], queryFn: fetchWallet })
@@ -60,11 +72,11 @@ export function MerchantWallet() {
       </div>
 
       {/* Liquidity Vault Card */}
-      <div className="rounded-3xl bg-gradient-to-tr from-[#0a2316] via-[#0d3420] to-[#0a2316] text-white p-5 shadow-xl border border-emerald-500/30 relative overflow-hidden space-y-4">
+      <div className="rounded-3xl bg-gradient-to-br from-[#fff9eb] via-[#ffefc7] to-[#fde09b] text-slate-950 dark:from-[#171624] dark:via-[#221c12] dark:to-[#131420] dark:text-white p-5 shadow-md dark:shadow-xl border border-[#f7a83b]/55 dark:border-[#f7a83b]/35 relative overflow-hidden space-y-4">
         <div className="space-y-1">
-          <div className="flex justify-between items-center text-xs text-emerald-300">
+          <div className="flex justify-between items-center text-xs text-amber-900/80 dark:text-amber-200 font-semibold">
             <span>Total Desk Balance</span>
-            <span className="font-mono font-bold bg-emerald-500/20 px-2 py-0.5 rounded-full">
+            <span className="font-mono font-bold bg-white/75 dark:bg-[#f7a83b]/20 text-amber-900 dark:text-[#f7a83b] border border-[#f7a83b]/35 px-2.5 py-0.5 rounded-full">
               Rate: ₹{snap?.usdtInrRate ? dp2(snap.usdtInrRate) : '—'}
             </span>
           </div>
@@ -73,39 +85,39 @@ export function MerchantWallet() {
             <span className="text-3xl sm:text-4xl font-extrabold tracking-tight font-mono">
               {snap ? `$${dp2(snap.wallet.totalUsdt)}` : '—'}
             </span>
-            <span className="text-xs text-emerald-200/80 font-mono">
+            <span className="text-xs text-amber-900/75 dark:text-amber-200/80 font-mono font-semibold">
               {snap?.wallet.inrEstimate ? `(≈ ₹${grp2(snap.wallet.inrEstimate)})` : null}
             </span>
           </div>
           {walletError ? (
-            <p className="text-[11px] text-rose-300">Failed: could not load balance</p>
+            <p className="text-[11px] text-rose-600 dark:text-rose-300 font-semibold">Failed: could not load balance</p>
           ) : null}
         </div>
 
         {/* Split Details — available, locked escrow (BUY) and bond collateral
             (SELL); three buckets, shown side by side, never summed client-side. */}
         <div className="grid grid-cols-3 gap-2 text-[11px]">
-          <div className="p-3 rounded-2xl bg-white/10 border border-white/10 space-y-0.5">
-            <span className="text-emerald-200 text-[10px] block">Available</span>
-            <span className="font-mono font-bold text-sm text-white">
+          <div className="p-3 rounded-2xl bg-white/75 dark:bg-white/10 border border-[#f7a83b]/30 dark:border-white/10 space-y-0.5 shadow-2xs">
+            <span className="text-amber-900/75 dark:text-amber-200 text-[10px] font-semibold block">Available</span>
+            <span className="font-mono font-bold text-sm text-slate-950 dark:text-white">
               {snap ? `${dp2(snap.wallet.availableUsdt)} USDT` : '—'}
             </span>
           </div>
 
-          <div className="p-3 rounded-2xl bg-amber-500/20 border border-amber-500/30 space-y-0.5">
-            <span className="text-amber-200 text-[10px] block flex items-center gap-1">
+          <div className="p-3 rounded-2xl bg-amber-500/15 dark:bg-amber-500/20 border border-amber-500/35 dark:border-amber-500/30 space-y-0.5">
+            <span className="text-amber-800 dark:text-amber-200 text-[10px] font-semibold block flex items-center gap-1">
               <Lock className="w-2.5 h-2.5" /> Locked
             </span>
-            <span className="font-mono font-bold text-sm text-amber-300">
+            <span className="font-mono font-bold text-sm text-amber-900 dark:text-amber-300">
               {snap ? `${dp2(snap.wallet.lockedUsdt)} USDT` : '—'}
             </span>
           </div>
 
-          <div className="p-3 rounded-2xl bg-sky-500/20 border border-sky-500/30 space-y-0.5">
-            <span className="text-sky-200 text-[10px] block flex items-center gap-1">
+          <div className="p-3 rounded-2xl bg-sky-500/10 dark:bg-sky-500/20 border border-sky-500/25 dark:border-sky-500/30 space-y-0.5">
+            <span className="text-sky-700 dark:text-sky-200 text-[10px] font-semibold block flex items-center gap-1">
               <ShieldCheck className="w-2.5 h-2.5" /> Bond
             </span>
-            <span className="font-mono font-bold text-sm text-sky-300">
+            <span className="font-mono font-bold text-sm text-sky-800 dark:text-sky-300">
               {snap ? `${dp2(snap.wallet.bondedUsdt)} USDT` : '—'}
             </span>
           </div>
@@ -116,7 +128,7 @@ export function MerchantWallet() {
           <button
             type="button"
             onClick={() => setIsDepositOpen(true)}
-            className="h-12 px-2.5 rounded-2xl bg-[#22c55e] hover:bg-[#16a34a] text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-md shadow-emerald-500/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+            className="h-12 px-2.5 rounded-2xl bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-md shadow-amber-500/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
           >
             <span>{t('merchantDash.deposit')}</span>
             <ArrowDown className="w-4 h-4 stroke-[2.5] shrink-0" />
@@ -125,7 +137,7 @@ export function MerchantWallet() {
           <button
             type="button"
             onClick={() => setIsWithdrawOpen(true)}
-            className="h-12 px-2.5 rounded-2xl bg-white/15 hover:bg-white/25 text-white font-black text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer border border-white/20 whitespace-nowrap"
+            className="h-12 px-2.5 rounded-2xl bg-slate-900 dark:bg-white/15 hover:bg-slate-800 dark:hover:bg-white/25 text-white font-black text-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer border border-slate-900/10 dark:border-white/20 whitespace-nowrap"
           >
             <span>{t('merchantDash.withdraw')}</span>
             <ArrowUp className="w-4 h-4 stroke-[2.5] shrink-0" />
@@ -135,25 +147,25 @@ export function MerchantWallet() {
 
       {/* Primary Settlement Bank Card */}
       {defaultBank && (
-        <div className="p-4 rounded-3xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800/80 shadow-2xs flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+        <div className="p-4 rounded-3xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800/80 hover:border-[#f7a83b]/40 transition-colors shadow-2xs flex items-center justify-between gap-2">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-[#f7a83b]/15 text-amber-800 dark:text-[#f7a83b] border border-[#f7a83b]/30 flex items-center justify-center shrink-0">
               <Building2 className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold text-slate-900 dark:text-white">{defaultBank.label}</span>
-                <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-blue-500/10 text-blue-600">
+                <span className="text-xs font-bold text-slate-900 dark:text-white truncate">{defaultBank.label}</span>
+                <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-[#f7a83b]/15 text-amber-800 dark:text-[#f7a83b] shrink-0">
                   Default
                 </span>
               </div>
-              <p className="text-[10px] text-slate-400 font-mono">{methodDetails(defaultBank)}</p>
+              <p className="text-[10px] text-slate-400 font-mono truncate">{methodDetails(defaultBank)}</p>
             </div>
           </div>
 
           <Link
             to="/merchant/payment-methods"
-            className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
+            className="text-xs font-bold text-amber-700 dark:text-[#f7a83b] hover:underline shrink-0"
           >
             Manage
           </Link>
@@ -168,30 +180,44 @@ export function MerchantWallet() {
 
         <div className="space-y-2">
           {ledger.length === 0 ? (
-            <div className="p-6 text-center rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-200 dark:border-slate-800">
-              <p className="text-[11px] text-slate-500">No vault movements yet.</p>
+            <div className="p-6 text-center rounded-3xl bg-white dark:bg-[#111827] border border-dashed border-slate-200 dark:border-slate-800 space-y-1.5 shadow-2xs">
+              <Receipt className="w-6 h-6 text-slate-400 mx-auto" />
+              <p className="text-xs font-bold text-slate-700 dark:text-slate-300">No vault movements yet</p>
+              <p className="text-[11px] text-slate-400">Deposits, escrow locks, and settlements appear here.</p>
             </div>
           ) : (
-            ledger.map((item) => (
-              <div
-                key={item.id}
-                className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800/80 shadow-2xs flex items-center justify-between"
-              >
-                <div>
-                  <span className="text-xs font-bold text-slate-900 dark:text-white block">
-                    {item.type}
-                  </span>
-                  <span className="text-[10px] text-slate-400 font-mono">{item.createdAt}</span>
-                </div>
+            ledger.map((item) => {
+              const isIn = /DEPOSIT|CREDIT|RELEASE/i.test(item.type)
+              return (
+                <div
+                  key={item.id}
+                  className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800/80 shadow-2xs flex items-center justify-between gap-2"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/60 dark:border-slate-700/60 flex items-center justify-center text-amber-700 dark:text-[#f7a83b] shrink-0">
+                      {isIn ? <ArrowDown className="w-4 h-4" /> : <ArrowUp className="w-4 h-4" />}
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-xs font-bold text-slate-900 dark:text-white block truncate">
+                        {item.type.replace(/_/g, ' ')}
+                      </span>
+                      <span className="text-[10px] text-slate-400 font-mono block">
+                        {formatVaultDate(item.createdAt)}
+                      </span>
+                    </div>
+                  </div>
 
-                <div className="text-right">
-                  <span className="font-mono font-black text-xs block text-slate-900 dark:text-white">
-                    {dp2(item.amount)} {item.assetSymbol}
-                  </span>
-                  <span className="text-[9px] font-bold text-slate-400 uppercase">{item.status}</span>
+                  <div className="text-right shrink-0">
+                    <span className="font-mono font-black text-xs block text-slate-900 dark:text-white">
+                      {dp2(item.amount)} {item.assetSymbol}
+                    </span>
+                    <span className="inline-block px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-[#f7a83b]/15 text-amber-800 dark:text-[#f7a83b] uppercase">
+                      {item.status}
+                    </span>
+                  </div>
                 </div>
-              </div>
-            ))
+              )
+            })
           )}
         </div>
       </div>

@@ -161,9 +161,9 @@ export function MerchantOrderDetail() {
         <span
           className={cn(
             'px-2.5 py-0.5 rounded-full text-[10px] font-black',
-            isCompleted && 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
+            isCompleted && 'bg-[#f7a83b]/15 text-amber-800 dark:text-[#f7a83b] border border-[#f7a83b]/30',
             action === 'CONFIRM_RECEIPT' &&
-              'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 animate-pulse',
+              'bg-[#f7a83b]/20 text-amber-900 dark:text-[#f7a83b] border border-[#f7a83b]/45 animate-pulse',
             isAwaiting && 'bg-blue-500/10 text-blue-600 dark:text-blue-400',
             isDisputed && 'bg-rose-500/10 text-rose-600 dark:text-rose-400',
           )}
@@ -175,20 +175,36 @@ export function MerchantOrderDetail() {
       {/* Status Hero Card */}
       <div
         className={cn(
-          'p-4.5 rounded-3xl text-white shadow-xl relative overflow-hidden space-y-2',
+          'p-4.5 rounded-3xl shadow-md dark:shadow-xl relative overflow-hidden space-y-2 border',
           isCompleted
-            ? 'bg-gradient-to-tr from-emerald-800 via-teal-800 to-emerald-900'
+            ? 'bg-gradient-to-br from-[#fff9eb] via-[#ffefc7] to-[#fde09b] text-slate-950 border-[#f7a83b]/55 dark:from-[#171624] dark:via-[#221c12] dark:to-[#131420] dark:text-white dark:border-[#f7a83b]/35'
             : action === 'CONFIRM_RECEIPT'
-            ? 'bg-gradient-to-tr from-[#0a2316] via-[#0d3420] to-[#0a2316] border border-emerald-500/40'
-            : 'bg-gradient-to-tr from-slate-900 via-indigo-950 to-slate-900',
+            ? 'bg-gradient-to-br from-[#fff9eb] via-[#ffefc7] to-[#fde09b] text-slate-950 border-[#f7a83b]/65 dark:from-[#171624] dark:via-[#221c12] dark:to-[#131420] dark:text-white dark:border-[#f7a83b]/45'
+            : 'bg-gradient-to-br from-slate-900 via-[#1b1926] to-slate-900 text-white border-[#f7a83b]/25',
         )}
       >
-        <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
+        <div
+          className={cn(
+            'flex items-center gap-2 text-xs font-bold',
+            isCompleted || action === 'CONFIRM_RECEIPT'
+              ? 'text-amber-800 dark:text-[#f7a83b]'
+              : 'text-[#f7a83b]',
+          )}
+        >
           <ShieldCheck className="w-4 h-4" />
-          <span>Escrow Active</span>
+          <span>{isCompleted ? 'Escrow Settled' : isDisputed ? 'Dispute Active' : 'Escrow Active'}</span>
         </div>
         <h2 className="text-lg font-black tracking-tight">{hero.title}</h2>
-        <p className="text-xs text-slate-300 leading-relaxed">{hero.body}</p>
+        <p
+          className={cn(
+            'text-xs leading-relaxed',
+            isCompleted || action === 'CONFIRM_RECEIPT'
+              ? 'text-amber-950/80 dark:text-slate-300'
+              : 'text-slate-300',
+          )}
+        >
+          {hero.body}
+        </p>
       </div>
 
       {/* Lifecycle Progress Tracker */}
@@ -207,7 +223,7 @@ export function MerchantOrderDetail() {
               <div
                 className={cn(
                   'w-6 h-6 rounded-full font-bold mx-auto flex items-center justify-center text-[10px]',
-                  s.done ? 'bg-emerald-500 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-400',
+                  s.done ? 'bg-[#f7a83b] text-slate-950' : 'bg-slate-200 dark:bg-slate-800 text-slate-400',
                 )}
               >
                 {s.done ? '✓' : i + 1}
@@ -235,14 +251,14 @@ export function MerchantOrderDetail() {
                 }}
                 className="p-1 rounded text-slate-400 hover:text-slate-600"
               >
-                {copiedAmount ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedAmount ? <Check className="w-3.5 h-3.5 text-[#f59e26]" /> : <Copy className="w-3.5 h-3.5" />}
               </button>
             </div>
           </div>
 
           <div className="text-right">
             <span className="text-slate-400 block text-[10px] uppercase font-bold">Escrow USDT</span>
-            <span className="text-lg font-black text-emerald-600 dark:text-emerald-400 font-mono block pt-0.5">
+            <span className="text-lg font-black text-amber-700 dark:text-[#f7a83b] font-mono block pt-0.5">
               {dp2(d.usdtAmount)} USDT
             </span>
           </div>
@@ -262,9 +278,9 @@ export function MerchantOrderDetail() {
         </div>
 
         {d.utr && (
-          <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-between text-xs">
+          <div className="p-3 rounded-2xl bg-[#f7a83b]/15 border border-[#f7a83b]/35 flex items-center justify-between text-xs">
             <div>
-              <span className="text-[10px] font-black uppercase text-emerald-600 dark:text-emerald-400 tracking-wider block">
+              <span className="text-[10px] font-black uppercase text-amber-800 dark:text-[#f7a83b] tracking-wider block">
                 Buyer Bank UTR Number
               </span>
               <span className="font-mono font-black text-slate-900 dark:text-white text-sm">{d.utr}</span>
@@ -276,7 +292,7 @@ export function MerchantOrderDetail() {
                 setCopiedUtr(true)
                 setTimeout(() => setCopiedUtr(false), 2000)
               }}
-              className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 font-bold text-[10px] flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-[#f7a83b]/20 hover:bg-[#f7a83b]/30 text-amber-900 dark:text-[#f7a83b] font-bold text-[10px] flex items-center gap-1 cursor-pointer"
             >
               {copiedUtr ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
               <span>{copiedUtr ? 'Copied' : 'Copy UTR'}</span>
@@ -298,7 +314,7 @@ export function MerchantOrderDetail() {
           <button
             type="button"
             onClick={() => setIsReleaseOpen(true)}
-            className="w-full py-3.5 rounded-2xl bg-[#22c55e] hover:bg-[#16a34a] text-white font-black text-xs sm:text-sm shadow-md shadow-emerald-500/25 active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-2"
+            className="w-full py-3.5 rounded-2xl bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-xs sm:text-sm shadow-md shadow-amber-500/25 active:scale-95 transition-all cursor-pointer flex items-center justify-center gap-2"
           >
             <CheckCircle2 className="w-4 h-4 stroke-[2.5]" />
             <span>Verify Bank Receipt & Release USDT</span>
@@ -332,7 +348,7 @@ export function MerchantOrderDetail() {
         {action === 'TERMINAL' && (
           <Link
             to="/merchant/orders"
-            className="w-full py-3 rounded-2xl bg-[#0a2316] text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-md"
+            className="w-full py-3 rounded-2xl bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-md shadow-amber-500/20"
           >
             <span>Back to All Orders</span>
             <ChevronRight className="w-4 h-4" />
