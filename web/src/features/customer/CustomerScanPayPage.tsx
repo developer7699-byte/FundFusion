@@ -1,24 +1,19 @@
 import { useState, useEffect, useRef } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
+import { QRCodeSVG } from 'qrcode.react'
 import {
   ChevronLeft,
   Camera,
   Upload,
-  Zap,
   RotateCcw,
-  Sparkles,
   QrCode,
   CheckCircle2,
   Copy,
   Check,
   Share2,
-  HelpCircle,
-  AlertCircle,
-  RefreshCw,
   ArrowRight,
   ShieldCheck,
   Smartphone,
-  DollarSign,
 } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { cn } from '@/lib/utils'
@@ -36,9 +31,7 @@ export function CustomerScanPayPage() {
   const [cameraError, setCameraError] = useState<string | null>(null)
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment')
   const [scannedResult, setScannedResult] = useState<{ upiId: string; name: string; raw: string } | null>(null)
-  const [isScanning, setIsScanning] = useState(false)
   const [copiedVpa, setCopiedVpa] = useState(false)
-  const [customAmount, setCustomAmount] = useState('')
   const [toastMsg, setToastMsg] = useState<string | null>(null)
 
   // Media references
@@ -46,8 +39,7 @@ export function CustomerScanPayPage() {
   const streamRef = useRef<MediaStream | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
 
-  const userVpa = user?.email ? `${user.email.split('@')[0]}@fundfusion` : 'developer7699@fundfusion'
-  const userAddress = 'T9xZ8v9K3pQ9m7L2w8E4r1T'
+  const userVpa = user?.email ? `${user.email.split('@')[0]}@fundfusion` : '—'
 
   const showToast = (msg: string) => {
     setToastMsg(msg)
@@ -57,7 +49,6 @@ export function CustomerScanPayPage() {
   // Start Camera Stream
   const startCamera = async () => {
     setCameraError(null)
-    setIsScanning(true)
     try {
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((track) => track.stop())
@@ -93,7 +84,6 @@ export function CustomerScanPayPage() {
       streamRef.current = null
     }
     setCameraActive(false)
-    setIsScanning(false)
   }
 
   // Toggle Camera Front / Back
@@ -260,75 +250,108 @@ export function CustomerScanPayPage() {
     }
   }
 
+  const userHandle = userVpa !== '—' ? userVpa.split('@')[0].slice(0, 2).toUpperCase() : 'FF'
+
   return (
-    <div className="min-h-[90vh] max-w-lg mx-auto space-y-4 pb-10 relative">
+    <div className="max-w-lg mx-auto w-full flex-1 flex flex-col gap-3.5 relative min-w-0">
       {/* Toast Notification overlay */}
       <ToastNotification message={toastMsg} onClose={() => setToastMsg(null)} />
 
       {/* Top Header Navigation */}
-      <div className="flex items-center justify-between px-1">
-        <button
-          onClick={handleBack}
-          className="p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
-        >
-          <ChevronLeft className="w-5 h-5" />
-        </button>
-        <h2 className="text-base font-black tracking-tight text-slate-900 dark:text-white">
-          {activeTab === 'SCAN' ? 'Scan & Pay' : 'Receive Money'}
-        </h2>
-        <div className="w-9" /> {/* Spacer */}
+      <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800/80 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={handleBack}
+            className="w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center transition-colors cursor-pointer shrink-0 active:scale-95"
+            aria-label="Go back"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <div className="min-w-0">
+            <h1 className="text-base font-black tracking-tight text-slate-900 dark:text-white truncate">
+              {activeTab === 'SCAN' ? 'Scan & Pay' : 'Receive via QR'}
+            </h1>
+            <p className="text-[10px] font-bold text-slate-400 truncate">Instant UPI & USDT Pay</p>
+          </div>
+        </div>
+
+        <span className="px-2.5 py-1 rounded-full text-[10px] font-black bg-[#f7a83b]/15 text-amber-800 dark:text-[#f7a83b] border border-[#f7a83b]/35 shrink-0 flex items-center gap-1.5">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#f7a83b] animate-pulse" />
+          <span>UPI · USDT</span>
+        </span>
       </div>
 
       {/* Main Switcher Tabs (Scan QR vs My QR Code) */}
-      <div className="p-1 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex gap-1">
+      <div className="p-1 rounded-2xl bg-slate-100/90 dark:bg-[#111827] border border-slate-200/70 dark:border-slate-800 grid grid-cols-2 gap-1 shrink-0">
         <button
+          type="button"
           onClick={() => {
             setActiveTab('SCAN')
             setScannedResult(null)
           }}
           className={cn(
-            'flex-1 py-2.5 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 cursor-pointer',
+            'py-2.5 px-2 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap',
             activeTab === 'SCAN'
-              ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
-              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              ? 'bg-[#f7a83b] text-slate-950 shadow-sm shadow-amber-400/25'
+              : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           )}
         >
-          <QrCode className="w-4 h-4" />
+          <QrCode className="w-4 h-4 shrink-0" />
           <span>Scan Any QR</span>
         </button>
         <button
+          type="button"
           onClick={() => {
             setActiveTab('MY_QR')
             stopCamera()
           }}
           className={cn(
-            'flex-1 py-2.5 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 cursor-pointer',
+            'py-2.5 px-2 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap',
             activeTab === 'MY_QR'
-              ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
-              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              ? 'bg-[#f7a83b] text-slate-950 shadow-sm shadow-amber-400/25'
+              : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           )}
         >
-          <Smartphone className="w-4 h-4" />
+          <Smartphone className="w-4 h-4 shrink-0" />
           <span>My QR Code</span>
         </button>
       </div>
 
       {/* TAB 1: SCAN ANY QR MODE */}
       {activeTab === 'SCAN' && (
-        <div className="space-y-4">
+        <div className="flex-1 flex flex-col gap-3.5 min-h-0 animate-in fade-in duration-200">
           {/* Main Viewfinder Camera Card */}
-          <div className="rounded-3xl bg-slate-950 text-white p-5 space-y-4 relative overflow-hidden shadow-2xl border border-slate-800">
+          <div className="rounded-[28px] bg-white dark:bg-[#111827] p-3.5 sm:p-4 space-y-3.5 relative overflow-hidden shadow-sm border border-slate-100 dark:border-slate-800/90">
             {/* Viewfinder Header info */}
-            <div className="flex items-center justify-between text-xs text-slate-400 font-bold z-10 relative">
-              <span className="flex items-center gap-1.5 text-emerald-400">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                Live Camera Scanner
+            <div className="flex items-center justify-between gap-2 text-xs font-bold z-10 relative">
+              <span className="flex items-center gap-1.5 text-slate-800 dark:text-slate-100 min-w-0">
+                <span className={cn('w-2 h-2 rounded-full shrink-0', cameraActive ? 'bg-emerald-500 animate-ping' : 'bg-[#f7a83b] animate-pulse')} />
+                <span className="truncate">{cameraActive ? 'Scanning Live Camera...' : 'Live Camera Scanner'}</span>
               </span>
-              <span className="font-mono text-[11px] text-slate-500">UPI / USDT QR</span>
+              <span className="font-mono text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300 shrink-0">
+                UPI / USDT
+              </span>
             </div>
 
-            {/* Video Feed / Placeholder Area */}
-            <div className="relative w-full aspect-4/3 rounded-2xl bg-slate-900 overflow-hidden border border-slate-800 flex items-center justify-center">
+            {/* Optical Lens Frame */}
+            <div className="relative w-full aspect-[4/3] min-[390px]:aspect-[16/11] rounded-2xl bg-[#0b101b] overflow-hidden border border-slate-800/90 flex items-center justify-center shadow-inner">
+              {/* Subtle Optical Grid Texture */}
+              {!cameraActive && (
+                <div
+                  className="absolute inset-0 opacity-[0.07] pointer-events-none"
+                  style={{
+                    backgroundImage: 'radial-gradient(#f7a83b 1px, transparent 1px)',
+                    backgroundSize: '18px 18px',
+                  }}
+                />
+              )}
+
+              {/* Radial Warm Glow Backdrop */}
+              {!cameraActive && !scannedResult && (
+                <div className="absolute w-36 h-36 rounded-full bg-[#f7a83b]/12 blur-2xl pointer-events-none" />
+              )}
+
               {/* Video Element */}
               <video
                 ref={videoRef}
@@ -340,80 +363,82 @@ export function CustomerScanPayPage() {
                 muted
               />
 
-              {/* Viewfinder Target Reticle Overlay */}
-              <div className="absolute inset-4 sm:inset-8 pointer-events-none flex flex-col items-center justify-center">
-                {/* Curved Corner Brackets */}
-                <div className="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-indigo-400 rounded-tl-2xl shadow-[0_0_15px_rgba(129,140,248,0.8)] animate-pulse" />
-                <div className="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-indigo-400 rounded-tr-2xl shadow-[0_0_15px_rgba(129,140,248,0.8)] animate-pulse" />
-                <div className="absolute bottom-0 left-0 w-8 h-8 border-b-4 border-l-4 border-indigo-400 rounded-bl-2xl shadow-[0_0_15px_rgba(129,140,248,0.8)] animate-pulse" />
-                <div className="absolute bottom-0 right-0 w-8 h-8 border-b-4 border-r-4 border-indigo-400 rounded-br-2xl shadow-[0_0_15px_rgba(129,140,248,0.8)] animate-pulse" />
+              {/* Outer Corner Target Reticle Brackets */}
+              <div className="absolute inset-3.5 sm:inset-4 pointer-events-none">
+                <div className="absolute top-0 left-0 w-7 h-7 border-t-[3.5px] border-l-[3.5px] border-[#f7a83b] rounded-tl-xl shadow-[0_0_12px_rgba(247,168,59,0.55)]" />
+                <div className="absolute top-0 right-0 w-7 h-7 border-t-[3.5px] border-r-[3.5px] border-[#f7a83b] rounded-tr-xl shadow-[0_0_12px_rgba(247,168,59,0.55)]" />
+                <div className="absolute bottom-0 left-0 w-7 h-7 border-b-[3.5px] border-l-[3.5px] border-[#f7a83b] rounded-bl-xl shadow-[0_0_12px_rgba(247,168,59,0.55)]" />
+                <div className="absolute bottom-0 right-0 w-7 h-7 border-b-[3.5px] border-r-[3.5px] border-[#f7a83b] rounded-br-xl shadow-[0_0_12px_rgba(247,168,59,0.55)]" />
 
                 {/* Animated Scanning Laser Beam */}
                 {cameraActive && (
-                  <div className="absolute left-2 right-2 h-0.5 bg-gradient-to-r from-transparent via-cyan-400 to-transparent shadow-[0_0_15px_#22d3ee] animate-scan-beam" />
-                )}
-
-                {/* When Camera Inactive Placeholder */}
-                {!cameraActive && !scannedResult && (
-                  <div className="text-center space-y-3 p-4">
-                    <div className="w-16 h-16 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 mx-auto flex items-center justify-center shadow-inner">
-                      <Camera className="w-8 h-8 animate-pulse" />
-                    </div>
-                    <div className="space-y-1">
-                      <p className="text-xs font-extrabold text-white">Camera is currently off</p>
-                      <p className="text-[11px] text-slate-400">
-                        Tap "Start Camera Scanner" to enable webcam / mobile camera.
-                      </p>
-                    </div>
-                  </div>
+                  <div className="absolute left-3 right-3 h-0.5 bg-gradient-to-r from-transparent via-[#f7a83b] to-transparent shadow-[0_0_14px_#f7a83b] animate-scan-beam" />
                 )}
               </div>
+
+              {/* Camera Off Placeholder safely inset from brackets */}
+              {!cameraActive && !scannedResult && (
+                <div className="relative z-10 text-center space-y-2.5 px-7 py-3 max-w-[255px]">
+                  <div className="w-13 h-13 min-[380px]:w-14 min-[380px]:h-14 rounded-2xl bg-[#f7a83b]/15 border border-[#f7a83b]/40 text-[#f7a83b] mx-auto flex items-center justify-center shadow-inner">
+                    <Camera className="w-6 h-6 min-[380px]:w-7 min-[380px]:h-7" />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-xs font-black text-white">Camera is currently off</p>
+                    <p className="text-[11px] text-slate-400 leading-snug">
+                      Align any UPI or merchant QR inside frame or upload from gallery
+                    </p>
+                  </div>
+                </div>
+              )}
 
               {/* Hidden Canvas for QR file processing */}
               <canvas ref={canvasRef} className="hidden" />
             </div>
 
             {/* Camera Control Action Bar */}
-            <div className="flex items-center justify-center gap-3 pt-1">
+            <div className="flex items-center gap-2 pt-0.5">
               {!cameraActive ? (
                 <button
+                  type="button"
                   onClick={startCamera}
-                  className="flex-1 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95"
+                  className="flex-1 h-11 min-[380px]:h-12 px-3 rounded-2xl bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-xs shadow-md shadow-amber-400/25 flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95 whitespace-nowrap"
                 >
-                  <Camera className="w-4 h-4" />
-                  <span>Start Camera Scanner</span>
+                  <Camera className="w-4 h-4 stroke-[2.3] shrink-0" />
+                  <span>Start Camera</span>
                 </button>
               ) : (
                 <>
                   <button
+                    type="button"
                     onClick={stopCamera}
-                    className="flex-1 py-2.5 rounded-2xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
+                    className="flex-1 h-11 min-[380px]:h-12 px-3 rounded-2xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-600 dark:text-rose-300 border border-rose-500/30 font-black text-xs flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <span>Stop Camera</span>
                   </button>
 
                   <button
+                    type="button"
                     onClick={toggleCameraFacing}
-                    className="p-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="h-11 min-[380px]:h-12 px-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
                     title="Switch Camera (Front/Back)"
                   >
                     <RotateCcw className="w-4 h-4" />
-                    <span className="text-[11px] font-semibold hidden sm:inline">Flip Camera</span>
+                    <span className="text-[11px] font-bold hidden sm:inline">Flip</span>
                   </button>
                 </>
               )}
 
               {/* Upload QR Image Button */}
-              <label className="p-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs flex items-center justify-center gap-1.5 cursor-pointer">
-                <Upload className="w-4 h-4 text-cyan-400" />
-                <span className="text-[11px] font-bold">Upload QR</span>
+              <label className="h-11 min-[380px]:h-12 px-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700/80 text-xs flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors active:scale-95">
+                <Upload className="w-4 h-4 text-amber-700 dark:text-[#f7a83b] shrink-0" />
+                <span className="text-[11px] font-black whitespace-nowrap">Upload QR</span>
                 <input type="file" accept="image/*" className="hidden" onChange={handleFileUpload} />
               </label>
             </div>
 
             {/* Error banner if permission denied */}
             {cameraError && (
-              <p className="text-[11px] text-amber-300 bg-amber-500/10 p-2.5 rounded-xl border border-amber-500/20 font-semibold text-center">
+              <p className="text-[11px] text-amber-800 dark:text-amber-300 bg-[#f7a83b]/15 p-2.5 rounded-xl border border-[#f7a83b]/30 font-semibold text-center leading-snug">
                 {cameraError}
               </p>
             )}
@@ -421,36 +446,38 @@ export function CustomerScanPayPage() {
 
           {/* SCANNED RESULT PAY CARD */}
           {scannedResult && (
-            <div className="p-5 rounded-3xl bg-gradient-to-b from-indigo-500/10 via-slate-900/60 to-slate-900 border-2 border-indigo-500/40 text-slate-900 dark:text-white space-y-3 shadow-xl animate-in fade-in slide-in-from-bottom duration-300">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
-                    <CheckCircle2 className="w-6 h-6" />
+            <div className="p-4 rounded-3xl bg-gradient-to-br from-[#fff9eb] via-[#ffefc7] to-[#fde09b] dark:from-[#171624] dark:via-[#221c12] dark:to-[#131420] border border-[#f7a83b]/60 text-slate-950 dark:text-white space-y-3 shadow-md animate-in fade-in slide-in-from-bottom duration-300">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-10 h-10 rounded-2xl bg-[#f7a83b] text-slate-950 flex items-center justify-center shrink-0 shadow-xs">
+                    <CheckCircle2 className="w-5 h-5 stroke-[2.3]" />
                   </div>
-                  <div>
-                    <h4 className="text-xs font-black text-slate-900 dark:text-white">{scannedResult.name}</h4>
-                    <p className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400 font-bold">
+                  <div className="min-w-0">
+                    <h4 className="text-xs font-black text-slate-950 dark:text-white truncate">{scannedResult.name}</h4>
+                    <p className="text-[11px] font-mono text-amber-800 dark:text-[#f7a83b] font-bold truncate">
                       {scannedResult.upiId}
                     </p>
                   </div>
                 </div>
-                <span className="px-2.5 py-1 rounded-full text-[10px] font-black bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">
+                <span className="px-2.5 py-1 rounded-full text-[10px] font-black bg-white/80 dark:bg-[#f7a83b]/20 text-amber-900 dark:text-[#f7a83b] border border-[#f7a83b]/40 shrink-0">
                   QR Verified
                 </span>
               </div>
 
-              <div className="pt-2 flex gap-2">
+              <div className="pt-1 flex gap-2">
                 <button
+                  type="button"
                   onClick={() => setScannedResult(null)}
-                  className="flex-1 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="flex-1 py-2.5 rounded-xl bg-white/85 dark:bg-slate-800 border border-[#f7a83b]/35 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold hover:bg-white dark:hover:bg-slate-700 cursor-pointer"
                 >
                   Scan Again
                 </button>
                 <button
+                  type="button"
                   onClick={() => {
                     navigate('/customer/pay/confirm')
                   }}
-                  className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="flex-1 py-2.5 rounded-xl bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 text-xs font-black shadow-md shadow-amber-500/20 flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <span>Proceed to Pay</span>
                   <ArrowRight className="w-4 h-4" />
@@ -459,29 +486,50 @@ export function CustomerScanPayPage() {
             </div>
           )}
 
-          {/* Quick Preset Sample Merchant QRs (For testing on laptop) */}
+          {/* Quick Preset Sample Merchant QRs */}
           <div className="space-y-2">
-            <p className="text-[11px] font-extrabold tracking-wider uppercase text-slate-500 dark:text-slate-400 px-1">
-              OR QUICK TEST SAMPLE MERCHANT QRS
-            </p>
+            <div className="flex items-center justify-between px-1">
+              <p className="text-[10px] font-black tracking-wider uppercase text-slate-400">
+                Sample Merchant QRs
+              </p>
+              <span className="text-[10px] font-bold text-amber-700 dark:text-[#f7a83b]">
+                Tap to simulate scan
+              </span>
+            </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
               {sampleQrs.map((item, idx) => (
                 <button
+                  type="button"
                   key={idx}
                   onClick={() => handleQrDetected(`upi://pay?pa=${item.upi}&pn=${encodeURIComponent(item.name)}`)}
-                  className="p-3 rounded-2xl bg-white dark:bg-[#121829] border border-slate-200 dark:border-slate-800 hover:border-indigo-500 text-left space-y-1 transition-all hover:scale-[1.02] cursor-pointer shadow-xs"
+                  className="group p-3 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800/90 hover:border-[#f7a83b]/60 text-left space-y-2 transition-all active:scale-[0.98] cursor-pointer shadow-2xs"
                 >
-                  <div className="flex justify-between items-center">
-                    <span className="text-lg">{item.icon}</span>
-                    <span className="text-[10px] font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                  <div className="flex justify-between items-center gap-1">
+                    <span className="w-8 h-8 rounded-xl bg-[#fff8e8] dark:bg-[#f7a83b]/15 border border-[#f7a83b]/30 flex items-center justify-center text-base shrink-0">
+                      {item.icon}
+                    </span>
+                    <span className="text-[10px] font-mono font-black px-2 py-0.5 rounded-full bg-[#f7a83b]/15 text-amber-800 dark:text-[#f7a83b]">
                       {item.amount}
                     </span>
                   </div>
-                  <h5 className="text-xs font-extrabold text-slate-900 dark:text-white truncate">{item.title}</h5>
-                  <p className="text-[10px] text-slate-400 font-mono truncate">{item.upi}</p>
+                  <div className="flex items-end justify-between gap-1">
+                    <div className="min-w-0">
+                      <h5 className="text-xs font-extrabold text-slate-900 dark:text-white truncate">{item.title}</h5>
+                      <p className="text-[10px] text-slate-400 font-mono truncate">{item.upi}</p>
+                    </div>
+                    <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-[#f59e26] dark:group-hover:text-[#f7a83b] group-hover:translate-x-0.5 transition-all shrink-0 mb-0.5" />
+                  </div>
                 </button>
               ))}
+            </div>
+          </div>
+
+          {/* Bottom Security Footer Strip */}
+          <div className="mt-auto pt-1">
+            <div className="p-2.5 rounded-2xl bg-slate-50/90 dark:bg-[#111827]/80 border border-slate-200/60 dark:border-slate-800/80 flex items-center justify-center gap-2 text-[10px] font-bold text-slate-500 dark:text-slate-400">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#f59e26] dark:text-[#f7a83b] shrink-0" />
+              <span>Verified UPI & USDT Escrow · Instant Settlement</span>
             </div>
           </div>
         </div>
@@ -489,96 +537,99 @@ export function CustomerScanPayPage() {
 
       {/* TAB 2: MY QR CODE MODE (RECEIVE MONEY) */}
       {activeTab === 'MY_QR' && (
-        <div className="space-y-4">
-          <div className="rounded-3xl bg-white dark:bg-[#121829] border border-slate-200 dark:border-slate-800 p-6 text-center space-y-5 shadow-xl relative overflow-hidden">
-            {/* Top Badge */}
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Verified Receive QR</span>
+        <div className="flex-1 flex flex-col justify-between gap-3.5 animate-in fade-in duration-200">
+          <div className="rounded-[28px] bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800/90 shadow-sm overflow-hidden">
+            {/* Warm Honey-Gold Receive Header Strip */}
+            <div className="bg-gradient-to-br from-[#fff9eb] via-[#ffefc7] to-[#fde09b] dark:from-[#171624] dark:via-[#221c12] dark:to-[#131420] px-5 py-4 border-b border-[#f7a83b]/35 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-10 h-10 rounded-full bg-[#f7a83b] text-slate-950 font-black text-xs flex items-center justify-center shadow-xs shrink-0">
+                  {userHandle}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-black text-slate-950 dark:text-white truncate">FundFusion Pay</p>
+                  <p className="text-[11px] font-mono font-bold text-amber-900/80 dark:text-[#f7a83b] truncate">
+                    {userVpa}
+                  </p>
+                </div>
+              </div>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-white/80 dark:bg-[#f7a83b]/20 text-amber-900 dark:text-[#f7a83b] border border-[#f7a83b]/40 shrink-0">
+                <ShieldCheck className="w-3 h-3" />
+                <span>Verified</span>
+              </span>
             </div>
 
-            {/* Generated QR Box Container */}
-            <div className="relative w-56 h-56 mx-auto p-4 rounded-3xl bg-white border-2 border-slate-200 dark:border-slate-700 shadow-2xl flex flex-col items-center justify-center space-y-2">
-              {/* Dynamic QR SVG Pattern with FundFusion Logo center */}
-              <svg className="w-full h-full text-slate-900" viewBox="0 0 100 100" fill="currentColor">
-                {/* QR Finder Corners */}
-                <rect x="5" y="5" width="25" height="25" rx="4" fill="currentColor" />
-                <rect x="9" y="9" width="17" height="17" rx="2" fill="white" />
-                <rect x="13" y="13" width="9" height="9" rx="1" fill="currentColor" />
+            {/* Scannable QR Stage */}
+            <div className="p-5 sm:p-6 text-center space-y-4">
+              <div className="relative w-48 h-48 min-[380px]:w-52 min-[380px]:h-52 mx-auto p-3.5 rounded-3xl bg-white border border-slate-200 shadow-lg flex items-center justify-center">
+                {/* Decorative Gold Corner Accents */}
+                <span className="absolute -top-0.5 -left-0.5 w-5 h-5 border-t-[3px] border-l-[3px] border-[#f7a83b] rounded-tl-2xl pointer-events-none" />
+                <span className="absolute -top-0.5 -right-0.5 w-5 h-5 border-t-[3px] border-r-[3px] border-[#f7a83b] rounded-tr-2xl pointer-events-none" />
+                <span className="absolute -bottom-0.5 -left-0.5 w-5 h-5 border-b-[3px] border-l-[3px] border-[#f7a83b] rounded-bl-2xl pointer-events-none" />
+                <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 border-b-[3px] border-r-[3px] border-[#f7a83b] rounded-br-2xl pointer-events-none" />
 
-                <rect x="70" y="5" width="25" height="25" rx="4" fill="currentColor" />
-                <rect x="74" y="9" width="17" height="17" rx="2" fill="white" />
-                <rect x="78" y="13" width="9" height="9" rx="1" fill="currentColor" />
+                {userVpa !== '—' ? (
+                  <QRCodeSVG value={`upi://pay?pa=${userVpa}`} size={168} level="M" />
+                ) : (
+                  <span className="text-xs font-bold text-slate-400">Sign in to view QR</span>
+                )}
+              </div>
 
-                <rect x="5" y="70" width="25" height="25" rx="4" fill="currentColor" />
-                <rect x="9" y="74" width="17" height="17" rx="2" fill="white" />
-                <rect x="13" y="78" width="9" height="9" rx="1" fill="currentColor" />
+              <div className="space-y-1">
+                <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                  Scan with any UPI App to pay directly
+                </p>
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800/80 text-[10px] font-bold text-slate-500 dark:text-slate-300">
+                  <span>GPay</span>
+                  <span>·</span>
+                  <span>PhonePe</span>
+                  <span>·</span>
+                  <span>Paytm</span>
+                  <span>·</span>
+                  <span>BHIM</span>
+                </div>
+              </div>
 
-                {/* QR Data Grid Matrix */}
-                <rect x="35" y="8" width="5" height="5" />
-                <rect x="45" y="8" width="10" height="5" />
-                <rect x="60" y="8" width="5" height="5" />
-                <rect x="35" y="18" width="10" height="5" />
-                <rect x="50" y="18" width="5" height="5" />
+              {/* Copy & Share Buttons */}
+              <div className="grid grid-cols-2 gap-2.5 pt-1">
+                <button
+                  type="button"
+                  disabled={userVpa === '—'}
+                  onClick={() => {
+                    navigator.clipboard?.writeText(userVpa)
+                    setCopiedVpa(true)
+                    showToast('UPI VPA copied!')
+                    setTimeout(() => setCopiedVpa(false), 2500)
+                  }}
+                  className="h-11 rounded-2xl bg-slate-100 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700/80 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer text-slate-900 dark:text-white disabled:opacity-50 active:scale-95 transition-all"
+                >
+                  {copiedVpa ? <Check className="w-4 h-4 text-[#f59e26]" /> : <Copy className="w-4 h-4" />}
+                  <span>{copiedVpa ? 'Copied!' : 'Copy UPI ID'}</span>
+                </button>
 
-                <rect x="8" y="35" width="5" height="10" />
-                <rect x="18" y="35" width="10" height="5" />
-                <rect x="8" y="50" width="5" height="5" />
-                <rect x="18" y="50" width="5" height="10" />
-
-                <rect x="70" y="35" width="10" height="5" />
-                <rect x="85" y="35" width="5" height="10" />
-                <rect x="75" y="45" width="10" height="5" />
-                <rect x="70" y="55" width="5" height="10" />
-
-                <rect x="35" y="70" width="10" height="5" />
-                <rect x="50" y="70" width="5" height="10" />
-                <rect x="60" y="75" width="10" height="5" />
-                <rect x="35" y="85" width="5" height="10" />
-                <rect x="45" y="85" width="15" height="5" />
-                <rect x="65" y="85" width="15" height="10" />
-
-                {/* Center FundFusion Badge */}
-                <circle cx="50" cy="50" r="14" fill="white" />
-                <circle cx="50" cy="50" r="11" fill="#4f46e5" />
-              </svg>
+                <button
+                  type="button"
+                  disabled={userVpa === '—'}
+                  onClick={() => {
+                    if (navigator.share) {
+                      navigator.share({ title: 'FundFusion Pay Me', text: `Pay me via FundFusion: ${userVpa}` })
+                    } else {
+                      navigator.clipboard?.writeText(userVpa)
+                      showToast('UPI ID copied to share!')
+                    }
+                  }}
+                  className="h-11 rounded-2xl bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer shadow-md shadow-amber-400/25 disabled:opacity-50 active:scale-95 transition-all"
+                >
+                  <Share2 className="w-4 h-4" />
+                  <span>Share QR</span>
+                </button>
+              </div>
             </div>
+          </div>
 
-            {/* VPA Details */}
-            <div className="space-y-1">
-              <p className="text-xs font-bold text-slate-500 dark:text-slate-400">Scan with GPay, PhonePe, Paytm or any UPI App</p>
-              <h3 className="text-base font-black text-slate-900 dark:text-white tracking-tight">{userVpa}</h3>
-              <p className="text-[11px] font-mono text-slate-400">{userAddress}</p>
-            </div>
-
-            {/* Copy & Share Buttons */}
-            <div className="flex gap-2 pt-2 max-w-xs mx-auto">
-              <button
-                onClick={() => {
-                  navigator.clipboard.writeText(userVpa)
-                  setCopiedVpa(true)
-                  showToast('UPI VPA copied!')
-                  setTimeout(() => setCopiedVpa(false), 2500)
-                }}
-                className="flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer text-slate-800 dark:text-slate-200"
-              >
-                {copiedVpa ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
-                <span>{copiedVpa ? 'Copied!' : 'Copy UPI VPA'}</span>
-              </button>
-
-              <button
-                onClick={() => {
-                  if (navigator.share) {
-                    navigator.share({ title: 'FundFusion Pay Me', text: `Pay me via FundFusion: ${userVpa}` })
-                  } else {
-                    showToast('Sharing link copied to clipboard!')
-                  }
-                }}
-                className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-md shadow-indigo-600/20"
-              >
-                <Share2 className="w-4 h-4" />
-                <span>Share QR</span>
-              </button>
+          <div className="mt-auto pt-1">
+            <div className="p-2.5 rounded-2xl bg-slate-50/90 dark:bg-[#111827]/80 border border-slate-200/60 dark:border-slate-800/80 flex items-center justify-center gap-2 text-[10px] font-bold text-slate-500 dark:text-slate-400">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#f59e26] dark:text-[#f7a83b] shrink-0" />
+              <span>Instant Credit · Zero Receiving Fee</span>
             </div>
           </div>
         </div>
