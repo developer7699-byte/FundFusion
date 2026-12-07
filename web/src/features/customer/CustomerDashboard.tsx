@@ -152,8 +152,11 @@ export function CustomerDashboard() {
   }
 
   // Handle Banner action clicks
-  const handleBannerAction = (type: 'bills' | 'gifts' | 'p2p') => {
-    if (type === 'bills') {
+  const handleBannerAction = (type: 'gaming' | 'bills' | 'gifts' | 'p2p') => {
+    if (type === 'gaming') {
+      setSelectedBillCat('gaming')
+      setIsBillsOpen(true)
+    } else if (type === 'bills') {
       setSelectedBillCat('recharge')
       setIsBillsOpen(true)
     } else if (type === 'gifts') {

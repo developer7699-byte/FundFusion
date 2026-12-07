@@ -539,7 +539,7 @@ export function MobileSimulatorLayout({
           !location.pathname.includes('/sell') &&
           !location.pathname.includes('/pay/scan') &&
           !location.pathname.includes('/deposit') && (
-            <div className="bg-white/95 dark:bg-[#0c1122]/95 backdrop-blur-xl border-t border-slate-100 dark:border-slate-800/90 px-1.5 min-[380px]:px-3 py-2 grid grid-cols-5 items-center justify-items-center z-30 shrink-0 relative w-full shadow-lg">
+            <div className="bg-white/95 dark:bg-[#0c1122]/95 backdrop-blur-xl border-t border-slate-100 dark:border-slate-800/90 px-1.5 min-[380px]:px-2 py-2 grid grid-cols-5 items-center justify-items-center z-30 shrink-0 relative w-full shadow-lg">
               {bottomNav.map((item) => {
                 const isNavActive =
                   item.to.includes('?')
@@ -566,14 +566,14 @@ export function MobileSimulatorLayout({
                     key={item.to}
                     to={item.to}
                     className={cn(
-                      'flex flex-col items-center gap-0.5 py-1 px-1 min-[380px]:px-2 rounded-xl text-[9px] min-[380px]:text-[10px] font-bold transition-all duration-200 relative select-none whitespace-nowrap max-w-full',
+                      'w-full flex flex-col items-center gap-0.5 py-1 px-0.5 rounded-xl text-[9px] min-[380px]:text-[10px] font-bold transition-all duration-200 relative select-none whitespace-nowrap',
                       isNavActive
                         ? 'text-[#f7a83b] dark:text-[#f7a83b] font-black scale-105'
                         : 'text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
                     )}
                   >
                     <item.icon className={cn('w-4.5 h-4.5 min-[380px]:w-5 min-[380px]:h-5', isNavActive && 'stroke-[2.5px] text-[#f7a83b] dark:text-[#f7a83b]')} />
-                    <span className="tracking-tight truncate max-w-full">{item.label}</span>
+                    <span className="tracking-tighter min-[390px]:tracking-tight leading-tight">{item.label}</span>
                     {isNavActive && (
                       <span className="w-1.5 h-1.5 rounded-full bg-[#f7a83b] absolute -bottom-0.5 shadow-2xs" />
                     )}

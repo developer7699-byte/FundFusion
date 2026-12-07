@@ -5,12 +5,9 @@ import {
   ArrowRight,
   Gift,
   Users,
-  Zap,
   ShieldCheck,
   ChevronLeft,
   ChevronRight,
-  Flame,
-  Award,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -19,125 +16,129 @@ interface PromotionalCampaignBannerProps {
   onOpenOffers?: () => void
 }
 
+const CAMPAIGNS = [
+  {
+    id: 'referral',
+    badge: '🔥 EXCLUSIVE BONANZA',
+    title: 'Invite Friends & Earn up to 500 USDT',
+    description: 'Get instant 10% commission on every USDT swap & gift voucher your friends trade.',
+    cta: 'Invite Friends Now',
+    link: '/customer/gift-cards',
+    stats: ['⚡ Instant Credit', '👥 Unlimited', '💰 10% Rebate'],
+    rewardValue: '+50',
+    rewardUnit: 'USDT',
+    rewardSub: 'Per Referral',
+    icon: Users,
+    cardBg:
+      'from-[#fffaf0] via-[#fff3da] to-[#ffe6ba] dark:from-[#191626] dark:via-[#221914] dark:to-[#17121b]',
+    border: 'border-amber-300/70 dark:border-amber-500/35',
+    badgeBg: 'from-[#f7a83b] to-amber-500 text-slate-950',
+    medallionBg: 'from-amber-400 via-[#f7a83b] to-orange-500 shadow-amber-500/35',
+  },
+  {
+    id: 'cashback',
+    badge: '🎁 SPECIAL REWARDS',
+    title: '5% Instant Cashback on 100+ Brands',
+    description: 'Amazon, Flipkart, Swiggy & Free Fire Diamonds delivered in under 60 seconds.',
+    cta: 'Explore Vouchers',
+    link: '/customer/gift-cards',
+    stats: ['🎟️ 100+ Brands', '⚡ Zero Gas Fee', '🔐 Auto PIN'],
+    rewardValue: '5%',
+    rewardUnit: 'BACK',
+    rewardSub: 'All Vouchers',
+    icon: Gift,
+    cardBg:
+      'from-[#fff9f2] via-[#ffeedb] to-[#ffe0c2] dark:from-[#1b1525] dark:via-[#24161a] dark:to-[#15121e]',
+    border: 'border-orange-300/70 dark:border-orange-500/35',
+    badgeBg: 'from-orange-400 to-[#f7a83b] text-slate-950',
+    medallionBg: 'from-orange-400 via-[#f7a83b] to-rose-500 shadow-orange-500/35',
+  },
+  {
+    id: 'zero-fee',
+    badge: '⚡ ZERO NETWORK FEES',
+    title: 'Zero-Fee Escrow Swaps via UPI',
+    description: 'Buy or sell USDT directly with verified merchants. 100% bank escrow protection.',
+    cta: 'Trade USDT Now',
+    link: '/customer/buy',
+    stats: ['🛡️ Bank Escrow', '⚡ <45s Speed', '🏦 UPI & IMPS'],
+    rewardValue: '0%',
+    rewardUnit: 'FEE',
+    rewardSub: 'Direct UPI',
+    icon: ShieldCheck,
+    cardBg:
+      'from-[#fffdf4] via-[#fff5d6] to-[#ffebb3] dark:from-[#121c24] dark:via-[#1c1d14] dark:to-[#131722]',
+    border: 'border-amber-300/75 dark:border-amber-500/35',
+    badgeBg: 'from-[#f7a83b] to-yellow-400 text-slate-950',
+    medallionBg: 'from-amber-400 via-yellow-500 to-emerald-500 shadow-amber-500/35',
+  },
+] as const
+
 export function PromotionalCampaignBanner({
   onOpenReferral,
   onOpenOffers,
 }: PromotionalCampaignBannerProps) {
-  const campaigns = [
-    {
-      id: 'referral',
-      badge: '🔥 EXCLUSIVE BONANZA',
-      pill: 'Earn 50 USDT',
-      title: 'Invite Friends & Earn up to 500 USDT',
-      description: 'Get instant 10% commission on every USDT swap & gift voucher your network trades.',
-      cta: 'Invite Friends Now',
-      action: onOpenReferral,
-      link: '/customer/gift-cards',
-      stats: ['⚡ Instant Credited', '👥 Unlimited Referrals', '💰 10% Rebate'],
-      floatingBadge: {
-        value: '+50 USDT',
-        label: 'Per Friend',
-        icon: Users,
-      },
-      gradient: 'from-amber-400/25 via-yellow-400/15 to-orange-400/10 dark:from-amber-500/15 dark:via-yellow-500/10 dark:to-orange-500/5',
-      border: 'border-amber-400/40 dark:border-amber-500/30',
-      accentColor: 'text-[#f7a83b]',
-    },
-    {
-      id: 'cashback',
-      badge: '🎁 SPECIAL REWARDS',
-      pill: 'Flat 5% Back',
-      title: '5% Instant Cashback on 100+ Brands',
-      description: 'Amazon, Flipkart, Swiggy, Zomato & Free Fire Diamonds delivered in under 60 seconds.',
-      cta: 'Explore All Vouchers',
-      action: undefined,
-      link: '/customer/gift-cards',
-      stats: ['🎟️ 100+ Top Brands', '⚡ Zero Gas Surcharge', '🔐 Auto Delivery'],
-      floatingBadge: {
-        value: '5% OFF',
-        label: 'All Vouchers',
-        icon: Gift,
-      },
-      gradient: 'from-orange-400/25 via-amber-400/15 to-yellow-300/10 dark:from-orange-500/15 dark:via-amber-500/10 dark:to-yellow-500/5',
-      border: 'border-amber-400/40 dark:border-amber-500/30',
-      accentColor: 'text-[#f7a83b]',
-    },
-    {
-      id: 'zero-fee',
-      badge: '⚡ ZERO NETWORK FEES',
-      title: 'Zero-Fee Escrow Swaps via UPI',
-      description: 'Buy or sell USDT directly with verified merchants. 100% bank escrow guarantee.',
-      pill: '0% Platform Fee',
-      cta: 'Trade USDT Now',
-      action: undefined,
-      link: '/customer/buy',
-      stats: ['🛡️ Verified Escrow', '⚡ <45s Avg. Speed', '🏦 Direct UPI / IMPS'],
-      floatingBadge: {
-        value: '0% FEE',
-        label: 'Direct UPI',
-        icon: ShieldCheck,
-      },
-      gradient: 'from-yellow-400/25 via-amber-400/15 to-orange-400/10 dark:from-yellow-500/15 dark:via-amber-500/10 dark:to-orange-500/5',
-      border: 'border-amber-400/40 dark:border-amber-500/30',
-      accentColor: 'text-[#f7a83b]',
-    },
-  ]
-
   const [activeIdx, setActiveIdx] = useState(0)
+  const [isPaused, setIsPaused] = useState(false)
 
-  // Auto-rotate every 6 seconds
+  // Auto-rotate every 6 seconds when not hovered
   useEffect(() => {
+    if (isPaused) return
     const timer = setInterval(() => {
-      setActiveIdx((prev) => (prev + 1) % campaigns.length)
+      setActiveIdx((prev) => (prev + 1) % CAMPAIGNS.length)
     }, 6000)
     return () => clearInterval(timer)
-  }, [campaigns.length])
+  }, [isPaused])
 
-  const cur = campaigns[activeIdx]
-  const FloatingIcon = cur.floatingBadge.icon
+  const cur = CAMPAIGNS[activeIdx]
+  const FloatingIcon = cur.icon
+  const actionHandler =
+    cur.id === 'referral' ? onOpenReferral : cur.id === 'cashback' ? onOpenOffers : undefined
 
   const handlePrev = () => {
-    setActiveIdx((prev) => (prev - 1 + campaigns.length) % campaigns.length)
+    setActiveIdx((prev) => (prev - 1 + CAMPAIGNS.length) % CAMPAIGNS.length)
   }
 
   const handleNext = () => {
-    setActiveIdx((prev) => (prev + 1) % campaigns.length)
+    setActiveIdx((prev) => (prev + 1) % CAMPAIGNS.length)
   }
 
   return (
-    <div className="w-full relative group">
+    <div
+      className="w-full relative group"
+      onMouseEnter={() => setIsPaused(true)}
+      onMouseLeave={() => setIsPaused(false)}
+    >
       <div
         className={cn(
-          'w-full rounded-[28px] p-4 sm:p-5 border transition-all duration-300 relative overflow-hidden',
-          'bg-gradient-to-br',
-          cur.gradient,
-          cur.border,
-          'shadow-sm bg-white dark:bg-[#111827]'
+          'w-full h-[214px] min-[380px]:h-[220px] sm:h-[226px] rounded-[24px] sm:rounded-[28px] p-4 sm:p-5 border transition-all duration-300 relative overflow-hidden',
+          'bg-gradient-to-br shadow-[0_10px_28px_-10px_rgba(247,168,59,0.28)]',
+          cur.cardBg,
+          cur.border
         )}
       >
-        {/* Ambient Decorative Glow Lights */}
-        <div className="absolute -right-8 -bottom-8 w-40 h-40 rounded-full bg-amber-400/20 blur-3xl pointer-events-none" />
-        <div className="absolute -top-6 -left-6 w-32 h-32 rounded-full bg-yellow-300/15 blur-2xl pointer-events-none" />
+        {/* Decorative Diagonal Light Sheen & Radial Glow */}
+        <div className="absolute -right-10 -top-10 w-44 h-44 rounded-full bg-[#f7a83b]/20 blur-3xl pointer-events-none" />
+        <div className="absolute -left-10 -bottom-12 w-36 h-36 rounded-full bg-amber-300/20 blur-2xl pointer-events-none" />
+        <div className="absolute inset-0 bg-[radial-gradient(rgba(247,168,59,0.14)_1px,transparent_1px)] [background-size:18px_18px] opacity-60 pointer-events-none" />
 
-        <div className="relative z-10 space-y-3">
-          {/* 1. Header Bar: Badge, Pill & Quick Switcher Arrows */}
+        <div className="relative z-10 h-full flex flex-col justify-between">
+          {/* 1. Clean Single-Row Top Bar: Badge + Micro Arrows */}
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 flex-wrap min-w-0 flex-1">
-              <span className="inline-flex items-center gap-1 text-[9px] min-[380px]:text-[10px] font-black tracking-wider uppercase px-2 min-[380px]:px-2.5 py-0.5 rounded-full bg-[#f7a83b] text-slate-950 shadow-2xs whitespace-nowrap">
-                <Sparkles className="w-2.5 h-2.5 min-[380px]:w-3 min-[380px]:h-3 shrink-0" />
-                <span>{cur.badge}</span>
-              </span>
-              <span className="text-[9px] min-[380px]:text-[10px] font-mono font-bold text-amber-800 dark:text-amber-300 bg-amber-400/20 px-2 py-0.5 rounded-full border border-amber-400/25 whitespace-nowrap">
-                {cur.pill}
-              </span>
-            </div>
+            <span
+              className={cn(
+                'inline-flex items-center gap-1.5 text-[9.5px] min-[380px]:text-[10px] font-black tracking-wider uppercase px-2.5 py-1 rounded-full bg-gradient-to-r shadow-xs whitespace-nowrap',
+                cur.badgeBg
+              )}
+            >
+              <Sparkles className="w-3 h-3 shrink-0" />
+              <span>{cur.badge}</span>
+            </span>
 
-            {/* Micro Navigation Arrows */}
             <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
                 onClick={handlePrev}
-                className="w-6 h-6 rounded-full bg-white/70 dark:bg-slate-800/70 border border-slate-200/60 dark:border-slate-700/60 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white transition-all cursor-pointer active:scale-90"
+                className="w-6 h-6 rounded-full bg-white/85 dark:bg-slate-800/80 border border-amber-200/80 dark:border-slate-700/70 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-white hover:scale-105 transition-all cursor-pointer shadow-2xs"
                 aria-label="Previous Campaign"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
@@ -145,7 +146,7 @@ export function PromotionalCampaignBanner({
               <button
                 type="button"
                 onClick={handleNext}
-                className="w-6 h-6 rounded-full bg-white/70 dark:bg-slate-800/70 border border-slate-200/60 dark:border-slate-700/60 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white transition-all cursor-pointer active:scale-90"
+                className="w-6 h-6 rounded-full bg-white/85 dark:bg-slate-800/80 border border-amber-200/80 dark:border-slate-700/70 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-white hover:scale-105 transition-all cursor-pointer shadow-2xs"
                 aria-label="Next Campaign"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -153,50 +154,65 @@ export function PromotionalCampaignBanner({
             </div>
           </div>
 
-          {/* 2. Main Content & 3D Visual Floating Badge Grid */}
-          <div className="flex items-center justify-between gap-2.5 min-[380px]:gap-3">
-            <div className="space-y-1 min-[380px]:space-y-1.5 flex-1 min-w-0">
-              <h4 className="text-[13px] min-[380px]:text-sm sm:text-base font-black text-slate-950 dark:text-white tracking-tight leading-snug">
+          {/* 2. Center Row: Bold Copy on Left + 3D Glowing Medallion on Right */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="space-y-1 flex-1 min-w-0">
+              <h4 className="text-[15px] min-[380px]:text-base sm:text-lg font-black text-slate-950 dark:text-white tracking-tight leading-snug">
                 {cur.title}
               </h4>
-              <p className="text-[10.5px] min-[380px]:text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">
+              <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">
                 {cur.description}
               </p>
             </div>
 
-            {/* Eye-Catching Floating Reward Badge on Right */}
-            <div className="shrink-0 flex flex-col items-center justify-center w-14 h-14 min-[380px]:w-16 min-[380px]:h-16 sm:w-18 sm:h-18 rounded-2xl bg-gradient-to-tr from-amber-400/20 via-yellow-400/30 to-amber-300/20 border border-amber-400/40 shadow-xs relative p-1.5 text-center">
-              <div className="w-5 h-5 min-[380px]:w-6 min-[380px]:h-6 rounded-full bg-[#f7a83b] text-slate-950 flex items-center justify-center mb-0.5 shadow-2xs">
-                <FloatingIcon className="w-3 h-3 min-[380px]:w-3.5 min-[380px]:h-3.5 stroke-[2.5]" />
+            {/* 3D Glowing Reward Medallion */}
+            <div className="shrink-0 relative">
+              <div
+                className={cn(
+                  'w-[74px] h-[74px] min-[380px]:w-20 min-[380px]:h-20 rounded-2xl bg-gradient-to-br p-[1.5px] shadow-lg rotate-2 group-hover:rotate-0 transition-transform duration-300',
+                  cur.medallionBg
+                )}
+              >
+                <div className="w-full h-full rounded-[14.5px] bg-white/95 dark:bg-[#14192b]/95 backdrop-blur-md flex flex-col items-center justify-center p-1.5 text-center relative overflow-hidden">
+                  <div className="absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-amber-300/20 to-transparent pointer-events-none" />
+                  <div className="w-6 h-6 rounded-full bg-[#f7a83b] text-slate-950 flex items-center justify-center mb-1 shadow-xs">
+                    <FloatingIcon className="w-3.5 h-3.5 stroke-[2.5]" />
+                  </div>
+                  <div className="flex items-baseline justify-center gap-0.5 leading-none">
+                    <span className="text-xs min-[380px]:text-sm font-black text-slate-950 dark:text-white font-mono">
+                      {cur.rewardValue}
+                    </span>
+                    <span className="text-[8.5px] font-black text-amber-700 dark:text-amber-300">
+                      {cur.rewardUnit}
+                    </span>
+                  </div>
+                  <span className="text-[8px] font-bold text-slate-500 dark:text-slate-400 leading-none mt-1 truncate max-w-full">
+                    {cur.rewardSub}
+                  </span>
+                </div>
               </div>
-              <span className="text-[10px] min-[380px]:text-[11px] font-black text-slate-950 dark:text-white font-mono leading-none block">
-                {cur.floatingBadge.value}
-              </span>
-              <span className="text-[7.5px] min-[380px]:text-[8px] font-bold text-amber-800 dark:text-amber-300 leading-none mt-0.5 block truncate max-w-full">
-                {cur.floatingBadge.label}
-              </span>
             </div>
           </div>
 
-          {/* 3. Stats Tags Row */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+          {/* 3. Feature Chips (Single Clean Row on Mobile & Desktop) */}
+          <div className="flex flex-wrap items-center gap-1 min-[380px]:gap-1.5">
             {cur.stats.map((s) => (
               <span
                 key={s}
-                className="text-[9px] font-bold text-slate-600 dark:text-slate-300 bg-white/80 dark:bg-slate-800/80 px-2 py-0.5 rounded-lg border border-slate-200/50 dark:border-slate-700/50 shrink-0 shadow-2xs whitespace-nowrap"
+                className="text-[9px] min-[380px]:text-[9.5px] font-bold text-slate-700 dark:text-slate-200 bg-white/90 dark:bg-slate-800/85 px-2 min-[380px]:px-2.5 py-0.5 min-[380px]:py-1 rounded-full border border-amber-200/70 dark:border-slate-700/70 shadow-2xs whitespace-nowrap"
               >
                 {s}
               </span>
             ))}
           </div>
 
-          {/* 4. CTA Button & Pagination Dots */}
-          <div className="flex items-center justify-between gap-2 pt-1">
-            {cur.action ? (
+          {/* 4. CTA Pill & Smooth Pagination Dots */}
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            {actionHandler ? (
               <button
                 type="button"
-                onClick={cur.action}
-                className="px-3.5 min-[380px]:px-4 py-2 rounded-xl bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-[11px] min-[380px]:text-xs flex items-center gap-1.5 shadow-sm shadow-amber-400/30 active:scale-95 transition-all cursor-pointer hover:shadow-md whitespace-nowrap"
+                onClick={actionHandler}
+                className="px-4 py-2 rounded-full bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-sm shadow-amber-500/30 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
               >
                 <span>{cur.cta}</span>
                 <ArrowRight className="w-3.5 h-3.5 stroke-[2.5] shrink-0" />
@@ -204,16 +220,16 @@ export function PromotionalCampaignBanner({
             ) : (
               <Link
                 to={cur.link}
-                className="px-3.5 min-[380px]:px-4 py-2 rounded-xl bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-[11px] min-[380px]:text-xs flex items-center gap-1.5 shadow-sm shadow-amber-400/30 active:scale-95 transition-all cursor-pointer hover:shadow-md whitespace-nowrap"
+                className="px-4 py-2 rounded-full bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-sm shadow-amber-500/30 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
               >
                 <span>{cur.cta}</span>
                 <ArrowRight className="w-3.5 h-3.5 stroke-[2.5] shrink-0" />
               </Link>
             )}
 
-            {/* Smooth Pagination Indicators */}
+            {/* Smooth Pagination Dots */}
             <div className="flex items-center gap-1.5">
-              {campaigns.map((c, i) => (
+              {CAMPAIGNS.map((c, i) => (
                 <button
                   key={c.id}
                   type="button"
@@ -222,7 +238,7 @@ export function PromotionalCampaignBanner({
                     'h-1.5 rounded-full transition-all cursor-pointer',
                     i === activeIdx
                       ? 'w-5 bg-[#f7a83b]'
-                      : 'w-1.5 bg-slate-300 dark:bg-slate-700 hover:bg-slate-400'
+                      : 'w-1.5 bg-amber-900/20 dark:bg-slate-700 hover:bg-amber-900/40'
                   )}
                   aria-label={`Go to slide ${i + 1}`}
                 />

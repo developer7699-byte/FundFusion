@@ -43,8 +43,6 @@ export function QuickActionGrid({ onOpenMore, onAction }: QuickActionGridProps) 
       id: 'bills',
       label: t('dash.bills') || 'Bills & Utility',
       icon: Receipt,
-      badge: '$50K',
-      badgeColor: 'bg-[#f7a83b] text-slate-950 font-black',
       actionId: 'bills',
     },
     {

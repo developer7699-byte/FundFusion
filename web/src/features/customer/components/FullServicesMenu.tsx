@@ -19,7 +19,7 @@ import {
   BarChart3,
   Store,
   Link2,
-  Layers,
+  // Layers,
   Bell,
   Calendar,
   Globe,
@@ -105,7 +105,8 @@ export function FullServicesMenu({
       items: [
         { id: 'merchant', label: 'Merchant Desk', icon: Store, to: '/merchant/dashboard', badge: 'Live', badgeColor: 'bg-[#f7a83b] text-slate-950 font-black' },
         { id: 'payout-api', label: 'Payout API', icon: Link2, action: onOpenPayoutApi },
-        { id: 'bulk-payout', label: 'Bulk Payout', icon: Layers, action: onOpenBulkPayout },
+        // Hidden for now — uncomment to re-enable Bulk Payout
+        // { id: 'bulk-payout', label: 'Bulk Payout', icon: Layers, action: onOpenBulkPayout },
       ],
     },
     {

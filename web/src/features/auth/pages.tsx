@@ -4,12 +4,12 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { motion } from 'framer-motion'
-import { ShieldCheck, Zap, Clock, Mail, Lock, User, CheckCircle2, ArrowLeft } from 'lucide-react'
+import { ShieldCheck, Zap, Clock, Mail, Lock, User, CheckCircle2, ArrowLeft, ArrowRight } from 'lucide-react'
 
 import { Logo } from '@/components/brand/Logo'
 import { ThemeToggle } from '@/components/brand/ThemeToggle'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Input, OtpPinInput, PasswordInput } from '@/components/ui/input'
 import { useAuth, homeFor } from '@/lib/auth'
 import { api } from '@/lib/api'
 
@@ -208,6 +208,32 @@ export function AuthLayout({
   )
 }
 
+const DEMO_OTP_CODE = '246810'
+
+const DEMO_ACCOUNTS = [
+  {
+    id: 'user',
+    label: 'User',
+    email: 'customer@demo.test',
+    password: 'Example!Demo1',
+    hoverClass: 'hover:bg-indigo-500/20 hover:text-indigo-500',
+  },
+  {
+    id: 'merchant',
+    label: 'Merchant',
+    email: 'merchant@demo.test',
+    password: 'Example!Demo1',
+    hoverClass: 'hover:bg-emerald-500/20 hover:text-emerald-500',
+  },
+  {
+    id: 'admin',
+    label: 'Admin',
+    email: 'admin@demo.test',
+    password: 'Example!Demo1',
+    hoverClass: 'hover:bg-purple-500/20 hover:text-purple-500',
+  },
+] as const
+
 const loginSchema = z.object({
   email: z.string().email('Please enter a valid email address'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
@@ -234,17 +260,18 @@ export function LoginPage() {
   })
 
   const fillDemo = (email: string, pass: string) => {
-    form.setValue('email', email)
-    form.setValue('password', pass)
+    form.setValue('email', email, { shouldValidate: true, shouldDirty: true })
+    form.setValue('password', pass, { shouldValidate: true, shouldDirty: true })
+    setError('')
   }
 
   const handleGoogleLogin = async () => {
     setError('')
     setLoading(true)
     try {
-      const email = 'customer@fundfusion.io'
-      await login(email, 'FundFusion!Demo1')
-      navigate('/verify-otp', { state: { email, mode: 'login' } })
+      const demoCustomer = DEMO_ACCOUNTS[0]
+      await login(demoCustomer.email, demoCustomer.password)
+      navigate('/verify-otp', { state: { email: demoCustomer.email, mode: 'login' } })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Google sign in failed')
     } finally {
@@ -309,15 +336,13 @@ export function LoginPage() {
         </div>
 
         <div className="space-y-1">
-          <div className="relative">
-            <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500" />
-            <Input
-              placeholder="Password"
-              type="password"
-              className="pl-10 h-10 text-xs sm:text-sm rounded-xl bg-slate-50 dark:bg-[#0c101d] border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:border-indigo-500 focus:bg-white dark:focus:bg-[#0c101d] transition-all"
-              {...form.register('password')}
-            />
-          </div>
+          <PasswordInput
+            placeholder="Password"
+            autoComplete="current-password"
+            leftIcon={<Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500 pointer-events-none" />}
+            className="pl-10 h-10 text-xs sm:text-sm rounded-xl bg-slate-50 dark:bg-[#0c101d] border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:border-indigo-500 focus:bg-white dark:focus:bg-[#0c101d] transition-all"
+            {...form.register('password')}
+          />
           {form.formState.errors.password && (
             <p className="text-xs text-rose-500 pl-1">{form.formState.errors.password.message}</p>
           )}
@@ -329,33 +354,22 @@ export function LoginPage() {
           </p>
         )}
 
-        <div className="flex items-center justify-between text-xs pt-0.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-0.5">
           <Link to="/forgot-password" className="text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 font-medium transition">
             Forgot password?
           </Link>
           <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
             <span>Demo:</span>
-            <button
-              type="button"
-              onClick={() => fillDemo('customer@fundfusion.io', 'FundFusion!Demo1')}
-              className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-indigo-500/20 hover:text-indigo-500 font-medium transition cursor-pointer"
-            >
-              User
-            </button>
-            <button
-              type="button"
-              onClick={() => fillDemo('merchant@fundfusion.io', 'FundFusion!Demo1')}
-              className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/20 hover:text-emerald-500 font-medium transition cursor-pointer"
-            >
-              Merchant
-            </button>
-            <button
-              type="button"
-              onClick={() => fillDemo('admin@fundfusion.io', 'FundFusion!Demo1')}
-              className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-purple-500/20 hover:text-purple-500 font-medium transition cursor-pointer"
-            >
-              Admin
-            </button>
+            {DEMO_ACCOUNTS.map((acc) => (
+              <button
+                key={acc.id}
+                type="button"
+                onClick={() => fillDemo(acc.email, acc.password)}
+                className={`px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 ${acc.hoverClass} font-medium transition cursor-pointer`}
+              >
+                {acc.label}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -474,15 +488,13 @@ export function RegisterPage() {
         </div>
 
         <div className="space-y-1">
-          <div className="relative">
-            <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500" />
-            <Input
-              placeholder="Password (6+ characters)"
-              type="password"
-              className="pl-10 h-10 text-xs sm:text-sm rounded-xl bg-slate-50 dark:bg-[#0c101d] border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:border-indigo-500 focus:bg-white dark:focus:bg-[#0c101d] transition-all"
-              {...form.register('password')}
-            />
-          </div>
+          <PasswordInput
+            placeholder="Password (6+ characters)"
+            autoComplete="new-password"
+            leftIcon={<Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500 pointer-events-none" />}
+            className="pl-10 h-10 text-xs sm:text-sm rounded-xl bg-slate-50 dark:bg-[#0c101d] border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:border-indigo-500 focus:bg-white dark:focus:bg-[#0c101d] transition-all"
+            {...form.register('password')}
+          />
           {form.formState.errors.password && (
             <p className="text-xs text-rose-500 pl-1">{form.formState.errors.password.message}</p>
           )}
@@ -533,7 +545,7 @@ export function ForgotPasswordPage() {
             <CheckCircle2 className="h-7 w-7" />
           </div>
           <p className="text-sm text-slate-600 dark:text-slate-300">
-            Mock OTP request sent successfully! Use code <span className="font-mono font-bold text-indigo-500">246810</span> on the verification screen.
+            Mock OTP request sent successfully! Use code <span className="font-mono font-bold text-indigo-500">{DEMO_OTP_CODE}</span> on the verification screen.
           </p>
           <Link to="/verify-otp">
             <Button className="w-full h-11 rounded-full font-semibold bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-lg">
@@ -594,8 +606,14 @@ export function VerifyOtpPage() {
   const otpState =
     (location.state as { email?: string; mode?: 'login' | 'register' } | null) ?? null
   const mode = otpState?.mode ?? 'login'
+  const [email, setEmail] = useState(otpState?.email ?? '')
+  const [code, setCode] = useState('')
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
+
+  const isDemoAccount = DEMO_ACCOUNTS.some(
+    (acc) => acc.email.toLowerCase() === email.trim().toLowerCase(),
+  )
 
   return (
     <AuthLayout title="Verify OTP Code" subtitle="Enter the code sent to your email.">
@@ -605,9 +623,6 @@ export function VerifyOtpPage() {
           e.preventDefault()
           setMessage('')
           setLoading(true)
-          const data = new FormData(e.currentTarget)
-          const email = String(data.get('email') ?? '')
-          const code = String(data.get('code') ?? '')
           try {
             const me =
               mode === 'register'
@@ -629,21 +644,27 @@ export function VerifyOtpPage() {
             name="email"
             type="email"
             required
-            defaultValue={otpState?.email ?? ''}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
             placeholder="Email address"
             className="pl-10 h-11 rounded-xl bg-slate-50 dark:bg-[#0c101d] border-slate-200 dark:border-slate-800"
           />
         </div>
 
-        <div className="relative">
-          <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500" />
-          <Input
-            name="code"
-            required
-            placeholder="Enter the emailed code"
-            className="pl-10 h-11 rounded-xl bg-slate-50 dark:bg-[#0c101d] border-slate-200 dark:border-slate-800 tracking-widest font-mono"
-          />
-        </div>
+        <OtpPinInput
+          value={code}
+          onChange={(val) => {
+            setCode(val)
+            if (message) setMessage('')
+          }}
+          label="6-digit OTP code"
+          ariaLabelPrefix="OTP code digit"
+          name="code"
+          autoFocus={false}
+          disabled={loading}
+          showStatus
+          suggestion={isDemoAccount ? DEMO_OTP_CODE : undefined}
+        />
 
         {message && (
           <p className="text-sm text-center font-medium bg-rose-500/10 text-rose-600 dark:text-rose-400 p-2.5 rounded-xl border border-rose-500/20">
@@ -653,10 +674,11 @@ export function VerifyOtpPage() {
 
         <Button
           type="submit"
-          disabled={loading}
-          className="w-full h-11 rounded-full font-semibold text-sm bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 text-white shadow-lg"
+          disabled={loading || !email || code.length < 6}
+          className="w-full h-11 rounded-full font-semibold text-sm bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 text-white shadow-[0_6px_22px_rgba(99,102,241,0.38)] hover:shadow-[0_8px_26px_rgba(99,102,241,0.55)] enabled:hover:scale-[1.01] enabled:active:scale-[0.99] transition-all cursor-pointer"
         >
-          {loading ? 'Verifying...' : 'Verify & Continue'}
+          <span>{loading ? 'Verifying...' : 'Verify & Continue'}</span>
+          {!loading && <ArrowRight className="h-4 w-4" />}
         </Button>
       </form>
 

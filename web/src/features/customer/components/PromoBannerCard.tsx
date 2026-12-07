@@ -1,118 +1,552 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Sparkles, Zap, Gift, ShieldCheck } from 'lucide-react'
+import {
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Crown,
+  Gamepad2,
+  Gift,
+  ShieldCheck,
+  Zap,
+} from 'lucide-react'
 import { cn } from '@/lib/utils'
 
+export type PromoBannerType = 'gaming' | 'bills' | 'gifts' | 'p2p'
+
 interface PromoBannerCardProps {
-  onOpenAction?: (type: 'bills' | 'gifts' | 'p2p') => void
+  onOpenAction?: (type: PromoBannerType) => void
+}
+
+interface MiniCardItem {
+  id: string
+  title: string
+  sub: string
+  bg: string
+  border: string
+  accent: string
+  tilt: string
+}
+
+interface BannerSlide {
+  id: PromoBannerType
+  imageUrl?: string
+  tagline: string
+  topPills: string[]
+  headline: string
+  accentLine: string
+  subline: string
+  cta: string
+  link: string
+  themeGlow: string
+  accentText: string
+  ctaGradient: string
+  bottomChips: string[]
+  cards: MiniCardItem[]
+}
+
+const BANNER_SLIDES: BannerSlide[] = [
+  {
+    id: 'gaming',
+    imageUrl: '/banners/game-topup.jpg',
+    tagline: 'Play • Top-Up • Enjoy',
+    topPills: ['⚡ Instant', '🛡️ 100% Safe'],
+    headline: 'GAME TOP-UP',
+    accentLine: 'Made Easy!',
+    subline: 'Top Up Your Favourite Games on FundFusion',
+    cta: 'Top Up Now',
+    link: '/customer/utilities',
+    themeGlow:
+      'from-[#09051f] via-[#1b0e48] to-[#0a0826] border-purple-500/45 shadow-[0_14px_34px_-8px_rgba(124,58,237,0.5)]',
+    accentText: 'from-fuchsia-300 via-pink-200 to-amber-200',
+    ctaGradient: 'from-violet-600 via-fuchsia-600 to-purple-600 shadow-fuchsia-500/40',
+    bottomChips: ['🚀 Fast', '🏷️ Best Price'],
+    cards: [
+      {
+        id: 'psn',
+        title: 'PlayStation',
+        sub: 'PSN Wallet',
+        bg: 'from-blue-600/95 via-blue-700/90 to-indigo-950/95',
+        border: 'border-blue-400/60',
+        accent: 'text-blue-200',
+        tilt: '-rotate-6 translate-y-1',
+      },
+      {
+        id: 'steam',
+        title: 'STEAM',
+        sub: 'PC Keys',
+        bg: 'from-slate-700/95 via-sky-900/85 to-slate-950/95',
+        border: 'border-cyan-400/55',
+        accent: 'text-cyan-200',
+        tilt: '-rotate-2 -translate-y-0.5',
+      },
+      {
+        id: 'xbox',
+        title: 'XBOX',
+        sub: 'Game Pass',
+        bg: 'from-emerald-500/90 via-emerald-700/90 to-emerald-950/95',
+        border: 'border-emerald-400/60',
+        accent: 'text-emerald-200',
+        tilt: 'rotate-2 -translate-y-0.5',
+      },
+      {
+        id: 'roblox',
+        title: 'ROBLOX',
+        sub: 'Robux PIN',
+        bg: 'from-zinc-800/95 via-neutral-900/95 to-black/95',
+        border: 'border-rose-400/55',
+        accent: 'text-rose-200',
+        tilt: 'rotate-6 translate-y-1',
+      },
+    ],
+  },
+  {
+    id: 'bills',
+    tagline: 'Pay • Recharge • Save',
+    topPills: ['⚡ Instant BBPS', '💸 0% Fee'],
+    headline: 'UTILITY BILLS',
+    accentLine: 'Made Easy!',
+    subline: 'Mobile, Electricity, DTH & Fiber via USDT',
+    cta: 'Pay Bills Now',
+    link: '/customer/utilities',
+    themeGlow:
+      'from-[#071628] via-[#0e284d] to-[#081226] border-amber-400/45 shadow-[0_14px_34px_-8px_rgba(247,168,59,0.38)]',
+    accentText: 'from-amber-200 via-yellow-300 to-orange-300',
+    ctaGradient: 'from-[#f7a83b] via-amber-500 to-orange-500 shadow-amber-500/35 !text-slate-950',
+    bottomChips: ['📱 All Networks', '⚡ 24/7 Auto'],
+    cards: [
+      {
+        id: 'mobile',
+        title: 'Mobile 5G',
+        sub: 'Jio • Airtel',
+        bg: 'from-amber-500/90 via-orange-600/85 to-orange-950/95',
+        border: 'border-amber-300/60',
+        accent: 'text-amber-200',
+        tilt: '-rotate-6 translate-y-1',
+      },
+      {
+        id: 'power',
+        title: 'Power',
+        sub: 'BBPS Bills',
+        bg: 'from-yellow-500/85 via-amber-600/85 to-amber-950/95',
+        border: 'border-yellow-300/60',
+        accent: 'text-yellow-100',
+        tilt: '-rotate-2 -translate-y-0.5',
+      },
+      {
+        id: 'dth',
+        title: 'DTH TV',
+        sub: 'HD Packs',
+        bg: 'from-sky-500/90 via-blue-700/85 to-blue-950/95',
+        border: 'border-sky-300/60',
+        accent: 'text-sky-200',
+        tilt: 'rotate-2 -translate-y-0.5',
+      },
+      {
+        id: 'fiber',
+        title: 'Fiber',
+        sub: 'Broadband',
+        bg: 'from-indigo-500/90 via-violet-700/85 to-slate-950/95',
+        border: 'border-indigo-300/60',
+        accent: 'text-indigo-200',
+        tilt: 'rotate-6 translate-y-1',
+      },
+    ],
+  },
+  {
+    id: 'gifts',
+    tagline: 'Shop • Gift • Save',
+    topPills: ['🎟️ 100+ Brands', '🔥 6% Back'],
+    headline: 'GIFT CARDS',
+    accentLine: 'Instant PIN!',
+    subline: 'Amazon, Flipkart, Swiggy & More in Seconds',
+    cta: 'Explore Cards',
+    link: '/customer/gift-cards',
+    themeGlow:
+      'from-[#1a0928] via-[#32114b] to-[#120822] border-pink-400/40 shadow-[0_14px_34px_-8px_rgba(236,72,153,0.4)]',
+    accentText: 'from-amber-200 via-pink-200 to-rose-300',
+    ctaGradient: 'from-amber-400 via-orange-500 to-rose-500 shadow-orange-500/35',
+    bottomChips: ['🔐 Instant PIN', '🪙 USDT Back'],
+    cards: [
+      {
+        id: 'amazon',
+        title: 'Amazon',
+        sub: '5% Back',
+        bg: 'from-amber-500/90 via-amber-700/90 to-stone-950/95',
+        border: 'border-amber-300/60',
+        accent: 'text-amber-200',
+        tilt: '-rotate-6 translate-y-1',
+      },
+      {
+        id: 'flipkart',
+        title: 'Flipkart',
+        sub: '4% Back',
+        bg: 'from-blue-500/90 via-blue-700/90 to-indigo-950/95',
+        border: 'border-blue-300/60',
+        accent: 'text-blue-200',
+        tilt: '-rotate-2 -translate-y-0.5',
+      },
+      {
+        id: 'swiggy',
+        title: 'Swiggy',
+        sub: '6% Food',
+        bg: 'from-orange-500/90 via-red-600/85 to-red-950/95',
+        border: 'border-orange-300/60',
+        accent: 'text-orange-200',
+        tilt: 'rotate-2 -translate-y-0.5',
+      },
+      {
+        id: 'gplay',
+        title: 'G-Play',
+        sub: 'Instant PIN',
+        bg: 'from-emerald-500/90 via-teal-700/90 to-teal-950/95',
+        border: 'border-emerald-300/60',
+        accent: 'text-emerald-200',
+        tilt: 'rotate-6 translate-y-1',
+      },
+    ],
+  },
+  {
+    id: 'p2p',
+    tagline: 'Buy • Sell • Settle',
+    topPills: ['⚡ <60s Match', '🛡️ Escrow'],
+    headline: 'P2P SWAPS',
+    accentLine: 'Zero Extra Fee!',
+    subline: 'Verified Merchants • Direct UPI & Bank Rails',
+    cta: 'Trade USDT',
+    link: '/customer/buy',
+    themeGlow:
+      'from-[#051c1b] via-[#0b3135] to-[#081326] border-emerald-400/45 shadow-[0_14px_34px_-8px_rgba(16,185,129,0.4)]',
+    accentText: 'from-emerald-200 via-teal-200 to-amber-200',
+    ctaGradient: 'from-emerald-500 via-teal-500 to-cyan-600 shadow-emerald-500/35',
+    bottomChips: ['🏦 UPI / IMPS', '🛡️ Multi-Sig'],
+    cards: [
+      {
+        id: 'usdt',
+        title: 'USDT',
+        sub: 'BEP20 Pool',
+        bg: 'from-emerald-500/90 via-emerald-700/90 to-emerald-950/95',
+        border: 'border-emerald-300/60',
+        accent: 'text-emerald-200',
+        tilt: '-rotate-6 translate-y-1',
+      },
+      {
+        id: 'upi',
+        title: 'UPI Pay',
+        sub: 'Instant Rail',
+        bg: 'from-violet-500/90 via-indigo-700/90 to-indigo-950/95',
+        border: 'border-violet-300/60',
+        accent: 'text-violet-200',
+        tilt: '-rotate-2 -translate-y-0.5',
+      },
+      {
+        id: 'escrow',
+        title: 'Escrow',
+        sub: '100% Safe',
+        bg: 'from-cyan-500/90 via-cyan-700/90 to-slate-950/95',
+        border: 'border-cyan-300/60',
+        accent: 'text-cyan-200',
+        tilt: 'rotate-2 -translate-y-0.5',
+      },
+      {
+        id: 'inr',
+        title: 'INR Bank',
+        sub: 'IMPS / RTGS',
+        bg: 'from-amber-500/90 via-amber-700/90 to-amber-950/95',
+        border: 'border-amber-300/60',
+        accent: 'text-amber-200',
+        tilt: 'rotate-6 translate-y-1',
+      },
+    ],
+  },
+]
+
+function MiniCardBadge({ id }: { id: string }) {
+  switch (id) {
+    case 'psn':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 mx-auto mb-0.5 text-white fill-current">
+          <path d="M9.5 4v15.2l3 .8V7.2c0-.9.5-1.3 1.2-1 .8.3 1.1 1 1.1 2v5.2c2.1 1 3.7.2 3.7-2.6 0-2.7-1.1-4.1-3.9-5L9.5 4zM8.4 15.2l-4.9 1.7c-.9.3-1.4.8-1 1.5.5.6 1.6.7 2.8.3l3.1-1v-2.5zm7.2 1.2l-2 .7v2l4.8-1.6c1-.3 1.4-.9.9-1.5-.5-.6-1.9-.3-3.7.4z" />
+        </svg>
+      )
+    case 'steam':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 mx-auto mb-0.5 text-cyan-200" fill="none" stroke="currentColor" strokeWidth="2">
+          <circle cx="15" cy="8.5" r="3.5" />
+          <circle cx="8" cy="16" r="2.5" />
+          <path d="M12.5 11L9.5 14.2M3 13l3.5 1.8" strokeLinecap="round" />
+        </svg>
+      )
+    case 'xbox':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 mx-auto mb-0.5 text-white" fill="none" stroke="currentColor" strokeWidth="2.1">
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M7.5 7.5c3 2.5 6 6.5 9 9.5M16.5 7.5c-3 2.5-6 6.5-9 9.5" strokeLinecap="round" />
+        </svg>
+      )
+    case 'roblox':
+      return (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 mx-auto mb-0.5 text-white fill-current">
+          <path d="M6.8 3.2L19.8 6.7L16.3 19.7L3.3 16.2L6.8 3.2ZM10.4 9.9L9.8 12.2L12.1 12.8L12.7 10.5L10.4 9.9Z" />
+        </svg>
+      )
+    default:
+      return (
+        <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-white/15 text-[9px] font-black text-white mx-auto mb-0.5">
+          {id === 'usdt' ? '₮' : id === 'inr' ? '₹' : id === 'upi' || id === 'power' ? '⚡' : '★'}
+        </span>
+      )
+  }
+}
+
+function SlideArtworkIcon({ id }: { id: PromoBannerType }) {
+  switch (id) {
+    case 'gaming':
+      return <Gamepad2 className="w-3.5 h-3.5 text-fuchsia-300 shrink-0" />
+    case 'bills':
+      return <Zap className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+    case 'gifts':
+      return <Gift className="w-3.5 h-3.5 text-pink-300 shrink-0" />
+    case 'p2p':
+      return <ShieldCheck className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+  }
 }
 
 export function PromoBannerCard({ onOpenAction }: PromoBannerCardProps) {
-  const slides = [
-    {
-      id: 'bills',
-      title: 'Pay Utility Bills & Recharge',
-      subtitle: 'INSTANT MOBILE, ELECTRICITY & DTH VIA USDT',
-      cta: 'Pay Bills Now',
-      type: 'bills' as const,
-      link: '/customer/utilities',
-    },
-    {
-      id: 'gifts',
-      title: '100+ Digital Brand Gift Cards',
-      subtitle: 'AMAZON, FLIPKART & SWIGGY DELIVERED INSTANTLY',
-      cta: 'Explore Gift Cards',
-      type: 'gifts' as const,
-      link: '/customer/gift-cards',
-    },
-    {
-      id: 'p2p',
-      title: 'Zero-Fee Instant P2P Swaps',
-      subtitle: 'BANK & UPI ESCROW TRANSFERS IN <60 SECONDS',
-      cta: 'Trade USDT Now',
-      type: 'p2p' as const,
-      link: '/customer/buy',
-    },
-  ]
-
   const [currentIdx, setCurrentIdx] = useState(0)
+  const [isPaused, setIsPaused] = useState(false)
+  const [customImgFailed, setCustomImgFailed] = useState<Record<string, boolean>>({})
 
-  // Auto-rotate every 5 seconds
+  // Auto-rotate every 5.5s when not paused
   useEffect(() => {
+    if (isPaused) return
     const timer = setInterval(() => {
-      setCurrentIdx((prev) => (prev + 1) % slides.length)
-    }, 5000)
+      setCurrentIdx((prev) => (prev + 1) % BANNER_SLIDES.length)
+    }, 5500)
     return () => clearInterval(timer)
-  }, [slides.length])
+  }, [isPaused])
 
-  const current = slides[currentIdx]
+  const current = BANNER_SLIDES[currentIdx]
+  const showStaticImage = Boolean(current.imageUrl && !customImgFailed[current.id])
+
+  const handlePrev = () => {
+    setCurrentIdx((prev) => (prev - 1 + BANNER_SLIDES.length) % BANNER_SLIDES.length)
+  }
+
+  const handleNext = () => {
+    setCurrentIdx((prev) => (prev + 1) % BANNER_SLIDES.length)
+  }
+
+  const ctaButton = (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1 px-3 min-[380px]:px-3.5 py-1.5 rounded-full bg-gradient-to-r text-white font-black text-[10.5px] min-[380px]:text-xs shadow-md transition-all group-hover/cta:scale-105 active:scale-95 whitespace-nowrap',
+        current.ctaGradient
+      )}
+    >
+      <span>{current.cta}</span>
+      <ArrowRight className="w-3 h-3 stroke-[2.6]" />
+    </span>
+  )
 
   return (
-    <div className="w-full relative">
+    <div
+      className="w-full relative group"
+      onMouseEnter={() => setIsPaused(true)}
+      onMouseLeave={() => setIsPaused(false)}
+    >
       <div
         className={cn(
-          'w-full rounded-[24px] sm:rounded-[28px] p-4 min-[380px]:p-5 sm:p-6 transition-all duration-300 relative overflow-hidden text-center text-white',
-          'bg-gradient-to-br from-[#fbb042] via-[#f7a83b] to-[#f3952a]',
-          'shadow-md shadow-amber-500/15 border border-amber-300/40'
+          'w-full h-[204px] min-[380px]:h-[214px] sm:h-[222px] rounded-[24px] sm:rounded-[28px] border relative overflow-hidden transition-all duration-300',
+          'bg-gradient-to-br text-white',
+          current.themeGlow
         )}
       >
-        {/* Subtle Ambient Glow */}
-        <div className="absolute top-0 right-1/4 w-36 h-36 bg-white/20 rounded-full blur-2xl pointer-events-none" />
-
-        {/* Content Centered Matching White & Orange Theme */}
-        <div className="relative z-10 flex flex-col items-center justify-center space-y-1.5 py-0.5 sm:py-1">
-          <h4 className="text-[15px] min-[380px]:text-base sm:text-lg font-black tracking-tight leading-snug text-white drop-shadow-xs">
-            {current.title}
-          </h4>
-
-          <p className="text-[9.5px] min-[380px]:text-[10px] sm:text-[11px] font-black uppercase tracking-wider sm:tracking-widest text-amber-100/95 pb-2 max-w-[300px] sm:max-w-none">
-            {current.subtitle}
-          </p>
-
-          {/* White Capsule Action Button Matching Screenshot 3 */}
-          {current.type === 'gifts' ? (
-            <Link
-              to="/customer/gift-cards"
-              className="px-6 py-2 rounded-full bg-white text-slate-950 font-extrabold text-xs sm:text-sm hover:bg-slate-100 hover:scale-105 active:scale-95 transition-all shadow-md cursor-pointer flex items-center gap-1.5"
-            >
-              <span>{current.cta}</span>
-              <ArrowRight className="w-3.5 h-3.5 stroke-[2.5]" />
-            </Link>
-          ) : onOpenAction ? (
-            <button
-              type="button"
-              onClick={() => onOpenAction(current.type)}
-              className="px-6 py-2 rounded-full bg-white text-slate-950 font-extrabold text-xs sm:text-sm hover:bg-slate-100 hover:scale-105 active:scale-95 transition-all shadow-md cursor-pointer flex items-center gap-1.5"
-            >
-              <span>{current.cta}</span>
-              <ArrowRight className="w-3.5 h-3.5 stroke-[2.5]" />
-            </button>
-          ) : (
-            <Link
-              to={current.link}
-              className="px-6 py-2 rounded-full bg-white text-slate-950 font-extrabold text-xs sm:text-sm hover:bg-slate-100 hover:scale-105 active:scale-95 transition-all shadow-md cursor-pointer flex items-center gap-1.5"
-            >
-              <span>{current.cta}</span>
-              <ArrowRight className="w-3.5 h-3.5 stroke-[2.5]" />
-            </Link>
-          )}
-
-          {/* Dots Indicator */}
-          <div className="flex items-center gap-1.5 pt-3">
-            {slides.map((s, idx) => (
+        {showStaticImage ? (
+          /* Exact Uploaded Graphic Banner for Slide 1 (clickable CTA + clean overlay controls) */
+          <div className="relative w-full h-full">
+            <img
+              src={current.imageUrl}
+              alt={`${current.headline} - ${current.accentLine}`}
+              onError={() =>
+                setCustomImgFailed((prev) => ({ ...prev, [current.id]: true }))
+              }
+              className="w-full h-full object-cover object-center select-none"
+            />
+            {/* Click overlay so tapping banner triggers action */}
+            {onOpenAction ? (
               <button
-                key={s.id}
                 type="button"
-                onClick={() => setCurrentIdx(idx)}
-                className={cn(
-                  'h-1.5 rounded-full transition-all cursor-pointer',
-                  idx === currentIdx ? 'w-5 bg-white' : 'w-1.5 bg-white/40'
-                )}
-                aria-label={`Go to slide ${idx + 1}`}
+                onClick={() => onOpenAction(current.id)}
+                className="absolute inset-0 z-10 cursor-pointer focus:outline-none"
+                aria-label={current.cta}
               />
-            ))}
+            ) : (
+              <Link
+                to={current.link}
+                className="absolute inset-0 z-10"
+                aria-label={current.cta}
+              />
+            )}
           </div>
-        </div>
+        ) : (
+          /* Custom High-Impact 3D Graphic Layer Matching Uploaded Game Top-Up Aesthetic */
+          <div className="relative h-full p-3.5 min-[380px]:p-4 sm:p-5 flex flex-col justify-between overflow-hidden">
+            {/* Ambient Neon Radial Lights & Electric Energy Streaks */}
+            <div className="absolute -top-12 -left-10 w-44 h-44 rounded-full bg-purple-500/30 blur-3xl pointer-events-none" />
+            <div className="absolute -bottom-12 -right-10 w-48 h-48 rounded-full bg-fuchsia-500/20 blur-3xl pointer-events-none" />
+            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-56 h-20 bg-indigo-500/20 blur-2xl rotate-[-6deg] pointer-events-none" />
+            <div className="absolute inset-0 opacity-15 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:16px_16px] pointer-events-none" />
+
+            {/* Decorative Gold Coin Stack (bottom-left inside frame cleanly) */}
+            <div className="hidden min-[390px]:flex items-center gap-0.5 absolute bottom-1.5 left-2.5 opacity-85 pointer-events-none">
+              <div className="w-5 h-5 rounded-full bg-gradient-to-br from-yellow-300 via-amber-400 to-amber-600 border border-yellow-100/80 shadow-md flex items-center justify-center text-[8px] font-black text-amber-950">
+                ₮
+              </div>
+              <div className="w-4 h-4 rounded-full bg-gradient-to-br from-yellow-200 to-amber-500 border border-yellow-100/70 -ml-2 mt-1 shadow-sm" />
+            </div>
+
+            {/* 1. Top Branding + Trust Pills */}
+            <div className="relative z-10 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <div className="w-6 h-6 rounded-lg bg-gradient-to-br from-fuchsia-500 to-indigo-600 flex items-center justify-center shadow-sm border border-white/30 relative shrink-0">
+                  <Crown className="w-3 h-3 text-amber-300" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1">
+                    <span className="text-[11px] font-black tracking-tight text-white leading-none">
+                      Fund<span className="text-fuchsia-300">Fusion</span>
+                    </span>
+                    <SlideArtworkIcon id={current.id} />
+                  </div>
+                  <span className="text-[8.5px] text-slate-300/90 font-medium block leading-tight truncate">
+                    {current.tagline}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                {current.topPills.map((pill) => (
+                  <span
+                    key={pill}
+                    className="text-[8.5px] min-[380px]:text-[9px] font-bold px-2 py-0.5 rounded-full bg-white/10 border border-white/20 backdrop-blur-md text-slate-100 whitespace-nowrap"
+                  >
+                    {pill}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* 2. Center Tilted Brand Cards + Bold 3D Headline */}
+            <div className="relative z-10 space-y-2 py-0.5">
+              {/* 4 Tilted Visual Feature Cards with Gloss Sheen & Icons */}
+              <div className="grid grid-cols-4 gap-1.5 min-[380px]:gap-2">
+                {current.cards.map((card) => (
+                  <div
+                    key={card.title}
+                    className={cn(
+                      'relative overflow-hidden rounded-xl bg-gradient-to-b border px-1 py-1.5 min-[380px]:py-2 text-center shadow-lg transition-transform duration-300 group-hover:scale-[1.03]',
+                      card.bg,
+                      card.border,
+                      card.tilt
+                    )}
+                  >
+                    <div className="absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/15 to-transparent pointer-events-none" />
+                    <MiniCardBadge id={card.id} />
+                    <span className="block text-[9px] min-[390px]:text-[10px] font-black tracking-tight text-white whitespace-nowrap">
+                      {card.title}
+                    </span>
+                    <span className={cn('block text-[7.5px] min-[390px]:text-[8px] font-semibold truncate mt-0.5', card.accent)}>
+                      {card.sub}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Center Bold Metallic Headline */}
+              <div className="text-center pt-1">
+                <h4 className="text-[15px] min-[380px]:text-[17px] sm:text-xl font-black tracking-tight leading-none text-white drop-shadow-[0_3px_12px_rgba(0,0,0,0.75)] whitespace-nowrap truncate">
+                  {current.headline}{' '}
+                  <span
+                    className={cn(
+                      'bg-gradient-to-r bg-clip-text text-transparent font-black italic',
+                      current.accentText
+                    )}
+                  >
+                    {current.accentLine}
+                  </span>
+                </h4>
+                <p className="text-[9px] min-[380px]:text-[10px] text-slate-300/90 font-medium mt-1 truncate px-2">
+                  — {current.subline} —
+                </p>
+              </div>
+            </div>
+
+            {/* 3. Bottom Chips + Glossy CTA Button (Zero Clipping) */}
+            <div className="relative z-10 flex items-center justify-between gap-2 pt-0.5 min-[390px]:pl-6">
+              <div className="flex items-center gap-1 min-w-0">
+                {current.bottomChips.map((chip) => (
+                  <span
+                    key={chip}
+                    className="text-[8px] min-[380px]:text-[8.5px] font-bold px-2 py-0.5 rounded-lg bg-white/10 border border-white/15 text-slate-100 whitespace-nowrap shrink-0"
+                  >
+                    {chip}
+                  </span>
+                ))}
+              </div>
+
+              {onOpenAction ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenAction(current.id)}
+                  className="group/cta shrink-0 cursor-pointer focus:outline-none"
+                >
+                  {ctaButton}
+                </button>
+              ) : (
+                <Link to={current.link} className="group/cta shrink-0">
+                  {ctaButton}
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Micro Left/Right Slide Arrows */}
+        <button
+          type="button"
+          onClick={handlePrev}
+          aria-label="Previous banner"
+          className="absolute left-1.5 top-1/2 -translate-y-1/2 z-20 w-6 h-6 rounded-full bg-black/45 hover:bg-black/70 border border-white/20 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+        >
+          <ChevronLeft className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={handleNext}
+          aria-label="Next banner"
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 z-20 w-6 h-6 rounded-full bg-black/45 hover:bg-black/70 border border-white/20 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+        >
+          <ChevronRight className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {/* Crisp Centered Dots Indicator Below Banner */}
+      <div className="flex items-center justify-center gap-1.5 pt-2">
+        {BANNER_SLIDES.map((s, idx) => (
+          <button
+            key={s.id}
+            type="button"
+            onClick={() => setCurrentIdx(idx)}
+            className={cn(
+              'h-1.5 rounded-full transition-all cursor-pointer',
+              idx === currentIdx
+                ? 'w-5 bg-[#f7a83b]'
+                : 'w-1.5 bg-slate-300 dark:bg-slate-700 hover:bg-slate-400'
+            )}
+            aria-label={`Go to ${s.headline}`}
+          />
+        ))}
       </div>
     </div>
   )
