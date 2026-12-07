@@ -4,6 +4,7 @@ import { PrototypeBanner, SiteFooter, SiteHeader } from '@/components/layout/Sit
 import { ForgotPasswordPage, LoginPage, RegisterPage, VerifyOtpPage } from '@/features/auth/pages'
 import { MfaEnrollPage } from '@/features/auth/MfaEnrollPage'
 import { CustomerDashboard, PayHome, UtilitiesHub } from '@/features/customer/pages'
+import { WalletHome } from '@/features/customer/WalletHomePage'
 import {
   AddressesFlow,
   DepositFlow,
@@ -13,7 +14,6 @@ import {
   SendFlow,
   TransactionDetailFlow,
   TransactionsFlow,
-  WalletHome,
   WithdrawFlow,
 } from '@/features/customer/wallet-flows'
 import { LandingPage } from '@/features/marketing/LandingPage'
