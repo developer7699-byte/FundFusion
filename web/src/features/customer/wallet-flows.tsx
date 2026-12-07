@@ -39,6 +39,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/api'
 import { cn, inr, usdt } from '@/lib/utils'
+import { SwipeActionButton } from '@/components/ui/SwipeActionButton'
 
 export type WalletSnap = {
   simulated: boolean
@@ -933,35 +934,35 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
   const pageTitle = side === 'BUY' ? 'Buy USDT' : isManagePayments ? 'Manage Payments' : side === 'SELL' ? 'Sell USDT' : 'Convert'
 
   return (
-    <div className="max-w-lg mx-auto space-y-3.5 pb-4 w-full overflow-x-hidden min-w-0">
+    <div className="max-w-lg mx-auto w-full flex-1 flex flex-col gap-3.5 overflow-x-hidden min-w-0">
       {/* Top Header Bar with Back Arrow */}
-      <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-        <div className="flex items-center gap-3">
+      <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           {isManagePayments ? (
             <BackButton onClick={() => setIsManagePayments(false)} />
           ) : (
             <BackButton fallback="/customer/dashboard" />
           )}
-          <div>
-            <h1 className="text-base font-black text-slate-900 dark:text-white tracking-tight">{pageTitle}</h1>
+          <div className="min-w-0">
+            <h1 className="text-base font-black text-slate-900 dark:text-white tracking-tight truncate">{pageTitle}</h1>
             <p className="text-[10px] font-bold text-slate-400">P2P Escrow Verified</p>
           </div>
         </div>
 
         {/* Live Market Rate Badge */}
-        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400 border border-amber-200/80 dark:border-amber-800/40">
+        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black bg-[#f7a83b]/15 text-amber-800 dark:text-[#f7a83b] border border-[#f7a83b]/35 shrink-0">
           <span className="w-1.5 h-1.5 rounded-full bg-[#f7a83b] animate-pulse" />
           <span>1 USDT = ₹{side === 'CONVERT' ? '91.50' : (quote ? grp2(quote.customerRate) : '—')}</span>
         </div>
       </div>
 
       {/* ------------------------------------------------------------- */}
-      {/* BUY USDT FLOW (Step 1: AMOUNT, Step 2: BANK, Step 3: CONFIRM) */}
+      {/* BUY / SELL USDT FLOW */}
       {/* ------------------------------------------------------------- */}
       {(side === 'BUY' || side === 'SELL') && (
-        <div className="space-y-3.5">
-          {/* Step Progress Bar (Matching Reference Image 1) */}
-          <div className="space-y-2 pt-0.5">
+        <div className="flex-1 flex flex-col gap-3.5 min-h-0">
+          {/* Step Progress Bar */}
+          <div className="space-y-2 pt-0.5 shrink-0">
             {/* Capsule Indicator Bars — BUY skips BANK (no pay-from account in v1) */}
             <div className={cn("grid gap-2", side === 'BUY' ? "grid-cols-2" : "grid-cols-3")}>
               <div className={cn("h-1 rounded-full transition-all duration-300", step === 'AMOUNT' ? "bg-[#f7a83b]" : "bg-slate-200 dark:bg-slate-800")} />
@@ -974,30 +975,41 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
             {/* Step Titles Row */}
             <div className={cn("grid text-center", side === 'BUY' ? "grid-cols-2" : "grid-cols-3")}>
               <button
+                type="button"
                 onClick={() => setStep('AMOUNT')}
                 className={cn(
                   "text-[10px] font-black tracking-wider transition-colors cursor-pointer",
-                  step === 'AMOUNT' ? "text-[#f7a83b]" : "text-slate-400 dark:text-slate-500 hover:text-slate-700"
+                  step === 'AMOUNT' ? "text-amber-700 dark:text-[#f7a83b]" : "text-slate-400 dark:text-slate-500 hover:text-slate-700"
                 )}
               >
                 AMOUNT
               </button>
               {side !== 'BUY' && (
                 <button
-                  onClick={() => setStep('BANK')}
+                  type="button"
+                  onClick={() => isValidAmount && setStep('BANK')}
                   className={cn(
-                    "text-[10px] font-black tracking-wider transition-colors cursor-pointer",
-                    step === 'BANK' ? "text-[#f7a83b]" : "text-slate-400 dark:text-slate-500 hover:text-slate-700"
+                    "text-[10px] font-black tracking-wider transition-colors",
+                    step === 'BANK'
+                      ? "text-amber-700 dark:text-[#f7a83b] cursor-pointer"
+                      : isValidAmount
+                      ? "text-slate-400 dark:text-slate-500 hover:text-slate-700 cursor-pointer"
+                      : "text-slate-300 dark:text-slate-600 cursor-not-allowed"
                   )}
                 >
                   BANK
                 </button>
               )}
               <button
-                onClick={() => setStep('CONFIRM')}
+                type="button"
+                onClick={() => isValidAmount && (side === 'BUY' || selectedMethodId) && setStep('CONFIRM')}
                 className={cn(
-                  "text-[10px] font-black tracking-wider transition-colors cursor-pointer",
-                  step === 'CONFIRM' ? "text-[#f7a83b]" : "text-slate-400 dark:text-slate-500 hover:text-slate-700"
+                  "text-[10px] font-black tracking-wider transition-colors",
+                  step === 'CONFIRM'
+                    ? "text-amber-700 dark:text-[#f7a83b] cursor-pointer"
+                    : isValidAmount && (side === 'BUY' || selectedMethodId)
+                    ? "text-slate-400 dark:text-slate-500 hover:text-slate-700 cursor-pointer"
+                    : "text-slate-300 dark:text-slate-600 cursor-not-allowed"
                 )}
               >
                 CONFIRM
@@ -1005,34 +1017,27 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
             </div>
           </div>
 
-          {/* STEP 1: AMOUNT INPUT (Matching Reference Images 1 & 2) */}
+          {/* STEP 1: AMOUNT INPUT */}
           {step === 'AMOUNT' && (
-            <div className="space-y-3.5 animate-in fade-in zoom-in-95 duration-200">
-              {/* Gradient Border Card Container (Matching Image 2) */}
-              <div className="p-[1.5px] rounded-[28px] bg-gradient-to-br from-[#3b59f8] via-[#10b981] to-[#3b59f8] animate-shimmer shadow-lg shadow-blue-500/10">
-                <div className="rounded-[26px] bg-white dark:bg-[#121829] p-4.5 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                      <span>{side === 'SELL' ? 'Amount to sell' : 'Amount to buy'}</span>
+            <div className="flex-1 flex flex-col gap-3.5 animate-in fade-in zoom-in-95 duration-200">
+              {/* Warm Honey-Gold Framed Card Container */}
+              <div className="p-[1.5px] rounded-[28px] bg-gradient-to-br from-[#f7a83b]/70 via-amber-200/80 to-[#f7a83b]/50 dark:from-[#f7a83b]/45 dark:via-amber-500/20 dark:to-[#f7a83b]/35 shadow-md shadow-amber-500/10">
+                <div className="rounded-[26px] bg-white dark:bg-[#121829] p-4 sm:p-5 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-black text-slate-900 dark:text-white">
+                      {side === 'SELL' ? 'Amount to sell' : 'Amount to buy'}
                     </span>
-                    <span className="text-[10px] font-extrabold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-2.5 py-0.5 rounded-full border border-blue-100 dark:border-blue-900/40">
+                    <span className="text-[10px] font-extrabold text-amber-800 dark:text-[#f7a83b] bg-[#f7a83b]/15 px-2.5 py-0.5 rounded-full border border-[#f7a83b]/30">
                       1 - 10000 USDT
                     </span>
                   </div>
 
                   {/* Amount Input Box */}
-                  <div className="flex flex-col gap-1.5 bg-slate-50/80 dark:bg-slate-900/60 rounded-2xl p-3.5 border border-slate-200/60 dark:border-slate-800 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/20 transition-all shadow-inner group">
-                    <div className="flex items-center gap-3">
-                      {/* Dual Diagonal Green Coin SVG (Matching Image 2) */}
-                      <svg className="w-6 h-6 text-[#52b788] shrink-0 group-hover:rotate-12 group-hover:scale-110 transition-transform duration-300" viewBox="0 0 24 24" fill="none">
-                        {/* Top-Right Complete Coin */}
-                        <circle cx="17" cy="7.5" r="5" stroke="#52b788" strokeWidth="2" />
-                        <path d="M16.4 6.2l.6-.6v3.6" stroke="#52b788" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                        
-                        {/* Bottom-Left Overlapping Arc Coin */}
-                        <path d="M13.5 10.5A5.5 5.5 0 1 0 14.2 15" stroke="#52b788" strokeWidth="2" strokeLinecap="round" />
-                        <path d="M8.8 13.8l.6-.6v3.4" stroke="#52b788" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" transform="rotate(-30 9.2 15)" />
-                      </svg>
+                  <div className="flex flex-col gap-2 bg-slate-50/90 dark:bg-slate-900/70 rounded-2xl p-3.5 border border-slate-200/70 dark:border-slate-800 focus-within:border-[#f7a83b] focus-within:ring-2 focus-within:ring-[#f7a83b]/25 transition-all shadow-inner group">
+                    <div className="flex items-center gap-2.5 sm:gap-3">
+                      <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#fde09b] via-[#f7a83b] to-[#d97706] border border-amber-300/80 flex items-center justify-center text-slate-950 font-black text-sm shadow-xs shrink-0 group-hover:scale-105 transition-transform">
+                        ₮
+                      </div>
 
                       <input
                         type="text"
@@ -1042,39 +1047,62 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
                           if (/^\d*\.?\d*$/.test(e.target.value)) setAmount(e.target.value)
                         }}
                         placeholder="0.00"
-                        className="w-full bg-transparent text-2xl font-black text-slate-900 dark:text-white placeholder:text-slate-300 dark:placeholder:text-slate-600 focus:outline-none tracking-tight"
+                        className="w-full min-w-0 bg-transparent text-2xl sm:text-[26px] font-black font-mono text-slate-900 dark:text-white placeholder:text-slate-300 dark:placeholder:text-slate-600 focus:outline-none tracking-tight"
                       />
-                      <span className="text-xs font-black text-slate-400 shrink-0 bg-slate-200/50 dark:bg-slate-800 px-2 py-1 rounded-lg">USDT</span>
+                      <span className="text-[11px] font-black text-amber-900 dark:text-[#f7a83b] shrink-0 bg-[#f7a83b]/15 border border-[#f7a83b]/30 px-2.5 py-1 rounded-xl">
+                        USDT
+                      </span>
                     </div>
 
-                    {/* Live INR Calculated Value Display */}
-                    {isValidAmount && quote && (
-                      <div className="flex items-center justify-between pt-1 border-t border-slate-200/50 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400 animate-in fade-in duration-150">
-                        <span>{side === 'SELL' ? 'You receive ≈' : 'You pay ≈'}</span>
-                        <span className="font-mono font-black text-emerald-600 dark:text-emerald-400 text-xs flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                          <span>₹{quote ? grp2(quote.inrAmount) : ''} INR</span>
+                    {/* Live INR Calculated Value / Prompt Row */}
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-200/60 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      <span>{side === 'SELL' ? 'You receive ≈' : 'You pay ≈'}</span>
+                      {quoteError ? (
+                        <span className="text-rose-500 font-semibold text-right truncate max-w-[65%]">
+                          {quoteError}
                         </span>
-                      </div>
-                    )}
+                      ) : isValidAmount && quote ? (
+                        <span className="font-mono font-black text-amber-700 dark:text-[#f7a83b] text-xs flex items-center gap-1.5">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#f7a83b] animate-pulse" />
+                          <span>₹{grp2(quote.inrAmount)} INR</span>
+                        </span>
+                      ) : isValidAmount ? (
+                        <span className="font-mono text-slate-400">Fetching live rate…</span>
+                      ) : (
+                        <span className="font-mono text-slate-400">₹0.00 INR</span>
+                      )}
+                    </div>
                   </div>
 
-                  {/* Preset Amount Pills */}
-                  <div className="space-y-1.5">
-                    <span className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider">Quick Select</span>
-                    <div className="flex flex-wrap gap-2">
-                      {presets.map((p) => {
+                  {/* Balanced Responsive Preset Pills (3 top + 2 bottom, full width) */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider">Quick Select</span>
+                      {amount && (
+                        <button
+                          type="button"
+                          onClick={() => setAmount('')}
+                          className="text-[10px] font-bold text-slate-400 hover:text-amber-700 dark:hover:text-[#f7a83b] cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-6 gap-2">
+                      {presets.map((p, idx) => {
                         const val = p.split(' ')[0]
                         const isSelected = amount === val
                         return (
                           <button
                             key={p}
+                            type="button"
                             onClick={() => setAmount(val)}
                             className={cn(
-                              'px-3.5 py-1.5 rounded-full text-xs font-extrabold border transition-all cursor-pointer transform active:scale-95',
+                              'py-2 px-1.5 rounded-xl text-[11px] min-[380px]:text-xs font-extrabold border transition-all cursor-pointer active:scale-95 text-center whitespace-nowrap',
+                              idx < 3 ? 'col-span-2' : 'col-span-3',
                               isSelected
-                                ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white border-blue-600 shadow-md shadow-blue-500/25 scale-105'
-                                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-blue-400'
+                                ? 'bg-[#f7a83b] text-slate-950 border-[#f7a83b] shadow-sm shadow-amber-400/25'
+                                : 'bg-slate-50/80 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-slate-700/80 hover:border-[#f7a83b]/60'
                             )}
                           >
                             {p}
@@ -1087,46 +1115,51 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
               </div>
 
               {/* Trust Badges */}
-              <div className="grid grid-cols-3 gap-2 text-[10px] font-extrabold text-slate-500 dark:text-slate-400 text-center py-1">
-                <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 flex items-center justify-center gap-1 hover:border-blue-400/40 transition-colors">
-                  <span>⚡</span> <span>Instant Escrow</span>
+              <div className="grid grid-cols-3 gap-2 text-[10px] font-extrabold text-slate-600 dark:text-slate-300 text-center">
+                <div className="p-2.5 rounded-2xl bg-slate-50/90 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-800 flex items-center justify-center gap-1 hover:border-[#f7a83b]/45 transition-colors">
+                  <span>⚡</span> <span className="truncate">Instant Escrow</span>
                 </div>
-                <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 flex items-center justify-center gap-1 hover:border-blue-400/40 transition-colors">
-                  <span>🛡️</span> <span>0% Freeze</span>
+                <div className="p-2.5 rounded-2xl bg-slate-50/90 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-800 flex items-center justify-center gap-1 hover:border-[#f7a83b]/45 transition-colors">
+                  <span>🛡️</span> <span className="truncate">0% Freeze</span>
                 </div>
-                <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 flex items-center justify-center gap-1 hover:border-blue-400/40 transition-colors">
-                  <span>🔒</span> <span>Safe P2P</span>
+                <div className="p-2.5 rounded-2xl bg-slate-50/90 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-800 flex items-center justify-center gap-1 hover:border-[#f7a83b]/45 transition-colors">
+                  <span>🔒</span> <span className="truncate">Safe P2P</span>
                 </div>
               </div>
 
-              {/* Next Step Button (Matching Reference Image 1) */}
-              <button
-                disabled={!isValidAmount}
-                onClick={() => setStep(side === 'BUY' ? 'CONFIRM' : 'BANK')}
-                className={cn(
-                  'w-full rounded-2xl py-3.5 text-xs font-black flex items-center justify-center gap-2 transition-all shadow-md group relative overflow-hidden',
-                  isValidAmount
-                    ? 'bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 cursor-pointer active:scale-98 shadow-amber-400/25'
-                    : 'bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed shadow-none'
-                )}
-              >
-                <span>Next Step</span>
-                <span className="transition-transform group-hover:translate-x-1">→</span>
-              </button>
+              {/* Escrow Guarantee Note + Bottom-Docked Primary CTA */}
+              <div className="mt-auto pt-3 space-y-2.5">
+                <div className="p-3 rounded-2xl bg-[#fffaf0] dark:bg-[#171624] border border-[#f7a83b]/30 flex items-center justify-between text-[11px]">
+                  <span className="text-slate-600 dark:text-slate-300 font-semibold">
+                    {side === 'SELL' ? 'Direct INR Payout via Verified Desk' : '0% Platform Fee · Direct UPI'}
+                  </span>
+                  <span className="font-black text-amber-800 dark:text-[#f7a83b] shrink-0">
+                    Escrow Backed
+                  </span>
+                </div>
+
+                <SwipeActionButton
+                  label="Slide to Next Step"
+                  disabledLabel="Enter amount to slide"
+                  disabled={!isValidAmount}
+                  onComplete={() => setStep(side === 'BUY' ? 'CONFIRM' : 'BANK')}
+                />
+              </div>
             </div>
           )}
 
-          {/* STEP 2: BANK ACCOUNT SELECTION (Matching Image 2) */}
+          {/* STEP 2: BANK ACCOUNT SELECTION */}
           {step === 'BANK' && (
-            <div className="space-y-4">
+            <div className="flex-1 flex flex-col gap-3.5 animate-in fade-in duration-200">
               <button
+                type="button"
                 onClick={() => setStep('AMOUNT')}
-                className="text-xs font-bold text-slate-500 hover:text-slate-800 flex items-center gap-1 cursor-pointer"
+                className="text-xs font-bold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 flex items-center gap-1 cursor-pointer self-start"
               >
                 <span>← Back</span>
               </button>
 
-              <div className="rounded-2xl bg-white dark:bg-[#121829] border border-slate-100 dark:border-slate-800 p-4 space-y-4 shadow-sm">
+              <div className="rounded-3xl bg-white dark:bg-[#121829] border border-slate-100 dark:border-slate-800 p-4 sm:p-5 space-y-4 shadow-sm">
                 <div>
                   <h3 className="text-sm font-black text-slate-900 dark:text-white">Bank account</h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
@@ -1136,20 +1169,18 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
 
                 {sellMethods.length === 0 ? (
                   <>
-                    {/* Amber Warning Box (Matching Image 2) */}
-                    <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/50 p-3.5 space-y-1">
-                      <p className="text-xs font-extrabold text-amber-800 dark:text-amber-300">
+                    <div className="rounded-2xl bg-[#fffaf0] dark:bg-amber-950/30 border border-[#f7a83b]/40 p-3.5 space-y-1">
+                      <p className="text-xs font-extrabold text-amber-800 dark:text-[#f7a83b]">
                         {payeeMethods.isLoading ? 'Loading your payout accounts…' : "You don't have a payout account yet."}
                       </p>
-                      <p className="text-[11px] font-medium text-amber-700/90 dark:text-amber-400">
+                      <p className="text-[11px] font-medium text-amber-700/90 dark:text-amber-300/80">
                         Add one in Manage Payments to continue.
                       </p>
                     </div>
 
-                    {/* Dashed Add Button → live Manage Payments */}
                     <Link
                       to="/customer/profile"
-                      className="w-full rounded-xl border-2 border-dashed border-[#f7a83b] bg-amber-50/50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 font-extrabold py-3 text-xs flex items-center justify-center gap-1 cursor-pointer hover:bg-amber-100/50 transition-colors"
+                      className="w-full rounded-2xl border-2 border-dashed border-[#f7a83b] bg-[#f7a83b]/10 text-amber-800 dark:text-[#f7a83b] font-extrabold py-3 text-xs flex items-center justify-center gap-1 cursor-pointer hover:bg-[#f7a83b]/20 transition-colors"
                     >
                       <span>+ Add a payout account</span>
                     </Link>
@@ -1162,20 +1193,20 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
                         type="button"
                         onClick={() => setSelectedMethodId(m.id)}
                         className={cn(
-                          'w-full text-left p-3 rounded-xl border flex items-center justify-between transition-colors cursor-pointer',
+                          'w-full text-left p-3.5 rounded-2xl border flex items-center justify-between transition-all cursor-pointer',
                           selectedMethodId === m.id
-                            ? 'border-emerald-500/70 bg-emerald-50/50 dark:bg-emerald-950/30 ring-2 ring-emerald-500/30'
-                            : 'border-slate-200 dark:border-slate-800 hover:border-emerald-400/50'
+                            ? 'border-[#f7a83b] bg-[#f7a83b]/10 ring-2 ring-[#f7a83b]/30'
+                            : 'border-slate-200 dark:border-slate-800 hover:border-[#f7a83b]/50'
                         )}
                       >
-                        <div>
-                          <p className="text-xs font-black text-slate-900 dark:text-white">{m.label}</p>
-                          <p className="text-[10px] text-slate-500">{methodDetails(m)}</p>
+                        <div className="min-w-0 pr-2">
+                          <p className="text-xs font-black text-slate-900 dark:text-white truncate">{m.label}</p>
+                          <p className="text-[10px] text-slate-500 font-mono truncate">{methodDetails(m)}</p>
                         </div>
                         <span className={cn(
-                          'text-xs font-bold px-2 py-0.5 rounded-full',
+                          'text-[10px] font-black px-2.5 py-0.5 rounded-full shrink-0',
                           selectedMethodId === m.id
-                            ? 'text-emerald-600 bg-emerald-100 dark:bg-emerald-900/50'
+                            ? 'text-slate-950 bg-[#f7a83b]'
                             : 'text-slate-400 bg-slate-100 dark:bg-slate-800'
                         )}>
                           {selectedMethodId === m.id ? 'Selected' : 'Select'}
@@ -1184,7 +1215,7 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
                     ))}
                     <Link
                       to="/customer/profile"
-                      className="block w-full text-center text-xs font-extrabold text-amber-600 hover:underline pt-1 cursor-pointer"
+                      className="block w-full text-center text-xs font-extrabold text-amber-700 dark:text-[#f7a83b] hover:underline pt-1 cursor-pointer"
                     >
                       + Add another account
                     </Link>
@@ -1192,36 +1223,32 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
                 )}
               </div>
 
-              <button
-                disabled={!selectedMethodId}
-                onClick={() => setStep('CONFIRM')}
-                className={cn(
-                  'w-full rounded-2xl py-3.5 text-xs font-black flex items-center justify-center gap-1.5 transition-all active:scale-98',
-                  selectedMethodId
-                    ? 'bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 shadow-lg shadow-amber-400/25 cursor-pointer'
-                    : 'bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed'
-                )}
-              >
-                <span>Review Order</span>
-                <span>→</span>
-              </button>
+              <div className="mt-auto pt-3">
+                <SwipeActionButton
+                  label="Slide to Review Order"
+                  disabledLabel="Select bank account first"
+                  disabled={!selectedMethodId}
+                  onComplete={() => setStep('CONFIRM')}
+                />
+              </div>
             </div>
           )}
 
           {/* STEP 3: CONFIRMATION & MULTI-MERCHANT BROADCAST */}
           {step === 'CONFIRM' && (
-            <div className="space-y-4">
+            <div className="flex-1 flex flex-col gap-3.5 animate-in fade-in duration-200">
               <button
+                type="button"
                 onClick={() => setStep(side === 'BUY' ? 'AMOUNT' : 'BANK')}
-                className="text-xs font-bold text-slate-500 hover:text-slate-800 flex items-center gap-1 cursor-pointer"
+                className="text-xs font-bold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 flex items-center gap-1 cursor-pointer self-start"
               >
                 <span>{side === 'BUY' ? '← Back to Amount' : '← Back to Bank'}</span>
               </button>
 
-              <div className="rounded-2xl bg-white dark:bg-[#121829] border border-slate-100 dark:border-slate-800 p-4 space-y-3 shadow-sm">
+              <div className="rounded-3xl bg-white dark:bg-[#121829] border border-slate-100 dark:border-slate-800 p-4 sm:p-5 space-y-3 shadow-sm">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-black text-slate-900 dark:text-white">Order Summary</h3>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#f7a83b]/15 text-amber-800 dark:text-[#f7a83b] border border-[#f7a83b]/30">
                     Live Escrow Broadcast
                   </span>
                 </div>
@@ -1236,13 +1263,13 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
                   </div>
                   <div className="flex justify-between py-1.5">
                     <span className="text-slate-500">Total INR</span>
-                    <span className="font-black text-emerald-600 dark:text-emerald-400 text-sm font-mono">
+                    <span className="font-black text-amber-700 dark:text-[#f7a83b] text-sm font-mono">
                       {quote ? `₹${grp2(quote.inrAmount)}` : '—'}
                     </span>
                   </div>
-                  <div className="flex justify-between py-1.5">
-                    <span className="text-slate-500">{side === 'SELL' ? 'Receive to' : 'Payment Channel'}</span>
-                    <span className="font-bold text-slate-800 dark:text-slate-200">
+                  <div className="flex justify-between py-1.5 gap-2">
+                    <span className="text-slate-500 shrink-0">{side === 'SELL' ? 'Receive to' : 'Payment Channel'}</span>
+                    <span className="font-bold text-slate-800 dark:text-slate-200 text-right truncate">
                       {side === 'SELL'
                         ? (selectedMethod ? selectedMethod.label : '—')
                         : (addedMethods[0]?.title || 'Instant UPI (Google Pay / PhonePe)')}
@@ -1252,34 +1279,26 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
               </div>
 
               {/* Broadcast Notice Card */}
-              <div className="p-3.5 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/20 dark:to-orange-950/20 border border-amber-200/80 dark:border-amber-800/40 space-y-1.5">
-                <div className="flex items-center gap-1.5 text-xs font-black text-amber-900 dark:text-amber-300">
-                  <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
+              <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#fff9eb] to-[#ffefc7]/60 dark:from-amber-950/20 dark:to-orange-950/20 border border-[#f7a83b]/35 space-y-1.5">
+                <div className="flex items-center gap-1.5 text-xs font-black text-amber-900 dark:text-[#f7a83b]">
+                  <span className="w-2 h-2 rounded-full bg-[#f7a83b] animate-ping" />
                   <span>Multi-Merchant Order Broadcast</span>
                 </div>
-                <p className="text-[11px] text-amber-800/90 dark:text-amber-300/80 leading-relaxed">
+                <p className="text-[11px] text-amber-950/80 dark:text-amber-200/80 leading-relaxed">
                   Upon confirmation, this {side === 'SELL' ? 'sell' : 'buy'} request will be broadcasted to all online merchant desks simultaneously. <strong>The first merchant to accept will lock your USDT in escrow immediately.</strong>
                 </p>
               </div>
 
-              <button
-                type="button"
-                disabled={isBroadcasting || !quote || (side === 'SELL' && !selectedMethodId)}
-                onClick={handleConfirmBuy}
-                className="w-full rounded-2xl py-3.5 text-xs font-black bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 shadow-lg shadow-amber-400/25 flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-98 disabled:opacity-60"
-              >
-                {isBroadcasting ? (
-                  <>
-                    <span className="w-3.5 h-3.5 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
-                    <span>Broadcasting to Merchants...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>{side === 'SELL' ? 'Confirm Sell Order' : 'Confirm Buy Order'}</span>
-                    <span>→</span>
-                  </>
-                )}
-              </button>
+              <div className="mt-auto pt-3">
+                <SwipeActionButton
+                  label={side === 'SELL' ? 'Slide to Confirm Sell' : 'Slide to Confirm Buy'}
+                  disabledLabel="Fetching live quote..."
+                  loadingLabel="Broadcasting to Merchants..."
+                  disabled={!quote || (side === 'SELL' && !selectedMethodId)}
+                  loading={isBroadcasting}
+                  onComplete={handleConfirmBuy}
+                />
+              </div>
             </div>
           )}
 
