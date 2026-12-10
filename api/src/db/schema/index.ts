@@ -8,3 +8,4 @@ export * from './payment';
 export * from './quote';
 export * from './capability';
 export * from './ops';
+export * from './store';

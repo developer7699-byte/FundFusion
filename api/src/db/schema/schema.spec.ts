@@ -121,10 +121,29 @@ describe('ledger shape (PRD §5)', () => {
 });
 
 describe('scope (PRD §3)', () => {
-  it('no gift card or utility table exists', async () => {
+  /**
+   * The gift card store re-entered scope as phase 2
+   * (docs/decisions/2026-12-05-phase-2-store-and-recharge.md), so this guard
+   * no longer bans the word outright — it names the one table that decision
+   * authorises. Anything else matching is a table nobody agreed to.
+   *
+   * Utility recharge did NOT re-enter: the UTILITY capability exists and is
+   * granted to nobody, and no table backs it. That half of the guard stands
+   * exactly as PRD §3 left it.
+   */
+  const PHASE_2_TABLES = ['gift_card_order'];
+
+  it('has no gift card table beyond the one phase 2 authorises', async () => {
     const names = await tableNames();
-    const offenders = names.filter((n) => /gift|utility/i.test(n));
+    const offenders = names
+      .filter((n) => /gift/i.test(n))
+      .filter((n) => !PHASE_2_TABLES.includes(n));
     expect(offenders).toEqual([]);
+  });
+
+  it('no utility table exists', async () => {
+    const names = await tableNames();
+    expect(names.filter((n) => /utility|recharge/i.test(n))).toEqual([]);
   });
 
   it('the core tables exist', async () => {

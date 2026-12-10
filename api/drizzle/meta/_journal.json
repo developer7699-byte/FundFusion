@@ -141,6 +141,13 @@
       "when": 1796872730326,
       "tag": "0019_wise_blur",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796880733199,
+      "tag": "0020_clammy_ultimo",
+      "breakpoints": true
     }
   ]
 }

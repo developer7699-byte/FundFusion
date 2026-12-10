@@ -143,3 +143,19 @@ export const authoritativeSide = pgEnum('authoritative_side', [
  * QR, which is a §3 non-goal.
  */
 export const paymentMethodType = pgEnum('payment_method_type', ['BANK', 'UPI']);
+
+/**
+ * docs/decisions/2026-12-05-phase-2-store-and-recharge.md. The provider's own
+ * order states, mirrored one for one, so nothing has to be translated at the
+ * seam: an order we cannot map is an order whose money nobody can account
+ * for. PENDING and PROCESSING are in flight; COMPLETED, FAILED and
+ * MANUAL_REVIEW are where the settlement journal (or deliberately, in the
+ * held case, no journal) lands.
+ */
+export const giftCardOrderStatus = pgEnum('gift_card_order_status', [
+  'PENDING',
+  'PROCESSING',
+  'COMPLETED',
+  'FAILED',
+  'MANUAL_REVIEW',
+]);
