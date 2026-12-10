@@ -1,0 +1,68 @@
+/**
+ * The seam between the store and whichever gift-card provider fulfils an
+ * order. Rooter is the real provider (Task 4); a mock stands in until its
+ * deployment is back (Task 3 here) and for every test downstream.
+ */
+export const FULFILMENT_PROVIDER = Symbol('FULFILMENT_PROVIDER');
+
+export type ProviderOrderState =
+  | 'PENDING'
+  | 'PROCESSING'
+  | 'COMPLETED'
+  | 'FAILED'
+  | 'MANUAL_REVIEW';
+
+/** Browser-safe. There is deliberately no cost field on this type. */
+export interface Pack {
+  packId: number;
+  /** Our label, built from faceValueInr. Never the provider's. */
+  label: string;
+  faceValueInr: string;
+  priceInr: string;
+  inStock: boolean;
+}
+
+export interface Product {
+  productId: number;
+  keyword: string;
+  name: string;
+  category: string;
+  requiresUid: boolean;
+  uidLabel: string | null;
+  packs: Pack[];
+}
+
+export interface Catalogue {
+  products: Product[];
+  isStale: boolean;
+  syncedAt: Date | null;
+}
+
+/** Server-only: carries the cost the COMPLETED journal splits on. */
+export interface PackForOrder extends Pack {
+  productId: number;
+  productName: string;
+  costInr: string;
+}
+
+export interface CreateOrderRequest {
+  packId: number;
+  externalOrderId: string;
+  idempotencyKey: string;
+  gamingUid?: string;
+}
+
+export interface ProviderOrder {
+  providerOrderId: string;
+  state: ProviderOrderState;
+  code: string | null;
+  pin: string | null;
+  errorCode: string | null;
+}
+
+export interface FulfilmentProvider {
+  catalogue(): Promise<Catalogue>;
+  packForOrder(packId: number): Promise<PackForOrder | null>;
+  createOrder(req: CreateOrderRequest): Promise<ProviderOrder>;
+  readOrder(providerOrderId: string): Promise<ProviderOrder>;
+}
