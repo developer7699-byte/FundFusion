@@ -18,7 +18,6 @@ import {
   Decimal,
   inr,
   inrString,
-  payableUp,
   payoutDown,
   usdt,
   usdtString,
@@ -49,6 +48,14 @@ function isUniqueViolation(err: unknown): boolean {
   }
   return false;
 }
+
+/**
+ * Raised inside the purchase transaction when the ledger reports the journal
+ * for this key already existed. See the recovery in `buy` for why it is a
+ * class rather than a `ConflictException`: the two cases it covers need
+ * different answers, and only one of them is an error the customer sees.
+ */
+class JournalAlreadyPosted extends Error {}
 
 /**
  * Everything on a gift card order that is safe to put in a response body.
@@ -138,7 +145,7 @@ export class PurchaseService {
     private readonly settings: SettingsReader = fixedSettings(),
   ) {}
 
-  async buy(input: BuyGiftCardInput): Promise<GiftCardOrder> {
+  async buy(input: BuyGiftCardInput): Promise<PublicGiftCardOrder> {
     const now = input.now ?? Date.now();
     const key = input.idempotencyKey?.trim() ?? '';
     if (!key) {
@@ -178,14 +185,19 @@ export class PurchaseService {
       );
     }
 
-    const priceInr = await this.priceFor(pack.priceInr);
+    // `CatalogueService` has already applied `giftcard.markupBps` — the same
+    // call `browse()` made, so this figure is by construction the one the
+    // screen rendered. Applying the markup a second time here is exactly the
+    // listing/purchase disagreement that would refuse every purchase.
+    const priceInr = inr(pack.priceInr);
+    const shownPriceInr = this.parseInr(input.shownPriceInr, 'price');
 
     // Exact, with no tolerance at all. The rupee price moves only when the
     // provider's catalogue or our markup moves, both of which are events the
     // customer must see a fresh screen for.
-    if (!inr(input.shownPriceInr).eq(priceInr)) {
+    if (!shownPriceInr.eq(priceInr)) {
       throw new ConflictException(
-        `The price changed while you were looking at it: this card is now ₹${inrString(priceInr)}, not ₹${inrString(inr(input.shownPriceInr))}. Nothing has been charged.`,
+        `The price changed while you were looking at it: this card is now ₹${inrString(priceInr)}, not ₹${inrString(shownPriceInr)}. Nothing has been charged.`,
       );
     }
 
@@ -199,7 +211,7 @@ export class PurchaseService {
     let created: GiftCardOrder;
     try {
       created = await this.db.transaction(async (tx) => {
-        await this.posting.postDebit(
+        const posted = await this.posting.postDebit(
           accountId,
           'AVAILABLE',
           usdtString(usdtAmount),
@@ -215,6 +227,14 @@ export class PurchaseService {
           },
           tx,
         );
+
+        // The debit must be *this* transaction's work. `replayed` means a
+        // journal under this key was already committed by someone else, so
+        // inserting an order here would attach it to a debit this attempt
+        // did not make — an order with no money behind it. The race below
+        // is the only way to reach this today; asserting it makes the
+        // orphan impossible rather than incidentally impossible.
+        if (posted.replayed) throw new JournalAlreadyPosted(key);
 
         const [row] = await tx
           .insert(schema.giftCardOrder)
@@ -242,13 +262,31 @@ export class PurchaseService {
       });
     } catch (err) {
       // Two submissions of one key that both got past the replay read above
-      // — neither had committed when the other looked. The unique index on
-      // `idempotency` arbitrates, and the loser's whole transaction, journal
-      // included, rolls back. Answer it with the order that did commit
-      // rather than with an error the customer cannot act on.
-      if (isUniqueViolation(err)) {
+      // — neither had committed when the other looked. Whichever one loses
+      // sees it here: either its journal insert found the key already taken
+      // (`JournalAlreadyPosted`) or, if it somehow got past that, the unique
+      // index on `gift_card_order.idempotency` arbitrated. Either way the
+      // loser's whole transaction, journal included, has rolled back.
+      //
+      // The recovery read depends on READ COMMITTED, which is PostgreSQL's
+      // default and what this connection runs at: this is a new statement on
+      // a new transaction, so it takes a fresh snapshot and sees the winner's
+      // committed row. Raise the isolation level and `resolveReplay` inside
+      // `postDebit` would also change shape — it would raise a
+      // ConflictException that `isUniqueViolation` does not match — and this
+      // recovery would stop working. Do not change the isolation level
+      // without revisiting both.
+      if (err instanceof JournalAlreadyPosted || isUniqueViolation(err)) {
         const winner = await this.byKey(key);
         if (winner) return this.assertOwned(winner, input.userId);
+      }
+      if (err instanceof JournalAlreadyPosted) {
+        // A journal under this key exists and no order does. Refusing is the
+        // only safe answer: writing the order now would claim a debit this
+        // attempt never made, and retrying would post a second one.
+        throw new ConflictException(
+          `A ledger journal already exists for Idempotency-Key "${key}" with no order behind it. The purchase has been refused rather than written against a debit it did not make.`,
+        );
       }
       throw err;
     }
@@ -271,22 +309,7 @@ export class PurchaseService {
       },
     });
 
-    return created;
-  }
-
-  /**
-   * The customer price: the provider's price plus our own margin.
-   *
-   * `giftcard.markupBps` is deliberately not `rate.markupBps`. A provider
-   * gift card already carries its margin inside the price it quotes, so
-   * applying the P2P rate markup on top would charge the customer twice for
-   * the same spread. Rounding is UP, the standard for a payable, so the
-   * platform is never short by a sub-paisa.
-   */
-  private async priceFor(providerPriceInr: string): Promise<Decimal> {
-    const markupBps = await this.settings.integer('giftcard.markupBps');
-    const factor = new Decimal(1).plus(new Decimal(markupBps).div(10_000));
-    return inr(payableUp(inr(providerPriceInr).times(factor), 2).value);
+    return publicGiftCardOrder(created);
   }
 
   /**
@@ -333,12 +356,39 @@ export class PurchaseService {
     const toleranceBps = await this.settings.integer(
       'giftcard.priceToleranceBps',
     );
-    const shownUsdt = usdt(shown);
+    const shownUsdt = this.parseUsdt(shown);
     const allowed = computed.times(toleranceBps).div(10_000);
 
     if (shownUsdt.minus(computed).abs().gt(allowed)) {
       throw new ConflictException(
         `The USDT price moved while you were looking at it: this card now costs ${usdtString(computed)} USDT, not ${usdtString(shownUsdt)}. Nothing has been charged.`,
+      );
+    }
+  }
+
+  /**
+   * Client money arrives as a string and may be anything at all. `inr()` and
+   * `usdt()` raise a bare `RangeError` on bad precision and `Decimal` a
+   * plain `Error` on gibberish; neither is an `HttpException`, so Nest would
+   * answer 500 and report a typo as a platform fault. `858.061` is enough to
+   * do it. Mirrors `WithdrawalService.parse`.
+   */
+  private parseInr(value: string, label: string): Decimal {
+    try {
+      return inr(value);
+    } catch {
+      throw new BadRequestException(
+        `"${value}" is not a rupee ${label}. Rupees carry at most 2 decimal places.`,
+      );
+    }
+  }
+
+  private parseUsdt(value: string): Decimal {
+    try {
+      return usdt(value);
+    } catch {
+      throw new BadRequestException(
+        `"${value}" is not a USDT amount. USDT carries at most 18 decimal places.`,
       );
     }
   }
@@ -356,11 +406,11 @@ export class PurchaseService {
    * A key is not a capability. Handing someone else's order back because
    * they guessed the key would be an IDOR with the purchase attached.
    */
-  private assertOwned(row: GiftCardOrder, userId: string): GiftCardOrder {
+  private assertOwned(row: GiftCardOrder, userId: string): PublicGiftCardOrder {
     if (row.userId !== userId) {
       throw new ForbiddenException('That order is not yours.');
     }
-    return row;
+    return publicGiftCardOrder(row);
   }
 }
 

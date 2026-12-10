@@ -1,8 +1,11 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { eq } from 'drizzle-orm';
+import * as schema from '../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { EmailOtpService } from '../auth/v1/email-otp.service';
 import { SessionService } from '../auth/v1/session.service';
@@ -22,7 +25,7 @@ import type {
   PackForOrder,
   ProviderOrder,
 } from './fulfilment.port';
-import { PurchaseService, publicGiftCardOrder } from './purchase.service';
+import { PurchaseService } from './purchase.service';
 
 /**
  * One pack, with the figures Task 8's settlement split is pinned to:
@@ -115,7 +118,7 @@ beforeAll(() => {
 function build(overrides: Record<string, string | number> = {}) {
   const settings = fixedSettings(overrides);
   provider = new StubProvider();
-  catalogue = new CatalogueService(provider);
+  catalogue = new CatalogueService(provider, settings);
   rateProvider = new MockRateProvider();
   rateProvider.next(RATE);
   rates = new RateService(rateProvider, settings);
@@ -187,6 +190,15 @@ function base(over: Partial<Parameters<PurchaseService['buy']>[0]> = {}) {
   };
 }
 
+/** The stored row, cost column included — the engine's view, never a response's. */
+async function rowFor(id: string) {
+  const [row] = await t.db
+    .select()
+    .from(schema.giftCardOrder)
+    .where(eq(schema.giftCardOrder.id, id));
+  return row;
+}
+
 async function countOrders(): Promise<number> {
   const res = await t.pool.query<{ n: string }>(
     `SELECT count(*)::text AS n FROM gift_card_order`,
@@ -235,9 +247,10 @@ describe('the purchase moves money (PRD §5)', () => {
   it('stores what the card cost us, because the settlement split needs it', async () => {
     const o = await purchase.buy(base());
 
-    expect(o.providerCostInr).toBe(PROVIDER_COST);
-    expect(o.priceInr).toBe('858.06');
-    expect(o.faceValueInr).toBe('900.00');
+    const row = await rowFor(o.id);
+    expect(row.providerCostInr).toBe(PROVIDER_COST);
+    expect(row.priceInr).toBe('858.06');
+    expect(row.faceValueInr).toBe('900.00');
   });
 
   it('records the pack identity the settlement memo and the screen both need', async () => {
@@ -248,9 +261,11 @@ describe('the purchase moves money (PRD §5)', () => {
     expect(o.packId).toBe(PACK.packId);
     expect(o.packLabel).toBe(PACK.label);
     expect(o.source).toBe('PROVIDER');
-    expect(o.providerOrderId).toBeNull();
-    expect(o.secretCiphertext).toBeNull();
-    expect(o.secretKeyId).toBeNull();
+
+    const row = await rowFor(o.id);
+    expect(row.providerOrderId).toBeNull();
+    expect(row.secretCiphertext).toBeNull();
+    expect(row.secretKeyId).toBeNull();
   });
 
   it('locks nothing when the order row cannot be written', async () => {
@@ -272,7 +287,8 @@ describe('the purchase moves money (PRD §5)', () => {
       await expect(purchase.buy(base())).rejects.toThrow();
     } finally {
       await t.pool.query(
-        `DROP TRIGGER fail_gift_card_insert_trigger ON gift_card_order`,
+        `DROP TRIGGER fail_gift_card_insert_trigger ON gift_card_order;
+         DROP FUNCTION fail_gift_card_insert();`,
       );
     }
 
@@ -308,6 +324,45 @@ describe('the price echo', () => {
     await expect(countOrders()).resolves.toBe(0);
   });
 
+  /**
+   * The one price function, exercised end to end. Before this, the markup
+   * was applied at `buy` and nowhere at `browse`, so any non-zero value
+   * refused 100% of purchases: the screen showed the raw price, the echo
+   * demanded the marked-up one, and the client re-rendered the same raw
+   * price forever. The default of 0 hid it from every other test.
+   */
+  it('browses and buys at the same price when a markup is set', async () => {
+    build({ 'giftcard.markupBps': 100 });
+
+    const listed = await catalogue.browse();
+    const pack = listed.products[0].packs[0];
+    expect(pack.priceInr).toBe('866.65'); // 858.06 x 1.01, rounded up
+
+    const o = await purchase.buy(
+      base({
+        shownPriceInr: pack.priceInr,
+        shownUsdt: '8.309204218600191754', // 866.65 / 104.30
+        idempotencyKey: 'markup',
+      }),
+    );
+
+    expect(o.priceInr).toBe('866.65');
+    expect(o.usdtAmount).toBe('8.309204218600191754');
+    await expect(balances.balances(accountId)).resolves.toMatchObject({
+      LOCKED: '8.309204218600191754',
+    });
+  });
+
+  it('refuses the un-marked-up price once a markup is set', async () => {
+    build({ 'giftcard.markupBps': 100 });
+
+    // The raw provider price is no longer a price anyone was shown.
+    await expect(
+      purchase.buy(base({ shownPriceInr: '858.06' })),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(countOrders()).resolves.toBe(0);
+  });
+
   it('refuses when the USDT figure drifted past the tolerance', async () => {
     // 8.30 against 8.2268… is ~89 bps of drift; the tolerance is 50.
     await expect(
@@ -325,6 +380,54 @@ describe('the price echo', () => {
     await expect(balances.balances(accountId)).resolves.toMatchObject({
       LOCKED: USDT_AMOUNT,
     });
+  });
+
+  /**
+   * The comparison is `.gt(allowed)`, so a drift of exactly the tolerance is
+   * accepted. That is the defensible reading, but the ~10 and ~89 bps cases
+   * above would not notice it silently becoming `.gte`. These two pin it to
+   * the last of the eighteen decimal places: 50 bps of 8.226845637583892617
+   * is 0.041134228187919463085, so one unit below the cut is in and one unit
+   * above is out.
+   */
+  it('accepts a drift of exactly the tolerance, to the last decimal place', async () => {
+    const o = await purchase.buy(base({ shownUsdt: '8.267979865771812080' }));
+    expect(o.usdtAmount).toBe(USDT_AMOUNT);
+  });
+
+  it('refuses one unit in the last place beyond the tolerance', async () => {
+    await expect(
+      purchase.buy(base({ shownUsdt: '8.267979865771812081' })),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(countOrders()).resolves.toBe(0);
+  });
+
+  it('applies the same band below the computed figure', async () => {
+    const o = await purchase.buy(base({ shownUsdt: '8.185711409395973154' }));
+    expect(o.usdtAmount).toBe(USDT_AMOUNT);
+  });
+
+  /**
+   * Money arrives from a browser as a string and may be anything. These used
+   * to escape `inr()`/`usdt()` as a bare RangeError, which Nest reports as
+   * 500 — a client typo rendered as a platform fault.
+   */
+  it('answers a malformed rupee price with a 400, not a 500', async () => {
+    for (const bad of ['858.061', 'abc', '', '1e400']) {
+      await expect(
+        purchase.buy(base({ shownPriceInr: bad })),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    }
+    await expect(countOrders()).resolves.toBe(0);
+  });
+
+  it('answers a malformed USDT figure with a 400, not a 500', async () => {
+    for (const bad of ['8.2268456375838926171', 'abc', '', 'NaN']) {
+      await expect(
+        purchase.buy(base({ shownUsdt: bad })),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    }
+    await expect(countOrders()).resolves.toBe(0);
   });
 });
 
@@ -431,13 +534,32 @@ describe('idempotency', () => {
 });
 
 describe('the cost never crosses the boundary', () => {
-  it('leaves providerCostInr out of the browser-facing projection', async () => {
+  it('returns a shape that structurally cannot carry the cost', async () => {
     const o = await purchase.buy(base());
-    const published = publicGiftCardOrder(o);
 
-    expect(o.providerCostInr).toBe(PROVIDER_COST);
-    expect(JSON.stringify(published)).not.toContain(PROVIDER_COST);
-    expect(Object.keys(published)).not.toContain('providerCostInr');
+    // Not a convention a caller has to remember: `buy` returns
+    // PublicGiftCardOrder, so there is no cost field to serialise even by
+    // accident. The row behind it still has one, for Task 8's split.
+    expect(Object.keys(o)).not.toContain('providerCostInr');
+    expect(JSON.stringify(o)).not.toContain(PROVIDER_COST);
+    expect((await rowFor(o.id)).providerCostInr).toBe(PROVIDER_COST);
+  });
+
+  it('keeps the account, the user and the key off the projection too', async () => {
+    const o = await purchase.buy(base());
+
+    for (const hidden of [
+      'providerCostInr',
+      'userId',
+      'accountId',
+      'idempotency',
+      'secretCiphertext',
+      'secretNonce',
+      'secretTag',
+      'secretKeyId',
+    ]) {
+      expect(Object.keys(o)).not.toContain(hidden);
+    }
   });
 
   it('keeps the cost out of the ledger memo and the audit trail', async () => {

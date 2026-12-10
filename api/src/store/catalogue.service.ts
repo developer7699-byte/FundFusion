@@ -1,4 +1,14 @@
-import type { FulfilmentProvider, Catalogue, PackForOrder, Product } from './fulfilment.port';
+import { inr, inrString, payableUp, Decimal } from '../money/money';
+import {
+  fixedSettings,
+  type SettingsReader,
+} from '../settings/platform-settings';
+import type {
+  FulfilmentProvider,
+  Catalogue,
+  PackForOrder,
+  Product,
+} from './fulfilment.port';
 
 export type ProviderReachability = 'OK' | 'GRACE' | 'UNREACHABLE';
 
@@ -8,6 +18,31 @@ export interface BrowseResult {
   reachability: ProviderReachability;
   isStale: boolean;
   servedAt: Date;
+}
+
+/**
+ * The one function in the system that turns a provider price into the price
+ * a customer is quoted, and the reason it is exported rather than private:
+ * the listing path and the purchase path must not be able to disagree. A
+ * markup applied at `buy` but not at `browse` would show every shopper the
+ * raw price, then refuse the purchase on the price echo, then re-render the
+ * same raw price — an unbreakable refusal loop that only appears the day an
+ * operator sets the setting away from its default.
+ *
+ * `giftcard.markupBps` is deliberately not `rate.markupBps`. A provider gift
+ * card already carries its margin inside the price it quotes, so applying
+ * the P2P rate markup on top would charge the customer twice for the same
+ * spread. Rounding is UP, the standard for a payable, so the platform is
+ * never short by a sub-paisa.
+ */
+export function customerPriceInr(
+  providerPriceInr: string,
+  markupBps: number,
+): string {
+  const factor = new Decimal(1).plus(new Decimal(markupBps).div(10_000));
+  return inrString(
+    inr(payableUp(inr(providerPriceInr).times(factor), 2).value),
+  );
 }
 
 const CACHE_TTL_MS = 60_000;
@@ -35,16 +70,22 @@ export class CatalogueService {
   /** Flips true the instant a fetch fails; cleared the instant one succeeds. */
   private failed = false;
 
-  constructor(private readonly provider: FulfilmentProvider) {}
+  constructor(
+    private readonly provider: FulfilmentProvider,
+    private readonly settings: SettingsReader = fixedSettings(),
+  ) {}
 
   async browse(now: number = Date.now()): Promise<BrowseResult> {
     await this.ensureFresh(now);
 
     const reachability = this.reachability(now);
+    const markupBps = await this.settings.integer('giftcard.markupBps');
     const products =
       reachability === 'UNREACHABLE'
         ? []
-        : (this.cached?.products ?? []).filter((p) => !p.requiresUid);
+        : (this.cached?.products ?? [])
+            .filter((p) => !p.requiresUid)
+            .map((p) => this.priced(p, markupBps));
 
     // Two different facts, both folded into one flag the browser can act on:
     // our own reachability (could we reach the provider just now?) and the
@@ -57,13 +98,35 @@ export class CatalogueService {
     return { products, reachability, isStale, servedAt: new Date(now) };
   }
 
-  async packForOrder(packId: number, now: number = Date.now()): Promise<PackForOrder | null> {
+  async packForOrder(
+    packId: number,
+    now: number = Date.now(),
+  ): Promise<PackForOrder | null> {
     // Same freshness check as browse(): a provider that has gone quiet since
     // the last browse must still be caught here, not just where browsing
     // happens to have last looked.
     await this.ensureFresh(now);
     if (this.reachability(now) === 'UNREACHABLE') return null;
-    return this.provider.packForOrder(packId);
+
+    const pack = await this.provider.packForOrder(packId);
+    if (!pack) return null;
+
+    // Through the same function `browse()` used, so the figure the purchase
+    // echoes against is by construction the figure the screen showed.
+    // `costInr` is untouched: it is what we pay, not what we charge.
+    const markupBps = await this.settings.integer('giftcard.markupBps');
+    return { ...pack, priceInr: customerPriceInr(pack.priceInr, markupBps) };
+  }
+
+  /** A product with every pack repriced for the customer. Never mutates the cache. */
+  private priced(product: Product, markupBps: number): Product {
+    return {
+      ...product,
+      packs: product.packs.map((pack) => ({
+        ...pack,
+        priceInr: customerPriceInr(pack.priceInr, markupBps),
+      })),
+    };
   }
 
   /**
@@ -72,12 +135,16 @@ export class CatalogueService {
    */
   reachability(now: number = Date.now()): ProviderReachability {
     if (!this.failed) return 'OK';
-    if (this.lastSuccessAt !== null && now - this.lastSuccessAt <= GRACE_MS) return 'GRACE';
+    if (this.lastSuccessAt !== null && now - this.lastSuccessAt <= GRACE_MS)
+      return 'GRACE';
     return 'UNREACHABLE';
   }
 
   private async ensureFresh(now: number): Promise<void> {
-    if (this.lastAttemptAt !== null && now - this.lastAttemptAt < CACHE_TTL_MS) {
+    if (
+      this.lastAttemptAt !== null &&
+      now - this.lastAttemptAt < CACHE_TTL_MS
+    ) {
       return; // still within the 60s TTL, whether the last attempt succeeded or not
     }
 
