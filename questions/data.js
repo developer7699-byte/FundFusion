@@ -1445,3 +1445,646 @@ answer('phase1-close-2026-12-06', {
   Q4: [0, ''],
   Q5: [0, ''],
 });
+
+round({
+  id: 'giftcard-build-r1-2026-12-09',
+  title: 'Building the gift card slice — what the live catalog forces us to decide',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'How much of the gift card feature is one slice?',
+      ctx: "Phase 1 is code-complete — every plan in docs/superpowers/plans is closed — and the Rooter API answered again today: GET /api/v1/health returns mode DRY_RUN, purchases_paused false, 19 products, sync fresh at 18:02 UTC. The whole feature is six parts: the GIFT_CARD capability and its migration, the cached catalog proxy, the order write with its LOCKED journal, the order state machine (webhook plus polling), the customer screen rewired onto real packs, and the provider-facing admin screen. That is more than one plan can hold honestly.",
+      o: [
+        'One vertical slice — a customer buys a non-UID voucher end to end: capability, catalog proxy, order, journals, code shown on screen, both the mock and the Rooter adapter. Admin screen and game top-ups are their own slices after it',
+        'One plan covering all six parts',
+        'Catalog proxy and browse-only first, with no buying at all in this slice',
+      ],
+      r: 0,
+      why: 'The 2026-12-05 rules that are hardest to get right — the USDT debit at a locked rate, LOCKED money that is never auto-refunded on MANUAL_REVIEW, and the adapter that refuses money that will not round-trip — only get exercised when an order actually moves. A browse-only slice proves the easy half and defers every risk. Building all six at once makes a diff nobody can review against the money rules.',
+    },
+    {
+      id: 'Q2',
+      t: 'The confirmed screen sells brands the provider does not stock',
+      ctx: "GiftCardsModal hardcodes six brands — Amazon Pay, Flipkart Voucher, Google Play, and three more — with invented cashback badges and round denominations (250/500/1000/2000/5000). The live catalog has 19 products in four categories (Entertainment, Food & Dining, Gaming, Shopping) and 'Amazon Pay' is not among them; the nearest is 'Amazon Fresh Gift Cards'. Packs are the provider's, not ours: JioHotstar sells '12 Months', not ₹500. The 2026-12-05 decision already deletes the cashback badges (rule 4) and bars the provider's own label strings from the browser, because a Flipkart pack's label reads '10 ₹9.75 ₹10 -2.5%' and that ₹9.75 is our cost.",
+      o: [
+        'Drive the modal from the live catalog, keeping the screen\'s layout and visual language — tiles and amounts become whatever the provider actually stocks, with labels we build from face_value and customer_price',
+        'Keep the curated six, map each to a catalog product id and hide the other thirteen',
+        'Keep the hardcoded brands and amounts and order the nearest pack behind the scenes',
+      ],
+      r: 0,
+      why: 'Option 3 sells a customer something we did not buy. Option 2 throws away stock we are paying to have synced and still breaks the moment the provider adds or drops a brand. The screen is the source of truth for how it looks, which option 1 keeps — what it may not be the source of truth for is which brands exist, because we do not control that.',
+    },
+    {
+      id: 'Q3',
+      t: 'Game top-ups need a field the screen does not have, and a UID we do not have',
+      ctx: "Two catalog products — BGMI UC Purchase and Free Fire Diamonds — carry requires_uid true with a uid_label. The 2026-12-06 probe proved the UID is verified against the live game even under DRY_RUN: an invented number came back FAILED, INVALID_UID, after 30 seconds — which is after the wallet has been debited and the money locked. GiftCardsModal has no UID input anywhere. The client still owes a real Player UID, and said they wanted one voucher and one top-up verified before DRY_RUN goes off; the voucher half is done.",
+      o: [
+        'Gift cards only in this slice. The Gaming category is filtered out until a UID entry screen is designed and a real UID arrives',
+        'Add a UID field to the existing modal now and ship gaming with it',
+        'Show the gaming tiles disabled, with a line saying top-ups are coming',
+      ],
+      r: 0,
+      why: 'A UID is not a text box — it is an identity the customer can get wrong, and getting it wrong costs them a 30-second wait and a refund journal. That screen is the client\'s to approve, and inventing it inside this slice is what the UI freeze exists to stop. Option 3 advertises a date nobody has set.',
+    },
+    {
+      id: 'Q4',
+      t: 'What the customer sees when the provider is unwell',
+      ctx: "Health today reads accounts_total 5, accounts_healthy 1 — the supply side is one account away from zero, and it has read that way since 2026-12-06. The payload also carries purchases_paused, pause_reason and catalog_sync_stale; each product carries stock_status and out-of-stock pack counts, and each pack carries in_stock. None of that is drawn anywhere today.",
+      o: [
+        'Out-of-stock packs are not offered at all; a paused or stale provider shows one line on the modal and disables buying',
+        'Show everything and let the order come back with the provider\'s own failure reason',
+        'Hide the gift card entry point entirely whenever the provider is paused',
+      ],
+      r: 0,
+      why: 'Option 2 charges the ritual — lock the USDT, wait, reverse it — to tell the customer something we already knew before they tapped. Option 3 makes a whole feature vanish from the dashboard with no explanation, which reads as a broken app. The cost of option 1 is one disabled state and one line of copy.',
+    },
+    {
+      id: 'Q5',
+      t: 'Who gets GIFT_CARD on day one — carried from 2026-12-05 and still open',
+      ctx: "GIFT_CARD and UTILITY enter the capability_key enum in the phase-2 migration; capability.spec.ts currently asserts both are absent, so that test moves with it. The enum is the migration — but the grants are not: role_capability is an ordinary table, so adding MERCHANT later is one row, not a second migration. Staff get neither key; staff do not buy. Per-user DENY already works for a risk hold.",
+      o: [
+        'CUSTOMER only. Merchant desks get it when someone asks, which costs a row',
+        'CUSTOMER and MERCHANT together, as the 2026-12-05 doc first sketched',
+      ],
+      r: 0,
+      why: 'Nothing is cheaper to widen later and nothing is more awkward to narrow. A merchant desk spending its AVAILABLE balance on vouchers is not wrong, but no one has asked for it, and the grant it would need is a single insert whenever they do.',
+    },
+  ],
+});
+
+round({
+  id: 'giftcard-inventory-r1-2026-12-09',
+  title: 'Round 1 — Our own vault beside the provider catalogue',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'The confirmed screen has three tiers; the twist describes two',
+      ctx: "AdminGiftCardsPage already ships a full three-tier router — local vault, then the API, then broadcast to OTC merchant desks for manual procurement — with a FORWARDED tab, a manual fulfilment modal and a per-order route trace in admin-store.ts. The 2026-12-05 decision (rule 10) kept the own-inventory and merchant-forward halves Demo-flagged because nobody had asked for them. You have now asked for the vault; you did not mention the merchant desk. Tier 3 is a whole second feature: broadcasting an order to desks, someone accepting it, a human typing a code in, and a customer waiting on all of it.",
+      o: [
+        'Two tiers. Vault first, provider second, and if neither has it the customer cannot buy it. The FORWARDED and SIMULATOR tabs stay Demo-flagged exactly as they are',
+        'All three tiers in this feature, including merchant procurement',
+        'Two tiers, and delete the merchant-forward UI so nobody thinks it works',
+      ],
+      r: 0,
+      why: 'Tier 3 turns an instant purchase into an open-ended wait on a human, which needs its own order state, its own customer messaging and its own answer to what happens when no desk picks it up. None of that is implied by what you described. Keeping the tabs on mock costs nothing and keeps the screen you approved intact.',
+    },
+    {
+      id: 'Q2',
+      t: 'Nothing on the Add Voucher form says what the card sells for',
+      ctx: "The provider hands us customer_price per pack — it computes the margin itself and we charge exactly that (2026-12-05 rule 3). A vault row has no price at all: the Add Voucher modal captures brand, denomination, code, pin and expiry, and that is the whole form. So the moment a customer buys from the vault, the engine has no number to debit. There is also no record of what the card cost us, which is the only thing that makes the vault's margin reportable. Both are missing controls on a confirmed screen, which the UI freeze says I raise rather than invent — this is the raise.",
+      o: [
+        'The admin types two numbers per batch: what we paid and what it sells for. Face value stays what is printed on the card',
+        'One platform setting — a gift card margin in basis points — applied to face value for all own stock, no per-batch pricing',
+        'Mirror the provider\'s price for the same brand and denomination, and refuse to stock anything the provider does not already sell',
+      ],
+      r: 0,
+      why: 'Stock is bought in batches at whatever a distributor offered that week, so one global margin either leaves money on the table or prices a batch below cost. Option 3 is worse than it looks: it makes the vault useless for exactly the cards the provider cannot supply, which is the main reason to own a vault. The cost field is what later answers "did the vault make money".',
+    },
+    {
+      id: 'Q3',
+      t: 'A vault card and a catalogue product cannot currently be the same thing',
+      ctx: "Inventory rows carry brand as free text — 'Amazon Pay', 'Steam Wallet', 'Apple Store'. The live catalogue carries product ids and its own names: product 11 is 'Amazon Fresh Gift Cards', product 3 is 'Steam Wallet Gift Card', and Apple is not stocked at all. Your rule is that a customer sees a brand if the vault has stock OR the catalogue lists it, and that the vault wins — which only works if the engine can tell that two rows mean the same brand. With free text, 'Amazon Pay' and 'amazon pay' are two brands and neither ever matches Rooter.",
+      o: [
+        'A small admin-managed brand registry: one row per brand, with the catalogue product id on it when there is one. Vault rows pick a brand from the list, never type it',
+        'Vault rows must pick an existing catalogue product, so we can only ever stock what Rooter also lists',
+        'Keep free text and match on a normalised string',
+      ],
+      r: 0,
+      why: 'Option 2 contradicts the point of the vault — Apple Store is in your mock stock today and Rooter does not sell it. Option 3 means one typo creates a brand that shows up as its own tile on a customer screen. A brand list is a small table and an admin dropdown, and it is also where the logo and category live.',
+    },
+    {
+      id: 'Q4',
+      t: 'How a stored code is encrypted — there is no encryption in this codebase today',
+      ctx: "Nothing in api/src encrypts anything; the only secrets are environment variables. A voucher code has to come back out readable, so hashing is not available — it must be reversible. platform-settings.ts already states the rule this sits under: a key an admin can read is a key that leaks with an admin account, and no provider key, seed or credential goes in the database.",
+      o: [
+        'AES-256-GCM in the application. The key lives in the environment or the hosting secret manager, never in system_setting and never on any screen. The ciphertext, nonce and tag sit in the inventory row',
+        'pgcrypto inside PostgreSQL, encrypting and decrypting in SQL',
+        'A plain text column, protected by database access control alone',
+      ],
+      r: 0,
+      why: 'Option 2 keeps the key in the same database as the data it protects, so one dump carries both and the key also lands in query logs. Option 3 means every database backup, every read-replica and every admin with a psql prompt is a pile of live money. Option 1 is roughly thirty lines of Node crypto and one more environment variable, and it fails closed if the key is missing.',
+    },
+    {
+      id: 'Q5',
+      t: 'Whether an admin can read a code that has not been sold yet',
+      ctx: "The vault screen puts an eye toggle on every row and reveals the full code and PIN. An unsold code is a bearer instrument: whoever reads it can spend it, and the customer who later buys that card gets a dead one and a complaint nobody can resolve, because a reveal leaves no trace today. PRD §9.4 already requires a typed reason code on every privileged action, and the audit service refuses to record one without it.",
+      o: [
+        'Reveal is a privileged action: SUPER_ADMIN only, a typed reason, an audit row, and the card is flagged as exposed so a later dispute can see it was read before sale',
+        'Write-only vault. Once saved, nobody ever sees more than the last four characters; a bad code is voided and replaced, never read',
+        'Reveal freely, as the screen does now',
+      ],
+      r: 0,
+      why: 'Option 2 is the safest and it breaks the ordinary case: an admin who mistypes one character can never check, so the customer finds the error instead. Option 1 keeps the check possible and makes it expensive and visible, which is the same bargain every other privileged action in this system already makes.',
+    },
+    {
+      id: 'Q6',
+      t: 'A vault sale does not need the LOCKED step the provider sale needs',
+      ctx: "The 2026-12-05 journal (rule 6) was written for an async provider: AVAILABLE to LOCKED when the order is submitted, LOCKED to EXTERNAL plus REVENUE when the provider says COMPLETED, back to AVAILABLE on FAILED. A vault card is already ours and delivery takes no time at all — there is nothing to wait for, and nothing leaves the platform, so EXTERNAL is the wrong account for it.",
+      o: [
+        'One database transaction: lock the card row (FOR UPDATE SKIP LOCKED so two customers cannot take the same card), post AVAILABLE to REVENUE, mark the card sold, create the order already COMPLETED. All of it or none of it',
+        'Put vault orders through the same two-step LOCKED lifecycle anyway, so there is only one state machine to reason about',
+      ],
+      r: 0,
+      why: 'A LOCKED state that is entered and left in the same breath is a state nothing can ever observe, and it invites a crash between the two steps that leaves a customer\'s money held against a card already marked sold. The two sources genuinely differ: one is a promise from a third party, the other is a row we already own.',
+    },
+    {
+      id: 'Q7',
+      t: 'The rupees we spend buying stock never touch the ledger',
+      ctx: "Buying 500 Amazon cards from a distributor happens off-platform, in rupees, from a company bank account. The ledger only ever sees the customer\'s USDT. So from the ledger\'s point of view the entire sale price is revenue and the real margin is invisible, which is exactly the number the vault exists to earn.",
+      o: [
+        'The ledger stays out of it. The cost sits on the inventory row as metadata and margin is a report, not a journal',
+        'Add a cost-of-goods account and post a second, non-cash journal at the moment of sale',
+        'Record no cost anywhere',
+      ],
+      r: 0,
+      why: 'The ledger is the truth about USDT that exists (PRD §5.1); rupees spent at a distributor are not platform money, and a journal invented for them would be fiction sitting in the one place that must never contain any. The report answers the business question without putting a fake entry in the books.',
+    },
+    {
+      id: 'Q8',
+      t: 'How many cards an admin loads at once, and who is allowed to',
+      ctx: "The Add Voucher modal takes one card: one code, one pin, one expiry, one submit. Distributors sell in hundreds, and a human retyping 200 codes will transpose some of them — and a transposed code is only discovered by the customer who bought it. Separately, PRD §9.2 says SUPPORT reads everything and moves no money; unsold stock is money.",
+      o: [
+        'SUPER_ADMIN only. Single entry now, exactly as the screen is drawn; bulk paste or CSV becomes its own slice once the single path is proven',
+        'SUPER_ADMIN only, with bulk paste in this slice — many codes at once, validated line by line, with a report of which lines were rejected',
+        'SUPPORT may load stock; only SUPER_ADMIN may void or reveal it',
+      ],
+      r: 1,
+      why: 'If the realistic batch is twenty cards for a pilot, option 1 is right and bulk is a waste. If it is two hundred, single entry guarantees typos and the vault gets abandoned within a week. I lean to option 2 because a validated paste is a day of work and a mistyped bearer code is a customer complaint with no clean resolution — but tell me the batch size you actually expect and that decides it.',
+    },
+    {
+      id: 'Q9',
+      t: 'Nothing stops the engine selling a card that expires next week',
+      ctx: "Inventory rows carry an expiry date and nothing reads it. A customer who buys a ₹1,000 Swiggy card on the last day of its validity has effectively been sold nothing, and unsold stock that quietly expires is money written off with no warning to anyone.",
+      o: [
+        'Refuse to sell a card with fewer than N days left — N a platform setting, default 30 — and surface expiring stock on the admin screen before it dies',
+        'Sell anything not yet expired, and show the customer the expiry date clearly before they pay',
+        'Ignore expiry; the date is for the admin to watch',
+      ],
+      r: 0,
+      why: 'The buffer protects both sides of the same mistake: the customer never receives a card they cannot realistically use, and the admin sees stock going stale while there is still time to sell it. The number belongs in platform settings with bounds, like every other tunable in that registry.',
+    },
+    {
+      id: 'Q10',
+      t: 'Where the customer reads the code afterwards — and who else can',
+      ctx: "Two screens are involved. The buy modal shows the code and PIN once, with a Copy button, and forgets it when the customer taps Done. The Purchased Vouchers screen at /customer/gift-cards/orders then lists every past voucher with its code and PIN in plain text, permanently, with no re-authentication — so anyone holding an unlocked phone reads every code that account ever bought. Your rule that the code appears only after a completed transaction is already satisfied by both; what neither answers is what happens on the hundredth day.",
+      o: [
+        'History lists orders with the code masked and a reveal button per order; revealing calls a scoped read that decrypts that one order for that one owner',
+        'Render them all in plain text as the screen does today',
+        'Show the code once at purchase and never again — the customer is told to save it',
+      ],
+      r: 0,
+      why: 'Option 3 loses a real customer their money the first time a modal closes early. Option 2 turns the order history into a wallet with no lock on it. A reveal per order is the same gesture the screen already has for the admin vault, and it keeps the decrypted code out of a list response that something could cache or log.',
+    },
+  ],
+});
+
+answer('giftcard-inventory-r1-2026-12-09', {
+  Q1: [0, 'explain this question'],
+  Q2: [0, ''],
+  Q3: [0, 'what is a vault card and a row? first I want to understand what we have related to gift card, vault and voucher, and how it differs from our idea of gift card and voucher top-up'],
+  Q4: [0, ''],
+  Q5: [0, ''],
+  Q6: [0, ''],
+  Q7: [0, 'but when they purchase the card they pay the USDT equivalent only. eg: a ₹100 Amazon GC shows 100/104.3 = 0.96 USDT'],
+  Q8: [1, ''],
+  Q9: [0, 'non-expiring cards too, and the system should sell the earliest-expiring card first, before it crosses the threshold, to clear stock'],
+  Q10: [0, ''],
+});
+
+round({
+  id: 'giftcard-inventory-r2-2026-12-10',
+  title: 'Round 2 — Pricing the vault, and the risks of owning stock',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'What rupee number a vault card shows the customer',
+      ctx: "Your worked example prices a ₹100 Amazon card at ₹100 — face value. Round 1 Q2 has the admin typing a sell price per batch. Those are only the same thing if the sell price is always face value. It matters because Rooter prices below face: a ₹10 Flipkart pack sells at ₹9.75 before margin. If our vault sells the same card at ₹100 while Rooter sells it at ₹98.50, our own stock is the expensive option on our own screen.",
+      o: [
+        'The admin types a sell price per batch, defaulting to face value, bounded: never above face, never below what we paid. Most batches will just be face value',
+        'Face value always. The admin records only what we paid, and the margin is face minus cost',
+        'Mirror the provider\'s customer_price for that brand and denomination, and for brands the provider does not list, use face value',
+      ],
+      r: 0,
+      why: 'Option 2 matches your example but hands the provider the cheaper tile for every brand we both carry, which is most of them. Option 3 cannot price the brands the vault exists for — Apple Store is in your own mock stock and Rooter does not sell it. A bounded default of face value gives you option 2 for free on the day and room to undercut when a batch was bought well.',
+    },
+    {
+      id: 'Q2',
+      t: 'The same brand in both places, at two different prices',
+      ctx: "Once the brand registry lands, the engine can tell that our Flipkart ₹500 and Rooter's Flipkart ₹500 are the same thing. The customer sees one tile. Behind it are two prices that will rarely match, and the vault runs out — so a customer who paid one price on Tuesday sees another on Thursday, with no explanation, because 2026-12-05 rule 1 says the UI never knows which source is behind it.",
+      o: [
+        'Where the provider lists the brand, the provider\'s price is the price, full stop. The vault still fulfils first and simply earns more or less on that sale. The admin\'s sell price only applies to brands the provider does not carry',
+        'Vault price while we have stock, provider price once it runs out. The number on the tile moves when stock moves',
+        'Show the cheaper of the two',
+      ],
+      r: 0,
+      why: 'Option 2 makes our stock level visible as a price change and means a customer can be quoted two prices for one card in a day. Option 3 is the same problem with extra steps. Option 1 gives one stable price per card, keeps rule 1 honest, and puts the consequence of a badly bought batch where it belongs — on our margin, not on the customer\'s screen.',
+    },
+    {
+      id: 'Q3',
+      t: 'Which exchange rate the 104.3 in your example is',
+      ctx: "Platform settings already hold rate.markupBps (default 300, so 3% per side), rate.maxDeviationBps and quote.ttlSeconds (90s), and they exist for P2P. A gift card sale does not need that markup for the same reason: on a provider card the margin is already inside customer_price, and on a vault card the margin is face minus what we paid. Charging 3% on top would be charging twice. Separately, the tile shows 0.96 USDT before the customer taps buy, and the rate moves between the two moments.",
+      o: [
+        'Its own setting, giftcard.markupBps, defaulting to 0 — so today the customer pays the plain feed rate, and the business has one knob if it ever wants more. The rate is locked when the order is submitted, not when the tile is drawn, and the locked rate is written on the order row',
+        'Use the same rate.markupBps as P2P, so there is one pricing path across the platform',
+        'The raw feed rate, with no setting and no knob',
+      ],
+      r: 0,
+      why: 'Option 2 silently adds 3% to every gift card, which is a price change nobody decided. Option 3 is right today and leaves no way to change it without a migration. Locking at submit rather than at display is the same rule the P2P quote already follows — a rate frozen when a screen rendered is a free option for anyone who leaves the tab open.',
+    },
+    {
+      id: 'Q4',
+      t: 'Whether the customer is ever told how much stock we have',
+      ctx: "The vault knows it holds three ₹500 Flipkart cards. The provider reports in_stock per pack and nothing more. Showing depth is a choice with consequences in both directions: it creates urgency, and it tells anyone watching how thin our float is and when a competitor could drain it.",
+      o: [
+        'Never. A denomination is offered or it is not. Nothing on the customer screen distinguishes a card we own from one the provider will issue',
+        'A low-stock nudge under five — "only 2 left" — and nothing above that',
+        'Exact counts, as an honest marketplace would',
+      ],
+      r: 0,
+      why: 'Depth is a number we would then have to honour: showing "2 left" and failing the second buyer because one was reserved mid-checkout is worse than showing nothing. It also leaks the one thing rule 1 is trying to hide — which source is behind the tile — because the provider has no depth to show.',
+    },
+    {
+      id: 'Q5',
+      t: 'A code we sold that turns out to be dead',
+      ctx: "This is the risk that comes with owning stock rather than renting it. A vault sale is one atomic transaction: the money is already in REVENUE, the card is marked sold, the code is on the customer's screen. If that code does not work — mistyped on entry, already spent by whoever revealed it, or a dud from the distributor — there is no path back today. PRD §5.1 is explicit that an admin correction is a compensating journal entry like any other movement, never a balance write.",
+      o: [
+        'Support voids the dead card and delivers the next matching card from the vault — an audit row, no money movement, because the customer already paid for what they are finally getting. If no stock matches, a compensating journal refunds the USDT at the rate frozen on the original order',
+        'Always refund in USDT at the original rate; never replace',
+        'All sales final once the code is revealed',
+      ],
+      r: 0,
+      why: 'A replacement gives the customer the thing they wanted and keeps the ledger still, which is the cleanest outcome available. A refund at today\'s rate would hand them more or less USDT than they paid, so the original rate is the only honest one — the same reasoning rule 6 already applies to a FAILED provider order. Option 3 is how a platform earns a chargeback.',
+    },
+    {
+      id: 'Q6',
+      t: 'What happens the day the encryption key changes',
+      ctx: "Round 1 settled on AES-256-GCM with the key in the hosting secret manager. That key then becomes the single thing standing between us and every unsold card in the vault plus every code any customer ever bought. If it is lost, that is real money destroyed with no recovery; and the 2026-12-05 release gate already requires provider secrets to be rotated before go-live, so a rotation is coming regardless.",
+      o: [
+        'Every encrypted row carries a key id. A new key can be introduced while the old one still decrypts older rows, and rows migrate in the background. Costs one small column now',
+        'One key for the life of the system, with backing it up recorded as a release gate beside the provider key rotation',
+        'Do not plan for it',
+      ],
+      r: 0,
+      why: 'A key id is an integer column and a lookup; retro-fitting one onto a vault full of live ciphertext is a migration you have to run while the thing is earning. Option 2 is not really a decision to keep one key — it is a decision that the first rotation will be an outage.',
+    },
+    {
+      id: 'Q7',
+      t: 'Whether a support account sees what we paid for the stock',
+      ctx: "PRD §9.2 says SUPPORT reads everything and moves no money, and it was written about customer and order data. The vault adds a category that did not exist when that line was drafted: our purchase cost, our per-batch margin and the vault's profitability. Support agents need stock levels and order outcomes to answer tickets; none of their work needs the cost column. The same question covers the provider side, where 2026-12-05 rule 3 already strips rooter_payable_price and margin_percent before anything reaches a browser.",
+      o: [
+        'Cost, margin and vault profitability are SUPER_ADMIN only. SUPPORT sees brands, stock levels, expiry and order outcomes, and no money-in figures',
+        'SUPPORT reads everything, exactly as §9.2 reads today',
+        'No restriction inside the admin panel at all',
+      ],
+      r: 0,
+      why: 'What we pay a distributor is commercial information with no bearing on any ticket a support agent will ever work. Narrowing it costs one guard on one read and keeps the cost book inside the same boundary the provider rule already draws.',
+    },
+  ],
+});
+
+answer('giftcard-inventory-r2-2026-12-10', {
+  Q1: [0, ''],
+  Q2: [1, 'vault price while stock lasts, provider price after — overrides the recommendation'],
+  Q3: [0, ''],
+  Q4: [0, ''],
+  Q5: [0, ''],
+  Q6: [0, ''],
+  Q7: [0, ''],
+});
+
+round({
+  id: 'giftcard-inventory-r3-2026-12-10',
+  title: 'Round 3 — What follows from the price following the stock',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'Vault-first now means the customer pays more whenever we have stock',
+      ctx: "Three settled answers now point at each other. Round 1 Q1: the vault is always tried first. Round 2 Q1: a vault card defaults to face value. Round 2 Q2: the tile shows the price of whichever source serves it. Rooter sells below face — a ₹10 Flipkart pack goes out at ₹9.75 before its 1% margin. So for every brand we both carry, holding stock makes our own screen more expensive, and the router deliberately sends the customer to the dearer of the two. Nobody chose that; it fell out of three separate choices.",
+      o: [
+        'Keep vault-first, and bound the sell price: where the provider lists the same brand and denomination, our price may not exceed the provider\'s. The admin is told at save time if a batch breaks the bound',
+        'Route to whichever source is cheaper for the customer, so stock clears more slowly but nobody ever overpays',
+        'Keep vault-first unconditionally. We bought the stock, we sell the stock, and our price is our price',
+      ],
+      r: 0,
+      why: 'The reason to hold stock is to clear it, so option 2 fights the purpose of the vault. Option 3 means a customer who happens to arrive while we hold stock pays a penalty they can never see. The bound keeps the router simple and makes the dearer-tile case impossible rather than unlikely — and it is a check at save time, where an admin can still do something about it.',
+    },
+    {
+      id: 'Q2',
+      t: 'The price the customer tapped is not always the price they are charged',
+      ctx: "Round 2 Q3 locks the rate at submit, not at display, which is right — but the rupee price can now move too, because the last vault card can be taken by someone else between the tile rendering and the tap. So two numbers can shift under the customer: the USDT figure from a rate tick, and the rupee figure from a source switch. p2p_quote already handles this for trading with an immutable snapshot and an expiry; its comment reads 'the snapshot is law'.",
+      o: [
+        'The buy request carries the price the customer was shown. If the engine computes a different one, nothing is charged — the customer gets a short "the price changed" screen with the new figure and taps once more',
+        'Charge the engine\'s price. The customer agreed to buy a ₹100 Flipkart card, not to a particular USDT figure',
+        'Issue a real gift card quote like p2p_quote — a row with an expiry that reserves the vault card for ninety seconds',
+      ],
+      r: 0,
+      why: 'Option 3 lets anyone empty the vault by opening tiles, because a reservation costs the holder nothing. Option 2 is how a customer ends up debited more than the screen promised and tells people the app steals. Option 1 needs no new table and no reservation: the client echoes back what it drew, and a mismatch becomes one extra tap instead of a complaint.',
+    },
+    {
+      id: 'Q3',
+      t: 'Whether a card an admin has read can still be sold',
+      ctx: "Round 1 Q5 lets a SUPER_ADMIN reveal an unsold code with a reason and an audit row, and flags the card as exposed. What the flag does was left open. The honest case for revealing is checking a code that was typed wrong; the dishonest case is reading it in order to spend it, and from the vault's point of view the two look identical.",
+      o: [
+        'Exposed is a flag, not a block. The card still sells, the flag shows on the vault row and attaches to the order, so a dead-code complaint about that card starts with who read it and why',
+        'An exposed card is quarantined and cannot be sold until a second SUPER_ADMIN clears it',
+        'Exposed cards sell normally and the flag is internal only',
+      ],
+      r: 0,
+      why: 'Quarantine punishes the legitimate reason for revealing — an admin checking a typo would have to find a second admin to undo their own check — and most installations will not have a second SUPER_ADMIN awake. The flag plus the round 2 Q5 replacement path handles the abuse case after the fact, which is the only point at which anyone can tell the two cases apart.',
+    },
+    {
+      id: 'Q4',
+      t: 'The vault earns a margin and no screen reports it',
+      ctx: "Round 1 Q7 made the margin a report rather than a journal, and round 2 Q7 made it SUPER_ADMIN-only. Neither says where it is drawn. The confirmed admin screen has five tabs — INVENTORY, ROUTER, FORWARDED, SIMULATOR, LOGS — and none of them shows money we made; the inventory list shows brand, denomination, code, status and expiry. This is a missing surface on a confirmed screen, so it is raised rather than invented.",
+      o: [
+        'Three more columns on the existing INVENTORY tab — paid, sells for, margin — plus a totals strip above the list, visible to SUPER_ADMIN only. No new tab',
+        'A sixth tab, a proper vault P&L: margin by brand, by batch and by month, with stock ageing',
+        'No screen. The figures are on the API and exported when someone asks',
+      ],
+      r: 0,
+      why: 'The data is per card, which is exactly what the inventory list already is, so columns put the answer where the question gets asked. A full P&L tab is a reporting feature with its own date ranges and aggregates, and worth building once someone has actually run the vault for a quarter and knows which cut of it they look at.',
+    },
+    {
+      id: 'Q5',
+      t: 'Encryption makes it impossible to notice the same code twice',
+      ctx: "A SUPER_ADMIN pastes two hundred codes, the request times out halfway, and they paste the same list again. Normally a unique index catches that — but AES-GCM uses a fresh nonce per encryption, so the same code encrypted twice produces two different ciphertexts, and the database cannot see they match. Decrypting the whole vault on every insert to compare is not an option at any real size. The same blindness hides a distributor selling us a code we already own.",
+      o: [
+        'Store a keyed fingerprint beside the ciphertext — HMAC-SHA256 of the code, one more secret from the same manager — with a unique index on it. Identical codes collide and are rejected line by line, and the fingerprint reveals nothing about the code itself',
+        'No duplicate detection. A paste that runs twice creates two rows and the second one simply never sells, because the first is sold and gone',
+        'Decrypt and compare on insert',
+      ],
+      r: 0,
+      why: 'Option 2 sounds harmless and is not: the duplicate sells to a second customer, who gets a code the first customer already spent — the exact dead-code case round 2 Q5 exists to clean up, manufactured by us. A plain SHA-256 would also work but lets anyone with the database test guesses against it; an HMAC does not, and it is the same cost.',
+    },
+  ],
+});
+
+answer('giftcard-inventory-r3-2026-12-10', {
+  Q1: [0, 'a vault card defaulting to face value is the mistake'],
+  Q2: [0, ''],
+  Q3: [0, ''],
+  Q4: [0, ''],
+  Q5: [0, ''],
+});
+
+round({
+  id: 'giftcard-inventory-r4-2026-12-10',
+  title: 'Round 4 — The last of the vault: price default, returns, voiding, and who gets told',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'If face value is the wrong default, what should the sell price start at',
+      ctx: "You called the face value default the mistake, and it is: it is the reason the vault came out dearer than the provider on every shared brand. The bound from round 3 stops the bad case, but a bound is not a default — the Add Voucher form still has to put a number in that box before the admin changes it. Rooter's customer_price for the same brand and denomination is a number we already hold, refreshed hourly, and it is by definition inside the bound.",
+      o: [
+        'The provider\'s customer_price for that brand and denomination, where the provider carries it. Face value only for brands the provider does not sell, like Apple Store. The admin may lower it, never raise it above the bound',
+        'No default at all. The admin types a sell price for every batch and the form will not save without one',
+        'Cost plus a margin percentage from platform settings, so one number governs the whole vault',
+      ],
+      r: 0,
+      why: 'This also quietly repairs your round 2 Q2 choice: if our default price equals the provider\'s, the tile stops moving when stock runs out in the ordinary case, and only moves for a batch somebody deliberately priced lower. Option 2 makes a two hundred line paste into two hundred decisions. Option 3 ignores that the provider\'s own price already moves, so a fixed margin drifts away from the market within a week.',
+    },
+    {
+      id: 'Q2',
+      t: 'A customer who simply bought the wrong card',
+      ctx: "Round 2 Q5 covers a code that does not work. This is the other case: the code is perfectly good and the customer wanted Swiggy, not Zomato. The code is already on their screen, and a revealed code cannot be un-revealed or resold — whoever saw it can spend it. Rooter has no return path either; its orders go PENDING, PROCESSING, COMPLETED or FAILED, and a COMPLETED order with a code on it is final.",
+      o: [
+        'No returns. Revealing the code completes the sale, and the buy screen says so plainly before the customer pays',
+        'A short window — fifteen minutes — in which an unrevealed order can be cancelled for a full refund at the original rate, after which it is final',
+        'Support may refund at their discretion with a reason code and a compensating journal',
+      ],
+      r: 0,
+      why: 'Option 2 only works if we can prove the code was never seen, and we cannot: round 1 Q10 shows it on the success screen the moment the order completes, so by the time anyone could cancel, it has been displayed. Option 3 puts an unbounded money decision in a support agent\'s hands for a case where we have definitively lost the asset. The honest answer is a clear line on the screen before the money moves.',
+    },
+    {
+      id: 'Q3',
+      t: 'The trash icon on every vault row',
+      ctx: "The confirmed inventory list has a delete button wired to deleteInventoryItem, which removes the row outright. Two different things are behind that one icon. Deleting an unsold card destroys an asset we paid for and leaves no trace of what was destroyed. Deleting a sold one is worse: round 1 Q10 lets a customer reveal their code from order history months later, and that code lives in the vault row the order points at.",
+      o: [
+        'Sold rows can never be removed, by anyone — the customer\'s code lives there. Unsold rows are voided, not deleted: a typed reason, an audit row, the card marked VOID and kept out of every sale',
+        'Hard delete for unsold rows, with an audit row recording the brand, denomination and fingerprint but not the code',
+        'Keep the current behaviour and delete the row',
+      ],
+      r: 0,
+      why: 'Void keeps the one thing a dispute will ask for — what was in the vault, and who removed it — and it costs a status value we already need for expired stock. Hard delete means a distributor dispute about a batch is unanswerable six weeks later, and the current behaviour can silently delete a customer\'s own voucher out from under their order history.',
+    },
+    {
+      id: 'Q4',
+      t: 'Who finds out the vault is empty, and what a delivery email may contain',
+      ctx: "The notification table is per user — one row per recipient, in-app always, email optional — and there is no role broadcast, so telling every SUPER_ADMIN means one row each. Low stock is the vault's main operational failure: nothing breaks, the brand just quietly stops appearing and nobody notices until sales drop. Separately, the customer gets a notification when their order completes, and that notification must never carry the code: email is not a channel we control once it has left, and round 1 Q10 just built a reveal screen precisely so the code stays behind an authenticated read.",
+      o: [
+        'Both. A per-brand low-stock threshold the admin sets, firing one in-app notification to each SUPER_ADMIN when a brand crosses it; and a delivery notification to the customer that says the card is ready and links to it, never containing the code or PIN',
+        'The customer notification only. Stock is something an admin checks when they open the screen',
+        'Neither; the vault screen shows stock levels and the success screen shows the code',
+      ],
+      r: 0,
+      why: 'A vault nobody restocks is a vault that degrades into the provider path without anyone deciding that, which is the slow failure worth spending one notification on. The threshold is per brand because five Apple cards is low and five Amazon cards is nothing. The code staying out of email is not really a choice — it is the same reasoning that put it behind encryption in the first place.',
+    },
+  ],
+});
+
+answer('giftcard-inventory-r4-2026-12-10', {
+  Q1: [0, ''],
+  Q2: [0, ''],
+  Q3: [0, 'make them soft deleted'],
+  Q4: [0, ''],
+});
+
+round({
+  id: 'giftcard-inventory-r5-2026-12-10',
+  title: 'Round 5 — Three gaps the screens and the provider left behind',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'The provider vanished today, and the vault is now a resilience story',
+      ctx: "Yesterday the Rooter API answered every probe. Today the same hostname returns Railway's own 404, 'Application not found' — that is the platform saying no deployment is listening there, not the app reporting an error. It has been down for every retry. 2026-12-05 rule 7 caches the catalogue for about sixty seconds and leans on the provider's own sync_status.is_stale to report freshness; neither covers the provider simply not existing, and after sixty seconds our cache is empty. With two tiers and the vault first, a provider outage means our own stock keeps selling and every provider-only brand disappears from the screen mid-session.",
+      o: [
+        'Serve the last good catalogue for a grace period — thirty minutes — while buying from the provider is disabled, then drop provider brands from the screen entirely. Vault brands are unaffected throughout. The admin screen shows the provider as unreachable from the first failed fetch',
+        'Drop provider brands the moment one fetch fails. Only what we own stays buyable',
+        'Keep serving the cached catalogue indefinitely and let the order fail when someone buys',
+      ],
+      r: 0,
+      why: 'Option 3 takes the customer\'s money to a LOCKED state against a provider that cannot be reached, which is the worst outcome available. Option 2 makes a thirty second blip empty the shop. A grace period where browsing survives and buying does not keeps the catalogue honest without either lying or flickering — and today is the argument for building the mock adapter first, because the provider being gone cannot be allowed to stop development.',
+    },
+    {
+      id: 'Q2',
+      t: 'Nineteen brands and no artwork anywhere',
+      ctx: "The catalogue payload carries product_id, keyword, name, category, stock and pricing fields and nothing else — no image, no logo, no colour. The screens invent their own: GiftHub picks an emoji per brand, GiftCardsModal hardcodes a Tailwind colour pair per brand. Neither covers a brand the provider adds next month, and the vault adds brands the provider has never heard of. Brand logos are also trademarks, which makes 'just fetch them' a question with a legal edge rather than a technical one.",
+      o: [
+        'The brand registry owns the look: each brand row carries a category and a colour, and an optional logo URL left empty for now. A brand with no logo renders its initial on its colour, which is what a new brand gets automatically',
+        'Upload a logo image per brand in the admin panel, stored by us',
+        'Keep the hardcoded emoji and colours per brand in the frontend',
+      ],
+      r: 0,
+      why: 'Option 3 means a brand added to the catalogue at the provider shows up on a customer screen with no identity at all, or does not show up until someone ships frontend code. Option 2 is file upload, storage and a moderation surface for what is at most nineteen pictures — worth doing when the client sends an approved logo pack, not before. A coloured initial is never broken and never infringes anything.',
+    },
+    {
+      id: 'Q3',
+      t: 'The ROUTER tab has an input box for the provider API key',
+      ctx: "The confirmed admin screen's ROUTER tab exposes providerName, endpoint, apiKey, timeoutMs and autoRetryCount as editable fields, seeded with 'live_qwik_992109841289_prod'. platform-settings.ts already forbids exactly this: no provider key, seed or credential appears in the settings registry or in system_setting, because a key an admin can read is a key that leaks with an admin account. An editable endpoint is the same problem wearing a different hat — anyone who can retype it can point our orders at a server they control. 2026-12-05 rule 10 says this screen becomes provider-facing, but it did not say what happens to these fields.",
+      o: [
+        'The endpoint and key leave the screen and become environment configuration. The tab keeps timeout and retry, and gains what rule 10 named: the provider\'s margin, pause and resume, trigger a sync, resolve a MANUAL_REVIEW — plus the reachability state from Q1',
+        'Keep them visible but read-only, with the key masked to its last four characters',
+        'Leave the tab as drawn and store both in the database',
+      ],
+      r: 0,
+      why: 'Option 3 is the one the existing rule was written to prevent, and it also means a database dump hands over the ability to spend. Option 2 looks harmless and still puts the production endpoint on a screen, where it is one support screenshot away from public — and a masked key invites someone to try editing it. What the tab loses in fields it more than gains in controls that actually do something.',
+    },
+  ],
+});
+
+answer('giftcard-inventory-r5-2026-12-10', {
+  Q1: [0, ''],
+  Q2: [0, ''],
+  Q3: [0, ''],
+});
+
+answer('giftcard-build-r1-2026-12-09', {
+  Q1: [0, ''],
+  Q2: [0, 'show all gift cards grouped by the category we get from the catalogue, and from the inventory where available'],
+  Q3: [1, 'we have a real UID — you can build this'],
+  Q4: [0, ''],
+  Q5: [0, ''],
+});
+
+round({
+  id: 'giftcard-build-r2-2026-12-10',
+  title: 'Round 2 — Redrawing the slice, now that top-ups and the vault are both in',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'Two of your answers describe different first slices',
+      ctx: "Round 1 Q1 picked a single vertical slice: a customer buys a non-UID voucher end to end, with the admin screen and game top-ups explicitly left as later slices. Round 1 Q3 then put game top-ups in now. Meanwhile the five vault rounds added an entire admin surface — brand registry, encryption with key rotation, bulk paste, reveal with audit, margin columns, low-stock alerts, a rebuilt ROUTER tab — none of which fits inside a slice that was defined as having no admin screen. The order is partly forced: the vault cannot be built before the catalogue exists, because a vault card's price defaults to the provider's price for the same brand.",
+      o: [
+        'Three slices. One: the provider path end to end — capability, catalogue proxy, customer screen on real packs, order, journals, mock and Rooter adapters. Two: game top-ups, which extend that same path with a UID. Three: the vault, with everything the five rounds settled. Each one ships on its own',
+        'Three slices in a different order: provider path, then the vault, then top-ups last',
+        'Two slices: the provider path and the vault together, then top-ups',
+      ],
+      r: 0,
+      why: 'Top-ups are a field, a confirmation step and a different failure path on a road that already exists — days. The vault is a new table, a new secret, a new encryption scheme and six admin surfaces — weeks. Doing the small one second also closes a gate you already have: the client asked for one voucher and one top-up verified before DRY_RUN is switched off, and the voucher half is done.',
+    },
+    {
+      id: 'Q2',
+      t: 'The real UID — which game, and can we have it',
+      ctx: "You said we have a real UID. I do not have it, and I cannot ask Rooter whether it is valid today: the API has been returning 'Application not found' on every path since this morning. The UID is checked against the live game during order creation, not before it — there is no validate endpoint on the provider's OpenAPI surface — so the only proof a UID works is a real order reaching COMPLETED. Rooter stocks two UID products: BGMI UC Purchase and Free Fire Diamonds.",
+      o: [
+        'Build the whole UID path against the mock adapter now, and verify against Rooter the moment it is reachable again. Send me the UID and which of the two games it belongs to, and it goes in the manual testing doc, not in the repository',
+        'Do not start the top-up slice until the provider is back and the UID is in hand',
+        'Build it and ship it without ever verifying a real top-up',
+      ],
+      r: 0,
+      why: 'The mock adapter already has to fake every order state including a UID failure, so the work is real work whether or not the provider is up. Option 3 would ship the one path in this feature that cannot be undone — a top-up sent to a stranger\'s account is simply gone.',
+    },
+    {
+      id: 'Q3',
+      t: 'What protects a customer from typing the wrong player ID',
+      ctx: "An invented UID came back FAILED with INVALID_UID after thirty seconds, which is the good case — the money reverses. The bad case is a UID that is valid and belongs to someone else: the order completes, a stranger's account is credited, and nothing can be recovered. There is no verification endpoint to call before taking payment, and the catalogue gives us only a uid_label per product to put beside the box.",
+      o: [
+        'A confirmation step: after typing, the UID is shown back on its own in large text with one line saying a top-up sent to the wrong ID cannot be refunded, and the customer confirms before paying. The last UID used per game is remembered and offered',
+        'A single input field on the existing modal, as drawn',
+        'Ask the customer to type the UID twice and compare',
+      ],
+      r: 0,
+      why: 'Typing twice catches a slip and not a misremembered ID, and people paste into both boxes anyway. A confirmation screen is the only honest protection available when the provider will not tell us whether an ID exists until after we have charged for it — and remembering the last ID means the regular customer stops retyping it, which is where most mistakes come from.',
+    },
+    {
+      id: 'Q4',
+      t: 'Gaming currently means two completely different purchases',
+      ctx: "You asked for the customer screen grouped by the categories the catalogue gives us: Entertainment, Food & Dining, Gaming and Shopping. With top-ups in the slice, Gaming now holds both kinds — Steam, Google Play and Razer hand over a code, while BGMI and Free Fire ask for a player ID and credit an account. Same category, same tile shape, two different checkouts and two different refund stories. The catalogue tells them apart reliably with requires_uid and is_topup_mode.",
+      o: [
+        'Split them on the screen: Gaming keeps the code-based cards, and top-ups get their own group, derived from the provider\'s own requires_uid flag rather than invented',
+        'Keep the four categories exactly as the catalogue gives them, and let the checkout branch when the customer taps a top-up tile',
+        'Group by what the customer gets — a code or an account credit — across all categories',
+      ],
+      r: 0,
+      why: 'A customer who tapped a tile in Gaming expecting a code and met a player ID form has been surprised at the worst moment. The split is not invented — it is a field the provider already publishes, and it keeps your rule that categories come from the catalogue rather than from us.',
+    },
+    {
+      id: 'Q5',
+      t: 'Whether a top-up is the same capability as a gift card',
+      ctx: "2026-12-05 put GIFT_CARD and UTILITY into the capability enum, UTILITY being for recharge. A game top-up is neither: it is not a voucher and it is not a bill. It is also the riskiest thing in this feature — irreversible, credited to an account we cannot verify, and the obvious target if someone is testing stolen funds. Capability keys are the lever the platform already has for that: per-user DENY is built and works, but only at the granularity of a key.",
+      o: [
+        'A third key, GAME_TOPUP, added in the same phase-2 migration. Granted to CUSTOMER alongside GIFT_CARD, and deniable on its own so a risk hold can stop top-ups without closing the whole store',
+        'GIFT_CARD covers both. One key for the store',
+        'Put top-ups under UTILITY',
+      ],
+      r: 0,
+      why: 'One enum value now costs nothing — the migration is being written anyway — and the alternative is a migration later, at the exact moment someone urgently needs to stop top-ups for one account without taking their vouchers away. Option 3 would mean the first recharge grant silently switches top-ups on for everybody.',
+    },
+  ],
+});
+
+answer('giftcard-build-r2-2026-12-10', {
+  Q1: [0, ''],
+  Q2: [0, ''],
+  Q3: [0, ''],
+  Q4: [0, ''],
+  Q5: [1, 'one key for the store — a risk hold on top-ups also stops vouchers'],
+});
+
+round({
+  id: 'giftcard-build-r3-2026-12-10',
+  title: 'Round 3 — Two things slice one cannot ship without',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'Slice one can trap a customer\'s money with no way to release it',
+      ctx: "Slice one was defined as having no admin screen. But 2026-12-05 rule 6 says that when the provider returns MANUAL_REVIEW the customer's USDT stays in LOCKED — shown as held, never auto-refunded — until an admin resolves it through the provider's resolve endpoint, POST /api/v1/admin/orders/{id}/resolve. So the first slice can produce held money that nothing in the first slice can release. Rule 10 puts that control on the admin gift-card screen, which is slice three.",
+      o: [
+        'Slice one carries the minimum: a list of orders sitting in MANUAL_REVIEW and a resolve action on each, plus a notification to SUPER_ADMIN when one appears. Nothing else admin-side moves forward',
+        'Slice one ships without it. A held order is resolved by hand through the API until slice three arrives',
+        'Treat MANUAL_REVIEW as a failure and reverse the money automatically',
+      ],
+      r: 0,
+      why: 'Option 3 contradicts rule 6 for a good reason — the provider may still deliver that card, and refunding a customer who then receives it pays twice. Option 2 means the first production incident is answered by somebody with a curl command and a secret, with no audit row and no reason code, which is the opposite of how every other privileged action in this system works. One list and one button is small, and without it the slice is not honestly shippable.',
+    },
+    {
+      id: 'Q2',
+      t: 'Nineteen brands need a colour before the vault exists',
+      ctx: "The brand registry was settled in the vault rounds: it owns each brand's category and colour, and renders an initial on that colour until logos arrive. But the customer screen lands in slice one, and the catalogue carries no artwork at all — so slice one needs colours for nineteen brands while slice three is where the registry and its admin screen were placed. The only reason the registry has to exist is a brand the catalogue does not know about, and in slice one there are none.",
+      o: [
+        'Slice one derives each brand\'s colour from its name, deterministically, from a fixed palette — no table, no admin screen, and the same brand always gets the same colour. The registry arrives with the vault, when a brand the catalogue has never heard of finally needs a row',
+        'Build the brand registry in slice one, seeded from the catalogue, and add the vault\'s link to it in slice three',
+        'Hardcode the nineteen brands and their colours in the frontend, as the screens do today',
+      ],
+      r: 0,
+      why: 'A registry in slice one means an admin surface in a slice defined as not having one, to hold rows that are a copy of the catalogue. Option 3 means a brand the provider adds next month appears with no identity until somebody ships frontend code. A hash into a fixed palette is stable, needs nothing, and is thrown away the day the registry genuinely has something to store.',
+    },
+  ],
+});
+
+answer('giftcard-build-r3-2026-12-10', {
+  Q1: [0, ''],
+  Q2: [0, 'fetch the colour and the logo from the internet, save them in a folder in the repo for now (S3 later, not now) and map brand to asset'],
+});
+
+round({
+  id: 'giftcard-build-r4-2026-12-10',
+  title: 'Round 4 — One contradiction the design doc cannot resolve by itself',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'The resolve button in slice one calls an endpoint we were told never to call',
+      ctx: "Two rules written on the same day point opposite ways. 2026-12-05 rule 6: when the provider returns MANUAL_REVIEW the customer's money stays in LOCKED until an admin resolves it through the provider's resolve endpoint. 2026-12-05 rule 11: website integration uses the provider's non-admin endpoints only, because /api/v1/admin/* belongs to the client's own control plane and the website key returns 403 Invalid admin API secret there — which was verified by probe, not assumed. The resolve endpoint is POST /api/v1/admin/orders/{order_id}/resolve. It is behind the wall. So the one control that releases a customer's held money is, as things stand, one we cannot call.",
+      o: [
+        'The queue is read-only on our side. We show held orders, notify SUPER_ADMIN and poll GET /orders/{id}; the client resolves on their own Rooter control plane and we observe the state change. Nothing of ours ever holds the admin secret',
+        'The client issues us the admin secret for this one purpose. The resolve button works, and we hold a credential that can also change margin, pause purchasing and read the cost book',
+        'Ask the provider for a website-scoped resolve endpoint — resolution without the rest of the admin surface',
+      ],
+      r: 0,
+      why: 'Option 2 hands one server a key that can move the provider\'s commercial settings, to operate a single button; a leak there is worse than the problem it solves. Option 3 is the right end state and it is somebody else\'s roadmap, so it cannot be the plan. Option 1 ships today, keeps the credential boundary that rule 11 drew, and the customer\'s experience is identical either way — their money is held and labelled held until somebody resolves it. What it costs is that our admin cannot finish the job in our own panel, which is worth saying out loud now rather than discovering in an incident.',
+    },
+  ],
+});
+
+answer('giftcard-build-r4-2026-12-10', {
+  Q1: [0, ''],
+});

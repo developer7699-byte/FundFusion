@@ -301,6 +301,23 @@ months**, not after. Also needed: merchant agreement, customer terms.
 
 ---
 
+## 5.4 Blocks phase 2 — the digital store
+
+Gift cards, game top-ups and our own inventory. Settled in `questions/data.js`
+rounds `giftcard-inventory-r1..r5` and `giftcard-build-r1..r3`; designed in
+[`docs/superpowers/specs/2026-12-10-gift-cards-and-the-vault-design.md`](superpowers/specs/2026-12-10-gift-cards-and-the-vault-design.md).
+
+| # | Item | Why it blocks, and what unblocks it |
+|---|---|---|
+| 5.4.1 | **The Rooter deployment is down** | On 2026-12-10 `worker-production-33e2ae79.up.railway.app` returned Railway's own `404 Application not found` on every path and every retry, `/openapi.json` included. The day before it answered everything. Development continues against the mock adapter. **The Rooter adapter is built and tested against stubs, not against the provider** — five wire-shape assumptions are recorded in `RECONCILE-WITH-LIVE-API` in `.superpowers/sdd/2026-12-10-store-slice1-provider-path/task-4-report.md`, chiefly the `POST /api/v1/orders` request field names, the create-order response envelope, the idempotency-replay shape, and whether the provider's status strings are spelled exactly as our state names. **Every one must be checked against `GET /openapi.json` before the adapter is pointed at the real provider.** The observed-versus-assumed split is recorded in `rooter-observed-api.md` beside it. |
+| 5.4.2 | **A real player UID**, and which game it belongs to | Blocks slice 2 verification only. Rooter has no validation endpoint — the ID is checked during order creation, and an invented one returned `FAILED / INVALID_UID` after 30s. The only proof a UID works is a real order reaching `COMPLETED`. Two candidate products: BGMI UC Purchase, Free Fire Diamonds. **Goes in the manual testing doc, never in this repository.** |
+| 5.4.3 | **Webhook signing secret and signature scheme** | Outstanding since 2026-12-05 rule 9. Until it arrives, polling `GET /orders/{id}` is the only safety net. An unverified public endpoint that can mark an order `COMPLETED` is never shipped. |
+| 5.4.4 | **Rotation of both provider secrets** | The Rooter `web_live_…` key and the A1Topup token both arrived through a chat window and are compromised. Rotation is deferred to production cut-over by client decision (2026-12-06) and is a **release gate**: Rooter must not leave `DRY_RUN=true`, and A1Topup must not point at its live base URL, until both are in the hosting secret manager and the server IP is whitelisted. |
+| 5.4.5 | **Two new secrets of our own** | The vault needs an AES-256-GCM key for voucher codes and an HMAC key for the duplicate fingerprint, both from the hosting secret manager. The API refuses to start without them when the gift card module is enabled. Not a client dependency — recorded here because they must exist in every environment before slice 3 runs. |
+| 5.4.6 | **Approved brand logos**, if the client wants to supply them | Otherwise they are fetched from the internet at build time and committed. Brand logos are trademarks; fetching them means unknown provenance per file. Normal practice for a gift card marketplace and usually defensible as nominative use, but the client's risk to carry. |
+
+---
+
 ## 6. Cost summary
 
 **To reach v1 on testnet:**
