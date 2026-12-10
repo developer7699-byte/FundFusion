@@ -111,6 +111,32 @@ describe('CatalogueService', () => {
     expect(r.products).toHaveLength(1);
   });
 
+  it('fetches again at exactly the 60 second boundary, not only strictly after it', async () => {
+    const provider = stubProvider();
+    const service = new CatalogueService(provider);
+
+    await service.browse(t0);
+    await service.browse(t0 + 60_000); // the literal boundary
+
+    expect(provider.catalogue).toHaveBeenCalledTimes(2);
+  });
+
+  it("surfaces the provider's own sync staleness even while fully reachable", async () => {
+    const provider = stubProvider();
+    provider.catalogue = jest.fn().mockResolvedValue({
+      products: [VOUCHER_PRODUCT],
+      isStale: true, // the provider's own sync_status.is_stale, not ours
+      syncedAt: new Date(t0),
+    });
+    const service = new CatalogueService(provider);
+
+    const r = await service.browse(t0);
+
+    expect(r.reachability).toBe('OK'); // we reached it just fine
+    expect(r.isStale).toBe(true); // but its own data is behind
+    expect(r.products.length).toBeGreaterThan(0);
+  });
+
   describe('provider outage', () => {
     it('reports GRACE and still serves products when the provider fails inside 30 minutes', async () => {
       const provider = stubProvider();
@@ -170,6 +196,63 @@ describe('CatalogueService', () => {
       expect(r.reachability).toBe('OK');
       expect(r.isStale).toBe(false);
       expect(r.products.length).toBeGreaterThan(0);
+    });
+
+    it('measures grace from the most recent success, not the first one ever seen', async () => {
+      const provider = stubProvider();
+      const service = new CatalogueService(provider);
+
+      await service.browse(t0); // success #1
+
+      provider.catalogue = jest.fn().mockRejectedValue(new Error('404'));
+      await service.browse(t0 + 20 * 60_000); // fails -> GRACE
+
+      // Recovery: a second, later success. If grace were (wrongly) measured
+      // from the *original* t0 forever, everything from here on on this
+      // timeline would already be past the 30-minute window.
+      const recoveredAt = t0 + 20 * 60_000 + 61_000;
+      provider.catalogue = jest.fn().mockResolvedValue(freshCatalogue(recoveredAt));
+      await service.browse(recoveredAt); // success #2
+
+      // Fails again, 25 minutes after the *second* success but ~46 minutes
+      // after the *first*. A buggy implementation that never re-stamps
+      // `lastSuccessAt` on the second success would report UNREACHABLE here;
+      // measuring from the most recent success correctly reports GRACE.
+      provider.catalogue = jest.fn().mockRejectedValue(new Error('404 again'));
+      const failsAgainAt = recoveredAt + 25 * 60_000;
+      const r = await service.browse(failsAgainAt);
+
+      expect(failsAgainAt - t0).toBeGreaterThan(30 * 60_000); // outside the original window
+      expect(failsAgainAt - recoveredAt).toBeLessThanOrEqual(30 * 60_000); // inside the new one
+      expect(r.reachability).toBe('GRACE');
+      expect(r.products.length).toBeGreaterThan(0);
+    });
+
+    it('goes straight to UNREACHABLE when the very first fetch ever attempted fails', async () => {
+      // No prior success to grace from at all — there is no "last good"
+      // catalogue, so there is nothing to serve, unlike the GRACE case.
+      const provider = stubProvider();
+      provider.catalogue = jest.fn().mockRejectedValue(new Error('404'));
+      const service = new CatalogueService(provider);
+
+      const r = await service.browse(t0);
+
+      expect(r.reachability).toBe('UNREACHABLE');
+      expect(r.products).toEqual([]);
+    });
+
+    it('still allows packForOrder to reach the live provider during GRACE', async () => {
+      const provider = stubProvider();
+      const service = new CatalogueService(provider);
+
+      await service.browse(t0);
+      provider.catalogue = jest.fn().mockRejectedValue(new Error('404'));
+      await service.browse(t0 + 20 * 60_000); // GRACE, not UNREACHABLE
+
+      const pack = await service.packForOrder(1, t0 + 20 * 60_000);
+
+      expect(pack).toEqual(SAMPLE_PACK_FOR_ORDER);
+      expect(provider.packForOrder).toHaveBeenCalledWith(1);
     });
 
     it('refuses to serve a pack for order while UNREACHABLE', async () => {

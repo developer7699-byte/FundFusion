@@ -46,7 +46,15 @@ export class CatalogueService {
         ? []
         : (this.cached?.products ?? []).filter((p) => !p.requiresUid);
 
-    return { products, reachability, isStale: reachability !== 'OK', servedAt: new Date(now) };
+    // Two different facts, both folded into one flag the browser can act on:
+    // our own reachability (could we reach the provider just now?) and the
+    // provider's own `sync_status.is_stale` on the catalogue it last handed
+    // us (is *its* sync fresh?). A provider that is perfectly reachable but
+    // whose own sync has fallen behind must still show stale — reachability
+    // alone would silently hide that.
+    const isStale = reachability !== 'OK' || Boolean(this.cached?.isStale);
+
+    return { products, reachability, isStale, servedAt: new Date(now) };
   }
 
   async packForOrder(packId: number, now: number = Date.now()): Promise<PackForOrder | null> {
