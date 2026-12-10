@@ -1,0 +1,251 @@
+import { inr } from '../money/money';
+import { inrFromProvider } from './provider-money';
+import type {
+  Catalogue,
+  CreateOrderRequest,
+  FulfilmentProvider,
+  Pack,
+  PackForOrder,
+  Product,
+  ProviderOrder,
+  ProviderOrderState,
+} from './fulfilment.port';
+
+/**
+ * Our own display string, built from the face value — never the provider's.
+ * Rooter's own `label` and `denomination` fields both carry our cost right in
+ * them (a Flipkart pack's label reads `"10 ₹9.75 ₹10 -2.5%"`, where ₹9.75 is
+ * `rooter_payable_price`), so neither field is ever read, let alone passed
+ * through a browser-facing type. Mirrors `buildLabel` in
+ * mock-fulfilment.adapter.ts; kept as a private copy here rather than shared,
+ * so each adapter's mapping stays self-contained and easy to audit on its own.
+ */
+function buildLabel(faceValueInr: string): string {
+  const faceValue = inr(faceValueInr);
+  const display = faceValue.isInteger() ? faceValue.toFixed(0) : faceValue.toFixed(2);
+  return `₹${display}`;
+}
+
+/**
+ * Wire shapes, named exactly as the provider's JSON keys so the field-by-field
+ * mapping below reads as a translation table, not a guess. Only the keys this
+ * adapter actually uses are declared — `label`, `denomination`,
+ * `margin_percent`, `rooter_discount_percent`, `net_profit` and friends exist
+ * on the real payload (per rooter-observed-api.md) but are deliberately never
+ * typed here, so there is nothing for a careless `...pack` spread to pick up.
+ */
+interface RooterPackJson {
+  pack_id: number;
+  face_value: number;
+  customer_price: number;
+  rooter_payable_price: number;
+  in_stock: boolean;
+}
+
+interface RooterProductJson {
+  product_id: number;
+  keyword: string;
+  name: string;
+  category: string;
+  requires_uid: boolean;
+  uid_label: string | null;
+  packs: RooterPackJson[];
+}
+
+interface RooterSyncStatusJson {
+  is_stale: boolean;
+  last_successful_sync_at: string | null;
+}
+
+interface RooterCatalogJson {
+  sync_status: RooterSyncStatusJson;
+  products: RooterProductJson[];
+}
+
+/**
+ * The order read/create response shape. **Not fully confirmed** — see
+ * RECONCILE-WITH-LIVE-API in the task report. `status` is assumed to already
+ * be spelled exactly as our `ProviderOrderState` (PENDING/PROCESSING/
+ * COMPLETED/FAILED/MANUAL_REVIEW), per the task brief's instruction to map
+ * provider states onto it unchanged. `rooter_payable_price`, `margin_percent`
+ * and `net_profit` are known (from rooter-observed-api.md) to repeat on this
+ * response; they are intentionally left untyped here for the same reason as
+ * on the catalogue shape above.
+ */
+interface RooterOrderJson {
+  order_id: string;
+  status: ProviderOrderState;
+  code: string | null;
+  pin: string | null;
+  error_code: string | null;
+}
+
+export interface RooterAdapterOptions {
+  baseUrl: string;
+  secret: string;
+  /** Injected for tests; defaults to the global `fetch`. */
+  fetch?: typeof fetch;
+}
+
+/**
+ * HTTP adapter for the Rooter gift-card fulfilment API. Built entirely from
+ * `rooter-observed-api.md` — the live deployment has returned Railway's own
+ * 404 since 2026-12-10 and could not be re-confirmed, so every wire-shape
+ * assumption below is called out in the task report's RECONCILE-WITH-LIVE-API
+ * list rather than treated as settled.
+ *
+ * The one rule every method here obeys: a provider object is never spread
+ * into one of ours. Every field lands by explicit assignment, because that is
+ * what stops a cost field (or anything else the provider bolts on later) from
+ * silently surviving onto a browser-facing type.
+ */
+export class RooterAdapter implements FulfilmentProvider {
+  private readonly baseUrl: string;
+  private readonly secret: string;
+  private readonly doFetch: typeof fetch;
+
+  constructor(opts: RooterAdapterOptions) {
+    this.baseUrl = opts.baseUrl.replace(/\/+$/, '');
+    this.secret = opts.secret;
+    this.doFetch = opts.fetch ?? fetch;
+  }
+
+  private authHeaders(extra?: Record<string, string>): Record<string, string> {
+    // A single header, x-api-secret, decides website-vs-admin on the
+    // provider's side (rooter-observed-api.md). We hold only the website
+    // secret and never send anything under an x-admin-secret name.
+    return { 'x-api-secret': this.secret, ...extra };
+  }
+
+  private async getJson<T>(path: string): Promise<T> {
+    const res = await this.doFetch(`${this.baseUrl}${path}`, {
+      method: 'GET',
+      headers: this.authHeaders(),
+    });
+    if (!res.ok) {
+      throw new Error(`Rooter GET ${path} failed with status ${res.status}.`);
+    }
+    return (await res.json()) as T;
+  }
+
+  private async postJson<T>(path: string, body: unknown, idempotencyKey: string): Promise<T> {
+    const res = await this.doFetch(`${this.baseUrl}${path}`, {
+      method: 'POST',
+      headers: this.authHeaders({
+        'content-type': 'application/json',
+        'Idempotency-Key': idempotencyKey,
+      }),
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      throw new Error(`Rooter POST ${path} failed with status ${res.status}.`);
+    }
+    return (await res.json()) as T;
+  }
+
+  private toPack(json: RooterPackJson): Pack {
+    // Field by field, on purpose: face_value and customer_price are the only
+    // two provider fields a browser-facing Pack is allowed to carry. label is
+    // built from our own face value, never read off the provider's label or
+    // denomination strings, both of which embed our cost.
+    const faceValueInr = inrFromProvider(json.face_value);
+    return {
+      packId: json.pack_id,
+      label: buildLabel(faceValueInr),
+      faceValueInr,
+      priceInr: inrFromProvider(json.customer_price),
+      inStock: json.in_stock,
+    };
+  }
+
+  private async fetchCatalogJson(): Promise<RooterCatalogJson> {
+    return this.getJson<RooterCatalogJson>('/api/v1/catalog');
+  }
+
+  async catalogue(): Promise<Catalogue> {
+    const data = await this.fetchCatalogJson();
+    // .map over packs is intentionally not wrapped in a try/catch per pack:
+    // one pack whose price will not round-trip through NUMERIC(20,2) throws
+    // and aborts the whole catalogue read, rather than silently serving a
+    // catalogue with that pack missing (brief step 2, last test).
+    const products: Product[] = data.products.map((p) => ({
+      productId: p.product_id,
+      keyword: p.keyword,
+      name: p.name,
+      category: p.category,
+      requiresUid: p.requires_uid,
+      uidLabel: p.uid_label,
+      packs: p.packs.map((pack) => this.toPack(pack)),
+    }));
+
+    return {
+      products,
+      isStale: data.sync_status.is_stale,
+      syncedAt: data.sync_status.last_successful_sync_at
+        ? new Date(data.sync_status.last_successful_sync_at)
+        : null,
+    };
+  }
+
+  async packForOrder(packId: number): Promise<PackForOrder | null> {
+    // No documented per-pack lookup route beyond GET /api/v1/catalog/{id},
+    // which needs a product id we don't have for a bare pack id. Reading the
+    // whole catalogue and searching it is the same shape the in-memory mock
+    // uses (its packIndex), and reuses the exact field mapping toPack already
+    // validates.
+    const data = await this.fetchCatalogJson();
+    for (const product of data.products) {
+      const pack = product.packs.find((p) => p.pack_id === packId);
+      if (!pack) continue;
+      return {
+        ...this.toPack(pack),
+        productId: product.product_id,
+        productName: product.name,
+        costInr: inrFromProvider(pack.rooter_payable_price),
+      };
+    }
+    return null;
+  }
+
+  async createOrder(req: CreateOrderRequest): Promise<ProviderOrder> {
+    // Confirmed fields only (rooter-observed-api.md): external_order_id,
+    // payment_verified, and gaming_uid for UID products. pack_id is this
+    // adapter's own assumption about how the pack is identified in the
+    // create body — see RECONCILE-WITH-LIVE-API.
+    const body: Record<string, unknown> = {
+      pack_id: req.packId,
+      external_order_id: req.externalOrderId,
+      payment_verified: true,
+    };
+    if (req.gamingUid !== undefined) {
+      body.gaming_uid = req.gamingUid;
+    }
+
+    const data = await this.postJson<RooterOrderJson>(
+      '/api/v1/orders',
+      body,
+      req.idempotencyKey,
+    );
+    return this.toProviderOrder(data);
+  }
+
+  async readOrder(providerOrderId: string): Promise<ProviderOrder> {
+    const data = await this.getJson<RooterOrderJson>(
+      `/api/v1/orders/${encodeURIComponent(providerOrderId)}`,
+    );
+    return this.toProviderOrder(data);
+  }
+
+  private toProviderOrder(data: RooterOrderJson): ProviderOrder {
+    // Field by field again: rooter_payable_price, margin_percent and
+    // net_profit are documented to repeat on this response, and ProviderOrder
+    // simply has no field for them to land on.
+    return {
+      providerOrderId: data.order_id,
+      state: data.status,
+      code: data.code ?? null,
+      pin: data.pin ?? null,
+      errorCode: data.error_code ?? null,
+    };
+  }
+}
