@@ -214,6 +214,22 @@ describe('accountability', () => {
   });
 });
 
+describe('gift card settings', () => {
+  it('defaults the gift card markup to zero', async () => {
+    await expect(settings.integer('giftcard.markupBps')).resolves.toBe(0);
+  });
+
+  it('defaults the gift card price tolerance to 50 bps', async () => {
+    await expect(settings.integer('giftcard.priceToleranceBps')).resolves.toBe(50);
+  });
+
+  it('refuses a markup above its bound', async () => {
+    await expect(
+      settings.set('giftcard.markupBps', 1001, change('too high')),
+    ).rejects.toThrow(/between 0 and 1000/i);
+  });
+});
+
 /**
  * Secrets are not settings. A custody seed an admin screen can read is a seed
  * that leaks with an admin account.

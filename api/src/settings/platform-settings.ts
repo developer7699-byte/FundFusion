@@ -216,6 +216,22 @@ export const PLATFORM_SETTINGS = {
     description:
       'How many disputes resolved against a merchant pause their desk (PRD §6.10).',
   },
+  'giftcard.markupBps': {
+    kind: 'INTEGER',
+    default: 0,
+    min: 0,
+    max: 1000,
+    description:
+      'The store\'s own margin on gift cards, in basis points. Kept separate from rate.markupBps because a provider gift card already carries its margin inside the customer price — applying P2P\'s rate markup on top would charge twice.',
+  },
+  'giftcard.priceToleranceBps': {
+    kind: 'INTEGER',
+    default: 50,
+    min: 0,
+    max: 500,
+    description:
+      'How far the USDT figure the customer was shown may drift from the figure computed at submit before the purchase is refused, in basis points. The rupee price must match exactly; the USDT figure cannot because the rate moves between screen rendering and the tap.',
+  },
   'reconciliation.dustToleranceUsdt': {
     kind: 'MONEY_USDT',
     default: '0.01',
