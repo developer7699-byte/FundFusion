@@ -65,6 +65,12 @@ export class V1Service {
       ['MERCHANT', 'WITHDRAW'],
       ['MERCHANT', 'P2P_BUY'],
       ['MERCHANT', 'P2P_SELL'],
+      // docs/decisions/2026-12-05-phase-2-store-and-recharge.md: GIFT_CARD
+      // is granted to CUSTOMER only. The phase-2 migration also grants this
+      // row directly, but e2e suites TRUNCATE role_capability and rebuild it
+      // through this seed, so it has to be listed here too or it vanishes
+      // the moment a test resets. UTILITY is granted to nobody yet — no row.
+      ['CUSTOMER', 'GIFT_CARD'],
       // SUPPORT reads everything and moves no money (PRD §9.2) — no grants.
     ];
     for (const [role, capability] of grants) {

@@ -1,13 +1,12 @@
-export type CapabilityKey =
-  'DEPOSIT' | 'WITHDRAW' | 'SEND' | 'P2P_BUY' | 'P2P_SELL';
+import { capabilityKey } from '../db/schema/enums';
 
-export const CAPABILITY_KEYS: CapabilityKey[] = [
-  'DEPOSIT',
-  'WITHDRAW',
-  'SEND',
-  'P2P_BUY',
-  'P2P_SELL',
-];
+// Derived from the Drizzle enum rather than restated: a hand-copied union
+// here drifted from `capability_key` the moment that enum gained GIFT_CARD
+// and UTILITY without this file being touched, and `npm test` didn't catch it
+// (Jest doesn't do a whole-project typecheck) — only `npm run typecheck` did.
+export type CapabilityKey = (typeof capabilityKey.enumValues)[number];
+
+export const CAPABILITY_KEYS: CapabilityKey[] = [...capabilityKey.enumValues];
 
 export type RoleName = 'CUSTOMER' | 'MERCHANT' | 'SUPPORT' | 'SUPER_ADMIN';
 
