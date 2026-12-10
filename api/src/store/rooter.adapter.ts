@@ -67,17 +67,47 @@ interface RooterCatalogJson {
  * RECONCILE-WITH-LIVE-API in the task report. `status` is assumed to already
  * be spelled exactly as our `ProviderOrderState` (PENDING/PROCESSING/
  * COMPLETED/FAILED/MANUAL_REVIEW), per the task brief's instruction to map
- * provider states onto it unchanged. `rooter_payable_price`, `margin_percent`
- * and `net_profit` are known (from rooter-observed-api.md) to repeat on this
- * response; they are intentionally left untyped here for the same reason as
- * on the catalogue shape above.
+ * provider states onto it unchanged — but that spelling was only ever
+ * confirmed in prose, never shown verbatim in a captured JSON body, so
+ * `status` is typed `string` here and validated at runtime by
+ * {@link toProviderOrderState} rather than trusted at compile time.
+ * `rooter_payable_price`, `margin_percent` and `net_profit` are known (from
+ * rooter-observed-api.md) to repeat on this response; they are intentionally
+ * left untyped here for the same reason as on the catalogue shape above.
  */
 interface RooterOrderJson {
   order_id: string;
-  status: ProviderOrderState;
+  status: string;
   code: string | null;
   pin: string | null;
   error_code: string | null;
+}
+
+const PROVIDER_ORDER_STATES: ReadonlySet<ProviderOrderState> = new Set([
+  'PENDING',
+  'PROCESSING',
+  'COMPLETED',
+  'FAILED',
+  'MANUAL_REVIEW',
+]);
+
+/**
+ * Every money field in this file is validated at runtime
+ * (`inrFromProvider`) rather than trusted at the type level; `status` gets
+ * the same treatment. Throwing here on an unrecognised value is deliberately
+ * louder than silently passing an unknown string through as if it were a
+ * `ProviderOrderState` — code elsewhere in the system switches on this union
+ * exhaustively, and a stray provider value would otherwise reach one of those
+ * switches disguised as a value TypeScript had promised was one of five.
+ */
+function toProviderOrderState(status: string): ProviderOrderState {
+  if (!PROVIDER_ORDER_STATES.has(status as ProviderOrderState)) {
+    throw new Error(
+      `Rooter order status "${status}" is not a recognised ProviderOrderState ` +
+        `(expected one of PENDING, PROCESSING, COMPLETED, FAILED, MANUAL_REVIEW).`,
+    );
+  }
+  return status as ProviderOrderState;
 }
 
 export interface RooterAdapterOptions {
@@ -212,6 +242,17 @@ export class RooterAdapter implements FulfilmentProvider {
     // payment_verified, and gaming_uid for UID products. pack_id is this
     // adapter's own assumption about how the pack is identified in the
     // create body — see RECONCILE-WITH-LIVE-API.
+    //
+    // PRECONDITION this adapter asserts on the caller's behalf, not something
+    // CreateOrderRequest can express: payment_verified is always sent as
+    // true. There is no field on the port for a caller to say otherwise, and
+    // there must not be one — the provider refuses payment_verified: false
+    // with a 400, so a boolean a caller could flip to false would only
+    // invite a request the provider rejects by design. Calling this method
+    // IS the assertion that the customer's funds are already locked: the
+    // purchase service (Task 7) must post the AVAILABLE -> LOCKED journal
+    // entry before calling createOrder, never after. Calling createOrder
+    // before taking the money would be lying to the provider.
     const body: Record<string, unknown> = {
       pack_id: req.packId,
       external_order_id: req.externalOrderId,
@@ -242,7 +283,7 @@ export class RooterAdapter implements FulfilmentProvider {
     // simply has no field for them to land on.
     return {
       providerOrderId: data.order_id,
-      state: data.status,
+      state: toProviderOrderState(data.status),
       code: data.code ?? null,
       pin: data.pin ?? null,
       errorCode: data.error_code ?? null,

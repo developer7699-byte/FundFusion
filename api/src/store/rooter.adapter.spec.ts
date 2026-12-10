@@ -75,7 +75,12 @@ function makeStubFetch(responses: {
   order?: unknown;
   createOrder?: unknown;
 }) {
-  const calls: Array<{ url: string; method: string; headers: Record<string, string> }> = [];
+  const calls: Array<{
+    url: string;
+    method: string;
+    headers: Record<string, string>;
+    body: unknown;
+  }> = [];
 
   const stub = jest.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET';
@@ -85,7 +90,8 @@ function makeStubFetch(responses: {
         headers[k.toLowerCase()] = v;
       }
     }
-    calls.push({ url, method, headers });
+    const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+    calls.push({ url, method, headers, body });
 
     const path = new URL(url).pathname;
 
@@ -171,6 +177,23 @@ describe('RooterAdapter', () => {
       const order = await adapter.readOrder('ord-14894');
       expect(order.state).toBe(status);
     }
+  });
+
+  it('throws on an order status it does not recognise, rather than passing it through', async () => {
+    const { stub } = makeStubFetch({ order: { ...ORDER_JSON, status: 'SOMETHING_NEW' } });
+    const adapter = new RooterAdapter({ baseUrl: BASE_URL, secret: SECRET, fetch: stub });
+
+    await expect(adapter.readOrder('ord-14894')).rejects.toThrow(/status/i);
+  });
+
+  it('always sends payment_verified: true on createOrder — the port has no field to say otherwise', async () => {
+    const { stub, calls } = makeStubFetch({});
+    const adapter = new RooterAdapter({ baseUrl: BASE_URL, secret: SECRET, fetch: stub });
+
+    await adapter.createOrder({ packId: 14894, externalOrderId: 'e1', idempotencyKey: 'k1' });
+
+    const createCall = calls.find((c) => c.method === 'POST' && c.url.includes('/api/v1/orders'));
+    expect(createCall?.body).toMatchObject({ payment_verified: true });
   });
 
   it('strips rooter_payable_price, margin_percent and net_profit from an order read', async () => {
