@@ -66,35 +66,58 @@ export class SecretBox {
 
     const keys = new Map<string, Buffer>();
     let firstKeyId: string | undefined;
+    const entries = value.split(',');
 
-    for (const entry of value.split(',')) {
+    // Every throw below identifies the bad entry by its 1-based position in
+    // the list (and, once it is known, by keyId — a keyId is not secret).
+    // Never by echoing the raw entry text: an operator who pastes a bare
+    // base64 key without its "keyId:" prefix — exactly what happens when
+    // only the generator one-liner's output gets copied — must not have
+    // that 32-byte key reflected back in an exception message, where it
+    // would land in startup logs or a crash reporter instead of a screen.
+    // Relocating the leak from a screen to an unwatched log is not a fix.
+    entries.forEach((entry, index) => {
+      const position = index + 1;
       const trimmed = entry.trim();
-      if (trimmed === '') continue;
+
+      // A blank segment (a stray or doubled comma) is malformed, not
+      // nothing: silently dropping it can shift which entry ends up first,
+      // which is the sealing key. A typo must be loud, never a change of
+      // which key seals new codes.
+      if (trimmed === '') {
+        throw new Error(
+          `GIFTCARD_ENCRYPTION_KEYS entry ${position} is blank (check for a ` +
+            'stray or doubled comma).',
+        );
+      }
 
       const separatorIndex = trimmed.indexOf(':');
       if (separatorIndex <= 0) {
         throw new Error(
-          `GIFTCARD_ENCRYPTION_KEYS entry "${trimmed}" is not shaped ` +
-            'keyId:base64key.',
+          `GIFTCARD_ENCRYPTION_KEYS entry ${position} (${trimmed.length} ` +
+            'characters) is not shaped keyId:base64key.',
         );
       }
 
-      const keyId = trimmed.slice(0, separatorIndex);
-      const base64Key = trimmed.slice(separatorIndex + 1);
+      const keyId = trimmed.slice(0, separatorIndex).trim();
+      const base64Key = trimmed.slice(separatorIndex + 1).trim();
+      if (keyId === '') {
+        throw new Error(
+          `GIFTCARD_ENCRYPTION_KEYS entry ${position} has no key id before the colon.`,
+        );
+      }
       if (base64Key === '') {
         throw new Error(
           `GIFTCARD_ENCRYPTION_KEYS entry for key id "${keyId}" has no key material.`,
         );
       }
 
-      let keyBuffer: Buffer;
-      try {
-        keyBuffer = Buffer.from(base64Key, 'base64');
-      } catch {
-        throw new Error(
-          `GIFTCARD_ENCRYPTION_KEYS entry for key id "${keyId}" is not valid base64.`,
-        );
-      }
+      // Buffer.from(str, 'base64') decodes leniently rather than throwing —
+      // it silently drops characters outside the base64 alphabet instead of
+      // rejecting them — so a try/catch here can never fire. The length
+      // check immediately below is what actually guards against malformed
+      // key material.
+      const keyBuffer = Buffer.from(base64Key, 'base64');
 
       if (keyBuffer.length !== KEY_BYTES) {
         throw new Error(
@@ -111,7 +134,7 @@ export class SecretBox {
 
       keys.set(keyId, keyBuffer);
       if (firstKeyId === undefined) firstKeyId = keyId;
-    }
+    });
 
     if (firstKeyId === undefined || keys.size === 0) {
       throw new Error(

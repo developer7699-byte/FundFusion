@@ -67,4 +67,43 @@ describe('SecretBox', () => {
   it('refuses a key that is not 32 bytes once decoded', () => {
     expect(() => new SecretBox('k1:dG9vc2hvcnQ=')).toThrow(/GIFTCARD_ENCRYPTION_KEYS/);
   });
+
+  it('never echoes key material into a malformed-entry error message', () => {
+    // The exact mistake an operator makes when they copy only the output of
+    // the generator one-liner in .env.example and forget the "keyId:"
+    // prefix: a bare base64 key with no colon at all. The parser must still
+    // reject it (no colon, so it cannot be split into keyId + key), but the
+    // thrown message must not contain the real key material — that would
+    // relocate the leak from a screen to startup logs instead of removing
+    // it.
+    const bareKey = 'MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTE=';
+    try {
+      new SecretBox(bareKey);
+      throw new Error('expected construction to throw');
+    } catch (e) {
+      const message = (e as Error).message;
+      expect(message).toMatch(/GIFTCARD_ENCRYPTION_KEYS/);
+      expect(message).not.toContain(bareKey);
+    }
+  });
+
+  it('refuses a blank entry from a stray or doubled comma rather than silently skipping it', () => {
+    // A doubled comma here means the operator likely deleted an entry (the
+    // new sealing key, if it was first) but left its comma behind. Silently
+    // skipping the blank would let whichever entry follows become
+    // firstKeyId — the sealing key — without anyone noticing. It must
+    // throw instead.
+    const withStrayComma =
+      ',k1:MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTE=,k2:MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjI=';
+    expect(() => new SecretBox(withStrayComma)).toThrow(/GIFTCARD_ENCRYPTION_KEYS/);
+
+    const withDoubledComma =
+      'k1:MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTE=,,k2:MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjI=';
+    expect(() => new SecretBox(withDoubledComma)).toThrow(/GIFTCARD_ENCRYPTION_KEYS/);
+  });
+
+  it('trims whitespace around a key id so stray spaces cannot break matching at open()', () => {
+    const box = new SecretBox(' k1 : MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTE= ');
+    expect(box.seal('X').keyId).toBe('k1');
+  });
 });
