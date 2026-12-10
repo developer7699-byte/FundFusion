@@ -134,6 +134,13 @@
       "when": 1796510599967,
       "tag": "0018_confused_nova",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796872730326,
+      "tag": "0019_wise_blur",
+      "breakpoints": true
     }
   ]
 }

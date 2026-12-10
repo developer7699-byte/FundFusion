@@ -14,9 +14,11 @@ export const roleName = pgEnum('role_name', [
 ]);
 
 /**
- * PRD §9.3. Features declare named capabilities. The deferred GIFT_CARD and
- * UTILITY keys are deliberately absent: §18 says they re-enter by registering
- * a capability, and pre-declaring them here would defeat that.
+ * PRD §9.3. Features declare named capabilities. GIFT_CARD and UTILITY
+ * entered here in the phase-2 migration, per
+ * docs/decisions/2026-12-05-phase-2-store-and-recharge.md: that is the §18
+ * re-entry the deferral always pointed to. GIFT_CARD is granted to CUSTOMER
+ * only; UTILITY is granted to nobody until recharge exists.
  */
 export const capabilityKey = pgEnum('capability_key', [
   'DEPOSIT',
@@ -24,6 +26,8 @@ export const capabilityKey = pgEnum('capability_key', [
   'SEND',
   'P2P_BUY',
   'P2P_SELL',
+  'GIFT_CARD',
+  'UTILITY',
 ]);
 
 export const grantEffect = pgEnum('grant_effect', ['ALLOW', 'DENY']);

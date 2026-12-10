@@ -73,12 +73,10 @@ describe('capability registry (PRD §9.3)', () => {
     );
   });
 
-  // PRD §18: gift cards and utilities re-enter by REGISTERING a capability,
-  // not by a migration. Adding them now would defeat the registry's purpose.
-  it('does not pre-declare the deferred capabilities', async () => {
+  it('declares the phase-2 store keys', async () => {
     const values = await enumValues('capability_key');
-    expect(values).not.toContain('GIFT_CARD');
-    expect(values).not.toContain('UTILITY');
+    expect(values).toContain('GIFT_CARD');
+    expect(values).toContain('UTILITY');
   });
 
   it('grant_effect distinguishes allow from deny', async () => {
