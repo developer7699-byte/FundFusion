@@ -15,6 +15,17 @@ config({ path: resolve(__dirname, '.env') });
 // deliberately unsets it.
 process.env.ALLOW_SEED ??= 'true';
 
+// `StoreModule` builds its `SecretBox` at wiring time and `SecretBox` refuses
+// to construct without a key list, so an absent key does not disable the
+// store — it stops the whole AppModule from booting, and every e2e suite with
+// it. A machine with a real entry in `api/.env` keeps using it; all-zero
+// material otherwise, which is fine for a test and obvious to anyone reading
+// a failure. `||=` rather than `??=` because an empty string is exactly as
+// unusable as an unset variable here, and setting it empty is how a run
+// simulates CI's absent one (dotenv will not overwrite a set variable).
+process.env.GIFTCARD_ENCRYPTION_KEYS ||=
+  'test-throwaway:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
+
 /**
  * No test reaches the live mail provider.
  *
