@@ -61,6 +61,7 @@ import {
 } from './orders-adapter'
 import { canDispute, customerAction, isTerminal } from './order-actions'
 import { dp2, grp2 } from './wallet-adapter'
+import { fetchMyVouchers, revealVoucher, type GiftCardOrder } from '@/features/store/store-adapter'
 
 type Order = {
   id: string
@@ -1311,14 +1312,78 @@ export function GiftBrand() {
 /* =========================================================================
    6. GIFT HISTORY (/customer/gift-cards/orders)
    ========================================================================= */
-export function GiftHistory() {
-  const [copiedIndex, setCopiedIndex] = useState<number | null>(null)
+function GiftHistoryCode({ order }: { order: GiftCardOrder }) {
+  const [copied, setCopied] = useState(false)
+  const revealMut = useMutation({
+    mutationFn: () => revealVoucher(order.id),
+  })
 
-  const history = [
-    { id: '1', brand: 'Amazon Pay Gift Card', amount: '₹1,000', usdt: '10.92 USDT', code: 'AMZN-8921-9923', pin: '882910', date: 'Nov 10' },
-    { id: '2', brand: 'Swiggy Food Voucher', amount: '₹250', usdt: '2.73 USDT', code: 'SWIG-1120-4491', pin: '102948', date: 'Oct 29' },
-    { id: '3', brand: 'Google Play Code', amount: '₹500', usdt: '5.46 USDT', code: 'GPLY-9920-1102', pin: '002918', date: 'Oct 15' },
-  ]
+  if (order.status === 'MANUAL_REVIEW') {
+    return (
+      <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-900/50">
+        <span className="text-[11px] font-bold text-amber-600">Held for review</span>
+      </div>
+    )
+  }
+  if (order.status === 'FAILED') {
+    return (
+      <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800">
+        <span className="text-[11px] font-bold text-slate-500">Refunded</span>
+      </div>
+    )
+  }
+  if (order.status === 'PENDING' || order.status === 'PROCESSING') {
+    return (
+      <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800">
+        <span className="text-[11px] font-bold text-slate-500">Processing</span>
+      </div>
+    )
+  }
+
+  // COMPLETED
+  if (revealMut.data) {
+    const code = revealMut.data
+    return (
+      <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <span className="text-[10px] text-slate-400 block">Code / PIN:</span>
+          <span className="text-xs font-mono font-black text-slate-900 dark:text-white">
+            <span>{code.code}</span> · <span>{code.pin}</span>
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            navigator.clipboard?.writeText(`${code.code} ${code.pin}`)
+            setCopied(true)
+            setTimeout(() => setCopied(false), 2000)
+          }}
+          className="text-xs font-bold text-emerald-600 hover:underline cursor-pointer"
+        >
+          {copied ? 'Copied' : 'Copy'}
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800 flex items-center justify-between">
+      <span className="text-[10px] text-slate-400">Code hidden</span>
+      <button
+        type="button"
+        onClick={() => revealMut.mutate()}
+        disabled={revealMut.isPending}
+        className="text-xs font-bold text-emerald-600 hover:underline cursor-pointer disabled:opacity-50"
+      >
+        {revealMut.isPending ? 'Revealing…' : 'Reveal'}
+      </button>
+    </div>
+  )
+}
+
+export function GiftHistory() {
+  const q = useQuery({ queryKey: ['store', 'orders'], queryFn: fetchMyVouchers })
+  const orders = q.data ?? []
 
   return (
     <div className="space-y-4 max-w-lg mx-auto w-full pb-4">
@@ -1331,39 +1396,27 @@ export function GiftHistory() {
       </div>
 
       <div className="space-y-2.5">
-        {history.map((h, idx) => (
+        {orders.map((o) => (
           <div
-            key={h.id}
+            key={o.id}
             className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 space-y-2 shadow-2xs"
           >
             <div className="flex items-center justify-between">
               <div>
-                <span className="text-xs font-black text-slate-900 dark:text-white block">{h.brand}</span>
-                <span className="text-[10px] text-slate-400">{h.date}</span>
+                <span className="text-xs font-black text-slate-900 dark:text-white block">{o.productName}</span>
+                <span className="text-[10px] text-slate-400">
+                  {new Date(o.createdAt).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' })}
+                </span>
               </div>
               <div className="text-right">
-                <span className="text-xs font-black text-slate-900 dark:text-white block font-mono">{h.amount}</span>
-                <span className="text-[10px] text-emerald-600 font-mono">{h.usdt}</span>
+                <span className="text-xs font-black text-slate-900 dark:text-white block font-mono">
+                  ₹{grp2(o.priceInr)}
+                </span>
+                <span className="text-[10px] text-emerald-600 font-mono">{dp2(o.usdtAmount)} USDT</span>
               </div>
             </div>
 
-            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800 flex items-center justify-between">
-              <div>
-                <span className="text-[10px] text-slate-400 block">Code:</span>
-                <span className="text-xs font-mono font-black text-slate-900 dark:text-white">{h.code}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(h.code)
-                  setCopiedIndex(idx)
-                  setTimeout(() => setCopiedIndex(null), 2000)
-                }}
-                className="text-xs font-bold text-emerald-600 hover:underline cursor-pointer"
-              >
-                {copiedIndex === idx ? 'Copied' : 'Copy'}
-              </button>
-            </div>
+            <GiftHistoryCode order={o} />
           </div>
         ))}
       </div>
