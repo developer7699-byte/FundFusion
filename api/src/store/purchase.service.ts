@@ -209,6 +209,25 @@ export class PurchaseService {
         'That gift card cannot be bought right now. The store is temporarily unable to confirm its price.',
       );
     }
+    // Slice 2's gate, held shut. A game top-up needs a player UID, there is
+    // no way to collect one in slice 1, and the provider's create call
+    // without `gaming_uid` either fails or holds — which would leave the
+    // customer's USDT LOCKED with nothing able to release it. `browse()`
+    // already filters these products out, but pack ids are small sequential
+    // integers, so a holder of the GIFT_CARD capability can post one the
+    // screen never offered. Refused here, before the rate is read and before
+    // any journal is written, so nothing is locked by a request that can
+    // never settle.
+    //
+    // SLICE 2 flips exactly this check: once UID entry exists, carry the uid
+    // through `BuyGiftCardInput` into `CreateOrderRequest.gamingUid` and
+    // require it here instead of refusing. Do not invent a second guard.
+    if (pack.requiresUid) {
+      throw new ConflictException(
+        `${pack.productName} is a game top-up and needs a player ID, which this app cannot take yet. Nothing has been charged.`,
+      );
+    }
+
     if (!pack.inStock) {
       throw new ConflictException(
         `${pack.productName} ${pack.label} is out of stock.`,

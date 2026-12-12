@@ -47,6 +47,14 @@ export interface PackForOrder extends Pack {
   productId: number;
   productName: string;
   costInr: string;
+  /**
+   * The owning product's `requires_uid`, carried down onto the pack because
+   * the purchase path is handed a bare pack id and has no product to read it
+   * from. `browse()` already drops UID products from the catalogue, but pack
+   * ids are small sequential integers, so the purchase path has to refuse
+   * one on its own rather than trust that the screen never offered it.
+   */
+  requiresUid: boolean;
 }
 
 export interface CreateOrderRequest {

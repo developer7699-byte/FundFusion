@@ -258,6 +258,7 @@ export class RooterAdapter implements FulfilmentProvider {
         productId: product.product_id,
         productName: product.name,
         costInr: inrFromProvider(pack.rooter_payable_price),
+        requiresUid: product.requires_uid,
       };
     }
     return null;

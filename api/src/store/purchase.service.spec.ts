@@ -42,6 +42,24 @@ const PACK: PackForOrder = {
   productId: 1,
   productName: 'Flipkart Gift Card',
   costInr: '849.56',
+  requiresUid: false,
+};
+
+/**
+ * A game top-up pack. `browse()` never shows one, but pack ids are small
+ * sequential integers, so the purchase path is reachable with one by anybody
+ * who can guess — which is the point of the gate the tests below pin.
+ */
+const UID_PACK: PackForOrder = {
+  packId: 5,
+  label: '₹100',
+  faceValueInr: '100.00',
+  priceInr: '99.00',
+  inStock: true,
+  productId: 3,
+  productName: 'Free Fire Diamonds',
+  costInr: '96.00',
+  requiresUid: true,
 };
 
 const RATE = '104.30';
@@ -81,6 +99,7 @@ class StubProvider implements FulfilmentProvider {
   }
 
   packForOrder(packId: number): Promise<PackForOrder | null> {
+    if (packId === UID_PACK.packId) return Promise.resolve(UID_PACK);
     return Promise.resolve(packId === PACK.packId ? PACK : null);
   }
 
@@ -461,6 +480,33 @@ describe('the gates', () => {
   it('refuses a pack the provider does not sell', async () => {
     await expect(purchase.buy(base({ packId: 4242 }))).rejects.toThrow();
     await expect(countOrders()).resolves.toBe(0);
+  });
+
+  it('refuses a pack that needs a player UID, locking nothing', async () => {
+    // Slice 1 has no way to collect a UID, so submitting this order would
+    // leave the customer's USDT LOCKED against a provider order that can
+    // never complete. The refusal has to land before the journal.
+    await expect(
+      purchase.buy(
+        base({
+          packId: UID_PACK.packId,
+          shownPriceInr: UID_PACK.priceInr,
+          shownUsdt: '0.949185043144774688',
+          idempotencyKey: 'uid-pack',
+        }),
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    await expect(countOrders()).resolves.toBe(0);
+    const journals = await t.pool.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM ledger_transaction
+        WHERE idempotency = 'giftcard:uid-pack'`,
+    );
+    expect(journals.rows[0].n).toBe('0');
+    await expect(balances.balances(accountId)).resolves.toMatchObject({
+      LOCKED: '0.000000000000000000',
+      AVAILABLE: '100.000000000000000000',
+    });
   });
 
   it('fails closed when pricing is unavailable, writing no order and moving no money', async () => {

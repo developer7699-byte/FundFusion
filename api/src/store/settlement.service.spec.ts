@@ -39,6 +39,7 @@ const PACK: PackForOrder = {
   productId: 1,
   productName: 'Flipkart Gift Card',
   costInr: '849.56',
+  requiresUid: false,
 };
 
 const RATE = '104.30';

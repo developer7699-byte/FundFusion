@@ -163,11 +163,19 @@ const PRODUCT_SPECS: ProductSpec[] = [
 const RESERVED_PACKS: Array<{
   productId: number;
   productName: string;
+  /**
+   * Always false, even for the one hanging off Free Fire Diamonds: these are
+   * a back door for reaching a terminal state on purpose, not UID products.
+   * They borrow a product only for its name on the ledger memo, and a
+   * `requiresUid` pack is refused on the purchase path by design.
+   */
+  requiresUid: boolean;
   spec: PackSpec;
 }> = [
   {
     productId: 4,
     productName: 'Amazon Pay Gift Card',
+    requiresUid: false,
     spec: {
       packId: MOCK_HELD_PACK_ID,
       faceValueInr: '5000.00',
@@ -179,6 +187,7 @@ const RESERVED_PACKS: Array<{
   {
     productId: 3,
     productName: 'Free Fire Diamonds',
+    requiresUid: false,
     spec: {
       packId: MOCK_FAIL_PACK_ID,
       faceValueInr: '100.00',
@@ -218,7 +227,12 @@ interface MockOrderRecord {
 export class MockFulfilmentAdapter implements FulfilmentProvider {
   private readonly packIndex = new Map<
     number,
-    { pack: PackSpec; productId: number; productName: string }
+    {
+      pack: PackSpec;
+      productId: number;
+      productName: string;
+      requiresUid: boolean;
+    }
   >();
   private readonly orders = new Map<string, MockOrderRecord>();
   private readonly idempotencyKeys = new Map<string, string>();
@@ -231,6 +245,7 @@ export class MockFulfilmentAdapter implements FulfilmentProvider {
           pack,
           productId: product.productId,
           productName: product.name,
+          requiresUid: product.requiresUid,
         });
       }
     }
@@ -239,6 +254,7 @@ export class MockFulfilmentAdapter implements FulfilmentProvider {
         pack: reserved.spec,
         productId: reserved.productId,
         productName: reserved.productName,
+        requiresUid: reserved.requiresUid,
       });
     }
   }
@@ -270,6 +286,7 @@ export class MockFulfilmentAdapter implements FulfilmentProvider {
       productId: entry.productId,
       productName: entry.productName,
       costInr: entry.pack.costInr,
+      requiresUid: entry.requiresUid,
     };
   }
 
