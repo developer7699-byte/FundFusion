@@ -112,11 +112,24 @@ function toProviderOrderState(status: string): ProviderOrderState {
   return status as ProviderOrderState;
 }
 
+/**
+ * Node's `fetch` has no default timeout, and `StoreSettlementService.advance`
+ * calls into this adapter from inside a database transaction that holds a
+ * wallet row lock. An unreachable provider — a dead TCP connection hangs far
+ * longer than an HTTP error takes to arrive — would otherwise pin that lock,
+ * and the customer's wallet, for as long as the process lives. One named
+ * constant rather than a bare number on every call site, so the bound is
+ * visible and changed in one place.
+ */
+const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
+
 export interface RooterAdapterOptions {
   baseUrl: string;
   secret: string;
   /** Injected for tests; defaults to the global `fetch`. */
   fetch?: typeof fetch;
+  /** Overridable so a test can prove the bound without waiting ten seconds. */
+  timeoutMs?: number;
 }
 
 /**
@@ -135,11 +148,13 @@ export class RooterAdapter implements FulfilmentProvider {
   private readonly baseUrl: string;
   private readonly secret: string;
   private readonly doFetch: typeof fetch;
+  private readonly timeoutMs: number;
 
   constructor(opts: RooterAdapterOptions) {
     this.baseUrl = opts.baseUrl.replace(/\/+$/, '');
     this.secret = opts.secret;
     this.doFetch = opts.fetch ?? fetch;
+    this.timeoutMs = opts.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   }
 
   private authHeaders(extra?: Record<string, string>): Record<string, string> {
@@ -153,6 +168,7 @@ export class RooterAdapter implements FulfilmentProvider {
     const res = await this.doFetch(`${this.baseUrl}${path}`, {
       method: 'GET',
       headers: this.authHeaders(),
+      signal: AbortSignal.timeout(this.timeoutMs),
     });
     if (!res.ok) {
       throw new Error(`Rooter GET ${path} failed with status ${res.status}.`);
@@ -172,6 +188,7 @@ export class RooterAdapter implements FulfilmentProvider {
         'Idempotency-Key': idempotencyKey,
       }),
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(this.timeoutMs),
     });
     if (!res.ok) {
       throw new Error(`Rooter POST ${path} failed with status ${res.status}.`);

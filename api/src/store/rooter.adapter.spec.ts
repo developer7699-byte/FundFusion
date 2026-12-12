@@ -280,4 +280,25 @@ describe('RooterAdapter', () => {
 
     await expect(adapter.catalogue()).rejects.toThrow(/round-trip/i);
   });
+
+  it('rejects rather than hanging forever when the provider never answers', async () => {
+    // A real dead connection never resolves and never rejects on its own —
+    // only the timeout does that. This stub mirrors exactly that: it settles
+    // only if the signal passed to `fetch` aborts, same as real `fetch` would.
+    const neverResolves: typeof fetch = ((_url: string, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(new DOMException('The operation was aborted.', 'AbortError'));
+        });
+      })) as unknown as typeof fetch;
+
+    const adapter = new RooterAdapter({
+      baseUrl: BASE_URL,
+      secret: SECRET,
+      fetch: neverResolves,
+      timeoutMs: 10,
+    });
+
+    await expect(adapter.readOrder('ord-14894')).rejects.toThrow();
+  });
 });
