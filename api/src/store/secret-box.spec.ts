@@ -15,7 +15,8 @@ function flipOneByte(base64: string): string {
 }
 
 describe('SecretBox', () => {
-  const keys = 'k1:MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTE=,k2:MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjI=';
+  const keys =
+    'k1:MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTE=,k2:MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjI=';
 
   it('round-trips a code', () => {
     const box = new SecretBox(keys);
@@ -37,7 +38,9 @@ describe('SecretBox', () => {
     // Seal under k1 as the only key, then reconfigure with k1 demoted behind
     // a newer k2 — the shape a real rotation takes. open() must still reach
     // past the new first key to the one the secret actually names.
-    const onlyOld = new SecretBox('k1:MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTE=');
+    const onlyOld = new SecretBox(
+      'k1:MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTE=',
+    );
     const sealed = onlyOld.seal('OLD-SECRET');
 
     const rotated = new SecretBox(keys);
@@ -47,13 +50,17 @@ describe('SecretBox', () => {
   it('refuses a tampered ciphertext rather than returning rubbish', () => {
     const box = new SecretBox(keys);
     const s = box.seal('X');
-    expect(() => box.open({ ...s, ciphertext: flipOneByte(s.ciphertext) })).toThrow();
+    expect(() =>
+      box.open({ ...s, ciphertext: flipOneByte(s.ciphertext) }),
+    ).toThrow();
   });
 
   it('refuses a keyId that is not in the configured list', () => {
     const box = new SecretBox(keys);
     const s = box.seal('X');
-    expect(() => box.open({ ...s, keyId: 'nonexistent' })).toThrow(/nonexistent/);
+    expect(() => box.open({ ...s, keyId: 'nonexistent' })).toThrow(
+      /nonexistent/,
+    );
   });
 
   it('refuses to construct with no keys configured', () => {
@@ -61,11 +68,15 @@ describe('SecretBox', () => {
   });
 
   it('refuses to construct with a malformed key list', () => {
-    expect(() => new SecretBox('not-a-valid-entry')).toThrow(/GIFTCARD_ENCRYPTION_KEYS/);
+    expect(() => new SecretBox('not-a-valid-entry')).toThrow(
+      /GIFTCARD_ENCRYPTION_KEYS/,
+    );
   });
 
   it('refuses a key that is not 32 bytes once decoded', () => {
-    expect(() => new SecretBox('k1:dG9vc2hvcnQ=')).toThrow(/GIFTCARD_ENCRYPTION_KEYS/);
+    expect(() => new SecretBox('k1:dG9vc2hvcnQ=')).toThrow(
+      /GIFTCARD_ENCRYPTION_KEYS/,
+    );
   });
 
   it('never echoes key material into a malformed-entry error message', () => {
@@ -95,15 +106,21 @@ describe('SecretBox', () => {
     // throw instead.
     const withStrayComma =
       ',k1:MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTE=,k2:MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjI=';
-    expect(() => new SecretBox(withStrayComma)).toThrow(/GIFTCARD_ENCRYPTION_KEYS/);
+    expect(() => new SecretBox(withStrayComma)).toThrow(
+      /GIFTCARD_ENCRYPTION_KEYS/,
+    );
 
     const withDoubledComma =
       'k1:MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTE=,,k2:MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjI=';
-    expect(() => new SecretBox(withDoubledComma)).toThrow(/GIFTCARD_ENCRYPTION_KEYS/);
+    expect(() => new SecretBox(withDoubledComma)).toThrow(
+      /GIFTCARD_ENCRYPTION_KEYS/,
+    );
   });
 
   it('trims whitespace around a key id so stray spaces cannot break matching at open()', () => {
-    const box = new SecretBox(' k1 : MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTE= ');
+    const box = new SecretBox(
+      ' k1 : MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTE= ',
+    );
     expect(box.seal('X').keyId).toBe('k1');
   });
 });

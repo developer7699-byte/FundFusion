@@ -6,11 +6,7 @@
 export const FULFILMENT_PROVIDER = Symbol('FULFILMENT_PROVIDER');
 
 export type ProviderOrderState =
-  | 'PENDING'
-  | 'PROCESSING'
-  | 'COMPLETED'
-  | 'FAILED'
-  | 'MANUAL_REVIEW';
+  'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED' | 'MANUAL_REVIEW';
 
 /** Browser-safe. There is deliberately no cost field on this type. */
 export interface Pack {

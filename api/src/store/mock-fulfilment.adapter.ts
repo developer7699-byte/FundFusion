@@ -55,7 +55,9 @@ interface ProductSpec {
  */
 function buildLabel(faceValueInr: string): string {
   const faceValue = inr(faceValueInr);
-  const display = faceValue.isInteger() ? faceValue.toFixed(0) : faceValue.toFixed(2);
+  const display = faceValue.isInteger()
+    ? faceValue.toFixed(0)
+    : faceValue.toFixed(2);
   return `₹${display}`;
 }
 
@@ -75,8 +77,20 @@ const PRODUCT_SPECS: ProductSpec[] = [
     requiresUid: false,
     uidLabel: null,
     packs: [
-      { packId: 1, faceValueInr: '500.00', priceInr: '495.00', costInr: '487.50', inStock: true },
-      { packId: 2, faceValueInr: '1000.00', priceInr: '985.00', costInr: '970.00', inStock: true },
+      {
+        packId: 1,
+        faceValueInr: '500.00',
+        priceInr: '495.00',
+        costInr: '487.50',
+        inStock: true,
+      },
+      {
+        packId: 2,
+        faceValueInr: '1000.00',
+        priceInr: '985.00',
+        costInr: '970.00',
+        inStock: true,
+      },
     ],
   },
   {
@@ -87,8 +101,20 @@ const PRODUCT_SPECS: ProductSpec[] = [
     requiresUid: false,
     uidLabel: null,
     packs: [
-      { packId: 3, faceValueInr: '250.00', priceInr: '248.00', costInr: '244.00', inStock: true },
-      { packId: 4, faceValueInr: '500.00', priceInr: '493.00', costInr: '485.00', inStock: true },
+      {
+        packId: 3,
+        faceValueInr: '250.00',
+        priceInr: '248.00',
+        costInr: '244.00',
+        inStock: true,
+      },
+      {
+        packId: 4,
+        faceValueInr: '500.00',
+        priceInr: '493.00',
+        costInr: '485.00',
+        inStock: true,
+      },
     ],
   },
   {
@@ -99,7 +125,13 @@ const PRODUCT_SPECS: ProductSpec[] = [
     requiresUid: true,
     uidLabel: 'Free Fire Player UID',
     packs: [
-      { packId: 5, faceValueInr: '100.00', priceInr: '99.00', costInr: '96.00', inStock: true },
+      {
+        packId: 5,
+        faceValueInr: '100.00',
+        priceInr: '99.00',
+        costInr: '96.00',
+        inStock: true,
+      },
     ],
   },
   {
@@ -110,7 +142,13 @@ const PRODUCT_SPECS: ProductSpec[] = [
     requiresUid: false,
     uidLabel: null,
     packs: [
-      { packId: 6, faceValueInr: '1000.00', priceInr: '985.00', costInr: '970.00', inStock: true },
+      {
+        packId: 6,
+        faceValueInr: '1000.00',
+        priceInr: '985.00',
+        costInr: '970.00',
+        inStock: true,
+      },
     ],
   },
 ];
@@ -122,7 +160,11 @@ const PRODUCT_SPECS: ProductSpec[] = [
  * browsing. They still need a product to hang off, since `PackForOrder`
  * carries `productId`/`productName` through to the ledger memo.
  */
-const RESERVED_PACKS: Array<{ productId: number; productName: string; spec: PackSpec }> = [
+const RESERVED_PACKS: Array<{
+  productId: number;
+  productName: string;
+  spec: PackSpec;
+}> = [
   {
     productId: 4,
     productName: 'Amazon Pay Gift Card',
@@ -233,7 +275,9 @@ export class MockFulfilmentAdapter implements FulfilmentProvider {
     }
 
     if (!this.packIndex.has(req.packId)) {
-      throw new Error(`MockFulfilmentAdapter has no pack ${req.packId} to order.`);
+      throw new Error(
+        `MockFulfilmentAdapter has no pack ${req.packId} to order.`,
+      );
     }
 
     const providerOrderId = `mock-order-${++this.sequence}`;

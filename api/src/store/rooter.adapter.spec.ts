@@ -86,17 +86,22 @@ function makeStubFetch(responses: {
     const method = init?.method ?? 'GET';
     const headers: Record<string, string> = {};
     if (init?.headers) {
-      for (const [k, v] of Object.entries(init.headers as Record<string, string>)) {
+      for (const [k, v] of Object.entries(
+        init.headers as Record<string, string>,
+      )) {
         headers[k.toLowerCase()] = v;
       }
     }
-    const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+    const body =
+      typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
     calls.push({ url, method, headers, body });
 
     const path = new URL(url).pathname;
 
     if (method === 'GET' && path === '/api/v1/catalog') {
-      return jsonResponse(responses.catalog ?? catalogJsonWithPacks([PACK_JSON]));
+      return jsonResponse(
+        responses.catalog ?? catalogJsonWithPacks([PACK_JSON]),
+      );
     }
     if (method === 'GET' && /^\/api\/v1\/orders\/.+/.test(path)) {
       return jsonResponse(responses.order ?? ORDER_JSON);
@@ -121,7 +126,11 @@ function jsonResponse(body: unknown) {
 describe('RooterAdapter', () => {
   it('strips every cost field and the provider label from the catalogue', async () => {
     const { stub } = makeStubFetch({});
-    const adapter = new RooterAdapter({ baseUrl: BASE_URL, secret: SECRET, fetch: stub });
+    const adapter = new RooterAdapter({
+      baseUrl: BASE_URL,
+      secret: SECRET,
+      fetch: stub,
+    });
 
     const c = await adapter.catalogue();
     const json = JSON.stringify(c);
@@ -133,7 +142,11 @@ describe('RooterAdapter', () => {
 
   it('keeps the cost only on packForOrder', async () => {
     const { stub } = makeStubFetch({});
-    const adapter = new RooterAdapter({ baseUrl: BASE_URL, secret: SECRET, fetch: stub });
+    const adapter = new RooterAdapter({
+      baseUrl: BASE_URL,
+      secret: SECRET,
+      fetch: stub,
+    });
 
     await expect(adapter.packForOrder(14894)).resolves.toMatchObject({
       costInr: '9.75',
@@ -143,10 +156,18 @@ describe('RooterAdapter', () => {
 
   it('sends the website secret as x-api-secret and never as x-admin-secret', async () => {
     const { stub, calls } = makeStubFetch({});
-    const adapter = new RooterAdapter({ baseUrl: BASE_URL, secret: SECRET, fetch: stub });
+    const adapter = new RooterAdapter({
+      baseUrl: BASE_URL,
+      secret: SECRET,
+      fetch: stub,
+    });
 
     await adapter.catalogue();
-    await adapter.createOrder({ packId: 14894, externalOrderId: 'e1', idempotencyKey: 'k1' });
+    await adapter.createOrder({
+      packId: 14894,
+      externalOrderId: 'e1',
+      idempotencyKey: 'k1',
+    });
     await adapter.readOrder('ord-14894');
 
     expect(calls.length).toBeGreaterThan(0);
@@ -158,10 +179,18 @@ describe('RooterAdapter', () => {
 
   it('never calls a path under /api/v1/admin', async () => {
     const { stub, calls } = makeStubFetch({});
-    const adapter = new RooterAdapter({ baseUrl: BASE_URL, secret: SECRET, fetch: stub });
+    const adapter = new RooterAdapter({
+      baseUrl: BASE_URL,
+      secret: SECRET,
+      fetch: stub,
+    });
 
     await adapter.catalogue();
-    await adapter.createOrder({ packId: 14894, externalOrderId: 'e1', idempotencyKey: 'k1' });
+    await adapter.createOrder({
+      packId: 14894,
+      externalOrderId: 'e1',
+      idempotencyKey: 'k1',
+    });
     await adapter.readOrder('ord-14894');
 
     for (const call of calls) {
@@ -170,44 +199,84 @@ describe('RooterAdapter', () => {
   });
 
   it('maps the provider states onto ProviderOrderState unchanged', async () => {
-    const states = ['PENDING', 'PROCESSING', 'COMPLETED', 'FAILED', 'MANUAL_REVIEW'] as const;
+    const states = [
+      'PENDING',
+      'PROCESSING',
+      'COMPLETED',
+      'FAILED',
+      'MANUAL_REVIEW',
+    ] as const;
     for (const status of states) {
       const { stub } = makeStubFetch({ order: { ...ORDER_JSON, status } });
-      const adapter = new RooterAdapter({ baseUrl: BASE_URL, secret: SECRET, fetch: stub });
+      const adapter = new RooterAdapter({
+        baseUrl: BASE_URL,
+        secret: SECRET,
+        fetch: stub,
+      });
       const order = await adapter.readOrder('ord-14894');
       expect(order.state).toBe(status);
     }
   });
 
   it('throws on an order status it does not recognise, rather than passing it through', async () => {
-    const { stub } = makeStubFetch({ order: { ...ORDER_JSON, status: 'SOMETHING_NEW' } });
-    const adapter = new RooterAdapter({ baseUrl: BASE_URL, secret: SECRET, fetch: stub });
+    const { stub } = makeStubFetch({
+      order: { ...ORDER_JSON, status: 'SOMETHING_NEW' },
+    });
+    const adapter = new RooterAdapter({
+      baseUrl: BASE_URL,
+      secret: SECRET,
+      fetch: stub,
+    });
 
     await expect(adapter.readOrder('ord-14894')).rejects.toThrow(/status/i);
   });
 
   it('always sends payment_verified: true on createOrder — the port has no field to say otherwise', async () => {
     const { stub, calls } = makeStubFetch({});
-    const adapter = new RooterAdapter({ baseUrl: BASE_URL, secret: SECRET, fetch: stub });
+    const adapter = new RooterAdapter({
+      baseUrl: BASE_URL,
+      secret: SECRET,
+      fetch: stub,
+    });
 
-    await adapter.createOrder({ packId: 14894, externalOrderId: 'e1', idempotencyKey: 'k1' });
+    await adapter.createOrder({
+      packId: 14894,
+      externalOrderId: 'e1',
+      idempotencyKey: 'k1',
+    });
 
-    const createCall = calls.find((c) => c.method === 'POST' && c.url.includes('/api/v1/orders'));
+    const createCall = calls.find(
+      (c) => c.method === 'POST' && c.url.includes('/api/v1/orders'),
+    );
     expect(createCall?.body).toMatchObject({ payment_verified: true });
   });
 
   it('strips rooter_payable_price, margin_percent and net_profit from an order read', async () => {
     const { stub } = makeStubFetch({});
-    const adapter = new RooterAdapter({ baseUrl: BASE_URL, secret: SECRET, fetch: stub });
+    const adapter = new RooterAdapter({
+      baseUrl: BASE_URL,
+      secret: SECRET,
+      fetch: stub,
+    });
 
     const o = await adapter.readOrder('ord-14894');
     expect(JSON.stringify(o)).not.toMatch(/payable|margin|profit/i);
   });
 
   it('throws rather than returning a partial catalogue when a pack price will not round-trip', async () => {
-    const badPack = { ...PACK_JSON, pack_id: 1, customer_price: 858.0600000000001 };
-    const { stub } = makeStubFetch({ catalog: catalogJsonWithPacks([PACK_JSON, badPack]) });
-    const adapter = new RooterAdapter({ baseUrl: BASE_URL, secret: SECRET, fetch: stub });
+    const badPack = {
+      ...PACK_JSON,
+      pack_id: 1,
+      customer_price: 858.0600000000001,
+    };
+    const { stub } = makeStubFetch({
+      catalog: catalogJsonWithPacks([PACK_JSON, badPack]),
+    });
+    const adapter = new RooterAdapter({
+      baseUrl: BASE_URL,
+      secret: SECRET,
+      fetch: stub,
+    });
 
     await expect(adapter.catalogue()).rejects.toThrow(/round-trip/i);
   });

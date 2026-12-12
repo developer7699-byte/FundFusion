@@ -24,7 +24,13 @@ const UID_PRODUCT: Product = {
   requiresUid: true,
   uidLabel: 'Free Fire Player UID',
   packs: [
-    { packId: 5, label: '₹100', faceValueInr: '100.00', priceInr: '99.00', inStock: true },
+    {
+      packId: 5,
+      label: '₹100',
+      faceValueInr: '100.00',
+      priceInr: '99.00',
+      inStock: true,
+    },
   ],
 };
 
@@ -36,7 +42,13 @@ const VOUCHER_PRODUCT: Product = {
   requiresUid: false,
   uidLabel: null,
   packs: [
-    { packId: 1, label: '₹500', faceValueInr: '500.00', priceInr: '495.00', inStock: true },
+    {
+      packId: 1,
+      label: '₹500',
+      faceValueInr: '500.00',
+      priceInr: '495.00',
+      inStock: true,
+    },
   ],
 };
 
@@ -190,7 +202,9 @@ describe('CatalogueService', () => {
       provider.catalogue = jest.fn().mockRejectedValue(new Error('404'));
       await service.browse(t0 + 20 * 60_000);
 
-      provider.catalogue = jest.fn().mockResolvedValue(freshCatalogue(t0 + 20 * 60_000 + 61_000));
+      provider.catalogue = jest
+        .fn()
+        .mockResolvedValue(freshCatalogue(t0 + 20 * 60_000 + 61_000));
       const r = await service.browse(t0 + 20 * 60_000 + 61_000);
 
       expect(r.reachability).toBe('OK');
@@ -211,7 +225,9 @@ describe('CatalogueService', () => {
       // from the *original* t0 forever, everything from here on on this
       // timeline would already be past the 30-minute window.
       const recoveredAt = t0 + 20 * 60_000 + 61_000;
-      provider.catalogue = jest.fn().mockResolvedValue(freshCatalogue(recoveredAt));
+      provider.catalogue = jest
+        .fn()
+        .mockResolvedValue(freshCatalogue(recoveredAt));
       await service.browse(recoveredAt); // success #2
 
       // Fails again, 25 minutes after the *second* success but ~46 minutes

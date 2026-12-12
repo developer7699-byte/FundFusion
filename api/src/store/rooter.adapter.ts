@@ -22,7 +22,9 @@ import type {
  */
 function buildLabel(faceValueInr: string): string {
   const faceValue = inr(faceValueInr);
-  const display = faceValue.isInteger() ? faceValue.toFixed(0) : faceValue.toFixed(2);
+  const display = faceValue.isInteger()
+    ? faceValue.toFixed(0)
+    : faceValue.toFixed(2);
   return `₹${display}`;
 }
 
@@ -158,7 +160,11 @@ export class RooterAdapter implements FulfilmentProvider {
     return (await res.json()) as T;
   }
 
-  private async postJson<T>(path: string, body: unknown, idempotencyKey: string): Promise<T> {
+  private async postJson<T>(
+    path: string,
+    body: unknown,
+    idempotencyKey: string,
+  ): Promise<T> {
     const res = await this.doFetch(`${this.baseUrl}${path}`, {
       method: 'POST',
       headers: this.authHeaders({
