@@ -78,25 +78,25 @@ export function AdminHome() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <Link
             to="/admin/disputes"
             className={cn(
-              'px-4 py-2.5 rounded-2xl text-xs font-black flex items-center gap-2 transition-all shadow-sm',
+              'flex-1 sm:flex-initial justify-center px-4 py-2.5 rounded-2xl text-xs font-black flex items-center gap-2 transition-all shadow-sm whitespace-nowrap',
               (live?.openDisputes ?? 0) > 0
                 ? 'bg-rose-600 hover:bg-rose-500 text-white animate-pulse'
                 : 'bg-nx-surface border border-nx-border text-nx-text hover:opacity-90',
             )}
           >
-            <Scale className="w-4 h-4" />
+            <Scale className="w-4 h-4 shrink-0" />
             <span>{live ? `${live.openDisputes} Active Disputes` : '— Disputes'}</span>
           </Link>
           <Link
             to="/admin/settings"
-            className="px-4 py-2.5 rounded-2xl bg-nx-accent hover:opacity-90 text-white text-xs font-black flex items-center gap-2 transition-opacity shadow-sm"
+            className="flex-1 sm:flex-initial justify-center px-4 py-2.5 rounded-2xl bg-nx-accent hover:opacity-90 text-white text-xs font-black flex items-center gap-2 transition-opacity shadow-sm whitespace-nowrap"
           >
             <span>Engine Parameters</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <ArrowRight className="w-3.5 h-3.5 shrink-0" />
           </Link>
         </div>
       </div>
@@ -104,7 +104,7 @@ export function AdminHome() {
       {overview.isError && <AdminLoadError error={overview.error} />}
 
       {/* 4 Live Core Platform Metric Cards (spec §7.4) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {/* 1. Orders by State */}
         <div className="p-4 sm:p-5 rounded-2xl bg-nx-card border border-nx-border shadow-xs space-y-2">
           <div className="flex items-center justify-between text-nx-muted text-xs">
@@ -309,7 +309,7 @@ export function AdminHome() {
         </div>
 
         <div className="overflow-x-auto no-scrollbar">
-          <table className="w-full text-left text-xs">
+          <table className="w-full min-w-[640px] text-left text-xs">
             <thead>
               <tr className="border-b border-nx-border text-nx-muted font-bold uppercase text-[10px] tracking-wider">
                 <th scope="col" className="pb-3 pl-2">Order ID</th>

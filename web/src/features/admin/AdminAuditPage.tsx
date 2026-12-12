@@ -124,7 +124,7 @@ export function AdminAudit() {
         <button
           type="button"
           onClick={exportCsv}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-nx-surface border border-nx-border px-4 py-2 text-xs font-bold text-nx-text shadow-xs hover:opacity-85 transition-opacity cursor-pointer self-start sm:self-auto"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-nx-surface border border-nx-border px-4 py-2 text-xs font-bold text-nx-text shadow-xs hover:opacity-85 transition-opacity cursor-pointer w-full sm:w-auto"
         >
           <Download className="h-4 w-4" />
           Export Audit CSV
@@ -133,14 +133,14 @@ export function AdminAudit() {
 
       {/* Filters & Search */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar max-w-full gap-1.5 pb-0.5">
           {['ALL', 'DISPUTES', 'CAPABILITIES', 'SETTINGS', 'MERCHANTS'].map((cat) => (
             <button
               key={cat}
               type="button"
               onClick={() => setFilterAction(cat)}
               className={cn(
-                'rounded-xl px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer',
+                'rounded-xl px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0',
                 filterAction === cat
                   ? 'bg-nx-accent text-white'
                   : 'bg-nx-surface text-nx-muted border border-nx-border hover:text-nx-text',

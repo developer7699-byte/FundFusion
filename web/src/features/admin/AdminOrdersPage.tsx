@@ -94,7 +94,7 @@ export function AdminOrders() {
 
       {/* Filter Tabs & Search */}
       <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap p-1 rounded-2xl bg-nx-surface border border-nx-border gap-1 text-xs font-bold">
+        <div className="flex flex-nowrap lg:flex-wrap overflow-x-auto no-scrollbar max-w-full p-1 rounded-2xl bg-nx-surface border border-nx-border gap-1 text-xs font-bold">
           {(
             [
               'ALL',
@@ -112,7 +112,7 @@ export function AdminOrders() {
               type="button"
               onClick={() => setFilter(s)}
               className={cn(
-                'px-3 py-1.5 rounded-xl transition-all cursor-pointer text-[11px]',
+                'px-3 py-1.5 rounded-xl transition-all cursor-pointer text-[11px] whitespace-nowrap shrink-0',
                 filter === s ? 'bg-nx-accent text-white shadow-xs' : 'text-nx-muted hover:text-nx-text',
               )}
             >
@@ -136,7 +136,7 @@ export function AdminOrders() {
       {/* Orders Table */}
       <div className="rounded-2xl bg-nx-card border border-nx-border shadow-sm overflow-hidden">
         <div className="overflow-x-auto no-scrollbar">
-          <table className="w-full text-left text-xs">
+          <table className="w-full min-w-[700px] text-left text-xs">
             <thead>
               <tr className="border-b border-nx-border text-nx-muted font-bold uppercase text-[10px] tracking-wider bg-nx-surface/60">
                 <th scope="col" className="py-3.5 pl-4">Order ID</th>

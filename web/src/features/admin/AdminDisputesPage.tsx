@@ -176,12 +176,12 @@ export function AdminDisputes() {
 
       {/* Filter Tabs & Search */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex p-1 rounded-2xl bg-nx-surface border border-nx-border gap-1 text-xs font-bold self-start">
+        <div className="flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar max-w-full p-1 rounded-2xl bg-nx-surface border border-nx-border gap-1 text-xs font-bold self-start">
           <button
             type="button"
             onClick={() => setFilter('ACTIVE')}
             className={cn(
-              'px-4 py-2 rounded-xl transition-all cursor-pointer flex items-center gap-1.5',
+              'px-4 py-2 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0',
               filter === 'ACTIVE'
                 ? 'bg-rose-600 text-white shadow-xs'
                 : 'text-nx-muted hover:text-nx-text',
@@ -196,7 +196,7 @@ export function AdminDisputes() {
             type="button"
             onClick={() => setFilter('RESOLVED')}
             className={cn(
-              'px-4 py-2 rounded-xl transition-all cursor-pointer',
+              'px-4 py-2 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0',
               filter === 'RESOLVED'
                 ? 'bg-nx-accent text-white shadow-xs'
                 : 'text-nx-muted hover:text-nx-text',
@@ -208,7 +208,7 @@ export function AdminDisputes() {
             type="button"
             onClick={() => setFilter('ALL')}
             className={cn(
-              'px-4 py-2 rounded-xl transition-all cursor-pointer',
+              'px-4 py-2 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0',
               filter === 'ALL'
                 ? 'bg-nx-accent text-white shadow-xs'
                 : 'text-nx-muted hover:text-nx-text',

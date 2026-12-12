@@ -129,7 +129,7 @@ export function AdminMerchants() {
       {/* Merchants Table */}
       <div className="rounded-2xl bg-nx-card border border-nx-border shadow-sm overflow-hidden">
         <div className="overflow-x-auto no-scrollbar">
-          <table className="w-full text-left text-xs">
+          <table className="w-full min-w-[760px] text-left text-xs">
             <thead>
               <tr className="border-b border-nx-border text-nx-muted font-bold uppercase text-[10px] tracking-wider bg-nx-surface/60">
                 <th scope="col" className="py-3.5 pl-4">Merchant Desk</th>

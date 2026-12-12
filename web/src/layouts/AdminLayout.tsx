@@ -162,9 +162,9 @@ export function AdminLayout() {
   const closeMobileMenu = () => setMobileMenuOpen(false)
 
   return (
-    <div className="min-h-screen bg-nx-bg text-nx-text font-sans flex flex-col selection:bg-nx-accent selection:text-white transition-colors">
+    <div className="h-screen overflow-hidden bg-nx-bg text-nx-text font-sans flex flex-col selection:bg-nx-accent selection:text-white transition-colors">
       {/* Top Admin Operational Strip */}
-      <div className="bg-nx-bg2 border-b border-nx-border px-4 py-1.5 flex items-center justify-between text-[11px] font-mono shrink-0 gap-2">
+      <div className="bg-nx-bg2 border-b border-nx-border px-3 sm:px-5 py-1.5 flex flex-wrap items-center justify-between text-[11px] font-mono shrink-0 gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
           <span className="text-nx-muted font-bold hidden sm:inline">Telemetry:</span>
@@ -176,37 +176,40 @@ export function AdminLayout() {
           </span>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0 ml-auto">
           {liveOpenDisputes > 0 && (
             <NavLink
               to="/admin/disputes"
-              className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/35 text-rose-500 dark:text-rose-400 font-bold text-[10px] hover:bg-rose-500/25 transition-colors animate-pulse"
+              className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/35 text-rose-500 dark:text-rose-400 font-bold text-[10px] hover:bg-rose-500/25 transition-colors animate-pulse"
             >
-              <AlertTriangle className="w-3 h-3" />
-              <span>{liveOpenDisputes} Action Required</span>
+              <AlertTriangle className="w-3 h-3 shrink-0" />
+              <span className="hidden min-[420px]:inline">{liveOpenDisputes} Action Required</span>
+              <span className="min-[420px]:hidden">{liveOpenDisputes}</span>
             </NavLink>
           )}
 
           <NavLink
             to="/customer/dashboard"
-            className="text-nx-muted hover:text-nx-text flex items-center gap-1 text-[11px] font-semibold transition-colors"
+            className="text-nx-muted hover:text-nx-text inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold px-2 py-0.5 rounded-lg hover:bg-nx-surface transition-colors whitespace-nowrap"
             title="Open Customer Portal"
           >
-            <span>Customer App</span>
-            <ExternalLink className="w-3 h-3" />
+            <span>Customer</span>
+            <span className="hidden sm:inline">App</span>
+            <ExternalLink className="w-3 h-3 shrink-0" />
           </NavLink>
           <NavLink
             to="/merchant/dashboard"
-            className="text-nx-muted hover:text-nx-text flex items-center gap-1 text-[11px] font-semibold transition-colors"
+            className="text-nx-muted hover:text-nx-text inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold px-2 py-0.5 rounded-lg hover:bg-nx-surface transition-colors whitespace-nowrap"
             title="Open Merchant Desk"
           >
-            <span>Merchant Desk</span>
-            <ExternalLink className="w-3 h-3" />
+            <span>Merchant</span>
+            <span className="hidden sm:inline">Desk</span>
+            <ExternalLink className="w-3 h-3 shrink-0" />
           </NavLink>
         </div>
       </div>
 
-      <div className="flex flex-1 relative overflow-hidden">
+      <div className="flex flex-1 min-h-0 relative overflow-hidden">
         {/* Desktop Sidebar (Left) */}
         <aside className="hidden lg:flex w-68 shrink-0 flex-col bg-nx-bg2 border-r border-nx-border p-4 space-y-5">
           {/* Logo & Console Badge */}
@@ -362,46 +365,58 @@ export function AdminLayout() {
                 ))}
               </nav>
 
-              <button
-                type="button"
-                onClick={async () => {
-                  await logout()
-                  navigate('/login')
-                }}
-                className="w-full py-2.5 rounded-xl bg-rose-500/10 text-rose-500 text-xs font-bold flex items-center justify-center gap-2"
-              >
-                <LogOut className="w-4 h-4" />
-                <span>Log Out</span>
-              </button>
+              <div className="pt-3 border-t border-nx-border space-y-2 shrink-0">
+                <div className="p-2.5 rounded-2xl bg-nx-surface border border-nx-border flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-600 to-purple-600 text-white font-black text-xs flex items-center justify-center shrink-0">
+                    {roleInitials}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-black text-nx-text truncate">{roleLabel}</p>
+                    <p className="text-[10px] text-nx-muted font-mono truncate">{user?.email ?? '—'}</p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await logout()
+                    navigate('/login')
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-rose-500/10 text-rose-500 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Log Out</span>
+                </button>
+              </div>
             </div>
           </div>
         )}
 
         {/* Main Content Area */}
-        <div className="flex-1 flex flex-col min-w-0 h-[calc(100vh-33px)] overflow-y-auto">
+        <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-y-auto">
           {/* Header Bar */}
-          <header className="sticky top-0 z-30 bg-nx-bg/90 backdrop-blur-md border-b border-nx-border px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
+          <header className="sticky top-0 z-30 bg-nx-bg/90 backdrop-blur-md border-b border-nx-border px-3.5 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
-                className="p-1.5 rounded-xl bg-nx-surface border border-nx-border text-nx-muted hover:text-nx-text lg:hidden"
+                className="p-2 rounded-xl bg-nx-surface border border-nx-border text-nx-muted hover:text-nx-text lg:hidden shrink-0"
                 aria-label="Toggle menu"
               >
-                <Menu className="w-5 h-5" />
+                <Menu className="w-4.5 h-4.5" />
               </button>
 
               <div className="min-w-0">
-                <h1 className="text-sm sm:text-base font-extrabold text-nx-text tracking-tight flex items-center gap-2 flex-wrap">
-                  <span>FundFusion Administration</span>
-                  <span className="text-[10px] font-mono text-nx-accent bg-nx-accent/10 px-2 py-0.5 rounded-full border border-nx-accent/25">
+                <h1 className="text-xs sm:text-base font-extrabold text-nx-text tracking-tight flex items-center gap-2">
+                  <span className="truncate">FundFusion Admin</span>
+                  <span className="text-[9px] sm:text-[10px] font-mono text-nx-accent bg-nx-accent/10 px-2 py-0.5 rounded-full border border-nx-accent/25 shrink-0">
                     {roleLabel}
                   </span>
                 </h1>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={(e) => toggle(e)}
@@ -414,13 +429,15 @@ export function AdminLayout() {
 
               <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-nx-surface border border-nx-border text-xs">
                 <span className="text-nx-muted font-mono">Operator:</span>
-                <span className="font-bold text-nx-text font-mono">{user?.displayName || user?.email || '—'}</span>
+                <span className="font-bold text-nx-text font-mono truncate max-w-[140px]">
+                  {user?.displayName || user?.email || '—'}
+                </span>
               </div>
             </div>
           </header>
 
           {/* Page Body */}
-          <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
+          <main className="flex-1 p-3.5 sm:p-5 lg:p-7 max-w-[1360px] w-full mx-auto space-y-5">
             <Outlet />
           </main>
         </div>

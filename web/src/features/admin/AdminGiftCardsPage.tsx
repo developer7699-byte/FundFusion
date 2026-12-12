@@ -305,13 +305,13 @@ export function AdminGiftCards() {
         <div className="space-y-4">
           {/* Filters & Search */}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar max-w-full gap-1.5 pb-0.5">
               {['ALL', 'Amazon Pay', 'Flipkart', 'Google Play', 'Swiggy', 'Steam Wallet', 'Apple Store'].map((brand) => (
                 <button
                   key={brand}
                   onClick={() => setSelectedBrandFilter(brand)}
                   className={cn(
-                    'rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors',
+                    'rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0',
                     selectedBrandFilter === brand
                       ? 'bg-emerald-600 text-white'
                       : 'bg-nx-surface text-nx-muted border border-nx-border hover:text-nx-text'

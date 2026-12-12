@@ -170,12 +170,12 @@ export function AdminSettings() {
 
       {/* Family Tabs + Search */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap p-1 rounded-2xl bg-nx-surface border border-nx-border gap-1 text-xs font-bold">
+        <div className="flex flex-nowrap lg:flex-wrap overflow-x-auto no-scrollbar max-w-full p-1 rounded-2xl bg-nx-surface border border-nx-border gap-1 text-xs font-bold">
           <button
             type="button"
             onClick={() => setActiveFamily('ALL')}
             className={cn(
-              'px-3 py-1.5 rounded-xl transition-all cursor-pointer',
+              'px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0',
               activeFamily === 'ALL'
                 ? 'bg-nx-accent text-white shadow-xs'
                 : 'text-nx-muted hover:text-nx-text',
@@ -189,7 +189,7 @@ export function AdminSettings() {
               type="button"
               onClick={() => setActiveFamily(f.family)}
               className={cn(
-                'px-3 py-1.5 rounded-xl transition-all cursor-pointer',
+                'px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0',
                 activeFamily === f.family
                   ? 'bg-nx-accent text-white shadow-xs'
                   : 'text-nx-muted hover:text-nx-text',

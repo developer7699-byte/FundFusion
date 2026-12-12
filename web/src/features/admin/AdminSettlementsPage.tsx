@@ -72,14 +72,14 @@ export function AdminSettlements() {
 
       {/* Filter Tabs & Search */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="flex p-1 rounded-2xl bg-nx-surface border border-nx-border gap-1 text-xs font-bold self-start">
+        <div className="flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar max-w-full p-1 rounded-2xl bg-nx-surface border border-nx-border gap-1 text-xs font-bold self-start">
           {(['ALL', 'PENDING', 'APPROVED', 'REJECTED'] as const).map((st) => (
             <button
               key={st}
               type="button"
               onClick={() => setFilter(st)}
               className={cn(
-                'px-3.5 py-1.5 rounded-xl transition-all cursor-pointer text-xs',
+                'px-3.5 py-1.5 rounded-xl transition-all cursor-pointer text-xs whitespace-nowrap shrink-0',
                 filter === st ? 'bg-nx-accent text-white shadow-xs' : 'text-nx-muted hover:text-nx-text',
               )}
             >
@@ -103,7 +103,7 @@ export function AdminSettlements() {
       {/* Settlements Table */}
       <div className="rounded-2xl bg-nx-card border border-nx-border shadow-sm overflow-hidden">
         <div className="overflow-x-auto no-scrollbar">
-          <table className="w-full text-left text-xs">
+          <table className="w-full min-w-[780px] text-left text-xs">
             <thead>
               <tr className="border-b border-nx-border text-nx-muted font-bold uppercase text-[10px] tracking-wider bg-nx-surface/60">
                 <th scope="col" className="py-3.5 pl-4">Settlement ID</th>
