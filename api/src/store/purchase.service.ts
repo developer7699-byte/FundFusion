@@ -50,6 +50,37 @@ function isUniqueViolation(err: unknown): boolean {
 }
 
 /**
+ * The machine-readable body of the two `ConflictException`s `buy()` raises
+ * when the price moved under the customer — alongside the existing
+ * human-readable `message`, never in place of it. `priceInr` /
+ * `usdtAmount` are whichever current figures the throw site already has in
+ * hand, as the same server-computed strings the ledger would have used;
+ * nothing here is read off a caught error.
+ */
+interface PriceChangedBody {
+  statusCode: 409;
+  error: 'Conflict';
+  code: 'PRICE_CHANGED';
+  message: string;
+  priceInr?: string;
+  usdtAmount?: string;
+}
+
+function priceChanged(
+  message: string,
+  figures: { priceInr?: string; usdtAmount?: string },
+): ConflictException {
+  const body: PriceChangedBody = {
+    statusCode: 409,
+    error: 'Conflict',
+    code: 'PRICE_CHANGED',
+    message,
+    ...figures,
+  };
+  return new ConflictException(body);
+}
+
+/**
  * Raised inside the purchase transaction when the ledger reports the journal
  * for this key already existed. See the recovery in `buy` for why it is a
  * class rather than a `ConflictException`: the two cases it covers need
@@ -196,14 +227,15 @@ export class PurchaseService {
     // provider's catalogue or our markup moves, both of which are events the
     // customer must see a fresh screen for.
     if (!shownPriceInr.eq(priceInr)) {
-      throw new ConflictException(
+      throw priceChanged(
         `The price changed while you were looking at it: this card is now ₹${inrString(priceInr)}, not ₹${inrString(shownPriceInr)}. Nothing has been charged.`,
+        { priceInr: inrString(priceInr) },
       );
     }
 
     const rate = await this.referenceRate();
     const usdtAmount = this.usdtFor(priceInr, rate);
-    await this.assertWithinTolerance(input.shownUsdt, usdtAmount);
+    await this.assertWithinTolerance(input.shownUsdt, usdtAmount, priceInr);
 
     const providerCostInr = inr(pack.costInr);
     const accountId = await this.accounts.ensureAccount(input.userId, 'USDT');
@@ -352,6 +384,7 @@ export class PurchaseService {
   private async assertWithinTolerance(
     shown: string,
     computed: Decimal,
+    priceInr: Decimal,
   ): Promise<void> {
     const toleranceBps = await this.settings.integer(
       'giftcard.priceToleranceBps',
@@ -360,8 +393,9 @@ export class PurchaseService {
     const allowed = computed.times(toleranceBps).div(10_000);
 
     if (shownUsdt.minus(computed).abs().gt(allowed)) {
-      throw new ConflictException(
+      throw priceChanged(
         `The USDT price moved while you were looking at it: this card now costs ${usdtString(computed)} USDT, not ${usdtString(shownUsdt)}. Nothing has been charged.`,
+        { priceInr: inrString(priceInr), usdtAmount: usdtString(computed) },
       );
     }
   }

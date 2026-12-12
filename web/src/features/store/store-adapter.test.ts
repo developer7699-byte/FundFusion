@@ -43,19 +43,22 @@ it('surfaces a moved price as a catchable PriceChangedError carrying the new fig
     ok: false,
     status: 409,
     json: async () => ({
+      statusCode: 409,
+      error: 'Conflict',
+      code: 'PRICE_CHANGED',
       message:
         'The price changed while you were looking at it: this card is now ₹523.00, not ₹495.00. Nothing has been charged.',
-      error: 'Conflict',
-      statusCode: 409,
+      priceInr: '523.00',
     }),
   })
   vi.stubGlobal('fetch', fetchMock)
 
-  expect.assertions(2)
+  expect.assertions(3)
   try {
     await buyGiftCard({ packId: 1, shownPriceInr: '495.00', shownUsdt: '5.103092783505154639' })
   } catch (err) {
     expect(err).toBeInstanceOf(PriceChangedError)
     expect((err as PriceChangedError).newPriceInr).toBe('523.00')
+    expect((err as PriceChangedError).newUsdt).toBeNull()
   }
 })

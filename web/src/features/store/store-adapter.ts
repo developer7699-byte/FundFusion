@@ -73,12 +73,11 @@ export type VoucherCode = {
  * Thrown instead of a bare `ApiError` when `POST /v1/store/orders` refuses a
  * purchase because the price moved under the shopper between the catalogue
  * rendering and the tap (`PurchaseService.buy`'s exact-match rupee check, or
- * its USDT tolerance band). The server's 409 carries the new figure only
- * inside its message text — there is no structured field for it on the
- * wire — so this type exists to pull it out once, here, rather than asking
- * every screen to parse prose. Whichever figure is present is the server's
- * own string, read out of the message untouched: no arithmetic happens on
- * either side.
+ * its USDT tolerance band). The server's 409 body carries a discriminating
+ * `code: 'PRICE_CHANGED'` plus whichever current figures it has in hand,
+ * alongside the human-readable message — see `priceChanged()` in
+ * `purchase.service.ts`. Both figures are the server's own strings, read
+ * off the body untouched: no arithmetic happens on either side.
  */
 export class PriceChangedError extends Error {
   readonly newPriceInr: string | null
@@ -92,20 +91,21 @@ export class PriceChangedError extends Error {
   }
 }
 
-// Matches the two `ConflictException` messages `PurchaseService.buy` raises
-// for a moved price. Both "this card is now X" — the new figure a retry
-// should show — and capture nothing else.
-const NEW_PRICE_INR = /this card is now ₹([0-9]+(?:\.[0-9]+)?), not ₹[0-9]+(?:\.[0-9]+)?/
-const NEW_USDT = /this card now costs ([0-9]+(?:\.[0-9]+)?) USDT, not [0-9]+(?:\.[0-9]+)? USDT/
+/** The body shape `priceChanged()` puts on the wire. Only `code` is load
+ *  bearing here; `priceInr` / `usdtAmount` are whichever figures that throw
+ *  site had — never both are guaranteed. */
+type PriceChangedBody = {
+  code?: string
+  priceInr?: string
+  usdtAmount?: string
+}
 
 function asPriceChanged(err: ApiError): PriceChangedError | null {
-  if (err.status !== 409) return null
-  const inrMatch = NEW_PRICE_INR.exec(err.message)
-  const usdtMatch = NEW_USDT.exec(err.message)
-  if (!inrMatch && !usdtMatch) return null
+  const body = err.body as PriceChangedBody | undefined
+  if (body?.code !== 'PRICE_CHANGED') return null
   return new PriceChangedError(err.message, {
-    newPriceInr: inrMatch?.[1] ?? null,
-    newUsdt: usdtMatch?.[1] ?? null,
+    newPriceInr: body.priceInr ?? null,
+    newUsdt: body.usdtAmount ?? null,
   })
 }
 

@@ -12,6 +12,10 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     message: string,
+    // The raw parsed response body, for the rare caller that needs a
+    // field beyond status/code/message (e.g. the store's PRICE_CHANGED
+    // figures). Most callers never touch this.
+    public body?: unknown,
   ) {
     super(message)
   }
@@ -57,7 +61,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     // a top-level {message}. Prefer either real message over the generic one.
     const message =
       body.error?.message ?? (body as { message?: string }).message ?? 'Request failed'
-    throw new ApiError(res.status, body.error?.code ?? 'ERROR', message)
+    throw new ApiError(res.status, body.error?.code ?? 'ERROR', message, body)
   }
   return body.data as T
 }
