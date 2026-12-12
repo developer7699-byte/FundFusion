@@ -18,6 +18,7 @@ import { ChainModule } from './chain/chain.module';
 import { DisputesModule } from './disputes/disputes.module';
 import { WalletV1Module } from './wallet/v1/wallet-v1.module';
 import { PaymentModule } from './payment/payment.module';
+import { StoreModule } from './store/store.module';
 import { RequestContextMiddleware } from './common/request-context.middleware';
 
 @Module({
@@ -48,6 +49,7 @@ import { RequestContextMiddleware } from './common/request-context.middleware';
     JobsModule,
     WalletV1Module,
     PaymentModule,
+    StoreModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

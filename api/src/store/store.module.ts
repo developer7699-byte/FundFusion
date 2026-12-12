@@ -1,0 +1,154 @@
+import { Module } from '@nestjs/common';
+import { AuditModule } from '../audit/audit.module';
+import { AuditService } from '../audit/audit.service';
+import { CapabilityModule } from '../capability/capability.module';
+import { CapabilityService } from '../capability/capability.service';
+import { DbService } from '../db/db.service';
+import { AccountService, DRIZZLE } from '../ledger/account.service';
+import { LedgerModule } from '../ledger/ledger.module';
+import { PostingService } from '../ledger/posting.service';
+import { NotificationService } from '../notifications/notification.service';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { RateModule } from '../rates/rate.module';
+import { RateService } from '../rates/rate.service';
+import { PlatformSettingsService } from '../settings/platform-settings.service';
+import { SettingsModule } from '../settings/settings.module';
+import { CatalogueService } from './catalogue.service';
+import {
+  FULFILMENT_PROVIDER,
+  type FulfilmentProvider,
+} from './fulfilment.port';
+import { MockFulfilmentAdapter } from './mock-fulfilment.adapter';
+import { PurchaseService } from './purchase.service';
+import { RooterAdapter } from './rooter.adapter';
+import { SecretBox } from './secret-box';
+import { StoreSettlementService } from './settlement.service';
+import { StoreController } from './store.controller';
+
+/**
+ * Selected by environment, never by build (2026-12-05 rule 2): a demo and a
+ * test must exercise the same adapter a production deploy would pick, not a
+ * stand-in swapped in at compile time. Rooter's own deployment has answered
+ * Railway's own 404 since 2026-12-10 — `ROOTER_BASE_URL` simply is not set
+ * anywhere today — which is exactly why the mock is what actually runs, and
+ * the day the provider comes back nothing here needs to change.
+ */
+function makeFulfilmentProvider(): FulfilmentProvider {
+  const baseUrl = process.env.ROOTER_BASE_URL;
+  if (!baseUrl) return new MockFulfilmentAdapter();
+  return new RooterAdapter({
+    baseUrl,
+    secret: process.env.ROOTER_WEBSITE_SECRET ?? '',
+  });
+}
+
+/**
+ * The digital store (docs/decisions/2026-12-05-phase-2-store-and-recharge.md).
+ *
+ * Built with factories, the same shape `WalletV1Module` uses, and for the
+ * same reason: `CatalogueService` and `PurchaseService` both take a
+ * `SettingsReader` behind a *defaulted* constructor parameter. A one-argument
+ * wiring (`new CatalogueService(provider)`) compiles fine and silently ships
+ * a 0bps markup — the exact silent failure that let this slice's markup
+ * apply on purchase but not on listing. Naming the implementation here,
+ * once, with an explicit `inject` array, is what makes that mistake
+ * impossible rather than merely unlikely; Nest cannot inject an interface,
+ * so there is no decorator-based alternative.
+ */
+@Module({
+  imports: [
+    LedgerModule,
+    CapabilityModule,
+    AuditModule,
+    SettingsModule,
+    RateModule,
+    NotificationsModule,
+  ],
+  controllers: [StoreController],
+  providers: [
+    {
+      provide: DRIZZLE,
+      useFactory: (db: DbService) => db.db,
+      inject: [DbService],
+    },
+    { provide: FULFILMENT_PROVIDER, useFactory: makeFulfilmentProvider },
+    {
+      // Secrets are not settings (PRD / 2026-12-05 rule): the key list comes
+      // only from the environment, never from `system_setting` or an admin
+      // screen. `SecretBox` itself fails closed at construction if it is
+      // missing or malformed — see secret-box.ts.
+      provide: SecretBox,
+      useFactory: () => new SecretBox(process.env.GIFTCARD_ENCRYPTION_KEYS),
+    },
+    {
+      provide: CatalogueService,
+      useFactory: (
+        provider: FulfilmentProvider,
+        settings: PlatformSettingsService,
+      ) => new CatalogueService(provider, settings),
+      inject: [FULFILMENT_PROVIDER, PlatformSettingsService],
+    },
+    {
+      provide: PurchaseService,
+      useFactory: (
+        db: DbService,
+        catalogue: CatalogueService,
+        rates: RateService,
+        capabilities: CapabilityService,
+        posting: PostingService,
+        accounts: AccountService,
+        audit: AuditService,
+        settings: PlatformSettingsService,
+      ) =>
+        new PurchaseService(
+          db.db,
+          catalogue,
+          rates,
+          capabilities,
+          posting,
+          accounts,
+          audit,
+          settings,
+        ),
+      inject: [
+        DbService,
+        CatalogueService,
+        RateService,
+        CapabilityService,
+        PostingService,
+        AccountService,
+        AuditService,
+        PlatformSettingsService,
+      ],
+    },
+    {
+      provide: StoreSettlementService,
+      useFactory: (
+        db: DbService,
+        provider: FulfilmentProvider,
+        secretBox: SecretBox,
+        posting: PostingService,
+        notifications: NotificationService,
+      ) =>
+        new StoreSettlementService(
+          db.db,
+          provider,
+          secretBox,
+          posting,
+          notifications,
+        ),
+      inject: [
+        DbService,
+        FULFILMENT_PROVIDER,
+        SecretBox,
+        PostingService,
+        NotificationService,
+      ],
+    },
+  ],
+  // `StoreSettlementService` is exported for Task 9's polling clock, which
+  // imports this module rather than re-wiring the provider and secret box a
+  // second time.
+  exports: [CatalogueService, PurchaseService, StoreSettlementService],
+})
+export class StoreModule {}
