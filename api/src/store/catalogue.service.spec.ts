@@ -97,6 +97,12 @@ describe('CatalogueService', () => {
     const r1 = await service.browse(t0);
     const r2 = await service.browse(t0 + 30_000); // inside the 60s TTL
 
+    // `provider` is a plain object literal whose methods are jest.fn()
+    // mocks, not a class instance — there is no `this` to lose by
+    // referencing them unbound, which is what this rule otherwise guards
+    // against. `FulfilmentProvider` (fulfilment.port.ts) is final, so the
+    // interface cannot be annotated `this: void` to quiet it at the source.
+    // eslint-disable-next-line @typescript-eslint/unbound-method
     expect(provider.catalogue).toHaveBeenCalledTimes(1);
     expect(r1.reachability).toBe('OK');
     expect(r2.reachability).toBe('OK');
@@ -110,6 +116,7 @@ describe('CatalogueService', () => {
     await service.browse(t0);
     await service.browse(t0 + 61_000);
 
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- see above
     expect(provider.catalogue).toHaveBeenCalledTimes(2);
   });
 
@@ -130,6 +137,7 @@ describe('CatalogueService', () => {
     await service.browse(t0);
     await service.browse(t0 + 60_000); // the literal boundary
 
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- see above
     expect(provider.catalogue).toHaveBeenCalledTimes(2);
   });
 
@@ -268,6 +276,7 @@ describe('CatalogueService', () => {
       const pack = await service.packForOrder(1, t0 + 20 * 60_000);
 
       expect(pack).toEqual(SAMPLE_PACK_FOR_ORDER);
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- see above
       expect(provider.packForOrder).toHaveBeenCalledWith(1);
     });
 
@@ -279,6 +288,7 @@ describe('CatalogueService', () => {
       provider.catalogue = jest.fn().mockRejectedValue(new Error('404'));
 
       await expect(service.packForOrder(1)).resolves.toBeNull();
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- see above
       expect(provider.packForOrder).not.toHaveBeenCalled();
     });
   });
@@ -291,6 +301,7 @@ describe('CatalogueService', () => {
       const pack = await service.packForOrder(1, t0);
 
       expect(pack).toEqual(SAMPLE_PACK_FOR_ORDER);
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- see above
       expect(provider.packForOrder).toHaveBeenCalledWith(1);
     });
 

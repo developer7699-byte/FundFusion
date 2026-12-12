@@ -243,6 +243,11 @@ export class MockFulfilmentAdapter implements FulfilmentProvider {
     }
   }
 
+  // This mock implements `FulfilmentProvider`'s Promise-returning contract
+  // with no network and no clock of its own beyond `this.now()`, so every
+  // method below is legitimately synchronous inside an `async` signature —
+  // the signature is what the interface requires, not a forgotten await.
+  // eslint-disable-next-line @typescript-eslint/require-await
   async catalogue(): Promise<Catalogue> {
     const products: Product[] = PRODUCT_SPECS.map((spec) => ({
       productId: spec.productId,
@@ -256,6 +261,7 @@ export class MockFulfilmentAdapter implements FulfilmentProvider {
     return { products, isStale: false, syncedAt: new Date(this.now()) };
   }
 
+  // eslint-disable-next-line @typescript-eslint/require-await -- see above
   async packForOrder(packId: number): Promise<PackForOrder | null> {
     const entry = this.packIndex.get(packId);
     if (!entry) return null;
@@ -267,6 +273,7 @@ export class MockFulfilmentAdapter implements FulfilmentProvider {
     };
   }
 
+  // eslint-disable-next-line @typescript-eslint/require-await -- see above
   async createOrder(req: CreateOrderRequest): Promise<ProviderOrder> {
     const replay = this.idempotencyKeys.get(req.idempotencyKey);
     if (replay) {
@@ -286,6 +293,7 @@ export class MockFulfilmentAdapter implements FulfilmentProvider {
     return this.pendingSnapshot(providerOrderId);
   }
 
+  // eslint-disable-next-line @typescript-eslint/require-await -- see above
   async readOrder(providerOrderId: string): Promise<ProviderOrder> {
     const record = this.orders.get(providerOrderId);
     if (!record) {

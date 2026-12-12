@@ -82,6 +82,10 @@ function makeStubFetch(responses: {
     body: unknown;
   }> = [];
 
+  // This stub matches `typeof fetch`'s async signature so it can stand in
+  // for it, but every response below is already in memory — there is
+  // nothing to await.
+  // eslint-disable-next-line @typescript-eslint/require-await
   const stub = jest.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET';
     const headers: Record<string, string> = {};
@@ -92,8 +96,13 @@ function makeStubFetch(responses: {
         headers[k.toLowerCase()] = v;
       }
     }
+    // Recorded for assertions only, never typed against a real shape — cast
+    // away `JSON.parse`'s `any` rather than leave it to flow unsafely into
+    // `calls`, which already declares this field `unknown`.
     const body =
-      typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+      typeof init?.body === 'string'
+        ? (JSON.parse(init.body) as unknown)
+        : undefined;
     calls.push({ url, method, headers, body });
 
     const path = new URL(url).pathname;
@@ -119,6 +128,9 @@ function jsonResponse(body: unknown) {
   return {
     ok: true,
     status: 200,
+    // `Response.json()` is async; this stub's body is already in memory,
+    // so there is nothing to await.
+    // eslint-disable-next-line @typescript-eslint/require-await
     json: async () => body,
   } as Response;
 }
