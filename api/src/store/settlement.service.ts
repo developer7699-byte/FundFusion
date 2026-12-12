@@ -47,6 +47,18 @@ const NOT_TERMINAL: ReadonlyArray<GiftCardOrder['status']> = [
  * `giftcard-failed:<id>`) are the backstop: even if two advances for the
  * same order both pass that check before either commits, only one of them
  * can post the journal.
+ *
+ * **This is also where the order reaches the provider in the first place.**
+ * `PurchaseService.buy` only ever posts the ledger journal and writes the
+ * row — nothing calls `createOrder`, by design: an HTTP call inside that
+ * transaction would hold the wallet row lock across network latency and let
+ * a slow provider stall every other operation on the same wallet. So the
+ * clock is the one thing that drives an order forward: a `PENDING` order
+ * with no `providerOrderId` is submitted here, keyed by its own
+ * `idempotency` column, before `advance` does anything else. A crash between
+ * the purchase committing and the submission landing is therefore always
+ * recoverable — the next sweep just finds the row still unsubmitted and
+ * tries again.
  */
 @Injectable()
 export class StoreSettlementService {
@@ -78,27 +90,78 @@ export class StoreSettlementService {
         return row;
       }
 
-      // Nothing to read yet: this order has not been submitted to the
-      // provider. Left exactly as it is for the next poll.
-      if (!row.providerOrderId) {
-        return row;
+      let current = row;
+      let observed: ProviderOrder | null = null;
+
+      // Not submitted yet: this is the first thing every order's first
+      // `advance` does. `submit` answers `observed` directly from the
+      // provider's create response when it succeeds, so this pass can
+      // settle immediately rather than waiting for a second sweep to read
+      // back what was just created.
+      if (!current.providerOrderId) {
+        const result = await this.submit(tx, current);
+        current = result.row;
+        observed = result.observed;
       }
 
-      const observed = await this.provider.readOrder(row.providerOrderId);
+      // Submission did not land this time (network blip, provider down).
+      // Left exactly as it is, still PENDING, for the next sweep to retry —
+      // never marked FAILED on what might be a transient fault.
+      if (!current.providerOrderId) {
+        return current;
+      }
+
+      observed ??= await this.provider.readOrder(current.providerOrderId);
 
       switch (observed.state) {
         case 'COMPLETED':
-          return this.complete(tx, row, observed);
+          return this.complete(tx, current, observed);
         case 'FAILED':
-          return this.fail(tx, row, observed);
+          return this.fail(tx, current, observed);
         case 'MANUAL_REVIEW':
-          return this.hold(tx, row);
+          return this.hold(tx, current);
         default:
           // PENDING and PROCESSING: still in flight. Status only, no money,
           // no notification.
-          return this.statusOnly(tx, row, observed.state);
+          return this.statusOnly(tx, current, observed.state);
       }
     });
+  }
+
+  /**
+   * Places the order with the provider, keyed by the order's own
+   * `idempotency` column — the same key the customer's purchase request
+   * carried — so a retry of this exact submission (another poll finding the
+   * same still-unsubmitted row) cannot create a second provider order; the
+   * adapter honours `Idempotency-Key` and replays by it.
+   *
+   * A failure here is swallowed rather than propagated: the row is handed
+   * back unchanged, still `PENDING` with no `providerOrderId`, for the next
+   * sweep to retry. Marking the order `FAILED` on a submission fault would
+   * refund a customer whose order the provider may simply not have seen yet.
+   */
+  private async submit(
+    tx: Db,
+    row: GiftCardOrder,
+  ): Promise<{ row: GiftCardOrder; observed: ProviderOrder | null }> {
+    let created: ProviderOrder;
+    try {
+      created = await this.provider.createOrder({
+        packId: row.packId,
+        externalOrderId: row.id,
+        idempotencyKey: row.idempotency,
+      });
+    } catch {
+      return { row, observed: null };
+    }
+
+    const [updated] = await tx
+      .update(schema.giftCardOrder)
+      .set({ providerOrderId: created.providerOrderId, updatedAt: new Date() })
+      .where(eq(schema.giftCardOrder.id, row.id))
+      .returning();
+
+    return { row: updated, observed: created };
   }
 
   /** Every order not in a terminal state, oldest first — the poller's claim. */

@@ -13,6 +13,7 @@ import { fixedSettings } from '../settings/platform-settings';
 import { CatalogueService } from './catalogue.service';
 import type {
   Catalogue,
+  CreateOrderRequest,
   FulfilmentProvider,
   PackForOrder,
   ProviderOrder,
@@ -47,14 +48,32 @@ const REVENUE_LEG = '0.081495685522531160';
 const BUY_KEY = 'buy-1';
 
 /**
+ * Deterministic from an order's own idempotency key, so a test can predict
+ * what `StubProvider.createOrder` assigns without reading it back off a row
+ * first.
+ */
+function providerOrderIdFor(idempotencyKey: string): string {
+  return `prov-${idempotencyKey}`;
+}
+
+/**
  * A fake provider under this test's own control, distinct from
- * `MockFulfilmentAdapter`: settlement never calls `createOrder`, so nothing
- * here needs the adapter's in-memory order map. `respond` lets a test pin
- * exactly what `readOrder` answers for a given `providerOrderId`, the same
- * way `rateProvider.next(...)` pins a rate.
+ * `MockFulfilmentAdapter`. `createOrder` is keyed by `idempotencyKey`,
+ * deterministically, and replays rather than creating a second provider
+ * order for the same key — mirroring the real adapters' contract that
+ * `advance`'s submission step depends on. `respond` lets a test pin exactly
+ * what a given `providerOrderId` settles to; `createOrder` honours a
+ * pre-configured response if one exists, and otherwise answers `PENDING`,
+ * the way a real provider's create call does before the card is actually
+ * issued.
  */
 class StubProvider implements FulfilmentProvider {
   private readonly responses = new Map<string, ProviderOrder>();
+
+  /** How many times `createOrder` was actually invoked — the submit-once check. */
+  createOrderCalls = 0;
+  /** Makes the next `createOrder` call reject, as a transient provider fault would. */
+  failNextCreate = false;
 
   catalogue(): Promise<Catalogue> {
     return Promise.resolve({
@@ -86,8 +105,23 @@ class StubProvider implements FulfilmentProvider {
     return Promise.resolve(packId === PACK.packId ? PACK : null);
   }
 
-  createOrder(): Promise<ProviderOrder> {
-    return Promise.reject(new Error('settlement never submits an order'));
+  createOrder(req: CreateOrderRequest): Promise<ProviderOrder> {
+    this.createOrderCalls += 1;
+    if (this.failNextCreate) {
+      this.failNextCreate = false;
+      return Promise.reject(new Error('provider temporarily unreachable'));
+    }
+
+    const providerOrderId = providerOrderIdFor(req.idempotencyKey);
+    const order: ProviderOrder = this.responses.get(providerOrderId) ?? {
+      providerOrderId,
+      state: 'PENDING',
+      code: null,
+      pin: null,
+      errorCode: null,
+    };
+    this.responses.set(providerOrderId, order);
+    return Promise.resolve(order);
   }
 
   readOrder(providerOrderId: string): Promise<ProviderOrder> {
@@ -206,26 +240,15 @@ async function fund(amount: string) {
   });
 }
 
-/**
- * Buys the pinned pack and stamps a `providerOrderId` onto the row directly.
- * Nothing in this slice calls `FulfilmentProvider.createOrder` — that
- * submission step is outside this task's interface (Task 8 consumes
- * `readOrder` only) — so the test takes the place of whatever eventually
- * performs it, exactly the way settlement will find the row once that step
- * exists.
- */
-async function buyAndSubmit(providerOrderId = 'prov-1'): Promise<string> {
+/** Buys the pinned pack. `advance`'s own first call is what submits it. */
+async function buyOrder(idempotencyKey = BUY_KEY): Promise<string> {
   const order = await purchase.buy({
     userId,
     packId: PACK.packId,
     shownPriceInr: PACK.priceInr,
     shownUsdt: USDT_AMOUNT,
-    idempotencyKey: BUY_KEY,
+    idempotencyKey,
   });
-  await t.pool.query(
-    `UPDATE gift_card_order SET provider_order_id = $1 WHERE id = $2`,
-    [providerOrderId, order.id],
-  );
   return order.id;
 }
 
@@ -341,8 +364,8 @@ async function grantRole(targetUserId: string, name: string) {
 
 describe('COMPLETED', () => {
   it('splits LOCKED into EXTERNAL and REVENUE on COMPLETED, and the three legs sum to zero', async () => {
-    const orderId = await buyAndSubmit();
-    provider.respond('prov-1', {
+    const orderId = await buyOrder();
+    provider.respond(providerOrderIdFor(BUY_KEY), {
       state: 'COMPLETED',
       code: 'MOCK-prov-1',
       pin: 'PIN-prov-1',
@@ -358,8 +381,8 @@ describe('COMPLETED', () => {
   });
 
   it('seals the code and pin and stores no plaintext anywhere on the row', async () => {
-    const orderId = await buyAndSubmit();
-    provider.respond('prov-1', {
+    const orderId = await buyOrder();
+    provider.respond(providerOrderIdFor(BUY_KEY), {
       state: 'COMPLETED',
       code: 'MOCK-prov-1',
       pin: 'PIN-prov-1',
@@ -374,9 +397,9 @@ describe('COMPLETED', () => {
   });
 
   it('never puts the code in the notification body', async () => {
-    const orderId = await buyAndSubmit();
+    const orderId = await buyOrder();
     const code = 'MOCK-prov-1';
-    provider.respond('prov-1', {
+    provider.respond(providerOrderIdFor(BUY_KEY), {
       state: 'COMPLETED',
       code,
       pin: 'PIN-prov-1',
@@ -390,8 +413,8 @@ describe('COMPLETED', () => {
   });
 
   it('posts one journal when COMPLETED is observed twice', async () => {
-    const orderId = await buyAndSubmit();
-    provider.respond('prov-1', {
+    const orderId = await buyOrder();
+    provider.respond(providerOrderIdFor(BUY_KEY), {
       state: 'COMPLETED',
       code: 'MOCK-prov-1',
       pin: 'PIN-prov-1',
@@ -406,8 +429,8 @@ describe('COMPLETED', () => {
   });
 
   it('leaves a COMPLETED order alone if the provider later says FAILED', async () => {
-    const orderId = await buyAndSubmit();
-    provider.respond('prov-1', {
+    const orderId = await buyOrder();
+    provider.respond(providerOrderIdFor(BUY_KEY), {
       state: 'COMPLETED',
       code: 'MOCK-prov-1',
       pin: 'PIN-prov-1',
@@ -415,7 +438,7 @@ describe('COMPLETED', () => {
     });
     await settlement.advance(orderId);
 
-    provider.respond('prov-1', {
+    provider.respond(providerOrderIdFor(BUY_KEY), {
       state: 'FAILED',
       code: null,
       pin: null,
@@ -434,12 +457,12 @@ describe('COMPLETED', () => {
 
 describe('FAILED', () => {
   it('returns the exact USDT that was debited on FAILED, not a re-quote', async () => {
-    const orderId = await buyAndSubmit();
+    const orderId = await buyOrder();
 
     // The rate moves between purchase and failure. FAILED must return
     // exactly what was debited, never a fresh computation at this new rate.
     rateProvider.next('109.00');
-    provider.respond('prov-1', {
+    provider.respond(providerOrderIdFor(BUY_KEY), {
       state: 'FAILED',
       code: null,
       pin: null,
@@ -455,8 +478,8 @@ describe('FAILED', () => {
   });
 
   it('stores the errorCode and notifies the customer', async () => {
-    const orderId = await buyAndSubmit();
-    provider.respond('prov-1', {
+    const orderId = await buyOrder();
+    provider.respond(providerOrderIdFor(BUY_KEY), {
       state: 'FAILED',
       code: null,
       pin: null,
@@ -475,8 +498,8 @@ describe('FAILED', () => {
 
 describe('MANUAL_REVIEW', () => {
   it('leaves the money in LOCKED on MANUAL_REVIEW', async () => {
-    const orderId = await buyAndSubmit();
-    provider.respond('prov-1', {
+    const orderId = await buyOrder();
+    provider.respond(providerOrderIdFor(BUY_KEY), {
       state: 'MANUAL_REVIEW',
       code: null,
       pin: null,
@@ -497,8 +520,8 @@ describe('MANUAL_REVIEW', () => {
     await grantRole(admin1, 'SUPER_ADMIN');
     await grantRole(admin2, 'SUPER_ADMIN');
 
-    const orderId = await buyAndSubmit();
-    provider.respond('prov-1', {
+    const orderId = await buyOrder();
+    provider.respond(providerOrderIdFor(BUY_KEY), {
       state: 'MANUAL_REVIEW',
       code: null,
       pin: null,
@@ -515,8 +538,8 @@ describe('MANUAL_REVIEW', () => {
 
 describe('PROCESSING', () => {
   it('updates status only, posting no journal and no notification', async () => {
-    const orderId = await buyAndSubmit();
-    provider.respond('prov-1', {
+    const orderId = await buyOrder();
+    provider.respond(providerOrderIdFor(BUY_KEY), {
       state: 'PROCESSING',
       code: null,
       pin: null,
@@ -534,7 +557,13 @@ describe('PROCESSING', () => {
 
 describe('pending()', () => {
   it('lists every order not in a terminal state, oldest first', async () => {
-    const a = await buyAndSubmit('prov-a');
+    provider.respond(providerOrderIdFor(BUY_KEY), {
+      state: 'COMPLETED',
+      code: 'MOCK-prov-1',
+      pin: 'PIN-prov-1',
+      errorCode: null,
+    });
+    const a = await buyOrder(BUY_KEY);
     const b = await purchase.buy({
       userId,
       packId: PACK.packId,
@@ -542,16 +571,46 @@ describe('pending()', () => {
       shownUsdt: USDT_AMOUNT,
       idempotencyKey: 'buy-2',
     });
-    provider.respond('prov-a', {
-      state: 'COMPLETED',
-      code: 'MOCK-prov-a',
-      pin: 'PIN-prov-a',
-      errorCode: null,
-    });
     await settlement.advance(a);
 
     const open = await settlement.pending(50);
 
     expect(open.map((o) => o.id)).toEqual([b.id]);
+  });
+});
+
+describe('submission', () => {
+  it('submits a PENDING order with no providerOrderId and stores its id', async () => {
+    const orderId = await buyOrder();
+
+    const result = await settlement.advance(orderId);
+
+    expect(result.providerOrderId).toBe(providerOrderIdFor(BUY_KEY));
+    expect(result.status).toBe('PENDING'); // the stub's default create response
+    expect(provider.createOrderCalls).toBe(1);
+  });
+
+  it('leaves a submission failure PENDING and unrefunded, for the next sweep to retry', async () => {
+    provider.failNextCreate = true;
+    const orderId = await buyOrder();
+
+    const result = await settlement.advance(orderId);
+
+    expect(result.status).toBe('PENDING');
+    expect(result.providerOrderId).toBeNull();
+    await expect(balances.balances(accountId)).resolves.toMatchObject({
+      LOCKED: USDT_AMOUNT,
+      AVAILABLE: '91.773154362416107383',
+    });
+  });
+
+  it('does not submit again once an order already has a providerOrderId', async () => {
+    const orderId = await buyOrder();
+    await settlement.advance(orderId);
+    expect(provider.createOrderCalls).toBe(1);
+
+    await settlement.advance(orderId);
+
+    expect(provider.createOrderCalls).toBe(1);
   });
 });
