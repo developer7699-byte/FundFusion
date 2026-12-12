@@ -22,14 +22,20 @@ import {
   Layers,
   Sparkles,
   Server,
+  Lock,
 } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import {
   useAdminStore,
   type GiftCardInventoryItem,
   type GiftCardOrderRouteLog,
 } from '@/lib/admin-store'
 import { ToastNotification } from '@/components/ui/ToastNotification'
+import { DemoBadge } from '@/components/ui/DemoBadge'
 import { cn } from '@/lib/utils'
+import { fetchHeldStoreOrders } from './admin-adapter'
+import { AdminLoadError } from './AdminLoadError'
+import { dp2, grp2 } from '../customer/wallet-adapter'
 
 export function AdminGiftCards() {
   const {
@@ -46,7 +52,12 @@ export function AdminGiftCards() {
     forwardedGiftCardsCount,
   } = useAdminStore()
 
-  const [activeTab, setActiveTab] = useState<'INVENTORY' | 'ROUTER' | 'FORWARDED' | 'SIMULATOR' | 'LOGS'>('INVENTORY')
+  // The one live section on this screen — the rest stays client-side mock
+  // (docs/decisions/2026-11-28-keep-out-of-prd-ui-on-mock.md) until slice 3.
+  const heldQuery = useQuery({ queryKey: ['admin', 'store', 'held'], queryFn: fetchHeldStoreOrders })
+  const heldOrders = heldQuery.data ?? []
+
+  const [activeTab, setActiveTab] = useState<'INVENTORY' | 'ROUTER' | 'FORWARDED' | 'SIMULATOR' | 'LOGS' | 'HELD'>('INVENTORY')
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedBrandFilter, setSelectedBrandFilter] = useState('ALL')
   const [toastMessage, setToastMessage] = useState<string | null>(null)
@@ -269,11 +280,12 @@ export function AdminGiftCards() {
       {/* Navigation Tabs */}
       <div className="flex border-b border-nx-border gap-2 overflow-x-auto no-scrollbar">
         {[
-          { key: 'INVENTORY', label: 'In-House Vault (Tier 1)', count: availableInventoryCount },
-          { key: 'ROUTER', label: 'Automation API Gateway (Tier 2)' },
-          { key: 'FORWARDED', label: 'Merchant Forwarded (Tier 3)', count: forwardedOrders.length },
-          { key: 'SIMULATOR', label: '🧪 3-Tier Dispatch Simulator' },
-          { key: 'LOGS', label: 'Order Route Trace Logs' },
+          { key: 'INVENTORY', label: 'In-House Vault (Tier 1)', count: availableInventoryCount, isMock: true },
+          { key: 'ROUTER', label: 'Automation API Gateway (Tier 2)', isMock: true },
+          { key: 'FORWARDED', label: 'Merchant Forwarded (Tier 3)', count: forwardedOrders.length, isMock: true },
+          { key: 'SIMULATOR', label: '🧪 3-Tier Dispatch Simulator', isMock: true },
+          { key: 'LOGS', label: 'Order Route Trace Logs', isMock: true },
+          { key: 'HELD', label: 'Held for Manual Review', count: heldOrders.length, isMock: false },
         ].map((tab) => (
           <button
             key={tab.key}
@@ -286,6 +298,7 @@ export function AdminGiftCards() {
             )}
           >
             <span>{tab.label}</span>
+            {tab.isMock && <DemoBadge />}
             {tab.count !== undefined && tab.count > 0 && (
               <span className={cn(
                 'rounded-full px-2 py-0.2 text-[10px] font-bold',
@@ -769,6 +782,69 @@ export function AdminGiftCards() {
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          TAB 6: HELD FOR MANUAL REVIEW — the one live section on this screen
+          ========================================================================= */}
+      {activeTab === 'HELD' && (
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-sky-500/30 bg-sky-500/10 p-4 flex items-start gap-3">
+            <Lock className="h-5 w-5 text-sky-400 shrink-0 mt-0.5" />
+            <div>
+              <h3 className="font-semibold text-sky-300 text-sm">Read-only — resolve this on the client's Rooter panel</h3>
+              <p className="text-xs text-nx-muted mt-0.5">
+                A provider MANUAL_REVIEW keeps the customer's USDT LOCKED instead of auto-refunding it, since the
+                provider may still deliver the card. We hold no admin secret for the provider's own resolve endpoint, so
+                there is no action to take here — release or refund each order from the client's own Rooter panel.
+              </p>
+            </div>
+          </div>
+
+          {heldQuery.isError ? (
+            <AdminLoadError error={heldQuery.error} />
+          ) : (
+            <div className="rounded-2xl border border-nx-border bg-nx-surface overflow-hidden">
+              {heldOrders.length === 0 ? (
+                <div className="p-12 text-center text-nx-muted">
+                  <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-400 mb-2 opacity-80" />
+                  <p className="text-sm font-semibold text-nx-text">Nothing held for manual review</p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-nx-base text-nx-muted uppercase text-[10px] tracking-wider border-b border-nx-border">
+                      <tr>
+                        <th className="px-5 py-3.5 font-bold">Order</th>
+                        <th className="px-5 py-3.5 font-bold">Customer</th>
+                        <th className="px-5 py-3.5 font-bold">Pack</th>
+                        <th className="px-5 py-3.5 font-bold">Amount Held</th>
+                        <th className="px-5 py-3.5 font-bold">Held Since</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-nx-border">
+                      {heldOrders.map((row) => (
+                        <tr key={row.id} className="hover:bg-nx-border/20 transition-colors">
+                          <td className="px-5 py-3.5 font-mono font-bold text-nx-text">{row.id}</td>
+                          <td className="px-5 py-3.5 font-mono text-nx-text">{row.userId}</td>
+                          <td className="px-5 py-3.5">
+                            <span className="font-bold text-nx-text block">{row.productName}</span>
+                            <span className="text-nx-muted">{row.packLabel}</span>
+                          </td>
+                          <td className="px-5 py-3.5">
+                            <span className="font-bold text-nx-text block">{dp2(row.usdtAmount)} USDT</span>
+                            <span className="text-nx-muted">₹{grp2(row.priceInr)}</span>
+                          </td>
+                          <td className="px-5 py-3.5 text-nx-muted">{new Date(row.createdAt).toLocaleString('en-IN')}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 

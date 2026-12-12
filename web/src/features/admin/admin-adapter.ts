@@ -1,5 +1,6 @@
 import { api } from '@/lib/api'
 import type { Side } from '../customer/orders-adapter'
+import type { GiftCardOrder } from '../store/store-adapter'
 
 /** Money metrics PRD §13.3 asks for. Mirrors `AdminReadService.overview()`.
  *  Money fields are strings; render via dp2/grp2. */
@@ -134,4 +135,17 @@ export async function resolveDispute(
     headers: { 'Idempotency-Key': idempotencyKey },
     body: JSON.stringify(input),
   })
+}
+
+/** Mirrors `StoreController.held()` — `GET /v1/admin/store/held`. The
+ *  read-only `MANUAL_REVIEW` queue: `GiftCardOrder` plus the one field it
+ *  omits that an admin screen legitimately needs, the owning account. Still
+ *  no cost figure and no secret column. There is deliberately no resolve
+ *  mutation to pair with this read — the provider's own resolve endpoint
+ *  lives on the client's Rooter admin panel, not ours; see the controller's
+ *  class doc. */
+export type AdminHeldOrder = GiftCardOrder & { userId: string }
+
+export async function fetchHeldStoreOrders(): Promise<AdminHeldOrder[]> {
+  return api<AdminHeldOrder[]>('/admin/store/held')
 }
