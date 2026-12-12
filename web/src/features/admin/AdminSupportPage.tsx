@@ -13,6 +13,7 @@ import {
   Mail,
 } from 'lucide-react'
 import { useAdminStore, type AdminSupportTicket } from '@/lib/admin-store'
+import { DemoBadge } from '@/components/ui/DemoBadge'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 import { cn } from '@/lib/utils'
 
@@ -72,11 +73,12 @@ export function AdminSupport() {
 
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-nx-text">
-          Customer & Desk Support Queue
+        <h1 className="text-2xl font-bold tracking-tight text-nx-text flex items-center gap-2">
+          <span>Customer & Desk Support Queue</span>
+          <DemoBadge />
         </h1>
         <p className="mt-1 text-sm text-nx-muted">
-          Manage inbound trader inquiries, KYC appeals, dispute escalations, and technical tickets.
+          Simulated ticket queue preview (local store) for inbound inquiries, appeals, and escalations.
         </p>
       </div>
 

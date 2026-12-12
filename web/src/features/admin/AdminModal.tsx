@@ -1,0 +1,103 @@
+import { useEffect, useRef, type ReactNode } from 'react'
+import { X } from 'lucide-react'
+import { cn } from '@/lib/utils'
+
+interface AdminModalProps {
+  open: boolean
+  onClose: () => void
+  title: string
+  subtitle?: string
+  icon?: ReactNode
+  iconClassName?: string
+  maxWidth?: 'sm' | 'md' | 'lg'
+  children: ReactNode
+}
+
+/**
+ * Accessible admin modal dialog (Escape-to-close, backdrop click, focus restore,
+ * and nx-* Light/Dark theming).
+ */
+export function AdminModal({
+  open,
+  onClose,
+  title,
+  subtitle,
+  icon,
+  iconClassName,
+  maxWidth = 'md',
+  children,
+}: AdminModalProps) {
+  const panelRef = useRef<HTMLDivElement>(null)
+  const previousFocusRef = useRef<HTMLElement | null>(null)
+
+  useEffect(() => {
+    if (!open) return
+    previousFocusRef.current = document.activeElement as HTMLElement | null
+    panelRef.current?.focus()
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      previousFocusRef.current?.focus?.()
+    }
+  }, [open, onClose])
+
+  if (!open) return null
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm animate-in fade-in duration-200"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        tabIndex={-1}
+        className={cn(
+          'w-full bg-nx-card text-nx-text rounded-3xl border border-nx-border p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto focus:outline-none',
+          maxWidth === 'sm' ? 'max-w-sm' : maxWidth === 'lg' ? 'max-w-lg' : 'max-w-md',
+        )}
+      >
+        <div className="flex items-center justify-between pb-3 border-b border-nx-border gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {icon && (
+              <div
+                className={cn(
+                  'w-9 h-9 rounded-xl flex items-center justify-center shrink-0',
+                  iconClassName ?? 'bg-nx-accent/15 text-nx-accent',
+                )}
+              >
+                {icon}
+              </div>
+            )}
+            <div className="min-w-0">
+              <h3 className="font-extrabold text-sm text-nx-text truncate">{title}</h3>
+              {subtitle && <p className="text-xs text-nx-muted truncate">{subtitle}</p>}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close modal"
+            className="p-1.5 rounded-full text-nx-muted hover:text-nx-text hover:bg-nx-surface transition-colors cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {children}
+      </div>
+    </div>
+  )
+}

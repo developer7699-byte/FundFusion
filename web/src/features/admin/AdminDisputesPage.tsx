@@ -6,41 +6,36 @@ import {
   User,
   Store,
   MessageSquare,
-  X,
   Search,
+  Split,
+  ShieldAlert,
 } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 import { DemoBadge } from '@/components/ui/DemoBadge'
+import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { ApiError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { newIdempotencyKey } from '@/lib/idempotency'
-import { fetchDisputes, resolveDispute, type AdminDispute } from './admin-adapter'
+import { fetchDisputes, resolveDispute, type AdminDispute, type DisputeOutcome } from './admin-adapter'
 import { AdminLoadError } from './AdminLoadError'
+import { AdminModal } from './AdminModal'
 import { dp2, grp2 } from '../customer/wallet-adapter'
 
-// Engine `disputeStatus`: OPEN and UNDER_REVIEW are both still active; the
-// admin queue returns exactly those two. RESOLVED_CUSTOMER, RESOLVED_MERCHANT
-// and CLOSED are terminal.
 const isActiveDispute = (status: string) => status === 'OPEN' || status === 'UNDER_REVIEW'
-
-// The two outcomes the confirmed screen carries a control for. SPLIT and
-// REFUND_WITH_PENALTY are engine outcomes with no control here (UI freeze) --
-// asked in `questions/data.js` round int7-dispute-resolution-2026-12-06.
-type Ruling = 'RELEASE' | 'REFUND'
 
 const customerOf = (d: AdminDispute) => d.buyerName ?? d.customerId
 const merchantOf = (d: AdminDispute) => d.merchantName ?? d.merchantUserId ?? 'Unassigned'
 
 /**
- * Who the escrow reaches, per PRD §6.10 as `ResolutionService.plan()` posts it.
- * RELEASE runs the settlement that would have happened, so it pays the
- * counterparty -- the merchant on a SELL, the customer on a BUY. REFUND sends
- * the escrow back to whoever escrowed it, which is the other party each time.
+ * Who the escrow reaches, per PRD §6.10: RELEASE runs the settlement that
+ * would have happened; REFUND returns the escrow to whoever escrowed it.
  */
-function recipientOf(d: AdminDispute, ruling: Ruling): string {
-  const paysMerchant = ruling === 'RELEASE' ? d.side === 'SELL' : d.side === 'BUY'
+function recipientOf(d: AdminDispute, outcome: DisputeOutcome): string {
+  if (outcome === 'SPLIT') return `${customerOf(d)} & ${merchantOf(d)}`
+  if (outcome === 'REFUND_WITH_PENALTY') return `${customerOf(d)} (from merchant bond penalty)`
+  const paysMerchant = outcome === 'RELEASE' ? d.side === 'SELL' : d.side === 'BUY'
   return paysMerchant ? merchantOf(d) : customerOf(d)
 }
 
@@ -51,32 +46,30 @@ export function AdminDisputes() {
   const [filter, setFilter] = useState<'ACTIVE' | 'RESOLVED' | 'ALL'>('ACTIVE')
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedDispute, setSelectedDispute] = useState<AdminDispute | null>(null)
-  const [rulingAction, setRulingAction] = useState<Ruling | null>(null)
+  const [rulingAction, setRulingAction] = useState<DisputeOutcome | null>(null)
+  const [splitCounterpartyUsdt, setSplitCounterpartyUsdt] = useState('')
   const [rulingNote, setRulingNote] = useState('')
   const [rulingError, setRulingError] = useState<string | null>(null)
   const [toastMessage, setToastMessage] = useState<string | null>(null)
   const { user } = useAuth()
   const qc = useQueryClient()
 
-  // PRD §9.2: SUPPORT reads the queue and moves no money, so it is not shown a
-  // control that could only ever collect the server's 403.
   const canResolve = !!user?.roles.includes('SUPER_ADMIN')
-
-  // One key per opened ruling (PRD §5 rule 2): a retry of the same ruling
-  // replays rather than paying twice, and a different ruling is a new request.
   const keyRef = useRef<string>(newIdempotencyKey())
 
-  const openRuling = (disp: AdminDispute, ruling: Ruling) => {
+  const openRuling = (disp: AdminDispute, outcome: DisputeOutcome) => {
     keyRef.current = newIdempotencyKey()
     setRulingError(null)
     setRulingNote('')
+    setSplitCounterpartyUsdt('')
     setSelectedDispute(disp)
-    setRulingAction(ruling)
+    setRulingAction(outcome)
   }
 
   const closeRuling = () => {
     setSelectedDispute(null)
     setRulingAction(null)
+    setSplitCounterpartyUsdt('')
     setRulingNote('')
     setRulingError(null)
   }
@@ -106,15 +99,26 @@ export function AdminDisputes() {
     return true
   })
 
-  // The engine posts one journal for the ruling and returns the resolved row.
-  // A refusal leaves the modal open with the server's own message: a toast
-  // claiming success over a 403 or a 409 is worse than no toast at all.
   const ruling = useMutation({
-    mutationFn: (input: { id: string; outcome: Ruling; reason: string }) =>
-      resolveDispute(input.id, { outcome: input.outcome, reason: input.reason }, keyRef.current),
+    mutationFn: (input: {
+      id: string
+      outcome: DisputeOutcome
+      reason: string
+      counterpartyAmount?: string
+    }) =>
+      resolveDispute(
+        input.id,
+        {
+          outcome: input.outcome,
+          reason: input.reason,
+          ...(input.counterpartyAmount ? { counterpartyAmount: input.counterpartyAmount } : {}),
+        },
+        keyRef.current,
+      ),
     onSuccess: (resolved) => {
-      qc.invalidateQueries({ queryKey: ['admin', 'disputes'] })
-      qc.invalidateQueries({ queryKey: ['admin', 'overview'] })
+      void qc.invalidateQueries({ queryKey: ['admin', 'disputes'] })
+      void qc.invalidateQueries({ queryKey: ['admin', 'overview'] })
+      void qc.invalidateQueries({ queryKey: ['admin', 'audit'] })
       showToast(`Dispute ${resolved?.id ?? ''} resolved.`.replace('  ', ' '))
       closeRuling()
     },
@@ -128,10 +132,21 @@ export function AdminDisputes() {
     e.preventDefault()
     if (!selectedDispute || !rulingAction) return
     setRulingError(null)
+
+    if (!rulingNote.trim()) {
+      setRulingError('An official verification reason is mandatory (PRD §9.4).')
+      return
+    }
+    if (rulingAction === 'SPLIT' && !/^\d+(\.\d{1,18})?$/.test(splitCounterpartyUsdt.trim())) {
+      setRulingError('Enter a valid decimal USDT amount for the counterparty split.')
+      return
+    }
+
     ruling.mutate({
       id: selectedDispute.id,
       outcome: rulingAction,
       reason: rulingNote.trim(),
+      counterpartyAmount: rulingAction === 'SPLIT' ? splitCounterpartyUsdt.trim() : undefined,
     })
   }
 
@@ -142,40 +157,38 @@ export function AdminDisputes() {
       <ToastNotification message={toastMessage} onClose={() => setToastMessage(null)} />
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-800">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-nx-border">
         <div>
-          <h1 className="text-xl sm:text-2xl font-black text-white flex items-center gap-2.5">
+          <h1 className="text-xl sm:text-2xl font-black text-nx-text flex items-center gap-2.5">
             <Scale className="w-6 h-6 text-rose-500" />
             <span>P2P Escrow Arbitration & Dispute Resolution</span>
           </h1>
-          <p className="text-xs text-slate-400">
-            Platform judicial desk for escrow multi-sig releases, fraudulent UTR claims, and refund executions.
+          <p className="text-xs text-nx-muted mt-0.5">
+            Platform judicial desk for escrow releases, refunds, partial splits, and merchant bond penalties (PRD §6.10).
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="px-3 py-1.5 rounded-full bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-black flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
-            <span>{activeDisputesCount} Active Disputes</span>
-          </span>
-        </div>
+        <span className="px-3 py-1.5 rounded-full bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs font-black flex items-center gap-1.5 self-start sm:self-auto">
+          <span className={cn('w-2 h-2 rounded-full bg-rose-500', activeDisputesCount > 0 && 'animate-pulse')} />
+          <span>{activeDisputesCount} Active Disputes</span>
+        </span>
       </div>
 
       {/* Filter Tabs & Search */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex p-1 rounded-2xl bg-slate-900 border border-slate-800 gap-1 text-xs font-bold">
+        <div className="flex p-1 rounded-2xl bg-nx-surface border border-nx-border gap-1 text-xs font-bold self-start">
           <button
             type="button"
             onClick={() => setFilter('ACTIVE')}
             className={cn(
               'px-4 py-2 rounded-xl transition-all cursor-pointer flex items-center gap-1.5',
               filter === 'ACTIVE'
-                ? 'bg-rose-600 text-white shadow-md'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-rose-600 text-white shadow-xs'
+                : 'text-nx-muted hover:text-nx-text',
             )}
           >
             <span>Active Disputes</span>
-            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-950/40 text-white">
+            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-black/20 text-current">
               {disputes.filter((d) => isActiveDispute(d.status)).length}
             </span>
           </button>
@@ -185,8 +198,8 @@ export function AdminDisputes() {
             className={cn(
               'px-4 py-2 rounded-xl transition-all cursor-pointer',
               filter === 'RESOLVED'
-                ? 'bg-slate-800 text-white shadow-md'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-nx-accent text-white shadow-xs'
+                : 'text-nx-muted hover:text-nx-text',
             )}
           >
             Resolved ({disputes.filter((d) => !isActiveDispute(d.status)).length})
@@ -197,8 +210,8 @@ export function AdminDisputes() {
             className={cn(
               'px-4 py-2 rounded-xl transition-all cursor-pointer',
               filter === 'ALL'
-                ? 'bg-slate-800 text-white shadow-md'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-nx-accent text-white shadow-xs'
+                : 'text-nx-muted hover:text-nx-text',
             )}
           >
             All ({disputes.length})
@@ -206,123 +219,127 @@ export function AdminDisputes() {
         </div>
 
         <div className="relative w-full sm:w-72">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-nx-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search dispute, order, buyer..."
-            className="w-full pl-9 pr-4 py-2 rounded-2xl bg-slate-900 border border-slate-800 text-xs font-semibold text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-rose-500/40"
+            placeholder="Search dispute, order, buyer, UTR..."
+            className="w-full pl-9 pr-4 py-2 rounded-xl bg-nx-card border border-nx-border text-xs font-semibold text-nx-text placeholder:text-nx-muted focus:outline-none focus:ring-2 focus:ring-rose-500/40"
           />
         </div>
       </div>
 
       {/* Disputes List */}
       <div className="space-y-4">
-        {q.isSuccess && filteredDisputes.length === 0 ? (
-          <div className="p-12 text-center rounded-3xl bg-slate-900/40 border border-slate-800 space-y-3">
-            <div className="w-12 h-12 rounded-full bg-emerald-500/10 text-emerald-400 flex items-center justify-center mx-auto">
+        {q.isPending ? (
+          <div className="space-y-4">
+            <Skeleton className="h-44 rounded-3xl" />
+            <Skeleton className="h-44 rounded-3xl" />
+          </div>
+        ) : q.isSuccess && filteredDisputes.length === 0 ? (
+          <div className="p-12 text-center rounded-3xl bg-nx-surface border border-nx-border space-y-3">
+            <div className="w-12 h-12 rounded-full bg-emerald-500/15 text-emerald-500 flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-6 h-6" />
             </div>
-            <h3 className="text-sm font-black text-white">Zero Pending Disputes Found</h3>
-            <p className="text-xs text-slate-500 max-w-sm mx-auto">
-              All peer-to-peer escrow trades are currently settling cleanly across verified bank and UPI channels.
+            <h3 className="text-sm font-black text-nx-text">Zero Pending Disputes Found</h3>
+            <p className="text-xs text-nx-muted max-w-sm mx-auto">
+              All peer-to-peer escrow trades are settling cleanly across verified bank and UPI channels.
             </p>
           </div>
         ) : (
           filteredDisputes.map((disp) => (
             <div
               key={disp.id}
-              className="p-5 sm:p-6 rounded-3xl bg-slate-900/90 border border-slate-800 shadow-xl space-y-4 relative overflow-hidden"
+              className="p-5 sm:p-6 rounded-3xl bg-nx-card border border-nx-border shadow-sm space-y-4 relative overflow-hidden"
             >
-              {/* Top Row: Case Meta */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-800">
+              {/* Top Row */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-nx-border">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-rose-500/10 text-rose-400 flex items-center justify-center font-black">
+                  <div className="w-10 h-10 rounded-2xl bg-rose-500/10 text-rose-500 flex items-center justify-center font-black shrink-0">
                     <Scale className="w-5 h-5" />
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono font-black text-sm text-white">{disp.id}</span>
-                      <span className="text-slate-500">·</span>
-                      <span className="font-mono text-xs text-slate-400">Order #{disp.orderId}</span>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono font-black text-sm text-nx-text">{disp.id}</span>
+                      <span className="text-nx-muted">·</span>
+                      <span className="font-mono text-xs text-nx-muted">Order #{disp.orderId}</span>
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-nx-surface border border-nx-border text-nx-text">
+                        {disp.side}
+                      </span>
                     </div>
-                    <p className="text-[11px] text-slate-500">{new Date(disp.createdAt).toLocaleString('en-IN')}</p>
+                    <p className="text-[11px] text-nx-muted">{new Date(disp.createdAt).toLocaleString('en-IN')}</p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <span
-                    className={cn(
-                      'px-3 py-1 rounded-full text-xs font-black',
-                      disp.status === 'OPEN' && 'bg-rose-500/15 text-rose-400 border border-rose-500/30 animate-pulse',
-                      disp.status === 'UNDER_REVIEW' && 'bg-amber-500/15 text-amber-400 border border-amber-500/30',
-                      disp.status === 'RESOLVED_CUSTOMER' && 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30',
-                      disp.status === 'RESOLVED_MERCHANT' && 'bg-amber-500/15 text-amber-400 border border-amber-500/30',
-                      disp.status === 'CLOSED' && 'bg-slate-800 text-slate-400 border border-slate-700'
-                    )}
-                  >
-                    {disp.status === 'OPEN' ? 'ARBITRATION ACTIVE' : disp.status}
-                  </span>
-                </div>
+                <span
+                  className={cn(
+                    'px-3 py-1 rounded-full text-xs font-black self-start sm:self-auto',
+                    disp.status === 'OPEN' && 'bg-rose-500/15 text-rose-500 border border-rose-500/30 animate-pulse',
+                    disp.status === 'UNDER_REVIEW' && 'bg-amber-500/15 text-amber-500 border border-amber-500/30',
+                    disp.status === 'RESOLVED_CUSTOMER' && 'bg-emerald-500/15 text-emerald-500 border border-emerald-500/30',
+                    disp.status === 'RESOLVED_MERCHANT' && 'bg-amber-500/15 text-amber-500 border border-amber-500/30',
+                    disp.status === 'CLOSED' && 'bg-nx-surface text-nx-muted border border-nx-border',
+                  )}
+                >
+                  {disp.status === 'OPEN' ? 'ARBITRATION ACTIVE' : disp.status}
+                </span>
               </div>
 
-              {/* Two Parties & Trade Amounts */}
+              {/* Parties & Amounts */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                {/* Buyer */}
-                <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800/80 space-y-1">
-                  <div className="flex items-center gap-1.5 text-slate-400 font-bold uppercase text-[10px]">
-                    <User className="w-3.5 h-3.5 text-blue-400" />
-                    <span>Buyer (Claiming Paid)</span>
+                <div className="p-3.5 rounded-2xl bg-nx-surface/70 border border-nx-border space-y-1">
+                  <div className="flex items-center gap-1.5 text-nx-muted font-bold uppercase text-[10px]">
+                    <User className="w-3.5 h-3.5 text-blue-500" />
+                    <span>Customer</span>
                   </div>
-                  <p className="font-bold text-white text-sm truncate">{disp.buyerName ?? disp.customerId}</p>
-                  <p className="text-slate-500 font-mono text-[11px] inline-flex items-center gap-1">Paid via <DemoBadge /></p>
-                </div>
-
-                {/* Merchant */}
-                <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800/80 space-y-1">
-                  <div className="flex items-center gap-1.5 text-slate-400 font-bold uppercase text-[10px]">
-                    <Store className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Merchant (Escrow Holder)</span>
-                  </div>
-                  <p className="font-bold text-white text-sm truncate">{disp.merchantName ?? disp.merchantUserId ?? 'Unassigned'}</p>
-                  <p className="text-slate-500 font-mono text-[11px]">UTR Claim: {disp.utr || 'None'}</p>
-                </div>
-
-                {/* Amount in Dispute */}
-                <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800/80 space-y-1">
-                  <div className="text-slate-400 font-bold uppercase text-[10px]">Locked Escrow</div>
-                  <p className="font-mono font-black text-emerald-400 text-sm">
-                    {dp2(disp.usdtAmount)} USDT
+                  <p className="font-bold text-nx-text text-sm truncate">{customerOf(disp)}</p>
+                  <p className="text-nx-muted font-mono text-[11px] inline-flex items-center gap-1">
+                    Channel <DemoBadge />
                   </p>
-                  <p className="text-slate-400 font-mono text-[11px]">
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-nx-surface/70 border border-nx-border space-y-1">
+                  <div className="flex items-center gap-1.5 text-nx-muted font-bold uppercase text-[10px]">
+                    <Store className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>Merchant Desk</span>
+                  </div>
+                  <p className="font-bold text-nx-text text-sm truncate">{merchantOf(disp)}</p>
+                  <p className="text-nx-muted font-mono text-[11px]">UTR Ref: {disp.utr || 'None'}</p>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-nx-surface/70 border border-nx-border space-y-1">
+                  <div className="text-nx-muted font-bold uppercase text-[10px]">Locked Escrow</div>
+                  <p className="font-mono font-black text-nx-mint text-sm">{dp2(disp.usdtAmount)} USDT</p>
+                  <p className="text-nx-muted font-mono text-[11px]">
                     ₹{grp2(disp.inrAmount)} (Rate: ₹{grp2(disp.customerRate)})
                   </p>
                 </div>
               </div>
 
-              {/* Dispute Reason & Chat Transcript */}
-              <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2 text-xs">
+              {/* Reason & Outcome */}
+              <div className="p-4 rounded-2xl bg-nx-surface/80 border border-nx-border space-y-2 text-xs">
                 <div className="space-y-1">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-rose-400">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-rose-500">
                     Dispute Reason Stated:
                   </span>
-                  <p className="text-slate-200 leading-relaxed font-medium">{disp.reason}</p>
+                  <p className="text-nx-text leading-relaxed font-medium">{disp.reason}</p>
                 </div>
 
-                <div className="pt-2 border-t border-slate-900 space-y-1">
-                  <span className="text-[10px] font-bold text-slate-400 flex items-center gap-1">
-                    <MessageSquare className="w-3 h-3 text-indigo-400" />
-                    <span className="inline-flex items-center gap-1">Trade chat transcript <DemoBadge /></span>
+                <div className="pt-2 border-t border-nx-border">
+                  <span className="text-[10px] font-bold text-nx-muted inline-flex items-center gap-1">
+                    <MessageSquare className="w-3 h-3 text-nx-accent" />
+                    <span>Trade chat transcript</span>
+                    <DemoBadge />
                   </span>
                 </div>
 
                 {disp.outcome && (
-                  <div className="pt-2 border-t border-slate-900 text-emerald-400 text-xs">
+                  <div className="pt-2 border-t border-nx-border text-emerald-500 text-xs">
                     <span className="font-black block uppercase text-[10px]">Admin Ruling Recorded:</span>
                     <p className="font-medium">{disp.outcome}</p>
                     {disp.resolvedAt && (
-                      <span className="text-[10px] text-slate-500 font-mono">
+                      <span className="text-[10px] text-nx-muted font-mono">
                         Resolved: {new Date(disp.resolvedAt).toLocaleString('en-IN')}
                       </span>
                     )}
@@ -330,24 +347,40 @@ export function AdminDisputes() {
                 )}
               </div>
 
-              {/* The two rulings the engine posts from this screen. The named
-                  party comes from the order side, because a release pays the
-                  counterparty and that is a different person each way. */}
+              {/* Ruling Actions */}
               {isActiveDispute(disp.status) && canResolve && (
-                <div className="flex flex-col sm:flex-row items-center justify-end gap-2.5 pt-2">
+                <div className="flex flex-col sm:flex-row flex-wrap items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => openRuling(disp, 'SPLIT')}
+                    className="w-full sm:w-auto px-3.5 py-2.5 rounded-xl bg-nx-surface hover:opacity-90 text-nx-accent font-bold text-xs flex items-center justify-center gap-1.5 border border-nx-border cursor-pointer"
+                  >
+                    <Split className="w-4 h-4" />
+                    <span>Partial Split…</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openRuling(disp, 'REFUND_WITH_PENALTY')}
+                    className="w-full sm:w-auto px-3.5 py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 font-bold text-xs flex items-center justify-center gap-1.5 border border-rose-500/30 cursor-pointer"
+                  >
+                    <ShieldAlert className="w-4 h-4" />
+                    <span>Refund + Bond Penalty</span>
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => openRuling(disp, 'REFUND')}
-                    className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer border border-amber-500/20"
+                    className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-600 dark:text-amber-300 font-bold text-xs flex items-center justify-center gap-1.5 border border-amber-500/30 cursor-pointer"
                   >
-                    <XCircle className="w-4 h-4 text-amber-400" />
+                    <XCircle className="w-4 h-4" />
                     <span>Refund Escrow to {recipientOf(disp, 'REFUND')}</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => openRuling(disp, 'RELEASE')}
-                    className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center justify-center gap-1.5 transition-all shadow-md shadow-emerald-600/30 cursor-pointer"
+                    className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     <span>Force Release {dp2(disp.usdtAmount)} USDT to {recipientOf(disp, 'RELEASE')}</span>
@@ -356,8 +389,8 @@ export function AdminDisputes() {
               )}
 
               {isActiveDispute(disp.status) && !canResolve && (
-                <p className="pt-2 text-[11px] text-slate-500 text-right">
-                  Ruling on escrow is SUPER_ADMIN only (PRD §9.2) — escalate this case.
+                <p className="pt-2 text-[11px] text-nx-muted text-right">
+                  Ruling on escrow is <strong className="text-nx-text">SUPER_ADMIN</strong> only (PRD §9.2) — escalate this case.
                 </p>
               )}
             </div>
@@ -366,75 +399,90 @@ export function AdminDisputes() {
       </div>
 
       {/* Arbitration Ruling Execution Modal */}
-      {selectedDispute && rulingAction && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
-          <form
-            onSubmit={handleConfirmRuling}
-            className="w-full max-w-md bg-slate-900 rounded-3xl border border-slate-800 p-6 shadow-2xl space-y-4"
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2.5">
-                <div className={cn(
-                  'w-8 h-8 rounded-xl flex items-center justify-center font-bold',
-                  rulingAction === 'RELEASE' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'
-                )}>
-                  <Scale className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-sm text-white">Execute Arbitration Ruling</h3>
-                  <p className="text-xs text-slate-400">Case {selectedDispute.id} · Order #{selectedDispute.orderId}</p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={closeRuling}
-                className="p-1.5 rounded-full text-slate-400 hover:text-white"
+      <AdminModal
+        open={!!selectedDispute && !!rulingAction}
+        onClose={closeRuling}
+        title="Execute Arbitration Ruling"
+        subtitle={selectedDispute ? `Case ${selectedDispute.id} · Order #${selectedDispute.orderId}` : ''}
+        icon={<Scale className="w-4 h-4" />}
+        iconClassName={rulingAction === 'RELEASE' ? 'bg-emerald-500/20 text-emerald-500' : 'bg-amber-500/20 text-amber-500'}
+        maxWidth="md"
+      >
+        {selectedDispute && rulingAction && (
+          <form onSubmit={handleConfirmRuling} className="space-y-4 text-xs">
+            {/* Outcome Selector across all 4 PRD §6.10 paths */}
+            <div className="space-y-1.5">
+              <label className="font-bold text-nx-text block">Outcome Path (PRD §6.10)</label>
+              <select
+                value={rulingAction}
+                onChange={(e) => {
+                  keyRef.current = newIdempotencyKey()
+                  setRulingAction(e.target.value as DisputeOutcome)
+                }}
+                className="w-full px-3 py-2 rounded-xl bg-nx-bg border border-nx-border font-bold text-nx-text focus:outline-none focus:ring-2 focus:ring-nx-accent"
               >
-                <X className="w-4 h-4" />
-              </button>
+                <option value="RELEASE">RELEASE — Settle full escrow to {recipientOf(selectedDispute, 'RELEASE')}</option>
+                <option value="REFUND">REFUND — Return full escrow to {recipientOf(selectedDispute, 'REFUND')}</option>
+                <option value="REFUND_WITH_PENALTY">REFUND_WITH_PENALTY — Full refund + merchant bond penalty</option>
+                <option value="SPLIT">SPLIT — Custom partial split out of escrow</option>
+              </select>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-1.5 text-xs">
-              <span className="text-[10px] font-black uppercase text-slate-500">Ruling Execution Summary:</span>
-              <p className="text-white font-bold">
-                {rulingAction === 'RELEASE'
-                  ? `Release ${dp2(selectedDispute.usdtAmount)} USDT to ${recipientOf(selectedDispute, 'RELEASE')}`
-                  : `Refund ${dp2(selectedDispute.usdtAmount)} USDT back to ${recipientOf(selectedDispute, 'REFUND')}`}
+            {rulingAction === 'SPLIT' && (
+              <div className="space-y-1.5">
+                <label className="font-bold text-nx-text block">
+                  Counterparty Amount (USDT out of {dp2(selectedDispute.usdtAmount)} USDT) *
+                </label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={splitCounterpartyUsdt}
+                  onChange={(e) => setSplitCounterpartyUsdt(e.target.value)}
+                  placeholder="e.g. 25.00"
+                  required
+                  className="w-full px-3 py-2 rounded-xl bg-nx-bg border border-nx-border font-mono font-bold text-nx-text focus:outline-none focus:ring-2 focus:ring-nx-accent"
+                />
+              </div>
+            )}
+
+            <div className="p-3.5 rounded-2xl bg-nx-surface border border-nx-border space-y-1.5">
+              <span className="text-[10px] font-black uppercase text-nx-muted">Ruling Execution Summary:</span>
+              <p className="text-nx-text font-bold">
+                {rulingAction === 'RELEASE' && `Release ${dp2(selectedDispute.usdtAmount)} USDT to ${recipientOf(selectedDispute, 'RELEASE')}`}
+                {rulingAction === 'REFUND' && `Refund ${dp2(selectedDispute.usdtAmount)} USDT back to ${recipientOf(selectedDispute, 'REFUND')}`}
+                {rulingAction === 'REFUND_WITH_PENALTY' &&
+                  `Refund escrow & compensate ${customerOf(selectedDispute)} from ${merchantOf(selectedDispute)}'s bond`}
+                {rulingAction === 'SPLIT' &&
+                  `Split ${splitCounterpartyUsdt || '0'} USDT to counterparty and remainder returned from ${dp2(selectedDispute.usdtAmount)} USDT escrow`}
               </p>
-              <p className="text-[11px] text-slate-400">
-                INR Transaction Amount: ₹{grp2(selectedDispute.inrAmount)} (UTR: {selectedDispute.utr || 'N/A'})
-              </p>
-              <p className="text-[11px] text-slate-500">
-                The engine posts one journal for this ruling and notifies both parties.
+              <p className="text-[11px] text-nx-muted font-mono">
+                INR Amount: ₹{grp2(selectedDispute.inrAmount)} (UTR: {selectedDispute.utr || 'N/A'})
               </p>
             </div>
 
             {rulingError && (
-              <p className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-semibold">
+              <p role="alert" className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 font-semibold">
                 {rulingError}
               </p>
             )}
 
-            <div className="space-y-1.5 text-xs">
-              <label className="font-bold text-slate-300">
-                Official Judicial / Bank Verification Note *
-              </label>
+            <div className="space-y-1.5">
+              <label className="font-bold text-nx-text block">Official Judicial / Bank Verification Note *</label>
               <textarea
                 value={rulingNote}
                 onChange={(e) => setRulingNote(e.target.value)}
                 placeholder="e.g. Bank statement reviewed, UTR credited to merchant HDFC account on 13/11. Release approved."
                 rows={3}
                 required
-                className="w-full p-3 rounded-xl bg-slate-950 border border-slate-800 text-white font-medium text-xs placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full p-3 rounded-xl bg-nx-bg border border-nx-border text-nx-text font-medium placeholder:text-nx-muted focus:outline-none focus:ring-2 focus:ring-nx-accent"
               />
             </div>
 
-            <div className="flex gap-2 pt-2">
+            <div className="flex gap-2 pt-1">
               <button
                 type="button"
                 onClick={closeRuling}
-                className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs"
+                className="flex-1 py-2.5 rounded-xl bg-nx-surface border border-nx-border text-nx-text font-bold hover:opacity-90 cursor-pointer"
               >
                 Cancel
               </button>
@@ -443,19 +491,20 @@ export function AdminDisputes() {
                 type="submit"
                 disabled={ruling.isPending}
                 className={cn(
-                  'flex-1 py-2.5 rounded-xl text-white font-black text-xs shadow-md transition-all disabled:opacity-60',
+                  'flex-1 py-2.5 rounded-xl text-white font-black shadow-sm transition-opacity disabled:opacity-50 cursor-pointer',
                   rulingAction === 'RELEASE'
-                    ? 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-600/30'
-                    : 'bg-amber-600 hover:bg-amber-500 shadow-amber-600/30'
+                    ? 'bg-emerald-600 hover:bg-emerald-500'
+                    : rulingAction === 'REFUND_WITH_PENALTY'
+                    ? 'bg-rose-600 hover:bg-rose-500'
+                    : 'bg-amber-600 hover:bg-amber-500',
                 )}
               >
-                Confirm & Execute Ruling
+                {ruling.isPending ? 'Executing...' : 'Confirm & Execute Ruling'}
               </button>
             </div>
           </form>
-        </div>
-      )}
+        )}
+      </AdminModal>
     </div>
   )
 }
-

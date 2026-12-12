@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
+import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import {
   LayoutDashboard,
   Scale,
@@ -18,33 +19,51 @@ import {
   Sun,
   Moon,
   ExternalLink,
-  ChevronRight,
-  TrendingUp,
   AlertTriangle,
-  Zap,
 } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
+import { DemoBadge } from '@/components/ui/DemoBadge'
 import { useAuth } from '@/lib/auth'
 import { useTheme } from '@/lib/theme'
 import { useAdminStore } from '@/lib/admin-store'
+import { fetchOverview } from '@/features/admin/admin-adapter'
 import { cn } from '@/lib/utils'
+
+type NavItem = {
+  to: string
+  label: string
+  icon: typeof LayoutDashboard
+  badge?: string
+  badgeColor?: string
+  adminOnly?: boolean
+}
 
 export function AdminLayout() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
-  const location = useLocation()
   const { theme, toggle } = useTheme()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
+  const isSuperAdmin = !!user?.roles.includes('SUPER_ADMIN')
+  const roleLabel = isSuperAdmin ? 'Super Admin' : 'Support Staff'
+  const roleShort = isSuperAdmin ? 'SUPER_ADMIN' : 'SUPPORT'
+  const roleInitials = isSuperAdmin ? 'SA' : 'SP'
+
+  const overview = useQuery({
+    queryKey: ['admin', 'overview'],
+    queryFn: fetchOverview,
+    retry: false,
+  })
+  const liveOpenDisputes = overview.data?.openDisputes ?? 0
+
   const {
-    activeDisputesCount,
     pendingSettlementsCount,
     pendingMerchantsCount,
     forwardedGiftCardsCount,
     settings,
   } = useAdminStore()
 
-  const navGroups = [
+  const rawGroups: { title: string; items: NavItem[] }[] = [
     {
       title: 'CORE OPERATIONS',
       items: [
@@ -57,7 +76,7 @@ export function AdminLayout() {
           to: '/admin/disputes',
           label: 'Arbitration & Disputes',
           icon: Scale,
-          badge: activeDisputesCount > 0 ? `${activeDisputesCount}` : undefined,
+          badge: liveOpenDisputes > 0 ? `${liveOpenDisputes}` : undefined,
           badgeColor: 'bg-rose-500 text-white animate-pulse',
         },
         {
@@ -69,8 +88,8 @@ export function AdminLayout() {
           to: '/admin/gift-cards',
           label: 'Gift Cards & API Router',
           icon: Gift,
-          badge: forwardedGiftCardsCount > 0 ? `${forwardedGiftCardsCount} Forwarded` : '3-Tier',
-          badgeColor: forwardedGiftCardsCount > 0 ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-emerald-500/20 text-emerald-400',
+          badge: forwardedGiftCardsCount > 0 ? `${forwardedGiftCardsCount} Fwd` : '3-Tier',
+          badgeColor: forwardedGiftCardsCount > 0 ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-emerald-500/15 text-emerald-500',
         },
       ],
     },
@@ -79,7 +98,7 @@ export function AdminLayout() {
       items: [
         {
           to: '/admin/users',
-          label: 'Users & KYC',
+          label: 'Users & Capabilities',
           icon: Users,
         },
         {
@@ -110,6 +129,7 @@ export function AdminLayout() {
           to: '/admin/audit-logs',
           label: 'Audit Trail & Activity',
           icon: ShieldCheck,
+          adminOnly: true,
         },
       ],
     },
@@ -120,46 +140,56 @@ export function AdminLayout() {
           to: '/admin/settings',
           label: 'Platform Control & Rates',
           icon: Sliders,
+          adminOnly: true,
         },
         {
           to: '/admin/support',
-          label: 'Support Tickets',
+          label: 'Support & Escalations',
           icon: Headphones,
         },
       ],
     },
   ]
 
+  // Hide SUPER_ADMIN-only routes from SUPPORT operators (spec §7.1)
+  const navGroups = rawGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => !item.adminOnly || isSuperAdmin),
+    }))
+    .filter((group) => group.items.length > 0)
+
   const closeMobileMenu = () => setMobileMenuOpen(false)
 
   return (
-    <div className="min-h-screen bg-[#070b14] text-slate-100 font-sans flex flex-col selection:bg-indigo-500 selection:text-white">
+    <div className="min-h-screen bg-nx-bg text-nx-text font-sans flex flex-col selection:bg-nx-accent selection:text-white transition-colors">
       {/* Top Admin Operational Strip */}
-      <div className="bg-slate-950/80 border-b border-slate-800/80 px-4 py-1.5 flex items-center justify-between text-[11px] font-mono shrink-0">
-        <div className="flex items-center gap-2.5">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="text-slate-400 font-bold hidden sm:inline">Engine Status:</span>
-          <span className="text-emerald-400 font-bold">100% Operational</span>
-          <span className="text-slate-600 hidden sm:inline">|</span>
-          <span className="text-slate-400 hidden sm:inline">
-            USDT/INR Base Rate: <span className="text-white font-bold">₹{settings.baseUsdtRate.toFixed(2)}</span>
+      <div className="bg-nx-bg2 border-b border-nx-border px-4 py-1.5 flex items-center justify-between text-[11px] font-mono shrink-0 gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+          <span className="text-nx-muted font-bold hidden sm:inline">Telemetry:</span>
+          <span className="text-emerald-600 dark:text-emerald-400 font-bold truncate">Live API Connected</span>
+          <span className="text-nx-muted/50 hidden md:inline">|</span>
+          <span className="text-nx-muted hidden md:inline-flex items-center gap-1.5">
+            Ref Rate: <span className="text-nx-text font-bold">₹{settings.baseUsdtRate.toFixed(2)}</span>
+            <DemoBadge />
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
-          {activeDisputesCount > 0 && (
+        <div className="flex items-center gap-3 shrink-0">
+          {liveOpenDisputes > 0 && (
             <NavLink
               to="/admin/disputes"
-              className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-400 font-bold text-[10px] hover:bg-rose-500/30 transition-colors"
+              className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/35 text-rose-500 dark:text-rose-400 font-bold text-[10px] hover:bg-rose-500/25 transition-colors animate-pulse"
             >
-              <AlertTriangle className="w-3 h-3 text-rose-400" />
-              <span>{activeDisputesCount} Action Required</span>
+              <AlertTriangle className="w-3 h-3" />
+              <span>{liveOpenDisputes} Action Required</span>
             </NavLink>
           )}
 
           <NavLink
             to="/customer/dashboard"
-            className="text-slate-400 hover:text-white flex items-center gap-1 text-[11px] font-medium"
+            className="text-nx-muted hover:text-nx-text flex items-center gap-1 text-[11px] font-semibold transition-colors"
             title="Open Customer Portal"
           >
             <span>Customer App</span>
@@ -167,7 +197,7 @@ export function AdminLayout() {
           </NavLink>
           <NavLink
             to="/merchant/dashboard"
-            className="text-slate-400 hover:text-white flex items-center gap-1 text-[11px] font-medium"
+            className="text-nx-muted hover:text-nx-text flex items-center gap-1 text-[11px] font-semibold transition-colors"
             title="Open Merchant Desk"
           >
             <span>Merchant Desk</span>
@@ -178,16 +208,23 @@ export function AdminLayout() {
 
       <div className="flex flex-1 relative overflow-hidden">
         {/* Desktop Sidebar (Left) */}
-        <aside className="hidden lg:flex w-68 shrink-0 flex-col bg-[#0c1222] border-r border-slate-800/80 p-4 space-y-6">
+        <aside className="hidden lg:flex w-68 shrink-0 flex-col bg-nx-bg2 border-r border-nx-border p-4 space-y-5">
           {/* Logo & Console Badge */}
           <div className="space-y-1.5 pt-1">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <Logo />
-              <span className="text-[9px] font-black px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 uppercase tracking-wider">
-                Admin
+              <span
+                className={cn(
+                  'text-[9px] font-black px-2 py-0.5 rounded-md border uppercase tracking-wider',
+                  isSuperAdmin
+                    ? 'bg-nx-accent/15 text-nx-accent border-nx-accent/30'
+                    : 'bg-sky-500/15 text-sky-500 border-sky-500/30',
+                )}
+              >
+                {roleShort}
               </span>
             </div>
-            <p className="text-[10px] text-slate-500 font-mono pl-0.5">
+            <p className="text-[10px] text-nx-muted font-mono pl-0.5">
               Platform Master Console v2.4
             </p>
           </div>
@@ -196,7 +233,7 @@ export function AdminLayout() {
           <nav className="flex-1 space-y-5 overflow-y-auto pr-1 no-scrollbar text-xs">
             {navGroups.map((group) => (
               <div key={group.title} className="space-y-1.5">
-                <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider px-2 block">
+                <span className="text-[10px] font-black text-nx-muted uppercase tracking-wider px-2 block">
                   {group.title}
                 </span>
                 <div className="space-y-0.5">
@@ -208,8 +245,8 @@ export function AdminLayout() {
                         cn(
                           'flex items-center justify-between px-3 py-2.5 rounded-xl font-bold transition-all group select-none',
                           isActive
-                            ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30'
-                            : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                            ? 'bg-nx-accent text-white shadow-md shadow-indigo-600/20'
+                            : 'text-nx-muted hover:text-nx-text hover:bg-nx-surface',
                         )
                       }
                     >
@@ -221,7 +258,7 @@ export function AdminLayout() {
                         <span
                           className={cn(
                             'text-[10px] font-black px-1.5 py-0.2 rounded-full shrink-0 shadow-xs',
-                            item.badgeColor || 'bg-slate-700 text-white'
+                            item.badgeColor || 'bg-nx-surface text-nx-text',
                           )}
                         >
                           {item.badge}
@@ -235,15 +272,15 @@ export function AdminLayout() {
           </nav>
 
           {/* Operator Profile Card & Logout */}
-          <div className="pt-3 border-t border-slate-800/80 space-y-2 shrink-0">
-            <div className="p-2.5 rounded-2xl bg-slate-900/90 border border-slate-800 flex items-center justify-between">
+          <div className="pt-3 border-t border-nx-border space-y-2 shrink-0">
+            <div className="p-2.5 rounded-2xl bg-nx-surface border border-nx-border flex items-center justify-between">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-600 to-purple-600 text-white font-black text-xs flex items-center justify-center shrink-0">
-                  SU
+                  {roleInitials}
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-black text-white truncate">SuperAdmin</p>
-                  <p className="text-[10px] text-slate-400 font-mono truncate">{user?.email}</p>
+                  <p className="text-xs font-black text-nx-text truncate">{roleLabel}</p>
+                  <p className="text-[10px] text-nx-muted font-mono truncate">{user?.email ?? '—'}</p>
                 </div>
               </div>
             </div>
@@ -254,7 +291,7 @@ export function AdminLayout() {
                 await logout()
                 navigate('/login')
               }}
-              className="w-full py-2 px-3 rounded-xl hover:bg-rose-500/10 text-rose-400 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer border border-transparent hover:border-rose-500/20"
+              className="w-full py-2 px-3 rounded-xl hover:bg-rose-500/10 text-rose-500 dark:text-rose-400 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer border border-transparent hover:border-rose-500/20"
             >
               <LogOut className="w-4 h-4" />
               <span>Sign Out of Console</span>
@@ -265,20 +302,19 @@ export function AdminLayout() {
         {/* Mobile Slide-out Drawer */}
         {mobileMenuOpen && (
           <div className="fixed inset-0 z-50 lg:hidden flex">
-            {/* Backdrop */}
             <div
-              className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm transition-opacity"
+              className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm transition-opacity"
               onClick={closeMobileMenu}
             />
 
-            {/* Drawer Content */}
-            <div className="relative w-72 max-w-[80vw] bg-[#0c1222] border-r border-slate-800 p-4 flex flex-col h-full z-10 space-y-4">
-              <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+            <div className="relative w-72 max-w-[80vw] bg-nx-bg2 border-r border-nx-border p-4 flex flex-col h-full z-10 space-y-4">
+              <div className="flex items-center justify-between pb-2 border-b border-nx-border">
                 <Logo />
                 <button
                   type="button"
                   onClick={closeMobileMenu}
-                  className="p-1 rounded-full text-slate-400 hover:text-white"
+                  aria-label="Close navigation menu"
+                  className="p-1.5 rounded-full text-nx-muted hover:text-nx-text hover:bg-nx-surface"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -287,7 +323,7 @@ export function AdminLayout() {
               <nav className="flex-1 space-y-4 overflow-y-auto no-scrollbar text-xs">
                 {navGroups.map((group) => (
                   <div key={group.title} className="space-y-1">
-                    <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider px-2 block">
+                    <span className="text-[10px] font-black text-nx-muted uppercase tracking-wider px-2 block">
                       {group.title}
                     </span>
                     <div className="space-y-0.5">
@@ -300,8 +336,8 @@ export function AdminLayout() {
                             cn(
                               'flex items-center justify-between px-3 py-2 rounded-xl font-bold transition-all',
                               isActive
-                                ? 'bg-indigo-600 text-white shadow-md'
-                                : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                                ? 'bg-nx-accent text-white shadow-md'
+                                : 'text-nx-muted hover:text-nx-text hover:bg-nx-surface',
                             )
                           }
                         >
@@ -310,7 +346,12 @@ export function AdminLayout() {
                             <span className="truncate">{item.label}</span>
                           </div>
                           {item.badge && (
-                            <span className="text-[10px] font-black px-1.5 rounded-full bg-rose-500 text-white">
+                            <span
+                              className={cn(
+                                'text-[10px] font-black px-1.5 rounded-full',
+                                item.badgeColor || 'bg-nx-surface text-nx-text',
+                              )}
+                            >
                               {item.badge}
                             </span>
                           )}
@@ -327,7 +368,7 @@ export function AdminLayout() {
                   await logout()
                   navigate('/login')
                 }}
-                className="w-full py-2.5 rounded-xl bg-rose-500/10 text-rose-400 text-xs font-bold flex items-center justify-center gap-2"
+                className="w-full py-2.5 rounded-xl bg-rose-500/10 text-rose-500 text-xs font-bold flex items-center justify-center gap-2"
               >
                 <LogOut className="w-4 h-4" />
                 <span>Log Out</span>
@@ -339,41 +380,41 @@ export function AdminLayout() {
         {/* Main Content Area */}
         <div className="flex-1 flex flex-col min-w-0 h-[calc(100vh-33px)] overflow-y-auto">
           {/* Header Bar */}
-          <header className="sticky top-0 z-30 bg-[#070b14]/90 backdrop-blur-md border-b border-slate-800/80 px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
+          <header className="sticky top-0 z-30 bg-nx-bg/90 backdrop-blur-md border-b border-nx-border px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
-                className="p-1.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-white lg:hidden"
+                className="p-1.5 rounded-xl bg-nx-surface border border-nx-border text-nx-muted hover:text-nx-text lg:hidden"
                 aria-label="Toggle menu"
               >
                 <Menu className="w-5 h-5" />
               </button>
 
-              <div>
-                <h1 className="text-sm sm:text-base font-extrabold text-white tracking-tight flex items-center gap-2">
+              <div className="min-w-0">
+                <h1 className="text-sm sm:text-base font-extrabold text-nx-text tracking-tight flex items-center gap-2 flex-wrap">
                   <span>FundFusion Administration</span>
-                  <span className="text-[10px] font-mono text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded-full border border-indigo-500/20">
-                    Live Escrow Node
+                  <span className="text-[10px] font-mono text-nx-accent bg-nx-accent/10 px-2 py-0.5 rounded-full border border-nx-accent/25">
+                    {roleLabel}
                   </span>
                 </h1>
               </div>
             </div>
 
             <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-              {/* Theme Toggle Button */}
               <button
                 type="button"
                 onClick={(e) => toggle(e)}
-                className="p-2 rounded-xl bg-slate-900/80 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                className="p-2 rounded-xl bg-nx-surface border border-nx-border text-nx-muted hover:text-nx-text transition-colors cursor-pointer"
                 title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                aria-label="Toggle theme"
               >
                 {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
               </button>
 
-              <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs">
-                <span className="text-slate-400 font-mono">Operator:</span>
-                <span className="font-bold text-white font-mono">{user?.displayName || 'developer7699'}</span>
+              <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-nx-surface border border-nx-border text-xs">
+                <span className="text-nx-muted font-mono">Operator:</span>
+                <span className="font-bold text-nx-text font-mono">{user?.displayName || user?.email || '—'}</span>
               </div>
             </div>
           </header>

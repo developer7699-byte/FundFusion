@@ -1,30 +1,38 @@
 import { useState } from 'react'
-import {
-  ShieldAlert,
-  AlertTriangle,
-  Save,
-} from 'lucide-react'
-import { useAdminStore } from '@/lib/admin-store'
-import { ToastNotification } from '@/components/ui/ToastNotification'
-import { DemoBadge } from '@/components/ui/DemoBadge'
+import { Sliders, Search, ShieldCheck, Info } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ApiError } from '@/lib/api'
+import { useAuth } from '@/lib/auth'
 import { cn } from '@/lib/utils'
+import { Skeleton } from '@/components/ui/skeleton'
+import { ToastNotification } from '@/components/ui/ToastNotification'
+import { AdminLoadError } from './AdminLoadError'
+import { AdminModal } from './AdminModal'
+import {
+  SETTING_FAMILIES,
+  fetchAdminSettings,
+  updateAdminSetting,
+  type SettingKey,
+  type SettingView,
+} from './admin-adapter'
 
-// v1 `GET/PUT admin/settings` exist, but their keys are engine params
-// (rate.markupBps, order.minUsdt, quote.ttlSeconds, windows) — a different
-// model from this mock form. The screen stays mock until the two are
-// reconciled (grilling round 11, INT-6 Q3); its adapter call was pruned in
-// INT-7 rather than left exported with no caller.
 export function AdminSettings() {
-  const { settings } = useAdminStore()
-  const [formData, setFormData] = useState({
-    baseUsdtRate: settings.baseUsdtRate,
-    platformFeePercent: settings.platformFeePercent,
-    merchantBaseTier: settings.merchantBaseTier,
-    minTradeLimit: settings.minTradeLimit,
-    maxTradeLimit: settings.maxTradeLimit,
-    isMaintenanceMode: settings.isMaintenanceMode,
-    isEscrowFrozen: settings.isEscrowFrozen,
+  const { user } = useAuth()
+  const qc = useQueryClient()
+  const canEdit = !!user?.roles.includes('SUPER_ADMIN')
+
+  const q = useQuery({
+    queryKey: ['admin', 'settings'],
+    queryFn: fetchAdminSettings,
   })
+  const registry = q.data ?? {}
+
+  const [activeFamily, setActiveFamily] = useState<string>('ALL')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [editingKey, setEditingKey] = useState<SettingKey | null>(null)
+  const [nextValue, setNextValue] = useState('')
+  const [reason, setReason] = useState('')
+  const [formError, setFormError] = useState<string | null>(null)
   const [toastMessage, setToastMessage] = useState<string | null>(null)
 
   const showToast = (msg: string) => {
@@ -32,243 +40,337 @@ export function AdminSettings() {
     setTimeout(() => setToastMessage(null), 3500)
   }
 
-  // Demo only: v1 `PUT admin/settings/:key` is not wired on this build, and
-  // this form's fields do not map to the engine's setting keys.
-  const handleSave = (e: React.FormEvent) => {
+  const editingSetting: SettingView | null = editingKey ? registry[editingKey] ?? null : null
+
+  const openEditor = (key: SettingKey, current: SettingView) => {
+    setEditingKey(key)
+    setNextValue(String(current.value))
+    setReason('')
+    setFormError(null)
+  }
+
+  const closeEditor = () => {
+    setEditingKey(null)
+    setNextValue('')
+    setReason('')
+    setFormError(null)
+  }
+
+  const mutation = useMutation({
+    mutationFn: (input: { key: SettingKey; value: string | number; reason: string }) =>
+      updateAdminSetting(input.key, { value: input.value, reason: input.reason }),
+    onSuccess: (updated) => {
+      qc.setQueryData(['admin', 'settings'], updated)
+      void qc.invalidateQueries({ queryKey: ['admin', 'audit'] })
+      const changed = editingKey
+      closeEditor()
+      showToast(`Updated ${changed} and recorded entry in audit trail.`)
+    },
+    onError: (err: unknown) => {
+      setFormError(err instanceof ApiError ? err.message : 'Setting update was rejected.')
+    },
+  })
+
+  const handleConfirmChange = (e: React.FormEvent) => {
     e.preventDefault()
-    showToast('Demo only — settings are not saved to the engine on this build.')
+    if (!editingKey || !editingSetting) return
+    setFormError(null)
+
+    const trimmedReason = reason.trim()
+    if (!trimmedReason) {
+      setFormError('A typed reason is mandatory for audit compliance (PRD §9.4).')
+      return
+    }
+
+    const raw = nextValue.trim()
+    if (!raw) {
+      setFormError('Enter a valid value.')
+      return
+    }
+
+    let payloadValue: string | number = raw
+    if (editingSetting.kind === 'INTEGER') {
+      if (!/^-?\d+$/.test(raw)) {
+        setFormError('This parameter requires a whole integer.')
+        return
+      }
+      const n = Number(raw)
+      if (n < Number(editingSetting.min) || n > Number(editingSetting.max)) {
+        setFormError(`Value must be between ${editingSetting.min} and ${editingSetting.max}.`)
+        return
+      }
+      payloadValue = n
+    } else {
+      if (!/^\d+(\.\d{1,18})?$/.test(raw)) {
+        setFormError('Enter a valid positive decimal string (up to 18 decimals).')
+        return
+      }
+      const num = Number(raw)
+      if (Number.isNaN(num) || num < Number(editingSetting.min) || num > Number(editingSetting.max)) {
+        setFormError(`Value must be between ${editingSetting.min} and ${editingSetting.max}.`)
+        return
+      }
+      payloadValue = raw
+    }
+
+    mutation.mutate({
+      key: editingKey,
+      value: payloadValue,
+      reason: trimmedReason,
+    })
   }
 
-  const toggleEmergencyFreeze = () => {
-    setFormData((prev) => ({ ...prev, isEscrowFrozen: !prev.isEscrowFrozen }))
-    showToast('Demo only — the killswitch is not wired to the engine.')
-  }
+  const visibleFamilies = SETTING_FAMILIES.filter((f) => activeFamily === 'ALL' || f.family === activeFamily).map((f) => {
+    const matchingKeys = f.keys.filter((k) => {
+      if (!searchQuery.trim()) return true
+      const term = searchQuery.toLowerCase()
+      const desc = registry[k]?.description ?? ''
+      return k.toLowerCase().includes(term) || desc.toLowerCase().includes(term)
+    })
+    return { ...f, keys: matchingKeys }
+  }).filter((f) => f.keys.length > 0)
 
-  const toggleMaintenance = () => {
-    setFormData((prev) => ({ ...prev, isMaintenanceMode: !prev.isMaintenanceMode }))
-    showToast('Demo only — maintenance mode is not wired to the engine.')
-  }
+  if (q.isError) return <AdminLoadError error={q.error} />
 
   return (
     <div className="space-y-6">
-      {toastMessage && (
-        <ToastNotification message={toastMessage} onClose={() => setToastMessage(null)} />
+      <ToastNotification message={toastMessage} onClose={() => setToastMessage(null)} />
+
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-nx-border">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-black text-nx-text flex items-center gap-2.5">
+            <Sliders className="w-6 h-6 text-nx-accent" />
+            <span>Platform Control & Commercial Registry</span>
+          </h1>
+          <p className="text-xs text-nx-muted mt-0.5">
+            Live engine parameters governing Customer quotes, Merchant collateral, P2P windows, withdrawals, and disputes.
+          </p>
+        </div>
+
+        <span className="px-3 py-1.5 rounded-full bg-nx-surface border border-nx-border text-xs font-mono text-nx-muted shrink-0">
+          Live Registry: <strong className="text-nx-text">{Object.keys(registry).length || 27} Keys</strong>
+        </span>
+      </div>
+
+      {/* Role & Scope Guardrail Notice */}
+      <div className="rounded-2xl border border-nx-border bg-nx-surface p-4 flex items-start gap-3 text-xs">
+        <Info className="w-4 h-4 text-nx-accent shrink-0 mt-0.5" />
+        <div className="space-y-1 text-nx-muted leading-relaxed">
+          <p>
+            Every setting here is read per transaction by the live engine and bounded against typos. Changing a key posts an attributed row to the audit log.
+            {!canEdit && ' Your role is read-only — SUPER_ADMIN approval is required to modify parameters.'}
+          </p>
+          <p className="text-[11px]">
+            Custody keys & provider secrets remain environment-only (PRD §9.4). For per-user risk holds, use{' '}
+            <strong className="text-nx-text">Users & Capabilities</strong>.
+          </p>
+        </div>
+      </div>
+
+      {/* Family Tabs + Search */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-wrap p-1 rounded-2xl bg-nx-surface border border-nx-border gap-1 text-xs font-bold">
+          <button
+            type="button"
+            onClick={() => setActiveFamily('ALL')}
+            className={cn(
+              'px-3 py-1.5 rounded-xl transition-all cursor-pointer',
+              activeFamily === 'ALL'
+                ? 'bg-nx-accent text-white shadow-xs'
+                : 'text-nx-muted hover:text-nx-text',
+            )}
+          >
+            All Families
+          </button>
+          {SETTING_FAMILIES.map((f) => (
+            <button
+              key={f.family}
+              type="button"
+              onClick={() => setActiveFamily(f.family)}
+              className={cn(
+                'px-3 py-1.5 rounded-xl transition-all cursor-pointer',
+                activeFamily === f.family
+                  ? 'bg-nx-accent text-white shadow-xs'
+                  : 'text-nx-muted hover:text-nx-text',
+              )}
+            >
+              {f.family}
+            </button>
+          ))}
+        </div>
+
+        <div className="relative w-full lg:w-72 shrink-0">
+          <Search className="w-4 h-4 text-nx-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Filter keys or descriptions..."
+            className="w-full pl-9 pr-4 py-2 rounded-xl bg-nx-card border border-nx-border text-xs font-semibold text-nx-text placeholder:text-nx-muted focus:outline-none focus:ring-2 focus:ring-nx-accent"
+          />
+        </div>
+      </div>
+
+      {/* Registry Cards by Family */}
+      {q.isPending ? (
+        <div className="space-y-4">
+          <Skeleton className="h-44 rounded-2xl" />
+          <Skeleton className="h-44 rounded-2xl" />
+        </div>
+      ) : visibleFamilies.length === 0 ? (
+        <div className="p-10 text-center rounded-2xl border border-nx-border bg-nx-surface text-xs text-nx-muted">
+          No engine parameters matched your filter.
+        </div>
+      ) : (
+        <div className="space-y-5">
+          {visibleFamilies.map((group) => (
+            <section
+              key={group.family}
+              className="rounded-2xl border border-nx-border bg-nx-card overflow-hidden shadow-xs"
+            >
+              <div className="px-5 py-3.5 border-b border-nx-border bg-nx-surface/60 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                <div>
+                  <h2 className="text-sm font-black text-nx-text">{group.family}</h2>
+                  <p className="text-xs text-nx-muted">{group.subtitle}</p>
+                </div>
+                <span className="text-[10px] font-mono text-nx-muted uppercase tracking-wider">
+                  {group.keys.length} parameters
+                </span>
+              </div>
+
+              <div className="divide-y divide-nx-border">
+                {group.keys.map((key) => {
+                  const s = registry[key]
+                  if (!s) return null
+                  const isModified = String(s.value) !== String(s.default)
+
+                  return (
+                    <div
+                      key={key}
+                      className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-nx-surface/35 transition-colors"
+                    >
+                      <div className="space-y-1 min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <code className="text-xs font-mono font-black text-nx-text">{key}</code>
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-nx-surface text-nx-muted border border-nx-border">
+                            {s.kind}
+                          </span>
+                          {isModified && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500/15 text-amber-500 border border-amber-500/30">
+                              Overridden
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-nx-muted leading-relaxed">{s.description}</p>
+                        <p className="text-[11px] font-mono text-nx-muted">
+                          Default: <span className="text-nx-text">{String(s.default)}</span> · Bounds:{' '}
+                          <span className="text-nx-text">{String(s.min)}</span> to{' '}
+                          <span className="text-nx-text">{String(s.max)}</span>
+                        </p>
+                      </div>
+
+                      <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0">
+                        <div className="text-left sm:text-right">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-nx-muted block">
+                            Active Value
+                          </span>
+                          <span className="text-base sm:text-lg font-black font-mono text-nx-mint">
+                            {String(s.value)}
+                          </span>
+                        </div>
+
+                        {canEdit ? (
+                          <button
+                            type="button"
+                            onClick={() => openEditor(key, s)}
+                            className="px-3.5 py-2 rounded-xl bg-nx-accent hover:opacity-90 text-white font-bold text-xs shadow-xs cursor-pointer transition-opacity whitespace-nowrap"
+                          >
+                            Change…
+                          </button>
+                        ) : (
+                          <span className="text-[11px] font-semibold text-nx-muted">SUPER_ADMIN only</span>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+          ))}
+        </div>
       )}
 
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-nx-text flex items-center gap-2">
-          Platform Configuration & Risk Controls <DemoBadge />
-        </h1>
-        <p className="mt-1 text-sm text-nx-muted">
-          Adjust live USDT reference rates, fee distribution schedules, ticket limits, and emergency killswitches.
-        </p>
-      </div>
-
-      {/* Emergency Killswitches Banner */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div className={cn(
-          'rounded-2xl border p-5 transition-colors',
-          formData.isEscrowFrozen
-            ? 'border-rose-500 bg-rose-500/10'
-            : 'border-nx-border bg-nx-surface'
-        )}>
-          <div className="flex items-start justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-500/10 text-rose-400">
-                <ShieldAlert className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="font-semibold text-nx-text">Escrow Engine Killswitch</h3>
-                <p className="text-xs text-nx-muted mt-0.5">
-                  Immediately halts all new P2P trade matching and locks smart contract escrow deposits.
-                </p>
-                <span className={cn(
-                  'mt-2 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold',
-                  formData.isEscrowFrozen
-                    ? 'bg-rose-500 text-white'
-                    : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                )}>
-                  Status: {formData.isEscrowFrozen ? 'FROZEN (HALTED)' : 'NORMAL (ACTIVE)'}
-                </span>
-              </div>
+      {/* Edit Setting Modal */}
+      <AdminModal
+        open={!!editingKey && !!editingSetting}
+        onClose={closeEditor}
+        title="Modify Engine Parameter"
+        subtitle={editingKey ?? ''}
+        icon={<ShieldCheck className="w-4 h-4" />}
+        maxWidth="md"
+      >
+        {editingKey && editingSetting && (
+          <form onSubmit={handleConfirmChange} className="space-y-4 text-xs">
+            <div className="p-3.5 rounded-2xl bg-nx-surface border border-nx-border space-y-1">
+              <p className="text-nx-text font-semibold leading-relaxed">{editingSetting.description}</p>
+              <p className="text-[11px] font-mono text-nx-muted">
+                Current: <strong className="text-nx-text">{String(editingSetting.value)}</strong> · Allowed:{' '}
+                {String(editingSetting.min)} – {String(editingSetting.max)} ({editingSetting.kind})
+              </p>
             </div>
-            <button
-              type="button"
-              onClick={toggleEmergencyFreeze}
-              className={cn(
-                'rounded-xl px-4 py-2 text-xs font-bold transition-colors shadow-sm',
-                formData.isEscrowFrozen
-                  ? 'bg-emerald-600 text-white hover:bg-emerald-500'
-                  : 'bg-rose-600 text-white hover:bg-rose-500'
-              )}
-            >
-              {formData.isEscrowFrozen ? 'Lift Freeze' : 'Emergency Freeze'}
-            </button>
-          </div>
-        </div>
 
-        <div className={cn(
-          'rounded-2xl border p-5 transition-colors',
-          formData.isMaintenanceMode
-            ? 'border-amber-500 bg-amber-500/10'
-            : 'border-nx-border bg-nx-surface'
-        )}>
-          <div className="flex items-start justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-400">
-                <AlertTriangle className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="font-semibold text-nx-text">Platform Maintenance Mode</h3>
-                <p className="text-xs text-nx-muted mt-0.5">
-                  Displays a maintenance notice banner across customer and merchant frontends.
-                </p>
-                <span className={cn(
-                  'mt-2 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold',
-                  formData.isMaintenanceMode
-                    ? 'bg-amber-500 text-white'
-                    : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                )}>
-                  Status: {formData.isMaintenanceMode ? 'MAINTENANCE ACTIVE' : 'LIVE'}
-                </span>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={toggleMaintenance}
-              className={cn(
-                'rounded-xl px-4 py-2 text-xs font-bold transition-colors shadow-sm',
-                formData.isMaintenanceMode
-                  ? 'bg-emerald-600 text-white hover:bg-emerald-500'
-                  : 'bg-amber-600 text-white hover:bg-amber-500'
-              )}
-            >
-              {formData.isMaintenanceMode ? 'Disable Notice' : 'Enable Maintenance'}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Settings Form */}
-      <form onSubmit={handleSave} className="rounded-2xl border border-nx-border bg-nx-surface p-6 space-y-6">
-        <div>
-          <h2 className="text-base font-semibold text-nx-text">Exchange & Rate Parameters</h2>
-          <p className="text-xs text-nx-muted mt-0.5">Global baseline pricing applied to all order matching calculations</p>
-        </div>
-
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {/* Base USDT Rate */}
-          <div className="space-y-2">
-            <label className="text-xs font-semibold uppercase tracking-wider text-nx-muted">
-              Base Reference USDT/INR Rate
-            </label>
-            <div className="relative">
-              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-nx-muted">₹</span>
+            <div className="space-y-1.5">
+              <label className="font-bold text-nx-text block">
+                New Value ({editingSetting.kind === 'MONEY_USDT' ? 'Decimal String' : 'Integer'}) *
+              </label>
               <input
-                type="number"
-                step="0.05"
-                min="50"
-                max="150"
-                value={formData.baseUsdtRate}
-                onChange={(e) => setFormData({ ...formData, baseUsdtRate: parseFloat(e.target.value) || 0 })}
-                className="w-full rounded-xl border border-nx-border bg-nx-base pl-9 pr-4 py-2.5 text-sm font-semibold text-nx-text focus:border-emerald-500 focus:outline-none"
+                type="text"
+                inputMode={editingSetting.kind === 'MONEY_USDT' ? 'decimal' : 'numeric'}
+                value={nextValue}
+                onChange={(e) => setNextValue(e.target.value)}
+                required
+                className="w-full px-3.5 py-2.5 rounded-xl bg-nx-bg border border-nx-border font-mono font-bold text-sm text-nx-text focus:outline-none focus:ring-2 focus:ring-nx-accent"
               />
             </div>
-            <p className="text-[11px] text-nx-muted">Used as default benchmark for OTC desk rate matching.</p>
-          </div>
 
-          {/* Platform Fee % */}
-          <div className="space-y-2">
-            <label className="text-xs font-semibold uppercase tracking-wider text-nx-muted">
-              Platform Trading Fee (%)
-            </label>
-            <div className="relative">
-              <input
-                type="number"
-                step="0.05"
-                min="0"
-                max="5"
-                value={formData.platformFeePercent}
-                onChange={(e) => setFormData({ ...formData, platformFeePercent: parseFloat(e.target.value) || 0 })}
-                className="w-full rounded-xl border border-nx-border bg-nx-base px-4 py-2.5 text-sm font-semibold text-nx-text focus:border-emerald-500 focus:outline-none"
-              />
-              <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-nx-muted">%</span>
-            </div>
-            <p className="text-[11px] text-nx-muted">Retained automatically into Platform Treasury Vault.</p>
-          </div>
-
-          {/* Merchant Base Commission */}
-          <div className="space-y-2">
-            <label className="text-xs font-semibold uppercase tracking-wider text-nx-muted">
-              Default Merchant Rebate (%)
-            </label>
-            <div className="relative">
-              <input
-                type="number"
-                step="0.1"
-                min="0.5"
-                max="5"
-                value={formData.merchantBaseTier}
-                onChange={(e) => setFormData({ ...formData, merchantBaseTier: parseFloat(e.target.value) || 0 })}
-                className="w-full rounded-xl border border-nx-border bg-nx-base px-4 py-2.5 text-sm font-semibold text-nx-text focus:border-emerald-500 focus:outline-none"
-              />
-              <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-nx-muted">%</span>
-            </div>
-            <p className="text-[11px] text-nx-muted">Base rebate awarded to newly onboarded OTC desks.</p>
-          </div>
-
-          {/* Min Trade Limit */}
-          <div className="space-y-2">
-            <label className="text-xs font-semibold uppercase tracking-wider text-nx-muted">
-              Min Trade Ticket (INR)
-            </label>
-            <div className="relative">
-              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-nx-muted">₹</span>
-              <input
-                type="number"
-                step="100"
-                min="100"
-                value={formData.minTradeLimit}
-                onChange={(e) => setFormData({ ...formData, minTradeLimit: parseInt(e.target.value) || 0 })}
-                className="w-full rounded-xl border border-nx-border bg-nx-base pl-9 pr-4 py-2.5 text-sm font-semibold text-nx-text focus:border-emerald-500 focus:outline-none"
+            <div className="space-y-1.5">
+              <label className="font-bold text-nx-text block">Audit Reason (Mandatory) *</label>
+              <textarea
+                rows={3}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="e.g. Widening payer UTR window to 25 mins for evening UPI bank batch congestion."
+                required
+                className="w-full px-3.5 py-2.5 rounded-xl bg-nx-bg border border-nx-border font-medium text-xs text-nx-text placeholder:text-nx-muted focus:outline-none focus:ring-2 focus:ring-nx-accent"
               />
             </div>
-            <p className="text-[11px] text-nx-muted">Minimum allowable single trade limit on the order book.</p>
-          </div>
 
-          {/* Max Trade Limit */}
-          <div className="space-y-2">
-            <label className="text-xs font-semibold uppercase tracking-wider text-nx-muted">
-              Max Trade Ticket (INR)
-            </label>
-            <div className="relative">
-              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-nx-muted">₹</span>
-              <input
-                type="number"
-                step="10000"
-                min="10000"
-                value={formData.maxTradeLimit}
-                onChange={(e) => setFormData({ ...formData, maxTradeLimit: parseInt(e.target.value) || 0 })}
-                className="w-full rounded-xl border border-nx-border bg-nx-base pl-9 pr-4 py-2.5 text-sm font-semibold text-nx-text focus:border-emerald-500 focus:outline-none"
-              />
+            {formError && (
+              <p role="alert" className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 font-semibold">
+                {formError}
+              </p>
+            )}
+
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={closeEditor}
+                className="flex-1 py-2.5 rounded-xl bg-nx-surface border border-nx-border text-nx-text font-bold hover:opacity-90 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={mutation.isPending}
+                className="flex-1 py-2.5 rounded-xl bg-nx-accent text-white font-black shadow-sm hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              >
+                {mutation.isPending ? 'Saving...' : 'Confirm & Record'}
+              </button>
             </div>
-            <p className="text-[11px] text-nx-muted">Requires Level 2 Aadhaar/PAN KYC for orders above ₹1,00,000.</p>
-          </div>
-        </div>
-
-        <div className="flex items-center justify-end pt-4 border-t border-nx-border">
-          <button
-            type="submit"
-            className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-500 disabled:opacity-50 transition-colors"
-          >
-            <Save className="h-4 w-4" />
-            Save Configuration
-            <DemoBadge />
-          </button>
-        </div>
-      </form>
+          </form>
+        )}
+      </AdminModal>
     </div>
   )
 }
-
