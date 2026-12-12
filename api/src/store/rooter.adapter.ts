@@ -114,12 +114,15 @@ function toProviderOrderState(status: string): ProviderOrderState {
 
 /**
  * Node's `fetch` has no default timeout, and `StoreSettlementService.advance`
- * calls into this adapter from inside a database transaction that holds a
- * wallet row lock. An unreachable provider — a dead TCP connection hangs far
- * longer than an HTTP error takes to arrive — would otherwise pin that lock,
- * and the customer's wallet, for as long as the process lives. One named
- * constant rather than a bare number on every call site, so the bound is
- * visible and changed in one place.
+ * calls into this adapter from inside a transaction that holds the
+ * `gift_card_order` row (`FOR UPDATE`) and a pooled database connection —
+ * not the customer's wallet balance, which is only locked afterwards, inside
+ * `postDebit`'s own nested savepoint, once the provider's response is
+ * already known. An unreachable provider — a dead TCP connection hangs far
+ * longer than an HTTP error takes to arrive — would otherwise pin that order
+ * row and connection for as long as the process lives. One named constant
+ * rather than a bare number on every call site, so the bound is visible and
+ * changed in one place.
  */
 const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 

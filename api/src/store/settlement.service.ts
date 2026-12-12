@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { asc, eq, inArray } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../db/schema';
@@ -50,18 +50,27 @@ const NOT_TERMINAL: ReadonlyArray<GiftCardOrder['status']> = [
  *
  * **This is also where the order reaches the provider in the first place.**
  * `PurchaseService.buy` only ever posts the ledger journal and writes the
- * row — nothing calls `createOrder`, by design: an HTTP call inside that
- * transaction would hold the wallet row lock across network latency and let
- * a slow provider stall every other operation on the same wallet. So the
- * clock is the one thing that drives an order forward: a `PENDING` order
- * with no `providerOrderId` is submitted here, keyed by its own
- * `idempotency` column, before `advance` does anything else. A crash between
- * the purchase committing and the submission landing is therefore always
- * recoverable — the next sweep just finds the row still unsubmitted and
- * tries again.
+ * row — nothing calls `createOrder`. The clock is the one thing that drives
+ * an order forward: a `PENDING` order with no `providerOrderId` is submitted
+ * here, keyed by its own `idempotency` column, before `advance` does
+ * anything else. A crash between the purchase committing and the submission
+ * landing is therefore always recoverable — the next sweep just finds the
+ * row still unsubmitted and tries again.
+ *
+ * **What this transaction actually holds while the provider call is in
+ * flight** is the `gift_card_order` row (`FOR UPDATE`) and a pooled database
+ * connection — not the customer's wallet balance. `postDebit`'s row lock on
+ * `wallet_account` is taken inside its own nested savepoint, which only runs
+ * afterwards, once the provider's response is already known, on the
+ * `COMPLETED`/`FAILED` paths. A hung provider call still pins that order row
+ * and a connection for as long as the call takes — which is why
+ * `RooterAdapter`'s fetch calls carry a bounded timeout — but it does not
+ * freeze the wallet itself.
  */
 @Injectable()
 export class StoreSettlementService {
+  private readonly log = new Logger(StoreSettlementService.name);
+
   constructor(
     @Inject(DRIZZLE) private readonly db: Db,
     private readonly provider: FulfilmentProvider,
@@ -135,10 +144,14 @@ export class StoreSettlementService {
    * same still-unsubmitted row) cannot create a second provider order; the
    * adapter honours `Idempotency-Key` and replays by it.
    *
-   * A failure here is swallowed rather than propagated: the row is handed
-   * back unchanged, still `PENDING` with no `providerOrderId`, for the next
-   * sweep to retry. Marking the order `FAILED` on a submission fault would
-   * refund a customer whose order the provider may simply not have seen yet.
+   * A failure here is not propagated: the row is handed back unchanged,
+   * still `PENDING` with no `providerOrderId`, for the next sweep to retry.
+   * Marking the order `FAILED` on a submission fault would refund a
+   * customer whose order the provider may simply not have seen yet. The
+   * error is still logged, though — an order that can *never* submit (a bad
+   * `packId`, a provider-side rejection, a config error) would otherwise
+   * retry forever with no trace anywhere except reading `pending()` rows by
+   * hand, and that is exactly the failure a human most needs to see.
    */
   private async submit(
     tx: Db,
@@ -151,7 +164,10 @@ export class StoreSettlementService {
         externalOrderId: row.id,
         idempotencyKey: row.idempotency,
       });
-    } catch {
+    } catch (err) {
+      this.log.error(
+        `Gift card order ${row.id} could not be submitted to the provider: ${(err as Error).message}`,
+      );
       return { row, observed: null };
     }
 
