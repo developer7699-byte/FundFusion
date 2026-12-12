@@ -8,7 +8,7 @@ import { V1Module } from '../v1/v1.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { TimeoutService } from '../p2p/timeout.service';
 import { StoreModule } from '../store/store.module';
-import { StoreSettlementService } from '../store/settlement.service';
+import { errorName, StoreSettlementService } from '../store/settlement.service';
 import { JobsService, type JobTargets } from './jobs.service';
 
 const log = new Logger('JobsModule');
@@ -43,8 +43,13 @@ export async function sweepStoreOrders(
     try {
       await settlement.advance(order.id);
     } catch (err) {
+      // The name, never the message: `advance()` runs database statements,
+      // and a Drizzle error's message embeds the bound parameters it was
+      // given — `provider_cost_inr` among them. The order id is what makes
+      // the failure findable; the message would only make the log a second
+      // home for the cost book.
       logger.error(
-        `Store order ${order.id} could not be advanced: ${(err as Error).message}`,
+        `Store order ${order.id} could not be advanced (${errorName(err)}).`,
       );
     }
   }

@@ -37,7 +37,16 @@ describe('sweepStoreOrders', () => {
       pending: () => Promise.resolve([order('broken'), order('good')]),
       advance: (id: string) => {
         if (id === 'broken') {
-          return Promise.reject(new Error('provider timeout'));
+          // Shaped like the error this actually catches: a Drizzle failure
+          // carries the bound parameters of the statement in its message,
+          // `provider_cost_inr` among them. The sweep logs the order id and
+          // the error's name — never the message, which would relocate the
+          // cost book into an unwatched log.
+          return Promise.reject(
+            new Error(
+              'insert into "gift_card_order" ... params: 849.56, 858.06',
+            ),
+          );
         }
         advanced.push(id);
         return Promise.resolve(order(id));
@@ -50,6 +59,7 @@ describe('sweepStoreOrders', () => {
 
     expect(advanced).toEqual(['good']);
     expect(logged.join(' ')).toMatch(/broken/);
-    expect(logged.join(' ')).toMatch(/provider timeout/);
+    expect(logged.join(' ')).toMatch(/Error/);
+    expect(logged.join(' ')).not.toMatch(/849\.56/);
   });
 });

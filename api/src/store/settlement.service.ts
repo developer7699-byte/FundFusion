@@ -165,8 +165,13 @@ export class StoreSettlementService {
         idempotencyKey: row.idempotency,
       });
     } catch (err) {
+      // The error's name, never its message. A Drizzle error carries its
+      // bound parameters in the message, `provider_cost_inr` among them, so
+      // interpolating it here would copy the cost book into a log nobody is
+      // watching — the same leak the response projection exists to stop.
+      // The order id is what a human needs to find the row anyway.
       this.log.error(
-        `Gift card order ${row.id} could not be submitted to the provider: ${(err as Error).message}`,
+        `Gift card order ${row.id} could not be submitted to the provider (${errorName(err)}).`,
       );
       return { row, observed: null };
     }
@@ -206,6 +211,7 @@ export class StoreSettlementService {
     const total = usdt(row.usdtAmount);
     const rate = inr(row.rateInr);
     const providerCostInr = inr(row.providerCostInr);
+
     const usdtCost = usdt(payoutDown(providerCostInr.div(rate), 18).value);
     const usdtRevenue = total.minus(usdtCost);
 
@@ -373,6 +379,17 @@ export class StoreSettlementService {
       .where(eq(schema.role.name, 'SUPER_ADMIN'));
     return rows.map((r) => r.userId);
   }
+}
+
+/**
+ * What is safe to put in a log line about a caught error. A message may carry
+ * anything the thrower chose to interpolate — a Drizzle error embeds the
+ * statement's bound parameters, cost included — whereas a name is a class
+ * name and nothing else.
+ */
+export function errorName(err: unknown): string {
+  const name = (err as { name?: unknown })?.name;
+  return typeof name === 'string' && name !== '' ? name : 'unknown error';
 }
 
 /** The ledger refuses a zero leg, and rightly: a movement that did not happen. */
