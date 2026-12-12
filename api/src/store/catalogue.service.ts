@@ -134,7 +134,13 @@ export class CatalogueService {
     await this.ensureFresh(now);
     if (this.reachability(now) === 'UNREACHABLE') return null;
 
-    const pack = await this.provider.packForOrder(packId);
+    // The attempt is still made during GRACE — a provider can recover inside
+    // the window, and a shopper who can be served should be. What must not
+    // happen is the failure escaping: the adapter throws a plain `Error`,
+    // which is not an `HttpException`, so Nest would answer 500 and report a
+    // dead provider as our own fault. `null` is the one answer this method's
+    // caller already knows how to turn into the 503 it has ready.
+    const pack = await this.providerPack(packId);
     if (!pack) return null;
 
     // Through the same function `browse()` used, so the figure the purchase
@@ -142,6 +148,21 @@ export class CatalogueService {
     // `costInr` is untouched: it is what we pay, not what we charge.
     const markupBps = await this.settings.integer('giftcard.markupBps');
     return { ...pack, priceInr: customerPriceInr(pack.priceInr, markupBps) };
+  }
+
+  /**
+   * The live per-pack read, with the provider's own failure turned into
+   * `null`. Nothing is swallowed that a caller could act on differently: a
+   * pack the provider does not sell and a provider that cannot be asked are
+   * both "no price can be confirmed right now", and the purchase path
+   * refuses both the same way.
+   */
+  private async providerPack(packId: number): Promise<PackForOrder | null> {
+    try {
+      return await this.provider.packForOrder(packId);
+    } catch {
+      return null;
+    }
   }
 
   /** A product with every pack repriced for the customer. Never mutates the cache. */

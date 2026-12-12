@@ -509,6 +509,27 @@ describe('the gates', () => {
     });
   });
 
+  it('answers 503, not 500, when the live provider fails during GRACE', async () => {
+    // GRACE means the provider is failing by definition, so the live
+    // per-pack read is expected to throw. A plain Error is not an
+    // HttpException and would surface as "Internal server error" — our fault
+    // rather than the provider's.
+    const t0 = Date.now();
+    await catalogue.browse(t0); // one good fetch for grace to measure from
+    provider.reachable = false; // catalogue() now rejects -> GRACE
+    provider.packForOrder = jest
+      .fn()
+      .mockRejectedValue(new Error('404 Application not found'));
+
+    await expect(
+      purchase.buy(base({ now: t0 + 61_000 })),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- a jest.fn(), no `this` to lose
+    expect(provider.packForOrder).toHaveBeenCalledWith(PACK.packId);
+    await expect(countOrders()).resolves.toBe(0);
+  });
+
   it('fails closed when pricing is unavailable, writing no order and moving no money', async () => {
     rates.quote = jest
       .fn()
