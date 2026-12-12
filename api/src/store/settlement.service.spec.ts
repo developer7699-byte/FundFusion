@@ -173,10 +173,10 @@ beforeAll(() => {
 function build() {
   const settings = fixedSettings();
   provider = new StubProvider();
-  catalogue = new CatalogueService(provider, settings);
   rateProvider = new MockRateProvider();
   rateProvider.next(RATE);
   rates = new RateService(rateProvider, settings);
+  catalogue = new CatalogueService(provider, rates, settings);
   purchase = new PurchaseService(
     t.db,
     catalogue,

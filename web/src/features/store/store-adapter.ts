@@ -3,13 +3,19 @@ import { newIdempotencyKey } from '@/lib/idempotency'
 
 /** One priced pack within a product. Mirrors `Pack`
  *  (api/src/store/fulfilment.port.ts). Money is strings — the markup is
- *  already applied server-side, in `customerPriceInr`. */
+ *  already applied server-side, in `customerPriceInr`.
+ *
+ *  `usdtAmount` is the indicative USDT figure `CatalogueService.browse()`
+ *  computes off `RateService.indicative()` — never derived here. `null`
+ *  means the rate feed could not be trusted for this render, not that it is
+ *  free; buying is disabled whenever it is null. */
 export type GiftCardPack = {
   packId: number
   label: string
   faceValueInr: string
   priceInr: string
   inStock: boolean
+  usdtAmount: string | null
 }
 
 /** Mirrors `Product` (api/src/store/fulfilment.port.ts). Browser-safe:

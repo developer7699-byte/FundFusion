@@ -18,7 +18,6 @@ import {
   Decimal,
   inr,
   inrString,
-  payoutDown,
   usdt,
   usdtString,
 } from '../money/money';
@@ -27,7 +26,7 @@ import {
   fixedSettings,
   type SettingsReader,
 } from '../settings/platform-settings';
-import { CatalogueService } from './catalogue.service';
+import { CatalogueService, usdtForInr } from './catalogue.service';
 
 type Db = NodePgDatabase<typeof schema>;
 
@@ -368,9 +367,13 @@ export class PurchaseService {
    * *minus* that one. Computing revenue by a second division instead would
    * leave a sub-unit residue between the three legs and the COMPLETED
    * journal would stop summing to zero.
+   *
+   * Delegates to `usdtForInr` in `catalogue.service.ts` — the same function
+   * `browse()` uses for the indicative figure a shopper sees before the tap,
+   * so the two agree to the digit whenever the rate hasn't moved between.
    */
   private usdtFor(priceInr: Decimal, rate: Decimal): Decimal {
-    return usdt(payoutDown(priceInr.div(rate), 18).value);
+    return usdtForInr(priceInr, rate);
   }
 
   /**

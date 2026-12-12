@@ -125,7 +125,12 @@ export function GiftCardsModal({ isOpen, onClose, onBuySuccess }: GiftCardsModal
   if (!isOpen) return null
 
   const reachability = catalogue.data?.reachability
-  const canBuy = reachability === 'OK'
+  // The catalogue prices every pack in one render off one rate fetch (see
+  // `CatalogueService.browse()`), so a missing `usdtAmount` on the selected
+  // pack means the whole render came back without a trustworthy rate, not
+  // that this one pack is special.
+  const rateAvailable = selectedPack?.usdtAmount != null
+  const canBuy = reachability === 'OK' && rateAvailable
 
   function reset() {
     setSelectedProductId(null)
@@ -144,17 +149,19 @@ export function GiftCardsModal({ isOpen, onClose, onBuySuccess }: GiftCardsModal
   }
 
   async function handleBuyTap() {
-    if (!selectedPack || !canBuy) return
+    if (!selectedPack || !canBuy || !selectedPack.usdtAmount) return
+    const pack = selectedPack
+    // Narrowed by the guard above: `usdtAmount` is non-null here.
+    const shownUsdt = pack.usdtAmount as string
     setBuyError(null)
     try {
       const result = await buy.mutateAsync({
-        packId: selectedPack.packId,
-        shownPriceInr: selectedPack.priceInr,
-        // The catalogue carries no USDT figure for an unpurchased pack —
-        // there is no legitimate number to send here. This placeholder is
-        // expected to be rejected; the server's structured 409 hands back
-        // the real quote, which the confirm screen then submits.
-        shownUsdt: '0',
+        packId: pack.packId,
+        // The exact figures the catalogue showed — the server echoes both
+        // back against what it computes fresh at submit time, and a 409
+        // here means the price genuinely moved in between.
+        shownPriceInr: pack.priceInr,
+        shownUsdt,
       })
       setOrder(result)
       setStep('success')
@@ -162,10 +169,10 @@ export function GiftCardsModal({ isOpen, onClose, onBuySuccess }: GiftCardsModal
     } catch (err) {
       if (err instanceof PriceChangedError) {
         setQuote({
-          priceInr: err.newPriceInr ?? selectedPack.priceInr,
-          usdt: err.newUsdt ?? '',
+          priceInr: err.newPriceInr ?? pack.priceInr,
+          usdt: err.newUsdt ?? shownUsdt,
         })
-        setPriceNotice(null)
+        setPriceNotice(err.message)
         setStep('confirm')
       } else {
         setBuyError(err instanceof Error ? err.message : 'That purchase could not be completed.')
@@ -431,6 +438,15 @@ export function GiftCardsModal({ isOpen, onClose, onBuySuccess }: GiftCardsModal
                   </div>
                 )}
 
+                {reachability === 'OK' && selectedPack && !rateAvailable && (
+                  <div className="p-3 rounded-2xl bg-amber-400/10 border border-amber-400/20 flex items-start gap-2.5 text-[11px] text-slate-600 dark:text-slate-300">
+                    <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                    <p className="leading-snug">
+                      Live pricing is temporarily unavailable, so buying is paused for now.
+                    </p>
+                  </div>
+                )}
+
                 {buyError && (
                   <div className="p-3 rounded-2xl bg-rose-400/10 border border-rose-400/20 text-[11px] text-slate-600 dark:text-slate-300">
                     <p className="leading-snug">{buyError}</p>
@@ -518,6 +534,25 @@ export function GiftCardsModal({ isOpen, onClose, onBuySuccess }: GiftCardsModal
                   </div>
                 )}
 
+                {selectedPack && (
+                  <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs">
+                    <div>
+                      <span className="text-slate-500 dark:text-slate-400 block text-[10px]">
+                        Total USDT to Deduct
+                      </span>
+                      <span className="text-base font-extrabold text-[#f7a83b] dark:text-[#f7a83b] font-mono">
+                        {selectedPack.usdtAmount ? `${selectedPack.usdtAmount} USDT` : '—'}
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-[10px] text-slate-400 block">Voucher Value</span>
+                      <span className="text-sm font-bold text-slate-900 dark:text-white font-mono">
+                        ₹{selectedPack.priceInr}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
                 <p className="text-[11px] text-slate-500 flex items-start gap-1.5">
                   <ShieldCheck className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
                   <span>Once revealed, a gift card code cannot be returned or refunded.</span>
@@ -525,11 +560,11 @@ export function GiftCardsModal({ isOpen, onClose, onBuySuccess }: GiftCardsModal
 
                 <Button
                   onClick={handleBuyTap}
-                  disabled={!canBuy || !selectedPack || buy.isPending}
+                  disabled={!canBuy || buy.isPending}
                   className="w-full py-3 rounded-2xl font-black bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 shadow-md shadow-amber-400/20 text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   {buy.isPending ? (
-                    <span>Checking current price…</span>
+                    <span>Processing…</span>
                   ) : (
                     <>
                       <span>Buy {selectedProduct?.name ?? 'Voucher'}</span>

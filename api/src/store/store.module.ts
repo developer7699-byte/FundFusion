@@ -84,9 +84,10 @@ function makeFulfilmentProvider(): FulfilmentProvider {
       provide: CatalogueService,
       useFactory: (
         provider: FulfilmentProvider,
+        rates: RateService,
         settings: PlatformSettingsService,
-      ) => new CatalogueService(provider, settings),
-      inject: [FULFILMENT_PROVIDER, PlatformSettingsService],
+      ) => new CatalogueService(provider, rates, settings),
+      inject: [FULFILMENT_PROVIDER, RateService, PlatformSettingsService],
     },
     {
       provide: PurchaseService,

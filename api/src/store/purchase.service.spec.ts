@@ -118,10 +118,10 @@ beforeAll(() => {
 function build(overrides: Record<string, string | number> = {}) {
   const settings = fixedSettings(overrides);
   provider = new StubProvider();
-  catalogue = new CatalogueService(provider, settings);
   rateProvider = new MockRateProvider();
   rateProvider.next(RATE);
   rates = new RateService(rateProvider, settings);
+  catalogue = new CatalogueService(provider, rates, settings);
   purchase = new PurchaseService(
     t.db,
     catalogue,

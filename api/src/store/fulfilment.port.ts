@@ -16,6 +16,14 @@ export interface Pack {
   faceValueInr: string;
   priceInr: string;
   inStock: boolean;
+  /**
+   * An indicative USDT figure for this pack, computed server-side by
+   * `CatalogueService` off `RateService.indicative()` — a provider pack and
+   * `PackForOrder` carry no rate at all, so it is optional here and only
+   * ever set once `browse()` has priced the pack. `null` means the rate
+   * feed could not be trusted for this render; never a fallback number.
+   */
+  usdtAmount?: string | null;
 }
 
 export interface Product {
