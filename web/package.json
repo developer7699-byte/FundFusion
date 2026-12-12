@@ -9,6 +9,7 @@
     "bundle": "vite build",
     "lint": "oxlint",
     "typecheck": "tsc -b --noEmit",
+    "brands:fetch": "node scripts/fetch-brand-assets.mjs",
     "test": "vitest run --passWithNoTests",
     "preview": "vite preview"
   },

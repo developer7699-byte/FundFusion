@@ -1,0 +1,78 @@
+{
+  "flipkart": {
+    "logo": "/brands/flipkart.svg",
+    "colour": "#8B5CF6"
+  },
+  "zomato": {
+    "logo": "/brands/zomato.svg",
+    "colour": "#F59E0B"
+  },
+  "google-play": {
+    "logo": "/brands/google-play.svg",
+    "colour": "#64748B"
+  },
+  "myntra": {
+    "logo": "/brands/myntra.svg",
+    "colour": "#14B8A6"
+  },
+  "blinkit": {
+    "logo": "/brands/blinkit.svg",
+    "colour": "#F97316"
+  },
+  "dominos": {
+    "logo": "/brands/dominos.svg",
+    "colour": "#8B5CF6"
+  },
+  "pizza-hut": {
+    "logo": "/brands/pizza-hut.svg",
+    "colour": "#F59E0B"
+  },
+  "amazon-fresh": {
+    "logo": "/brands/amazon-fresh.svg",
+    "colour": "#F43F5E"
+  },
+  "steam-wallet": {
+    "logo": "/brands/steam-wallet.svg",
+    "colour": "#F59E0B"
+  },
+  "jio-hotstar": {
+    "logo": "/brands/jio-hotstar.svg",
+    "colour": "#EC4899"
+  },
+  "reliance-jio-mart": {
+    "logo": "/brands/reliance-jio-mart.svg",
+    "colour": "#F97316"
+  },
+  "swiggy": {
+    "logo": null,
+    "colour": "#F59E0B"
+  },
+  "bigbasket": {
+    "logo": null,
+    "colour": "#F59E0B"
+  },
+  "razer-gold": {
+    "logo": null,
+    "colour": "#3B82F6"
+  },
+  "bgmi": {
+    "logo": null,
+    "colour": "#8B5CF6"
+  },
+  "free-fire": {
+    "logo": null,
+    "colour": "#F97316"
+  },
+  "pvr": {
+    "logo": null,
+    "colour": "#EC4899"
+  },
+  "ott-play": {
+    "logo": null,
+    "colour": "#F59E0B"
+  },
+  "mamaearth": {
+    "logo": null,
+    "colour": "#06B6D4"
+  }
+}
