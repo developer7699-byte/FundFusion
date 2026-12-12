@@ -381,6 +381,38 @@ describe('COMPLETED', () => {
     expect(legFor(legs, 'REVENUE')).toBe(REVENUE_LEG);
   });
 
+  it('refuses to settle when the provider cost is above the price charged', async () => {
+    const orderId = await buyOrder();
+    // The cost is frozen onto the row at purchase and the row is the only
+    // place it lives afterwards, so that is where the pathological pack is
+    // injected: a provider card costing more than we sold it for. Nothing
+    // else about the order changes. Left to its own devices the revenue leg
+    // would come out negative and the journal would be refused or
+    // unbalanced, with nothing saying why.
+    await t.pool.query(
+      `UPDATE gift_card_order SET provider_cost_inr = price_inr + 10 WHERE id = $1`,
+      [orderId],
+    );
+    provider.respond(providerOrderIdFor(BUY_KEY), {
+      state: 'COMPLETED',
+      code: 'MOCK-prov-1',
+      pin: 'PIN-prov-1',
+      errorCode: null,
+    });
+
+    const row = await settlement.advance(orderId);
+
+    expect(row.status).toBe('PENDING');
+    await expect(journalLegs(`giftcard-complete:${orderId}`)).resolves.toEqual(
+      [],
+    );
+    await expect(balances.balances(accountId)).resolves.toMatchObject({
+      LOCKED: USDT_AMOUNT,
+    });
+    const reread = await rowFor(orderId);
+    expect(reread.secretCiphertext).toBeNull();
+  });
+
   it('seals the code and pin and stores no plaintext anywhere on the row', async () => {
     const orderId = await buyOrder();
     provider.respond(providerOrderIdFor(BUY_KEY), {

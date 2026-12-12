@@ -212,6 +212,22 @@ export class StoreSettlementService {
     const rate = inr(row.rateInr);
     const providerCostInr = inr(row.providerCostInr);
 
+    // The cost is a third party's number, frozen onto the row at purchase. A
+    // pack whose cost exceeds what we charged for it (markup at 0 and a
+    // provider selling above its own customer price) makes the revenue leg
+    // negative — and `leg()` would refuse to build it, or `nonZero` would
+    // drop it and leave the journal unbalanced. Neither failure says what
+    // went wrong: the order would just keep failing to settle, every sweep,
+    // forever. Refused here instead, named, with the money left exactly
+    // where it is. No figure in the message — a log is not a place to print
+    // the cost book.
+    if (providerCostInr.gt(inr(row.priceInr))) {
+      this.log.error(
+        `Gift card order ${row.id} cannot settle: the provider's cost for this pack is above the price the customer was charged, so the revenue leg would be negative. No journal has been written and the funds stay LOCKED; this needs a human.`,
+      );
+      return row;
+    }
+
     const usdtCost = usdt(payoutDown(providerCostInr.div(rate), 18).value);
     const usdtRevenue = total.minus(usdtCost);
 
