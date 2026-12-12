@@ -849,15 +849,21 @@ function GiftHistoryCode({ order }: { order: GiftCardOrder }) {
     return (
       <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800 flex items-center justify-between">
         <div>
-          <span className="text-[10px] text-slate-400 block">Code / PIN:</span>
+          {/* A provider may issue a code with no PIN at all, so neither the
+              separator nor the clipboard text may assume one — otherwise a
+              shopper copies the literal string "AMZN-1234 null". */}
+          <span className="text-[10px] text-slate-400 block">
+            {code.pin ? 'Code / PIN:' : 'Code:'}
+          </span>
           <span className="text-xs font-mono font-black text-slate-900 dark:text-white">
-            <span>{code.code}</span> · <span>{code.pin}</span>
+            <span>{code.code}</span>
+            {code.pin ? <span> · {code.pin}</span> : null}
           </span>
         </div>
         <button
           type="button"
           onClick={() => {
-            navigator.clipboard?.writeText(`${code.code} ${code.pin}`)
+            navigator.clipboard?.writeText(code.pin ? `${code.code} ${code.pin}` : code.code)
             setCopied(true)
             setTimeout(() => setCopied(false), 2000)
           }}
@@ -899,6 +905,24 @@ export function GiftHistory() {
       </div>
 
       <div className="space-y-2.5">
+        {q.isLoading && (
+          <div className="p-8 text-center rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 text-slate-400 text-xs">
+            Loading your vouchers…
+          </div>
+        )}
+
+        {q.isError && (
+          <div className="p-8 text-center rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 text-slate-400 text-xs">
+            Your vouchers could not be loaded just now.
+          </div>
+        )}
+
+        {!q.isLoading && !q.isError && orders.length === 0 && (
+          <div className="p-8 text-center rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 text-slate-400 text-xs">
+            You haven't bought a gift card yet.
+          </div>
+        )}
+
         {orders.map((o) => (
           <div
             key={o.id}
