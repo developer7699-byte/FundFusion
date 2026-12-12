@@ -12,6 +12,12 @@ export interface JobTargets {
   deliverNotifications(): Promise<void>;
   /** PRD §13.1. Drops spent sign-in challenges past the retention window. */
   purgeOtpChallenges(): Promise<void>;
+  /**
+   * 2026-12-05 rule 9. Until the provider webhook has a signing secret, this
+   * is the only thing that ever moves a gift card order off PENDING — so it
+   * carries the settlement for every order the sweep reads, one at a time.
+   */
+  pollStoreOrders(): Promise<void>;
 }
 
 export interface JobsConfig {
@@ -79,6 +85,19 @@ export class JobsService {
   @Cron(CronExpression.EVERY_DAY_AT_4AM)
   purgeOtpChallenges(): Promise<void> {
     return this.run('otp-purge', () => this.targets.purgeOtpChallenges());
+  }
+
+  /**
+   * Polling is the only safety net slice 1 has: the provider webhook waits
+   * on a signing secret the client has not sent (2026-12-05 rule 9), so this
+   * is the only clock that ever releases or refunds a customer's locked
+   * USDT. Fifteen seconds matches `deliverNotifications` — fast enough that
+   * a customer is not left staring at PENDING, not so fast it hammers the
+   * provider.
+   */
+  @Interval(15_000)
+  pollStoreOrders(): Promise<void> {
+    return this.run('store-orders', () => this.targets.pollStoreOrders());
   }
 
   /**

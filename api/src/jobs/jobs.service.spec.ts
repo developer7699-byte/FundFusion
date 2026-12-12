@@ -10,6 +10,7 @@ function targets(over: Partial<JobTargets> = {}): JobTargets & {
     reconcile: 0,
     notifications: 0,
     otpPurge: 0,
+    storeOrders: 0,
   };
   return {
     calls,
@@ -35,6 +36,10 @@ function targets(over: Partial<JobTargets> = {}): JobTargets & {
     },
     reconcile: () => {
       calls.reconcile++;
+      return Promise.resolve();
+    },
+    pollStoreOrders: () => {
+      calls.storeOrders++;
       return Promise.resolve();
     },
     ...over,
@@ -73,6 +78,42 @@ describe('scheduled work', () => {
     await jobs.sweepDeposits();
 
     expect(t.calls.sweeps).toBe(1);
+  });
+
+  /**
+   * Polling is the only safety net slice 1 has (2026-12-05 rule 9): the
+   * webhook waits on a signing secret nobody has sent yet, so this clock is
+   * the only thing that ever moves a gift card order out of PENDING.
+   */
+  it('polls store orders', async () => {
+    const t = targets();
+    const jobs = new JobsService(t, { enabled: true });
+
+    await jobs.pollStoreOrders();
+
+    expect(t.calls.storeOrders).toBe(1);
+  });
+
+  it('does not start a second store order poll while one is still going', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let started = 0;
+    const jobs = new JobsService(
+      targets({
+        pollStoreOrders: () => {
+          started++;
+          return gate;
+        },
+      }),
+      { enabled: true },
+    );
+
+    const first = jobs.pollStoreOrders();
+    await jobs.pollStoreOrders();
+    release();
+    await first;
+
+    expect(started).toBe(1);
   });
 
   /**
@@ -156,6 +197,7 @@ describe('scheduled work', () => {
     await jobs.expireOrders();
     await jobs.sweepDeposits();
     await jobs.reconcile();
+    await jobs.pollStoreOrders();
 
     expect(t.calls).toEqual({
       deposits: 0,
@@ -164,6 +206,7 @@ describe('scheduled work', () => {
       reconcile: 0,
       notifications: 0,
       otpPurge: 0,
+      storeOrders: 0,
     });
   });
 });

@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Logger, Module } from '@nestjs/common';
 import { ScheduleModule } from '@nestjs/schedule';
 import { CHAIN_SERVICES, type ChainServices } from '../chain/chain.module';
 import { P2pModule } from '../p2p/p2p.module';
@@ -7,14 +7,61 @@ import { DeliveryService } from '../notifications/delivery.service';
 import { V1Module } from '../v1/v1.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { TimeoutService } from '../p2p/timeout.service';
+import { StoreModule } from '../store/store.module';
+import { StoreSettlementService } from '../store/settlement.service';
 import { JobsService, type JobTargets } from './jobs.service';
+
+const log = new Logger('JobsModule');
+
+/** The slice of `StoreSettlementService` `pollStoreOrders` actually needs. */
+interface StoreSettlement {
+  pending(limit: number): Promise<Array<{ id: string }>>;
+  advance(orderId: string): Promise<unknown>;
+}
+
+interface StoreOrderLogger {
+  error(message: string): void;
+}
+
+/**
+ * `JobTargets.pollStoreOrders`'s real work (2026-12-05 rule 9;
+ * `settlement.service.ts` has the full story on why submission lives inside
+ * `advance`). A rejection on one order — a provider timeout, a network
+ * error, a row that cannot be submitted — must not cost every order behind
+ * it its turn this tick: isolated here, logged, and the sweep moves on.
+ *
+ * No backoff, no circuit breaker, no escalation on a repeatedly-failing
+ * order. A real operational gap, but nobody has decided how many failures
+ * justify an alert, so this only ever logs and retries on the next sweep.
+ */
+export async function sweepStoreOrders(
+  settlement: StoreSettlement,
+  logger: StoreOrderLogger,
+): Promise<void> {
+  const orders = await settlement.pending(50);
+  for (const order of orders) {
+    try {
+      await settlement.advance(order.id);
+    } catch (err) {
+      logger.error(
+        `Store order ${order.id} could not be advanced: ${(err as Error).message}`,
+      );
+    }
+  }
+}
 
 /**
  * Nothing in §6.9 or §8.2 happens unless something calls it. This is that
  * something — and it is deliberately the only place that knows how often.
  */
 @Module({
-  imports: [ScheduleModule.forRoot(), P2pModule, NotificationsModule, V1Module],
+  imports: [
+    ScheduleModule.forRoot(),
+    P2pModule,
+    NotificationsModule,
+    V1Module,
+    StoreModule,
+  ],
   providers: [
     {
       provide: JobsService,
@@ -23,6 +70,7 @@ import { JobsService, type JobTargets } from './jobs.service';
         timeouts: TimeoutService,
         delivery: DeliveryService,
         otp: EmailOtpService,
+        settlement: StoreSettlementService,
       ) => {
         const targets: JobTargets = {
           // The order clocks need no chain, and they are the ones that
@@ -47,6 +95,7 @@ import { JobsService, type JobTargets } from './jobs.service';
           purgeOtpChallenges: async () => {
             await otp.purgeOlderThan();
           },
+          pollStoreOrders: () => sweepStoreOrders(settlement, log),
         };
         return new JobsService(targets, {
           // Off unless asked for, so a migration or a script never starts
@@ -59,6 +108,7 @@ import { JobsService, type JobTargets } from './jobs.service';
         TimeoutService,
         DeliveryService,
         EmailOtpService,
+        StoreSettlementService,
       ],
     },
   ],
