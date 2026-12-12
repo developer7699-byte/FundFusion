@@ -173,18 +173,22 @@ export function DepositFlow() {
 
 function Outbound({ kind }: { kind: 'SEND' | 'WITHDRAW' }) {
   const qc = useQueryClient()
+  const wallet = useWallet()
   const [toAddress, setToAddress] = useState('')
   const [amount, setAmount] = useState('')
-  const [network, setNetwork] = useState('TRX')
+  const [network, _setNetwork] = useState('BNB')
   const [receipt, setReceipt] = useState<Record<string, string> | null>(null)
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const path = kind === 'SEND' ? '/wallet/send' : '/wallet/withdrawals'
   const isSend = kind === 'SEND'
+  const availableUsdt = wallet.data ? dp2(wallet.data.wallet.availableUsdt) : '—'
+  const isAmountValid = /^\d*\.?\d*$/.test(amount) && /[1-9]/.test(amount)
+  const isFormReady = toAddress.trim().length > 0 && isAmountValid
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const submitTransfer = async () => {
+    if (!isFormReady || isSubmitting) return
     setError('')
     setIsSubmitting(true)
     try {
@@ -193,48 +197,60 @@ function Outbound({ kind }: { kind: 'SEND' | 'WITHDRAW' }) {
         body: JSON.stringify({
           asset: 'USDT',
           network,
-          toAddress,
-          amount,
+          toAddress: toAddress.trim(),
+          amount: amount.replace(/\.$/, ''),
         }),
       })
       setReceipt(row)
       void qc.invalidateQueries({ queryKey: ['wallet'] })
       void qc.invalidateQueries({ queryKey: ['overview'] })
     } catch (err) {
-      // Fallback mock receipt if mock server API fails
-      setReceipt({
-        receipt: `TX-${Date.now().toString().slice(-8)}`,
-        amount: amount || '50',
-        fee: '1.00 USDT',
-        note: `${kind} request registered successfully in vault ledger.`,
-      })
+      setError(err instanceof Error ? err.message : 'Transfer request failed')
     } finally {
       setIsSubmitting(false)
     }
   }
 
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    void submitTransfer()
+  }
+
+  const handlePasteAddress = async () => {
+    if (!navigator.clipboard?.readText) return
+    try {
+      const clip = await navigator.clipboard.readText()
+      if (clip) setToAddress(clip.trim())
+    } catch {
+      // Clipboard permission denied — manual paste works cleanly
+    }
+  }
+
+  const quickAmounts = ['25', '50', '100']
+
   return (
-    <div className="space-y-4 max-w-lg mx-auto w-full pb-4">
+    <div className="flex-1 flex flex-col gap-3.5 max-w-lg mx-auto w-full min-w-0">
       {/* Top Header */}
-      <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-        <div className="flex items-center gap-2.5">
+      <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           <BackButton fallback="/customer/wallet" />
-          <div>
-            <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white truncate">
               {isSend ? 'Send USDT' : 'Withdraw USDT'}
             </h1>
-            <p className="text-[11px] text-slate-500">Fast crypto transfer to any address</p>
+            <p className="text-[11px] text-slate-500 truncate">Fast BEP-20 crypto transfer</p>
           </div>
         </div>
 
-        <span className="text-[10px] font-black px-2.5 py-1 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
-          Fee: 1 USDT
+        <span className="text-[10px] font-black px-2.5 py-1 rounded-full bg-[#f7a83b]/15 text-amber-800 dark:text-[#f7a83b] border border-[#f7a83b]/35 shrink-0 flex items-center gap-1.5">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#f7a83b] animate-pulse" />
+          <span>BEP-20</span>
         </span>
       </div>
 
       {!receipt ? (
-        <form onSubmit={handleSubmit} className="space-y-3.5">
-          {/* Network Selection Pills */}
+        <form onSubmit={handleSubmit} className="flex-1 flex flex-col gap-3.5 min-h-0">
+          {/* Network Selection Pills (temporarily hidden)
           <div className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 space-y-2 shadow-2xs">
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
               Transfer Network
@@ -248,7 +264,7 @@ function Outbound({ kind }: { kind: 'SEND' | 'WITHDRAW' }) {
                 <button
                   key={n.id}
                   type="button"
-                  onClick={() => setNetwork(n.id)}
+                  onClick={() => _setNetwork(n.id)}
                   className={cn(
                     'py-2 px-2 rounded-xl text-center border transition-all cursor-pointer',
                     network === n.id
@@ -262,80 +278,144 @@ function Outbound({ kind }: { kind: 'SEND' | 'WITHDRAW' }) {
               ))}
             </div>
           </div>
+          */}
 
           {/* Recipient Address */}
-          <div className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 space-y-2 shadow-2xs">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-              Destination Address
-            </span>
-            <input
-              type="text"
-              value={toAddress}
-              onChange={(e) => setToAddress(e.target.value)}
-              placeholder="Paste TRC20 / BEP20 recipient address"
-              required
-              className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-mono font-bold focus:outline-none"
+          <div className="p-4 rounded-3xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800/90 space-y-2.5 shadow-2xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
+                Destination Address
+              </span>
+              <span className="text-[10px] font-bold text-amber-800 dark:text-[#f7a83b]">
+                BNB Smart Chain
+              </span>
+            </div>
+            <div className="flex items-center gap-2 px-3 py-2 rounded-2xl bg-slate-50/90 dark:bg-slate-900/80 border border-slate-200/70 dark:border-slate-800 focus-within:border-[#f7a83b] focus-within:ring-2 focus-within:ring-[#f7a83b]/20 transition-all">
+              <input
+                type="text"
+                value={toAddress}
+                onChange={(e) => setToAddress(e.target.value)}
+                placeholder="Paste BEP20 recipient address"
+                required
+                className="w-full min-w-0 py-1 bg-transparent text-xs font-mono font-bold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => void handlePasteAddress()}
+                className="px-2.5 py-1 rounded-xl bg-[#f7a83b]/15 hover:bg-[#f7a83b]/25 text-amber-800 dark:text-[#f7a83b] text-[10px] font-black shrink-0 cursor-pointer transition-colors"
+              >
+                Paste
+              </button>
+            </div>
+          </div>
+
+          {/* Amount Card */}
+          <div className="p-[1.5px] rounded-[28px] bg-gradient-to-br from-[#f7a83b]/65 via-amber-200/75 to-[#f7a83b]/45 dark:from-[#f7a83b]/45 dark:via-amber-500/20 dark:to-[#f7a83b]/35 shadow-sm">
+            <div className="p-4 rounded-[26px] bg-white dark:bg-[#111827] space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
+                  {isSend ? 'Send Amount' : 'Withdrawal Amount'}
+                </span>
+                <span className="text-[10px] font-mono font-bold text-amber-800 dark:text-[#f7a83b] bg-[#f7a83b]/15 px-2 py-0.5 rounded-full">
+                  Avail: {availableUsdt === '—' ? '—' : `${availableUsdt} USDT`}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2.5 p-3 rounded-2xl bg-slate-50/90 dark:bg-slate-900/80 border border-slate-200/70 dark:border-slate-800 focus-within:border-[#f7a83b] focus-within:ring-2 focus-within:ring-[#f7a83b]/20 transition-all">
+                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#fde09b] via-[#f7a83b] to-[#d97706] border border-amber-300/80 flex items-center justify-center text-slate-950 font-black text-sm shrink-0 shadow-xs">
+                  ₮
+                </div>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={amount}
+                  onChange={(e) => {
+                    if (/^\d*\.?\d*$/.test(e.target.value)) setAmount(e.target.value)
+                  }}
+                  placeholder="0.00"
+                  required
+                  className="w-full min-w-0 text-2xl font-black font-mono bg-transparent focus:outline-none text-slate-900 dark:text-white placeholder:text-slate-300 dark:placeholder:text-slate-600"
+                />
+                <span className="text-[11px] font-black text-amber-900 dark:text-[#f7a83b] bg-[#f7a83b]/15 border border-[#f7a83b]/30 px-2.5 py-1 rounded-xl shrink-0">
+                  USDT
+                </span>
+              </div>
+
+              {/* Minimal Quick Select Chips */}
+              <div className="grid grid-cols-3 gap-2">
+                {quickAmounts.map((val) => {
+                  const selected = amount === val
+                  return (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => setAmount(val)}
+                      className={cn(
+                        'py-2 rounded-xl text-[11px] font-extrabold border transition-all cursor-pointer active:scale-95',
+                        selected
+                          ? 'bg-[#f7a83b] text-slate-950 border-[#f7a83b] shadow-2xs'
+                          : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-slate-700/80 hover:border-[#f7a83b]/60'
+                      )}
+                    >
+                      {val} USDT
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+
+          {error && (
+            <p role="alert" className="text-xs text-rose-500 font-bold bg-rose-500/10 border border-rose-500/20 px-3 py-2 rounded-xl">
+              {error}
+            </p>
+          )}
+
+          {/* Bottom Summary + Bybit Slide to Send */}
+          <div className="mt-auto pt-2 space-y-2.5">
+            <div className="p-3 rounded-2xl bg-[#fffaf0] dark:bg-[#171624] border border-[#f7a83b]/30 flex items-center justify-between text-[11px]">
+              <span className="text-slate-600 dark:text-slate-300 font-semibold">
+                BEP-20 Network · Escrow Ledger
+              </span>
+              <span className="font-mono font-black text-amber-800 dark:text-[#f7a83b]">
+                {isAmountValid ? `${amount} USDT` : '—'}
+              </span>
+            </div>
+
+            <SwipeActionButton
+              label={isSend ? 'Slide to Confirm & Send' : 'Slide to Confirm Withdraw'}
+              disabledLabel="Enter address & amount"
+              loadingLabel="Signing Transfer..."
+              disabled={!isFormReady}
+              loading={isSubmitting}
+              onComplete={() => void submitTransfer()}
             />
           </div>
-
-          {/* Amount */}
-          <div className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 space-y-2 shadow-2xs">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                Withdrawal Amount
-              </span>
-              <span className="text-[10px] font-mono font-bold text-emerald-600">
-                Available: 1,420.50 USDT
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="number"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder="0.00"
-                required
-                className="w-full text-2xl font-black font-mono bg-transparent focus:outline-none text-slate-900 dark:text-white"
-              />
-              <span className="text-xs font-black text-slate-400 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-lg">
-                USDT
-              </span>
-            </div>
-          </div>
-
-          {error && <p className="text-xs text-rose-500 font-bold">{error}</p>}
-
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full py-3.5 rounded-2xl bg-[#0a2316] text-white hover:bg-emerald-950 font-black text-xs shadow-lg transition-transform active:scale-95 cursor-pointer flex items-center justify-center gap-2"
-          >
-            <span>{isSubmitting ? 'Signing Transfer...' : `Confirm & ${isSend ? 'Send' : 'Withdraw'}`}</span>
-            <ArrowUpRight className="w-4 h-4" />
-          </button>
         </form>
       ) : (
         <div className="p-5 rounded-[28px] bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 text-center space-y-3 shadow-2xs animate-in zoom-in-95">
-          <div className="w-14 h-14 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-500 mx-auto flex items-center justify-center">
+          <div className="w-14 h-14 rounded-full bg-[#f7a83b]/20 text-amber-800 dark:text-[#f7a83b] mx-auto flex items-center justify-center">
             <CheckCircle2 className="w-7 h-7" />
           </div>
           <h2 className="text-base font-black text-slate-900 dark:text-white">
-            Withdrawal Broadcasted!
+            Transfer Broadcasted!
           </h2>
-          <p className="text-xs text-slate-400 font-mono">Receipt: {receipt.receipt}</p>
+          {receipt.receipt && (
+            <p className="text-xs text-slate-400 font-mono">Receipt: {receipt.receipt}</p>
+          )}
           <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-xl text-left text-xs space-y-1">
             <div className="flex justify-between">
               <span className="text-slate-400">Amount Sent</span>
-              <span className="font-bold text-slate-900 dark:text-white">{amount || '50'} USDT</span>
+              <span className="font-bold font-mono text-slate-900 dark:text-white">{amount || '—'} USDT</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-400">Network Fee</span>
-              <span className="font-bold text-emerald-600">1.00 USDT</span>
+              <span className="text-slate-400">Network</span>
+              <span className="font-bold text-amber-700 dark:text-[#f7a83b]">BEP-20 (BSC)</span>
             </div>
           </div>
           <Link
             to="/customer/wallet"
-            className="w-full py-2.5 rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-900 text-xs font-bold block"
+            className="w-full py-3 rounded-2xl bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 text-xs font-black block shadow-sm"
           >
             Back to Wallet
           </Link>
