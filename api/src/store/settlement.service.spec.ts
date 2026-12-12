@@ -1,0 +1,557 @@
+import { desc, eq } from 'drizzle-orm';
+import * as schema from '../db/schema';
+import { AuditService } from '../audit/audit.service';
+import { CapabilityService } from '../capability/capability.service';
+import { AccountService } from '../ledger/account.service';
+import { BalanceService } from '../ledger/balance.service';
+import { PostingService } from '../ledger/posting.service';
+import { makeTestDb, seedUser, type TestDb } from '../ledger/test-db';
+import { NotificationService } from '../notifications/notification.service';
+import { MockRateProvider } from '../rates/rate.provider';
+import { RateService } from '../rates/rate.service';
+import { fixedSettings } from '../settings/platform-settings';
+import { CatalogueService } from './catalogue.service';
+import type {
+  Catalogue,
+  FulfilmentProvider,
+  PackForOrder,
+  ProviderOrder,
+} from './fulfilment.port';
+import { PurchaseService } from './purchase.service';
+import { SecretBox } from './secret-box';
+import { StoreSettlementService } from './settlement.service';
+
+/**
+ * The exact pack and figures Task 7 pinned, reused so Task 8's split is
+ * checked against numbers that are already proven correct on the purchase
+ * side: 858.06 / 104.30 truncates to 8.226845637583892617 USDT (`usdtAmount`,
+ * `total`), 849.56 / 104.30 truncates to 8.145349952061361457 (`EXTERNAL`),
+ * and the REVENUE leg is the subtraction of those two — never a third
+ * division — landing on 0.081495685522531160.
+ */
+const PACK: PackForOrder = {
+  packId: 1,
+  label: '₹900',
+  faceValueInr: '900.00',
+  priceInr: '858.06',
+  inStock: true,
+  productId: 1,
+  productName: 'Flipkart Gift Card',
+  costInr: '849.56',
+};
+
+const RATE = '104.30';
+const USDT_AMOUNT = '8.226845637583892617';
+const EXTERNAL_LEG = '8.145349952061361457';
+const REVENUE_LEG = '0.081495685522531160';
+const BUY_KEY = 'buy-1';
+
+/**
+ * A fake provider under this test's own control, distinct from
+ * `MockFulfilmentAdapter`: settlement never calls `createOrder`, so nothing
+ * here needs the adapter's in-memory order map. `respond` lets a test pin
+ * exactly what `readOrder` answers for a given `providerOrderId`, the same
+ * way `rateProvider.next(...)` pins a rate.
+ */
+class StubProvider implements FulfilmentProvider {
+  private readonly responses = new Map<string, ProviderOrder>();
+
+  catalogue(): Promise<Catalogue> {
+    return Promise.resolve({
+      products: [
+        {
+          productId: PACK.productId,
+          keyword: 'flipkart',
+          name: PACK.productName,
+          category: 'Shopping',
+          requiresUid: false,
+          uidLabel: null,
+          packs: [
+            {
+              packId: PACK.packId,
+              label: PACK.label,
+              faceValueInr: PACK.faceValueInr,
+              priceInr: PACK.priceInr,
+              inStock: PACK.inStock,
+            },
+          ],
+        },
+      ],
+      isStale: false,
+      syncedAt: new Date(),
+    });
+  }
+
+  packForOrder(packId: number): Promise<PackForOrder | null> {
+    return Promise.resolve(packId === PACK.packId ? PACK : null);
+  }
+
+  createOrder(): Promise<ProviderOrder> {
+    return Promise.reject(new Error('settlement never submits an order'));
+  }
+
+  readOrder(providerOrderId: string): Promise<ProviderOrder> {
+    const found = this.responses.get(providerOrderId);
+    if (!found) {
+      return Promise.reject(
+        new Error(
+          `StubProvider has no response configured for ${providerOrderId}`,
+        ),
+      );
+    }
+    return Promise.resolve(found);
+  }
+
+  respond(
+    providerOrderId: string,
+    order: Omit<ProviderOrder, 'providerOrderId'>,
+  ): void {
+    this.responses.set(providerOrderId, { providerOrderId, ...order });
+  }
+}
+
+const SECRET_KEY = `k1:${Buffer.alloc(32, 7).toString('base64')}`;
+
+let t: TestDb;
+let accounts: AccountService;
+let balances: BalanceService;
+let posting: PostingService;
+let capabilities: CapabilityService;
+let notifications: NotificationService;
+let provider: StubProvider;
+let catalogue: CatalogueService;
+let rateProvider: MockRateProvider;
+let rates: RateService;
+let purchase: PurchaseService;
+let settlement: StoreSettlementService;
+let userId: string;
+let accountId: string;
+
+beforeAll(() => {
+  t = makeTestDb();
+  accounts = new AccountService(t.db);
+  balances = new BalanceService(t.db);
+  posting = new PostingService(t.db, accounts, balances);
+  capabilities = new CapabilityService(t.db);
+  notifications = new NotificationService(t.db);
+}, 30000);
+
+function build() {
+  const settings = fixedSettings();
+  provider = new StubProvider();
+  catalogue = new CatalogueService(provider, settings);
+  rateProvider = new MockRateProvider();
+  rateProvider.next(RATE);
+  rates = new RateService(rateProvider, settings);
+  purchase = new PurchaseService(
+    t.db,
+    catalogue,
+    rates,
+    capabilities,
+    posting,
+    accounts,
+    new AuditService(t.db),
+    settings,
+  );
+  settlement = new StoreSettlementService(
+    t.db,
+    provider,
+    new SecretBox(SECRET_KEY),
+    posting,
+    notifications,
+  );
+}
+
+beforeEach(async () => {
+  await t.reset();
+  await t.pool.query(
+    `INSERT INTO asset (symbol, name, decimals, kind)
+     VALUES ('USDT', 'Tether USD', 18, 'CRYPTO')`,
+  );
+
+  build();
+
+  userId = await seedUser(t.pool, 'shopper@example.test');
+  accountId = await accounts.ensureAccount(userId, 'USDT');
+  await capabilities.grant(userId, 'GIFT_CARD', {
+    actorId: null,
+    reason: 'customer onboarding',
+  });
+  await fund('100');
+});
+
+afterAll(async () => {
+  await t.close();
+});
+
+async function fund(amount: string) {
+  await posting.post({
+    idempotencyKey: `fund-${amount}`,
+    memo: 'opening balance',
+    lines: [
+      {
+        accountId,
+        accountType: 'AVAILABLE',
+        direction: 'CREDIT',
+        amount,
+        assetSymbol: 'USDT',
+      },
+      {
+        accountType: 'EXTERNAL',
+        direction: 'DEBIT',
+        amount,
+        assetSymbol: 'USDT',
+      },
+    ],
+  });
+}
+
+/**
+ * Buys the pinned pack and stamps a `providerOrderId` onto the row directly.
+ * Nothing in this slice calls `FulfilmentProvider.createOrder` — that
+ * submission step is outside this task's interface (Task 8 consumes
+ * `readOrder` only) — so the test takes the place of whatever eventually
+ * performs it, exactly the way settlement will find the row once that step
+ * exists.
+ */
+async function buyAndSubmit(providerOrderId = 'prov-1'): Promise<string> {
+  const order = await purchase.buy({
+    userId,
+    packId: PACK.packId,
+    shownPriceInr: PACK.priceInr,
+    shownUsdt: USDT_AMOUNT,
+    idempotencyKey: BUY_KEY,
+  });
+  await t.pool.query(
+    `UPDATE gift_card_order SET provider_order_id = $1 WHERE id = $2`,
+    [providerOrderId, order.id],
+  );
+  return order.id;
+}
+
+async function rowFor(id: string) {
+  const [row] = await t.db
+    .select()
+    .from(schema.giftCardOrder)
+    .where(eq(schema.giftCardOrder.id, id));
+  return row;
+}
+
+async function journalCount(orderId: string): Promise<number> {
+  const res = await t.pool.query<{ n: string }>(
+    `SELECT count(*)::text AS n FROM ledger_transaction WHERE idempotency = ANY($1)`,
+    [
+      [
+        `giftcard:${BUY_KEY}`,
+        `giftcard-complete:${orderId}`,
+        `giftcard-failed:${orderId}`,
+      ],
+    ],
+  );
+  return Number(res.rows[0].n);
+}
+
+interface Leg {
+  accountType: string;
+  direction: 'DEBIT' | 'CREDIT';
+  amount: string;
+}
+
+async function journalLegs(idempotencyKey: string): Promise<Leg[]> {
+  const res = await t.pool.query<Leg>(
+    `SELECT le.account_type AS "accountType", le.direction, le.amount
+       FROM ledger_entry le
+       JOIN ledger_transaction lt ON lt.id = le.transaction_id
+      WHERE lt.idempotency = $1`,
+    [idempotencyKey],
+  );
+  return res.rows;
+}
+
+/**
+ * A decimal string, scaled to a BigInt at 18 fractional digits. `Number()`
+ * cannot carry `8.226845637583892617` exactly — a double has nowhere near
+ * eighteen significant decimal digits of precision — so this check, like the
+ * production code it is verifying, never routes money through one.
+ */
+function toScaled(amount: string): bigint {
+  const [intPart, fracPart = ''] = amount.split('.');
+  const fraction = (fracPart + '0'.repeat(18)).slice(0, 18);
+  return BigInt(intPart || '0') * 10n ** 18n + BigInt(fraction);
+}
+
+/** Credits minus debits. A balanced journal always nets to exactly zero. */
+function sum(legs: Leg[]): string {
+  let net = 0n;
+  for (const leg of legs) {
+    const scaled = toScaled(leg.amount);
+    net += leg.direction === 'CREDIT' ? scaled : -scaled;
+  }
+  if (net === 0n) return '0';
+  const negative = net < 0n;
+  const abs = negative ? -net : net;
+  const digits = (abs % 10n ** 18n).toString().padStart(18, '0');
+  const formatted = `${abs / 10n ** 18n}.${digits}`;
+  return negative ? `-${formatted}` : formatted;
+}
+
+function legFor(legs: Leg[], accountType: string): string {
+  const found = legs.find((l) => l.accountType === accountType);
+  if (!found) throw new Error(`No ${accountType} leg found.`);
+  return found.amount;
+}
+
+async function notificationFor(userId: string) {
+  const [row] = await t.db
+    .select()
+    .from(schema.notification)
+    .where(eq(schema.notification.userId, userId))
+    .orderBy(desc(schema.notification.createdAt))
+    .limit(1);
+  return row;
+}
+
+async function notificationCountFor(userId: string): Promise<number> {
+  const res = await t.pool.query<{ n: string }>(
+    `SELECT count(*)::text AS n FROM notification WHERE user_id = $1`,
+    [userId],
+  );
+  return Number(res.rows[0].n);
+}
+
+async function revenueTotal(): Promise<string> {
+  const res = await t.pool.query<{ total: string }>(
+    `SELECT COALESCE(SUM(amount), 0)::numeric(38,18)::text AS total
+       FROM ledger_entry WHERE account_type = 'REVENUE' AND direction = 'CREDIT'`,
+  );
+  return res.rows[0].total;
+}
+
+async function grantRole(targetUserId: string, name: string) {
+  await t.pool.query(
+    `INSERT INTO role (name) VALUES ($1) ON CONFLICT (name) DO NOTHING`,
+    [name],
+  );
+  await t.pool.query(
+    `INSERT INTO user_role (user_id, role_id)
+     SELECT $1, id FROM role WHERE name = $2`,
+    [targetUserId, name],
+  );
+}
+
+describe('COMPLETED', () => {
+  it('splits LOCKED into EXTERNAL and REVENUE on COMPLETED, and the three legs sum to zero', async () => {
+    const orderId = await buyAndSubmit();
+    provider.respond('prov-1', {
+      state: 'COMPLETED',
+      code: 'MOCK-prov-1',
+      pin: 'PIN-prov-1',
+      errorCode: null,
+    });
+
+    await settlement.advance(orderId);
+
+    const legs = await journalLegs(`giftcard-complete:${orderId}`);
+    expect(sum(legs)).toBe('0');
+    expect(legFor(legs, 'EXTERNAL')).toBe(EXTERNAL_LEG);
+    expect(legFor(legs, 'REVENUE')).toBe(REVENUE_LEG);
+  });
+
+  it('seals the code and pin and stores no plaintext anywhere on the row', async () => {
+    const orderId = await buyAndSubmit();
+    provider.respond('prov-1', {
+      state: 'COMPLETED',
+      code: 'MOCK-prov-1',
+      pin: 'PIN-prov-1',
+      errorCode: null,
+    });
+
+    await settlement.advance(orderId);
+
+    const row = await rowFor(orderId);
+    expect(JSON.stringify(row)).not.toContain('MOCK-');
+    expect(row.secretKeyId).toBeTruthy();
+  });
+
+  it('never puts the code in the notification body', async () => {
+    const orderId = await buyAndSubmit();
+    const code = 'MOCK-prov-1';
+    provider.respond('prov-1', {
+      state: 'COMPLETED',
+      code,
+      pin: 'PIN-prov-1',
+      errorCode: null,
+    });
+
+    await settlement.advance(orderId);
+
+    const n = await notificationFor(userId);
+    expect(n.body).not.toContain(code);
+  });
+
+  it('posts one journal when COMPLETED is observed twice', async () => {
+    const orderId = await buyAndSubmit();
+    provider.respond('prov-1', {
+      state: 'COMPLETED',
+      code: 'MOCK-prov-1',
+      pin: 'PIN-prov-1',
+      errorCode: null,
+    });
+
+    await settlement.advance(orderId);
+    await settlement.advance(orderId);
+
+    await expect(journalCount(orderId)).resolves.toBe(2); // purchase + one completion
+    await expect(revenueTotal()).resolves.toBe(REVENUE_LEG);
+  });
+
+  it('leaves a COMPLETED order alone if the provider later says FAILED', async () => {
+    const orderId = await buyAndSubmit();
+    provider.respond('prov-1', {
+      state: 'COMPLETED',
+      code: 'MOCK-prov-1',
+      pin: 'PIN-prov-1',
+      errorCode: null,
+    });
+    await settlement.advance(orderId);
+
+    provider.respond('prov-1', {
+      state: 'FAILED',
+      code: null,
+      pin: null,
+      errorCode: 'LATE_REVERSAL',
+    });
+    const result = await settlement.advance(orderId);
+
+    expect(result.status).toBe('COMPLETED');
+    await expect(journalCount(orderId)).resolves.toBe(2);
+    await expect(balances.balances(accountId)).resolves.toMatchObject({
+      LOCKED: '0.000000000000000000',
+      AVAILABLE: '91.773154362416107383',
+    });
+  });
+});
+
+describe('FAILED', () => {
+  it('returns the exact USDT that was debited on FAILED, not a re-quote', async () => {
+    const orderId = await buyAndSubmit();
+
+    // The rate moves between purchase and failure. FAILED must return
+    // exactly what was debited, never a fresh computation at this new rate.
+    rateProvider.next('109.00');
+    provider.respond('prov-1', {
+      state: 'FAILED',
+      code: null,
+      pin: null,
+      errorCode: 'OUT_OF_STOCK',
+    });
+
+    await settlement.advance(orderId);
+
+    await expect(balances.balances(accountId)).resolves.toMatchObject({
+      AVAILABLE: '100.000000000000000000',
+      LOCKED: '0.000000000000000000',
+    });
+  });
+
+  it('stores the errorCode and notifies the customer', async () => {
+    const orderId = await buyAndSubmit();
+    provider.respond('prov-1', {
+      state: 'FAILED',
+      code: null,
+      pin: null,
+      errorCode: 'OUT_OF_STOCK',
+    });
+
+    await settlement.advance(orderId);
+
+    const row = await rowFor(orderId);
+    expect(row.status).toBe('FAILED');
+    expect(row.errorCode).toBe('OUT_OF_STOCK');
+    const n = await notificationFor(userId);
+    expect(n.title).toMatch(/failed/i);
+  });
+});
+
+describe('MANUAL_REVIEW', () => {
+  it('leaves the money in LOCKED on MANUAL_REVIEW', async () => {
+    const orderId = await buyAndSubmit();
+    provider.respond('prov-1', {
+      state: 'MANUAL_REVIEW',
+      code: null,
+      pin: null,
+      errorCode: null,
+    });
+
+    await settlement.advance(orderId);
+
+    await expect(balances.balances(accountId)).resolves.toMatchObject({
+      LOCKED: USDT_AMOUNT,
+    });
+    await expect(journalCount(orderId)).resolves.toBe(1); // the purchase only
+  });
+
+  it('notifies every SUPER_ADMIN once when an order is held', async () => {
+    const admin1 = await seedUser(t.pool, 'admin1@example.test');
+    const admin2 = await seedUser(t.pool, 'admin2@example.test');
+    await grantRole(admin1, 'SUPER_ADMIN');
+    await grantRole(admin2, 'SUPER_ADMIN');
+
+    const orderId = await buyAndSubmit();
+    provider.respond('prov-1', {
+      state: 'MANUAL_REVIEW',
+      code: null,
+      pin: null,
+      errorCode: null,
+    });
+
+    await settlement.advance(orderId);
+    await settlement.advance(orderId);
+
+    await expect(notificationCountFor(admin1)).resolves.toBe(1);
+    await expect(notificationCountFor(admin2)).resolves.toBe(1);
+  });
+});
+
+describe('PROCESSING', () => {
+  it('updates status only, posting no journal and no notification', async () => {
+    const orderId = await buyAndSubmit();
+    provider.respond('prov-1', {
+      state: 'PROCESSING',
+      code: null,
+      pin: null,
+      errorCode: null,
+    });
+
+    await settlement.advance(orderId);
+
+    const row = await rowFor(orderId);
+    expect(row.status).toBe('PROCESSING');
+    await expect(journalCount(orderId)).resolves.toBe(1); // the purchase only
+    expect(await notificationFor(userId)).toBeUndefined();
+  });
+});
+
+describe('pending()', () => {
+  it('lists every order not in a terminal state, oldest first', async () => {
+    const a = await buyAndSubmit('prov-a');
+    const b = await purchase.buy({
+      userId,
+      packId: PACK.packId,
+      shownPriceInr: PACK.priceInr,
+      shownUsdt: USDT_AMOUNT,
+      idempotencyKey: 'buy-2',
+    });
+    provider.respond('prov-a', {
+      state: 'COMPLETED',
+      code: 'MOCK-prov-a',
+      pin: 'PIN-prov-a',
+      errorCode: null,
+    });
+    await settlement.advance(a);
+
+    const open = await settlement.pending(50);
+
+    expect(open.map((o) => o.id)).toEqual([b.id]);
+  });
+});
