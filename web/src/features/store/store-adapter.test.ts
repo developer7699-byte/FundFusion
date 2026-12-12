@@ -6,7 +6,7 @@ beforeEach(() => {
   vi.restoreAllMocks()
 })
 
-it('sends a fresh Idempotency-Key on a purchase', async () => {
+it('sends the Idempotency-Key the caller owns, never one of its own', async () => {
   const fetchMock = vi.fn().mockResolvedValue({
     ok: true,
     status: 200,
@@ -14,10 +14,13 @@ it('sends a fresh Idempotency-Key on a purchase', async () => {
   })
   vi.stubGlobal('fetch', fetchMock)
 
-  await buyGiftCard({ packId: 1, shownPriceInr: '495.00', shownUsdt: '5.103092783505154639' })
+  await buyGiftCard(
+    { packId: 1, shownPriceInr: '495.00', shownUsdt: '5.103092783505154639' },
+    'key-held-by-the-screen',
+  )
 
   const headers = new Headers(fetchMock.mock.calls[0][1].headers)
-  expect(headers.get('Idempotency-Key')).toBeTruthy()
+  expect(headers.get('Idempotency-Key')).toBe('key-held-by-the-screen')
 })
 
 it('sends back the exact rupee price and USDT figures the screen showed, untouched', async () => {
@@ -28,7 +31,10 @@ it('sends back the exact rupee price and USDT figures the screen showed, untouch
   })
   vi.stubGlobal('fetch', fetchMock)
 
-  await buyGiftCard({ packId: 1, shownPriceInr: '495.00', shownUsdt: '5.103092783505154639' })
+  await buyGiftCard(
+    { packId: 1, shownPriceInr: '495.00', shownUsdt: '5.103092783505154639' },
+    'k1',
+  )
 
   const body = JSON.parse(String(fetchMock.mock.calls[0][1].body))
   expect(body).toEqual({
@@ -55,7 +61,10 @@ it('surfaces a moved price as a catchable PriceChangedError carrying the new fig
 
   expect.assertions(3)
   try {
-    await buyGiftCard({ packId: 1, shownPriceInr: '495.00', shownUsdt: '5.103092783505154639' })
+    await buyGiftCard(
+      { packId: 1, shownPriceInr: '495.00', shownUsdt: '5.103092783505154639' },
+      'k1',
+    )
   } catch (err) {
     expect(err).toBeInstanceOf(PriceChangedError)
     expect((err as PriceChangedError).newPriceInr).toBe('523.00')

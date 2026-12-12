@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-vi.mock('../../store/store-adapter', () => {
+vi.mock('@/features/store/store-adapter', () => {
   class PriceChangedError extends Error {
     name = 'PriceChangedError'
     newPriceInr: string | null
@@ -23,14 +24,14 @@ vi.mock('../../store/store-adapter', () => {
   }
 })
 
-import { GiftCardsModal } from './GiftCardsModal'
+import { GiftCardsPage } from './GiftCardsPage'
 import {
   fetchCatalogue,
   buyGiftCard,
   fetchMyVouchers,
   revealVoucher,
   PriceChangedError,
-} from '../../store/store-adapter'
+} from '@/features/store/store-adapter'
 
 const mockFetchCatalogue = vi.mocked(fetchCatalogue)
 const mockBuyGiftCard = vi.mocked(buyGiftCard)
@@ -95,7 +96,9 @@ function mount() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>
-      <GiftCardsModal isOpen onClose={() => {}} />
+      <MemoryRouter>
+        <GiftCardsPage />
+      </MemoryRouter>
     </QueryClientProvider>,
   )
 }
@@ -217,11 +220,14 @@ it('submits the exact price and USDT figures the catalogue showed on the first t
 
   await screen.findByText('FLPKRT-0000')
   expect(mockBuyGiftCard).toHaveBeenCalledTimes(1)
-  expect(mockBuyGiftCard).toHaveBeenCalledWith({
-    packId: FLIPKART_PACK_IN_STOCK.packId,
-    shownPriceInr: FLIPKART_PACK_IN_STOCK.priceInr,
-    shownUsdt: FLIPKART_PACK_IN_STOCK.usdtAmount,
-  })
+  expect(mockBuyGiftCard).toHaveBeenCalledWith(
+    {
+      packId: FLIPKART_PACK_IN_STOCK.packId,
+      shownPriceInr: FLIPKART_PACK_IN_STOCK.priceInr,
+      shownUsdt: FLIPKART_PACK_IN_STOCK.usdtAmount,
+    },
+    expect.any(String),
+  )
 })
 
 it('shows the price-changed screen and buys at the new price on the second tap', async () => {
@@ -249,16 +255,24 @@ it('shows the price-changed screen and buys at the new price on the second tap',
 
   await screen.findByText('FLPKRT-1234')
   expect(mockBuyGiftCard).toHaveBeenCalledTimes(2)
-  expect(mockBuyGiftCard).toHaveBeenNthCalledWith(1, {
-    packId: FLIPKART_PACK_IN_STOCK.packId,
-    shownPriceInr: FLIPKART_PACK_IN_STOCK.priceInr,
-    shownUsdt: FLIPKART_PACK_IN_STOCK.usdtAmount,
-  })
-  expect(mockBuyGiftCard).toHaveBeenNthCalledWith(2, {
-    packId: FLIPKART_PACK_IN_STOCK.packId,
-    shownPriceInr: '498.00',
-    shownUsdt: '5.53',
-  })
+  expect(mockBuyGiftCard).toHaveBeenNthCalledWith(
+    1,
+    {
+      packId: FLIPKART_PACK_IN_STOCK.packId,
+      shownPriceInr: FLIPKART_PACK_IN_STOCK.priceInr,
+      shownUsdt: FLIPKART_PACK_IN_STOCK.usdtAmount,
+    },
+    expect.any(String),
+  )
+  expect(mockBuyGiftCard).toHaveBeenNthCalledWith(
+    2,
+    {
+      packId: FLIPKART_PACK_IN_STOCK.packId,
+      shownPriceInr: '498.00',
+      shownUsdt: '5.53',
+    },
+    expect.any(String),
+  )
 })
 
 it('shows the code once on success, with a copy button', async () => {
@@ -287,4 +301,49 @@ it('warns that a revealed code cannot be returned, before the pay button', async
   await screen.findByText(FLIPKART_PACK_IN_STOCK.label)
   expect(screen.getByText(/cannot be (returned|refunded)/i)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /buy flipkart/i })).toBeInTheDocument()
+})
+
+it('takes the USDT figure from a refreshed catalogue when the rupee leg refuses with no USDT', async () => {
+  // The rupee-leg refusal (`purchase.service.ts`) carries `priceInr` and
+  // nothing else — it has not read a rate yet. The screen must not carry the
+  // old USDT figure forward: `assertWithinTolerance` would measure it against
+  // the new price and refuse the confirm tap too.
+  const user = userEvent.setup()
+  const moved = catalogue()
+  moved.products[0].packs = [
+    { ...FLIPKART_PACK_IN_STOCK, priceInr: '498.00', usdtAmount: '5.533333333333333333' },
+    FLIPKART_PACK_OUT_OF_STOCK,
+  ]
+  mockFetchCatalogue.mockResolvedValueOnce(catalogue()).mockResolvedValue(moved)
+  mockBuyGiftCard
+    .mockRejectedValueOnce(
+      new PriceChangedError(
+        'The price changed while you were looking at it: this card is now ₹498.00, not ₹495.00. Nothing has been charged.',
+        { newPriceInr: '498.00', newUsdt: null },
+      ),
+    )
+    .mockResolvedValueOnce(order({ priceInr: '498.00', usdtAmount: '5.533333333333333333' }))
+  mockRevealVoucher.mockResolvedValue({ code: 'FLPKRT-4321', pin: null })
+
+  mount()
+
+  await screen.findByText(FLIPKART_PACK_IN_STOCK.label)
+  await user.click(screen.getByRole('button', { name: /buy flipkart/i }))
+
+  await screen.findByText(/price changed/i)
+  expect(screen.getByText('5.533333333333333333 USDT')).toBeInTheDocument()
+  expect(screen.queryByText(`${FLIPKART_PACK_IN_STOCK.usdtAmount} USDT`)).toBeNull()
+
+  await user.click(screen.getByRole('button', { name: /confirm & pay/i }))
+
+  await screen.findByText('FLPKRT-4321')
+  expect(mockBuyGiftCard).toHaveBeenNthCalledWith(
+    2,
+    {
+      packId: FLIPKART_PACK_IN_STOCK.packId,
+      shownPriceInr: '498.00',
+      shownUsdt: '5.533333333333333333',
+    },
+    expect.any(String),
+  )
 })

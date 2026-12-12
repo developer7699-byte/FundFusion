@@ -1,5 +1,4 @@
 import { api, ApiError } from '@/lib/api'
-import { newIdempotencyKey } from '@/lib/idempotency'
 
 /** One priced pack within a product. Mirrors `Pack`
  *  (api/src/store/fulfilment.port.ts). Money is strings — the markup is
@@ -69,10 +68,13 @@ export type BuyGiftCardInput = {
 }
 
 /** The owner-only reveal. Mirrors `StoreController.reveal()` —
- *  `GET /v1/store/orders/:id/code`. */
+ *  `GET /v1/store/orders/:id/code`. `pin` is null whenever the provider
+ *  issued a code without one (`settlement.service.ts` seals `observed.pin`
+ *  exactly as it arrives), so every screen has to render the no-PIN case
+ *  rather than print "null" next to a real code. */
 export type VoucherCode = {
   code: string
-  pin: string
+  pin: string | null
 }
 
 /**
@@ -119,15 +121,21 @@ export async function fetchCatalogue(): Promise<Catalogue> {
   return api<Catalogue>('/store/catalogue')
 }
 
-/** Sends a fresh `Idempotency-Key` with every attempt — the server refuses
- *  the purchase without one by design. A 409 that names a moved price comes
+/** The `Idempotency-Key` is the caller's to own, the same way
+ *  `requestWithdrawal` takes one: the key must survive a retry of the same
+ *  intent, because a POST that timed out in flight may already have locked
+ *  the shopper's USDT, and minting a fresh key here would make the retry a
+ *  second purchase and a second debit. A 409 that names a moved price comes
  *  back as `PriceChangedError`, not a bare `ApiError`, so the screen can
  *  catch it, read the new figures and offer one more tap. */
-export async function buyGiftCard(input: BuyGiftCardInput): Promise<GiftCardOrder> {
+export async function buyGiftCard(
+  input: BuyGiftCardInput,
+  idempotencyKey: string,
+): Promise<GiftCardOrder> {
   try {
     return await api<GiftCardOrder>('/store/orders', {
       method: 'POST',
-      headers: { 'Idempotency-Key': newIdempotencyKey() },
+      headers: { 'Idempotency-Key': idempotencyKey },
       body: JSON.stringify({
         packId: input.packId,
         shownPriceInr: input.shownPriceInr,
