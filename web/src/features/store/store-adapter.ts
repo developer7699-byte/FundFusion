@@ -26,6 +26,11 @@ export type GiftCardProduct = {
   category: string
   requiresUid: boolean
   uidLabel: string | null
+  /** The player ID this customer last used for this game, for a `requiresUid`
+   *  product — offered back so they need not retype it, because retyping is
+   *  where the one unrecoverable mistake in this product happens. Null for a
+   *  voucher, and for a game they have not bought before. */
+  lastGamingUid?: string | null
   packs: GiftCardPack[]
 }
 
@@ -64,6 +69,9 @@ export type GiftCardOrder = {
   usdtAmount: string
   status: 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED' | 'MANUAL_REVIEW'
   errorCode: string | null
+  /** The account a game top-up was delivered to; null for a voucher, which
+   *  carries a code instead. */
+  gamingUid?: string | null
   createdAt: string
   updatedAt: string
 }
@@ -75,6 +83,9 @@ export type BuyGiftCardInput = {
   packId: number
   shownPriceInr: string
   shownUsdt: string
+  /** The player ID, for a game top-up. The server requires one for a
+   *  `requiresUid` pack and refuses one for any other. */
+  gamingUid?: string
 }
 
 /** The owner-only reveal. Mirrors `StoreController.reveal()` —
@@ -154,6 +165,7 @@ export async function buyGiftCard(
         packId: input.packId,
         shownPriceInr: input.shownPriceInr,
         shownUsdt: input.shownUsdt,
+        ...(input.gamingUid ? { gamingUid: input.gamingUid } : {}),
       }),
     })
   } catch (err) {

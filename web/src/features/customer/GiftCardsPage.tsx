@@ -103,6 +103,11 @@ export function GiftCardsPage() {
   const [selectedPackId, setSelectedPackId] = useState<number | null>(null)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [amountInput, setAmountInput] = useState('')
+  /** The player ID, for a game top-up. Pre-filled with the last one this
+   *  customer used for this game, because retyping it is where the one
+   *  unrecoverable mistake in this product happens. */
+  const [uidInput, setUidInput] = useState('')
+  const [uidError, setUidError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL')
   const [step, setStep] = useState<Step>('select')
@@ -225,6 +230,10 @@ export function GiftCardsPage() {
     const firstPack = product.packs.find((p) => p.inStock) ?? null
     setSelectedPackId(firstPack?.packId ?? null)
     setAmountInput('')
+    // Offered back, not remembered by the browser: the server derives it from
+    // this customer's own completed top-ups for this game.
+    setUidInput(product.lastGamingUid ?? '')
+    setUidError(null)
     setStep('select')
     setQuote(null)
     setPriceNotice(null)
@@ -237,6 +246,8 @@ export function GiftCardsPage() {
   function closeModal() {
     setIsModalOpen(false)
     setAmountInput('')
+    setUidInput('')
+    setUidError(null)
     setStep('select')
     setQuote(null)
     setPriceNotice(null)
@@ -289,6 +300,24 @@ export function GiftCardsPage() {
     const pack = selectedPack
     const shownUsdt = pack.usdtAmount as string
     setBuyError(null)
+
+    // A game top-up asks twice. The provider has no endpoint that validates a
+    // player ID — it is checked only while the order is placed — and an ID
+    // that is valid but belongs to somebody else is not an error anywhere in
+    // the chain: the currency lands in a stranger's account and nothing can
+    // pull it back. So the first tap confirms the ID rather than paying.
+    if (selectedProduct?.requiresUid) {
+      const uid = uidInput.trim()
+      if (!uid) {
+        setUidError(`Enter your ${selectedProduct.uidLabel ?? 'player ID'} first.`)
+        return
+      }
+      setUidError(null)
+      setQuote({ priceInr: pack.priceInr, usdt: shownUsdt })
+      setStep('confirm')
+      return
+    }
+
     try {
       const result = await buy.mutateAsync({
         input: {
@@ -327,6 +356,7 @@ export function GiftCardsPage() {
           packId: pack.packId,
           shownPriceInr: quote.priceInr,
           shownUsdt: quote.usdt,
+          ...(selectedProduct?.requiresUid ? { gamingUid: uidInput.trim() } : {}),
         },
         key: keyFor(pack.packId),
       })
@@ -942,6 +972,20 @@ export function GiftCardsPage() {
                     </div>
                   )}
 
+                  {selectedProduct.requiresUid && (
+                    <div className="p-4 rounded-2xl bg-rose-500/5 border border-rose-500/25 space-y-2 text-center">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                        {selectedProduct.uidLabel ?? 'Player ID'}
+                      </span>
+                      <span className="text-2xl font-black font-mono tracking-wide text-slate-900 dark:text-white block break-all">
+                        {uidInput.trim()}
+                      </span>
+                      <p className="text-[11px] leading-snug text-rose-600 dark:text-rose-400 font-bold">
+                        Check this is right. A top-up sent to the wrong ID cannot be refunded.
+                      </p>
+                    </div>
+                  )}
+
                   <div className="p-4 rounded-2xl bg-[#111827] text-white border border-slate-800 flex items-center justify-between gap-2 text-xs">
                     <div>
                       <span className="text-slate-400 block text-[10px] font-bold uppercase tracking-wider">
@@ -1091,6 +1135,31 @@ export function GiftCardsPage() {
                           ₹{grp2(selectedPack.priceInr)}
                         </span>
                       </div>
+                    </div>
+                  )}
+
+                  {selectedProduct.requiresUid && (
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="gift-card-player-id"
+                        className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block"
+                      >
+                        {selectedProduct.uidLabel ?? 'Player ID'}
+                      </label>
+                      <input
+                        id="gift-card-player-id"
+                        value={uidInput}
+                        onChange={(e) => {
+                          setUidInput(e.target.value)
+                          setUidError(null)
+                        }}
+                        inputMode="numeric"
+                        autoComplete="off"
+                        className="w-full px-3.5 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-mono font-bold text-slate-900 dark:text-white"
+                      />
+                      {uidError && (
+                        <p className="text-[11px] font-bold text-rose-500">{uidError}</p>
+                      )}
                     </div>
                   )}
 
