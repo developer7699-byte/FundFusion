@@ -257,3 +257,174 @@ export async function resolveHeldOrder(
     }),
   })
 }
+
+/* ---------------------------------------------------------------------------
+   The engine's operational half (round `rooter-selfhost-r1`, Q4).
+
+   Everything that does not touch a Rooter *account credential*: alerts, the
+   catalogue sync, the stock report, per-product enable and the margin.
+   Cookie import and the account screens are deliberately absent — that one
+   control is the highest-value credential in either system and gets its own
+   slice (Q5).
+
+   Every mutation carries a typed `reason`: our API writes the audit row from
+   it before it forwards anything, and refuses the call without one.
+   --------------------------------------------------------------------------- */
+
+/** One row of the engine's `list_alerts` (`core/runtime.py:167`), proxied
+ *  verbatim — snake_case for the same reason `EngineHealth` is. */
+export type EngineAlert = {
+  id: number
+  alert_type: string
+  severity: string
+  title: string
+  message: string
+  product_keyword: string | null
+  order_id: string | null
+  acknowledged: boolean
+  created_at: string | null
+}
+
+/**
+ * The unacknowledged alerts, newest first.
+ *
+ * The engine already orders by `id desc`, but the sort is repeated here so
+ * that "newest first" is a promise this screen keeps rather than one it
+ * inherits from another service's query. Ids are monotonic, so they order the
+ * rows even when two alerts share a `created_at` second.
+ */
+export async function fetchEngineAlerts(): Promise<EngineAlert[]> {
+  const body = await api<{ alerts: EngineAlert[] }>('/admin/store/alerts')
+  return [...(body.alerts ?? [])].sort((a, b) => b.id - a.id)
+}
+
+export async function ackEngineAlert(
+  alertId: number,
+  reason: string,
+): Promise<unknown> {
+  return api<unknown>(`/admin/store/alerts/${alertId}/ack`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  })
+}
+
+/** One product in the engine's grouped stock report (`catalog_sync.py:621`). */
+export type EngineStockEntry = {
+  name: string
+  keyword: string
+  category: string
+  is_active: boolean
+  ui_drift_count: number
+  /** Set when the engine paused this product itself, after repeated UI drift.
+   *  Re-enabling the product is what clears it. */
+  auto_paused_reason: string | null
+  in_stock_count: number
+  oos_count: number
+  /** The denominations that are gone, named: "out of stock" on a product with
+   *  four packs and one missing would be wrong. */
+  oos_packs: string[]
+  allow_custom: boolean
+  stock_status: string
+}
+
+export type EngineStockReport = {
+  in_stock: EngineStockEntry[]
+  partial: EngineStockEntry[]
+  out_of_stock: EngineStockEntry[]
+  paused_products: EngineStockEntry[]
+  status_by_keyword: Record<string, string>
+}
+
+/**
+ * The stock report, with every group guaranteed to be an array.
+ *
+ * Normalised here rather than guarded at each use: the engine is a separate
+ * service on its own release cadence, and a group it renames or omits should
+ * degrade to an empty group on the screen, not blank the admin panel with a
+ * read of `undefined`.
+ */
+export async function fetchEngineStock(): Promise<EngineStockReport> {
+  const body = await api<Partial<EngineStockReport>>('/admin/store/stock')
+  return {
+    in_stock: body.in_stock ?? [],
+    partial: body.partial ?? [],
+    out_of_stock: body.out_of_stock ?? [],
+    paused_products: body.paused_products ?? [],
+    status_by_keyword: body.status_by_keyword ?? {},
+  }
+}
+
+/**
+ * Re-reads the provider's live prices and stock.
+ *
+ * With a keyword, one product — a few seconds. Without, the whole catalogue,
+ * which drives the engine's Chromium across every product page for minutes;
+ * the screen confirms before asking for that one.
+ *
+ * **The answer is not progress.** A full sync returns its counters only once
+ * the run has already finished, and `ALREADY_RUNNING` if one was in flight.
+ * Freshness is read from the health tile's `last_sync_at`, which is why this
+ * returns `unknown` and the screen renders none of it.
+ *
+ * `keyword` is first and explicitly `undefined`-able rather than optional, so
+ * that a caller who means "everything" has to say so.
+ */
+export async function syncCatalogue(
+  keyword: string | undefined,
+  reason: string,
+): Promise<unknown> {
+  return api<unknown>('/admin/store/sync', {
+    method: 'POST',
+    body: JSON.stringify(keyword ? { keyword, reason } : { reason }),
+  })
+}
+
+/** Enabling a product is also what clears an auto-pause from UI drift. */
+export async function setProductActive(
+  keyword: string,
+  isActive: boolean,
+  reason: string,
+): Promise<unknown> {
+  return api<unknown>(`/admin/store/products/${encodeURIComponent(keyword)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ isActive, reason }),
+  })
+}
+
+/** The engine owns the gift card margin, global and per product (Q2). Our own
+ *  `giftcard.markupBps` is zero so the two cannot compound. */
+export type EngineMargin = { global_margin_percent: number }
+
+export async function fetchMargin(): Promise<EngineMargin> {
+  return api<EngineMargin>('/admin/store/margin')
+}
+
+/** The engine's own bound (`SetMarginRequest`: `ge=0.0, le=50.0`). Checked on
+ *  the screen so a mistyped figure costs no round trip and the message names
+ *  the bound instead of relaying another service's wording. */
+export const MARGIN_MIN = 0
+export const MARGIN_MAX = 50
+
+export type SetMarginInput = {
+  marginPercent: number
+  /** Absent sets the global margin; present sets that product's override. */
+  productKeyword?: string
+}
+
+export async function setMargin(
+  input: SetMarginInput,
+  reason: string,
+): Promise<unknown> {
+  return api<unknown>('/admin/store/margin', {
+    method: 'POST',
+    body: JSON.stringify(
+      input.productKeyword
+        ? {
+            marginPercent: input.marginPercent,
+            productKeyword: input.productKeyword,
+            reason,
+          }
+        : { marginPercent: input.marginPercent, reason },
+    ),
+  })
+}

@@ -120,7 +120,9 @@ it('warns that a pause holds customer money before confirming', async () => {
   await waitFor(() => expect(screen.getByText(/DRY_RUN/)).toBeInTheDocument())
 
   await userEvent.type(
-    screen.getByLabelText(/reason/i),
+    // The exact label: the engine tab also carries a reason for a catalogue
+    // change and one for a margin change, and this is the pause's own.
+    screen.getByLabelText('Reason'),
     'provider price feed is wrong',
   )
   await userEvent.click(screen.getByRole('button', { name: /^pause/i }))

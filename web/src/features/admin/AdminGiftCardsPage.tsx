@@ -22,6 +22,10 @@ import {
   Sparkles,
   Server,
   Lock,
+  BellRing,
+  RefreshCw,
+  Percent,
+  PackageSearch,
 } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -33,12 +37,22 @@ import { ToastNotification } from '@/components/ui/ToastNotification'
 import { DemoBadge } from '@/components/ui/DemoBadge'
 import { cn } from '@/lib/utils'
 import {
+  ackEngineAlert,
   engineErrorText,
+  fetchEngineAlerts,
   fetchEngineHealth,
+  fetchEngineStock,
   fetchHeldStoreOrders,
+  fetchMargin,
+  MARGIN_MAX,
+  MARGIN_MIN,
   pauseEngine,
   resolveHeldOrder,
   resumeEngine,
+  setMargin,
+  setProductActive,
+  syncCatalogue,
+  type EngineStockEntry,
 } from './admin-adapter'
 import { AdminLoadError } from './AdminLoadError'
 import { dp2, grp2 } from '../customer/wallet-adapter'
@@ -157,6 +171,139 @@ export function AdminGiftCards() {
     onError: (err: unknown) => setPauseError(engineErrorText(err)),
   })
 
+  /* ---------------------------------------------------------------------
+     The engine's operational half (round `rooter-selfhost-r1`, Q4): its
+     alerts, its catalogue and its margin. Account credentials are not here
+     on purpose — cookie import gets its own slice (Q5).
+     --------------------------------------------------------------------- */
+  const alertsQuery = useQuery({
+    queryKey: ['admin', 'store', 'engine', 'alerts'],
+    queryFn: fetchEngineAlerts,
+  })
+  const alerts = alertsQuery.data ?? []
+
+  const stockQuery = useQuery({
+    queryKey: ['admin', 'store', 'engine', 'stock'],
+    queryFn: fetchEngineStock,
+  })
+  const stock = stockQuery.data
+
+  const marginQuery = useQuery({
+    queryKey: ['admin', 'store', 'engine', 'margin'],
+    queryFn: fetchMargin,
+  })
+
+  /** Typed before acknowledging an alert; goes on the audit row. */
+  const [ackReason, setAckReason] = useState('')
+  const [alertError, setAlertError] = useState<string | null>(null)
+
+  const ackMutation = useMutation({
+    mutationFn: (alertId: number) => ackEngineAlert(alertId, ackReason.trim()),
+    onSuccess: async () => {
+      setAckReason('')
+      showToast('Alert acknowledged.')
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'store', 'engine'] })
+    },
+    onError: (err: unknown) => setAlertError(engineErrorText(err)),
+  })
+
+  /** One reason serves every catalogue change on this panel — a sync, or a
+   *  product being enabled or disabled. */
+  const [catalogueReason, setCatalogueReason] = useState('')
+  const [catalogueError, setCatalogueError] = useState<string | null>(null)
+  const [pendingFullSync, setPendingFullSync] = useState(false)
+
+  const syncMutation = useMutation({
+    /** `undefined` is the whole catalogue. */
+    mutationFn: (keyword: string | undefined) =>
+      syncCatalogue(keyword, catalogueReason.trim()),
+    onSuccess: async () => {
+      setCatalogueReason('')
+      setPendingFullSync(false)
+      // Deliberately says nothing about what the sync found: the response is
+      // a report of a run that has already finished, and freshness is the
+      // health tile's answer. Re-reading the engine is what updates it.
+      showToast('Sync requested. Catalogue freshness is shown above.')
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'store', 'engine'] })
+    },
+    onError: (err: unknown) => {
+      setPendingFullSync(false)
+      setCatalogueError(engineErrorText(err))
+    },
+  })
+
+  const productMutation = useMutation({
+    mutationFn: (vars: { keyword: string; isActive: boolean }) =>
+      setProductActive(vars.keyword, vars.isActive, catalogueReason.trim()),
+    onSuccess: async () => {
+      setCatalogueReason('')
+      showToast('Product updated. Any auto-pause on it is cleared.')
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'store', 'engine'] })
+    },
+    onError: (err: unknown) => setCatalogueError(engineErrorText(err)),
+  })
+
+  /** The margin is the engine's, global and per product (Q2). Held as text so
+   *  a half-typed figure is not coerced to 0 while the admin is typing, and
+   *  `null` until the admin touches it so the field can show what the engine
+   *  holds. An empty string is a *cleared* field, which is why it is not the
+   *  initial value: falling back to the fetched figure whenever the box is
+   *  empty would make clearing it impossible, and the next character typed
+   *  would land after a number the admin thought they had deleted. */
+  const [globalMargin, setGlobalMargin] = useState<string | null>(null)
+  const [productMargins, setProductMargins] = useState<Record<string, string>>({})
+  const [marginReason, setMarginReason] = useState('')
+  const [marginError, setMarginError] = useState<string | null>(null)
+
+  const marginMutation = useMutation({
+    mutationFn: (vars: { marginPercent: number; productKeyword?: string }) =>
+      setMargin(vars, marginReason.trim()),
+    onSuccess: async () => {
+      showToast('Margin saved on the engine.')
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'store', 'engine'] })
+    },
+    onError: (err: unknown) => setMarginError(engineErrorText(err)),
+  })
+
+  /**
+   * Shared by the global field and every per-product override.
+   *
+   * The bound is the engine's own (0 to 50), checked here so a mistyped
+   * figure costs no round trip and the message names the bound rather than
+   * relaying another service's wording.
+   */
+  function submitMargin(raw: string, productKeyword?: string): void {
+    setMarginError(null)
+    if (!marginReason.trim()) {
+      setMarginError('A margin change needs a reason — it goes on the audit trail.')
+      return
+    }
+    const value = Number(raw)
+    if (!raw.trim() || Number.isNaN(value)) {
+      setMarginError('Type a margin percentage.')
+      return
+    }
+    if (value < MARGIN_MIN || value > MARGIN_MAX) {
+      setMarginError(
+        `A margin must be between ${MARGIN_MIN} and ${MARGIN_MAX} percent — that is the engine's own bound.`,
+      )
+      return
+    }
+    marginMutation.mutate({ marginPercent: value, productKeyword })
+  }
+
+  /** Every catalogue mutation needs the reason first, for the same reason. */
+  function withCatalogueReason(run: () => void): void {
+    setCatalogueError(null)
+    if (!catalogueReason.trim()) {
+      setCatalogueError(
+        'A catalogue change needs a reason — it goes on the audit trail.',
+      )
+      return
+    }
+    run()
+  }
+
   const [activeTab, setActiveTab] = useState<'INVENTORY' | 'ROUTER' | 'FORWARDED' | 'SIMULATOR' | 'LOGS' | 'HELD'>('INVENTORY')
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedBrandFilter, setSelectedBrandFilter] = useState('ALL')
@@ -270,14 +417,15 @@ export function AdminGiftCards() {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight text-nx-text">
-              Gift Cards & 3-Tier Smart Router
+              Gift Cards & Two-Tier Fulfilment
             </h1>
             <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-400 border border-emerald-500/20">
               Auto-Routing Active
             </span>
           </div>
           <p className="mt-1 text-sm text-nx-muted">
-            Tier 1: In-House Vault ➔ Tier 2: Pine Labs/Qwikcilver API Router ➔ Tier 3: Merchant Manual Procurement Desk.
+            Tier 1: the in-house vault, then Tier 2: the fulfilment engine. If neither
+            has the card, it cannot be bought.
           </p>
         </div>
 
@@ -292,16 +440,19 @@ export function AdminGiftCards() {
         </div>
       </div>
 
-      {/* 3-Tier Architecture Flow Banner */}
+      {/* Two-tier fulfilment flow banner */}
       <div className="rounded-2xl border border-nx-border bg-nx-surface p-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex-1 space-y-1">
             <div className="flex items-center gap-2">
               <Layers className="h-4 w-4 text-emerald-400" />
-              <h3 className="font-semibold text-nx-text text-sm">3-Tier Automated Fallback Pipeline</h3>
+              <h3 className="font-semibold text-nx-text text-sm">Two-Tier Fulfilment Pipeline</h3>
             </div>
             <p className="text-xs text-nx-muted leading-relaxed">
-              When an order arrives, FundFusion checks local vault stock first. If unavailable, Pine Labs API issues it instantly. If API is out-of-stock, it auto-forwards to verified OTC Merchant Desks for manual retail procurement.
+              When an order arrives the in-house vault is checked first. If the card is
+              not held, the fulfilment engine buys it from the provider. If neither has
+              it, the order cannot be filled &mdash; there is no third tier, and the
+              merchant desk below is a demo of one.
             </p>
           </div>
 
@@ -314,7 +465,7 @@ export function AdminGiftCards() {
             <ArrowRight className="h-3.5 w-3.5 text-nx-muted shrink-0" />
             <div className="flex items-center gap-1.5 rounded-xl bg-nx-base px-3 py-2 border border-nx-border">
               <span className={cn('w-2 h-2 rounded-full', giftCardApiRouter.isApiStockAvailable ? 'bg-sky-400' : 'bg-rose-400')} />
-              <span className="text-nx-text font-bold">2. API Router</span>
+              <span className="text-nx-text font-bold">2. Fulfilment Engine</span>
               <span className={giftCardApiRouter.isApiStockAvailable ? 'text-sky-400' : 'text-rose-400'}>
                 ({giftCardApiRouter.isApiStockAvailable ? 'Stock OK' : 'Out of Stock'})
               </span>
@@ -322,7 +473,7 @@ export function AdminGiftCards() {
             <ArrowRight className="h-3.5 w-3.5 text-nx-muted shrink-0" />
             <div className="flex items-center gap-1.5 rounded-xl bg-nx-base px-3 py-2 border border-nx-border">
               <span className="w-2 h-2 rounded-full bg-amber-400" />
-              <span className="text-nx-text font-bold">3. Merchant Desk</span>
+              <span className="text-nx-text font-bold">Demo: Merchant Desk</span>
               <span className="text-amber-400">({forwardedOrders.length} pending)</span>
             </div>
           </div>
@@ -381,10 +532,10 @@ export function AdminGiftCards() {
       <div className="flex border-b border-nx-border gap-2 overflow-x-auto no-scrollbar">
         {[
           { key: 'INVENTORY', label: 'In-House Vault (Tier 1)', count: availableInventoryCount, isMock: true },
-          { key: 'ROUTER', label: 'Fulfilment Engine', count: engine?.unacknowledged_alerts, isMock: false },
-          { key: 'FORWARDED', label: 'Merchant Forwarded (Tier 3)', count: forwardedOrders.length, isMock: true },
-          { key: 'SIMULATOR', label: '🧪 3-Tier Dispatch Simulator', isMock: true },
-          { key: 'LOGS', label: 'Order Route Trace Logs', isMock: true },
+          { key: 'ROUTER', label: 'Fulfilment Engine', isMock: false },
+          { key: 'FORWARDED', label: 'Merchant Forwarded (demo)', count: forwardedOrders.length, isMock: true },
+          { key: 'SIMULATOR', label: '🧪 Dispatch Simulator', isMock: true },
+          { key: 'LOGS', label: 'Engine Alerts', count: engine?.unacknowledged_alerts, isMock: false },
           { key: 'HELD', label: 'Held for Manual Review', count: heldOrders.length, isMock: false },
         ].map((tab) => (
           <button
@@ -742,6 +893,321 @@ export function AdminGiftCards() {
                   </button>
                 )}
               </div>
+
+              {/* ---------------------------------------------------------
+                  The catalogue: a sync, the stock report, and per-product
+                  enable. One reason covers every change here.
+                  --------------------------------------------------------- */}
+              <div className="rounded-2xl border border-nx-border bg-nx-surface p-6 space-y-4">
+                <div className="flex items-start gap-2">
+                  <PackageSearch className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <div>
+                    <h2 className="text-base font-semibold text-nx-text">Catalogue</h2>
+                    <p className="text-xs text-nx-muted mt-0.5">
+                      A sync re-reads the provider&rsquo;s live prices and stock.
+                      Progress is not in the answer &mdash; it is the catalogue
+                      tile above, which moves when the run finishes.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="catalogue-reason"
+                    className="text-xs font-semibold text-nx-muted uppercase tracking-wider"
+                  >
+                    Reason for this catalogue change
+                  </label>
+                  <input
+                    id="catalogue-reason"
+                    type="text"
+                    value={catalogueReason}
+                    onChange={(e) => {
+                      setCatalogueReason(e.target.value)
+                      setCatalogueError(null)
+                    }}
+                    placeholder="Why the catalogue is being re-read or a product changed"
+                    className="w-full rounded-xl border border-nx-border bg-nx-base px-3.5 py-2 text-sm text-nx-text focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+
+                {catalogueError && (
+                  <p className="text-xs font-semibold text-rose-400">{catalogueError}</p>
+                )}
+
+                {pendingFullSync ? (
+                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 space-y-3">
+                    <div className="flex items-start gap-3">
+                      <Clock className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
+                      <p className="text-xs text-amber-200">
+                        A full sync drives the engine&rsquo;s browser across every
+                        product page and takes <strong>minutes</strong>, during
+                        which one product cannot be synced on its own. Nothing is
+                        bought and no order is affected.
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={syncMutation.isPending}
+                        onClick={() => syncMutation.mutate(undefined)}
+                        className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-60"
+                      >
+                        {syncMutation.isPending ? 'Syncing…' : 'Confirm full sync'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPendingFullSync(false)}
+                        className="rounded-xl border border-nx-border bg-nx-base px-4 py-2 text-xs font-bold text-nx-muted"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => withCatalogueReason(() => setPendingFullSync(true))}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-nx-border bg-nx-base px-4 py-2 text-xs font-bold text-nx-text"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Sync every product
+                  </button>
+                )}
+
+                {/* The stock report, grouped. A product appears under exactly
+                    one group, and the packs that are gone are named. */}
+                {stockQuery.isError ? (
+                  <p className="text-xs text-nx-muted">
+                    The stock report could not be read from the engine.
+                  </p>
+                ) : !stock ? (
+                  <p className="text-xs text-nx-muted">Reading the stock report&hellip;</p>
+                ) : (
+                  <div className="space-y-4 pt-1">
+                    {(
+                      [
+                        { key: 'in', title: 'In stock', rows: stock.in_stock, tone: 'text-emerald-400' },
+                        { key: 'partial', title: 'Some packs missing', rows: stock.partial, tone: 'text-amber-400' },
+                        { key: 'out', title: 'Out of stock', rows: stock.out_of_stock, tone: 'text-rose-400' },
+                        { key: 'paused', title: 'Paused by the engine', rows: stock.paused_products, tone: 'text-rose-400' },
+                      ] as { key: string; title: string; rows: EngineStockEntry[]; tone: string }[]
+                    ).map((group) => (
+                      <div key={group.key} className="rounded-xl border border-nx-border bg-nx-base p-4">
+                        <h3 className={cn('text-xs font-bold uppercase tracking-wider', group.tone)}>
+                          {group.title} ({group.rows.length})
+                        </h3>
+                        {group.rows.length === 0 ? (
+                          <p className="text-xs text-nx-muted mt-2">Nothing here.</p>
+                        ) : (
+                          <div className="mt-2 divide-y divide-nx-border">
+                            {group.rows.map((row) => (
+                              <div
+                                key={row.keyword}
+                                className="py-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+                              >
+                                <div className="min-w-0">
+                                  <p className="text-sm font-semibold text-nx-text">{row.name}</p>
+                                  <p className="text-xs text-nx-muted font-mono">{row.keyword}</p>
+                                  <p className="text-xs text-nx-muted mt-0.5">
+                                    {row.in_stock_count} of{' '}
+                                    {row.in_stock_count + row.oos_count} packs in stock
+                                    {row.oos_packs.length > 0 && (
+                                      <> &mdash; gone: {row.oos_packs.join(', ')}</>
+                                    )}
+                                  </p>
+                                  {row.auto_paused_reason && (
+                                    <p className="text-xs text-rose-300 mt-0.5">
+                                      {row.auto_paused_reason}
+                                    </p>
+                                  )}
+                                </div>
+
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <button
+                                    type="button"
+                                    disabled={syncMutation.isPending}
+                                    onClick={() =>
+                                      withCatalogueReason(() => syncMutation.mutate(row.keyword))
+                                    }
+                                    className="rounded-xl border border-nx-border bg-nx-surface px-3 py-1.5 text-xs font-bold text-nx-text disabled:opacity-60"
+                                  >
+                                    Sync this product
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={productMutation.isPending}
+                                    onClick={() =>
+                                      withCatalogueReason(() =>
+                                        productMutation.mutate({
+                                          keyword: row.keyword,
+                                          isActive: !row.is_active,
+                                        }),
+                                      )
+                                    }
+                                    className={cn(
+                                      'rounded-xl px-3 py-1.5 text-xs font-bold text-white disabled:opacity-60',
+                                      row.is_active ? 'bg-rose-600' : 'bg-emerald-600',
+                                    )}
+                                  >
+                                    {row.is_active ? 'Disable' : 'Enable'} {row.keyword}
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        {group.key === 'paused' && (
+                          <p className="text-xs text-nx-muted mt-2">
+                            The engine pauses a product itself after repeated UI
+                            drift. Enabling it again is what clears that
+                            auto-pause &mdash; there is no separate control.
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* ---------------------------------------------------------
+                  The margin. The engine owns it, global and per product
+                  (round `rooter-selfhost-r1`, Q2); our own
+                  `giftcard.markupBps` is zero so the two cannot compound.
+                  --------------------------------------------------------- */}
+              <div className="rounded-2xl border border-nx-border bg-nx-surface p-6 space-y-4">
+                <div className="flex items-start gap-2">
+                  <Percent className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <div>
+                    <h2 className="text-base font-semibold text-nx-text">Margin</h2>
+                    <p className="text-xs text-nx-muted mt-0.5">
+                      The engine adds this to the provider&rsquo;s cost to get the
+                      price a customer pays. It is the only gift card margin
+                      there is &mdash; nothing on our side adds a second one.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="margin-reason"
+                    className="text-xs font-semibold text-nx-muted uppercase tracking-wider"
+                  >
+                    Reason for this margin change
+                  </label>
+                  <input
+                    id="margin-reason"
+                    type="text"
+                    value={marginReason}
+                    onChange={(e) => {
+                      setMarginReason(e.target.value)
+                      setMarginError(null)
+                    }}
+                    placeholder="Why the margin is changing"
+                    className="w-full rounded-xl border border-nx-border bg-nx-base px-3.5 py-2 text-sm text-nx-text focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+
+                {marginError && (
+                  <p className="text-xs font-semibold text-rose-400">{marginError}</p>
+                )}
+
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                  <div className="space-y-1.5 flex-1">
+                    <label
+                      htmlFor="margin-global"
+                      className="text-xs font-semibold text-nx-muted uppercase tracking-wider"
+                    >
+                      Global margin (%)
+                    </label>
+                    <input
+                      id="margin-global"
+                      type="number"
+                      step="0.01"
+                      min={MARGIN_MIN}
+                      max={MARGIN_MAX}
+                      value={
+                        globalMargin ??
+                        (marginQuery.data
+                          ? String(marginQuery.data.global_margin_percent)
+                          : '')
+                      }
+                      onChange={(e) => {
+                        setGlobalMargin(e.target.value)
+                        setMarginError(null)
+                      }}
+                      className="w-full rounded-xl border border-nx-border bg-nx-base px-3.5 py-2 text-sm text-nx-text focus:border-emerald-500 focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={marginMutation.isPending}
+                    onClick={() =>
+                      submitMargin(
+                        globalMargin ??
+                          String(marginQuery.data?.global_margin_percent ?? ''),
+                      )
+                    }
+                    className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-60"
+                  >
+                    Save global margin
+                  </button>
+                </div>
+
+                {/* Per-product overrides: the control the engine has that our
+                    settings table does not. */}
+                {stock && (
+                  <div className="space-y-2 pt-1">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-nx-muted">
+                      Per-product override
+                    </h3>
+                    {[
+                      ...stock.in_stock,
+                      ...stock.partial,
+                      ...stock.out_of_stock,
+                      ...stock.paused_products,
+                    ].map((row) => (
+                      <div key={row.keyword} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                        <div className="space-y-1.5 flex-1">
+                          <label
+                            htmlFor={`margin-${row.keyword}`}
+                            className="text-xs font-semibold text-nx-muted"
+                          >
+                            Override for {row.keyword} (%)
+                          </label>
+                          <input
+                            id={`margin-${row.keyword}`}
+                            type="number"
+                            step="0.01"
+                            min={MARGIN_MIN}
+                            max={MARGIN_MAX}
+                            value={productMargins[row.keyword] ?? ''}
+                            placeholder="Uses the global margin"
+                            onChange={(e) => {
+                              setProductMargins((prev) => ({
+                                ...prev,
+                                [row.keyword]: e.target.value,
+                              }))
+                              setMarginError(null)
+                            }}
+                            className="w-full rounded-xl border border-nx-border bg-nx-base px-3.5 py-2 text-sm text-nx-text focus:border-emerald-500 focus:outline-none"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          disabled={marginMutation.isPending}
+                          onClick={() =>
+                            submitMargin(productMargins[row.keyword] ?? '', row.keyword)
+                          }
+                          className="rounded-xl border border-nx-border bg-nx-base px-4 py-2 text-xs font-bold text-nx-text disabled:opacity-60"
+                        >
+                          Save {row.keyword} override
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </>
           )}
         </div>
@@ -818,7 +1284,7 @@ export function AdminGiftCards() {
           <div>
             <div className="flex items-center gap-2">
               <Sparkles className="h-5 w-5 text-emerald-400" />
-              <h2 className="text-base font-semibold text-nx-text">Interactive 3-Tier Order Dispatch Simulator</h2>
+              <h2 className="text-base font-semibold text-nx-text">Interactive Dispatch Simulator</h2>
             </div>
             <p className="text-xs text-nx-muted mt-0.5">
               Simulate an incoming gift card order and observe live routing decisions through In-House Vault, API Router, and Merchant Desk.
@@ -897,62 +1363,122 @@ export function AdminGiftCards() {
       )}
 
       {/* =========================================================================
-          TAB 5: ORDER ROUTE TRACE LOGS
+          TAB 5: ENGINE ALERTS — the engine's own unacknowledged alerts. This
+          replaced a mock "route trace log" whose rows were invented tiers.
           ========================================================================= */}
       {activeTab === 'LOGS' && (
-        <div className="rounded-2xl border border-nx-border bg-nx-surface overflow-hidden">
-          <div className="border-b border-nx-border px-6 py-4 flex items-center justify-between">
-            <h2 className="text-base font-semibold text-nx-text">Voucher Routing Lifecycle History</h2>
-            <span className="text-xs text-nx-muted">{giftCardRouteLogs.length} orders logged</span>
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-nx-border bg-nx-surface p-6 space-y-4">
+            <div className="flex items-start gap-2">
+              <BellRing className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
+              <div>
+                <h2 className="text-base font-semibold text-nx-text">Engine alerts</h2>
+                <p className="text-xs text-nx-muted mt-0.5">
+                  What the engine wants a human to know: a failed sync, an
+                  account whose session expired, a product it paused itself.
+                  Newest first. Acknowledging one records who saw it &mdash; it
+                  does not fix what caused it.
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="alert-ack-reason"
+                className="text-xs font-semibold text-nx-muted uppercase tracking-wider"
+              >
+                Reason for acknowledging
+              </label>
+              <input
+                id="alert-ack-reason"
+                type="text"
+                value={ackReason}
+                onChange={(e) => {
+                  setAckReason(e.target.value)
+                  setAlertError(null)
+                }}
+                placeholder="What was done about it"
+                className="w-full rounded-xl border border-nx-border bg-nx-base px-3.5 py-2 text-sm text-nx-text focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+
+            {alertError && (
+              <p className="text-xs font-semibold text-rose-400">{alertError}</p>
+            )}
           </div>
 
-          <div className="divide-y divide-nx-border">
-            {giftCardRouteLogs.map((log) => (
-              <div key={log.id} className="p-5 space-y-3 hover:bg-nx-border/20 transition-colors">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-emerald-400 text-xs">{log.id}</span>
-                    <span className="font-bold text-nx-text text-sm">{log.brand}</span>
-                    <span className="font-mono text-xs text-nx-muted">₹{log.denominationInr} (${log.usdtAmount} USDT)</span>
-                    <span className={cn(
-                      'rounded-full px-2 py-0.5 text-[10px] font-bold border',
-                      log.fulfillmentTier === 'TIER_1_LOCAL_INVENTORY' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' :
-                      log.fulfillmentTier === 'TIER_2_ROUTER_API' ? 'bg-sky-500/10 text-sky-400 border-sky-500/20' :
-                      'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                    )}>
-                      {log.fulfillmentTier}
-                    </span>
-                  </div>
-                  <span className="text-xs text-nx-muted">{log.orderedAt} by {log.buyerName}</span>
-                </div>
-
-                {/* Stepper Trace */}
-                <div className="space-y-1.5 pl-2 border-l-2 border-nx-border text-xs">
-                  {log.routeTrace.map((step, idx) => (
-                    <div key={idx} className="flex items-start gap-2">
-                      <span className={cn(
-                        'font-mono font-bold text-[10px] px-1.5 py-0.2 rounded mt-0.5',
-                        step.status === 'HIT' || step.status === 'FULFILLED' ? 'bg-emerald-500/20 text-emerald-400' :
-                        step.status === 'MISS' ? 'bg-rose-500/20 text-rose-400' :
-                        'bg-amber-500/20 text-amber-400'
-                      )}>
-                        {step.status}
-                      </span>
-                      <span className="text-nx-muted leading-relaxed">
-                        <strong className="text-nx-text">{step.stage}:</strong> {step.note}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                {log.voucherCode && (
-                  <div className="p-2.5 rounded-xl bg-nx-base font-mono text-xs flex items-center justify-between">
-                    <span>Delivered Code: <strong className="text-emerald-400">{log.voucherCode}</strong></span>
-                    {log.voucherPin && <span>PIN: <strong>{log.voucherPin}</strong></span>}
-                  </div>
-                )}
+          <div className="rounded-2xl border border-nx-border bg-nx-surface overflow-hidden">
+            {alertsQuery.isError ? (
+              <div className="p-12 text-center text-nx-muted">
+                <AlertTriangle className="mx-auto h-8 w-8 text-rose-400 mb-2 opacity-80" />
+                <p className="text-sm font-semibold text-nx-text">
+                  The engine&rsquo;s alerts could not be read
+                </p>
+                <p className="text-xs text-nx-muted mt-0.5">
+                  An unreachable engine is itself the incident. See
+                  docs/RUNBOOK.md &sect;3.
+                </p>
               </div>
-            ))}
+            ) : alerts.length === 0 ? (
+              <div className="p-12 text-center text-nx-muted">
+                <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-400 mb-2 opacity-80" />
+                <p className="text-sm font-semibold text-nx-text">Nothing unacknowledged</p>
+                <p className="text-xs text-nx-muted mt-0.5">
+                  The engine has raised no alert that still needs a human.
+                </p>
+              </div>
+            ) : (
+              <ul className="divide-y divide-nx-border">
+                {alerts.map((row) => (
+                  <li
+                    key={row.id}
+                    className="p-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span
+                          className={cn(
+                            'rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider border',
+                            row.severity === 'CRITICAL'
+                              ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                              : 'bg-amber-500/10 text-amber-400 border-amber-500/20',
+                          )}
+                        >
+                          {row.severity}
+                        </span>
+                        <p className="text-sm font-semibold text-nx-text">{row.title}</p>
+                      </div>
+                      <p className="text-xs text-nx-muted mt-1 break-words">{row.message}</p>
+                      <p className="text-xs text-nx-muted mt-1 font-mono">
+                        {row.alert_type}
+                        {row.product_keyword && <> &middot; {row.product_keyword}</>}
+                        {row.created_at && (
+                          <> &middot; {new Date(row.created_at).toLocaleString('en-IN')}</>
+                        )}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={ackMutation.isPending}
+                      onClick={() => {
+                        setAlertError(null)
+                        if (!ackReason.trim()) {
+                          setAlertError(
+                            'Acknowledging an alert needs a reason — it goes on the audit trail.',
+                          )
+                          return
+                        }
+                        ackMutation.mutate(row.id)
+                      }}
+                      className="rounded-xl border border-nx-border bg-nx-base px-4 py-2 text-xs font-bold text-nx-text shrink-0 disabled:opacity-60"
+                    >
+                      Acknowledge
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
       )}
