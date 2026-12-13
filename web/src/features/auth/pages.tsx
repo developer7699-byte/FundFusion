@@ -248,9 +248,7 @@ export function LoginPage() {
   // Redirect immediately if already authenticated
   useEffect(() => {
     if (user) {
-      if (user.roles.includes('ADMIN')) navigate('/admin/dashboard', { replace: true })
-      else if (user.roles.includes('MERCHANT')) navigate('/merchant/dashboard', { replace: true })
-      else navigate('/customer/dashboard', { replace: true })
+      navigate(homeFor(user), { replace: true })
     }
   }, [user, navigate])
 

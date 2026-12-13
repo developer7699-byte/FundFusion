@@ -4,6 +4,7 @@ import {
   HttpStatus,
   Inject,
   Injectable,
+  Logger,
   Optional,
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
@@ -58,6 +59,8 @@ export function assertOtpConfig(
  */
 @Injectable()
 export class EmailOtpService {
+  private readonly log = new Logger(EmailOtpService.name);
+
   constructor(
     @Inject(DRIZZLE) private readonly db: Db,
     @Optional()
@@ -91,11 +94,24 @@ export class EmailOtpService {
       expiresAt: new Date(Date.now() + TTL_MINUTES * 60_000),
     });
 
-    await this.mail.send(
-      email,
-      'Your sign-in code',
-      `${code} — it expires in ${TTL_MINUTES} minutes. If you did not ask for this, ignore it.`,
-    );
+    try {
+      await this.mail.send(
+        email,
+        'Your sign-in code',
+        `${code} — it expires in ${TTL_MINUTES} minutes. If you did not ask for this, ignore it.`,
+      );
+    } catch (err) {
+      // In non-production dev/demo setups using OTP_STATIC_DEV (blocked in
+      // production by assertOtpConfig), do not fail login with HTTP 500 when
+      // a sandbox email provider rejects `.test` demo addresses.
+      if (process.env.OTP_STATIC_DEV?.trim()) {
+        this.log.warn(
+          `OTP email delivery failed for ${email} while OTP_STATIC_DEV is active; continuing dev login (${err instanceof Error ? err.message : String(err)}).`,
+        );
+      } else {
+        throw err;
+      }
+    }
 
     return { sent: true as const };
   }
