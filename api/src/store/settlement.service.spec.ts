@@ -86,6 +86,16 @@ class StubProvider implements FulfilmentProvider {
   /** Every create request this stub was handed, in order. */
   readonly createRequests: CreateOrderRequest[] = [];
 
+  /**
+   * What `createOrder` answers, when it must differ from what `readOrder`
+   * answers for the same order. That is not a contrivance: the engine strips
+   * secrets from every create response including the idempotency replay
+   * (`include_secrets=False`), while the read route passes
+   * `include_secrets=True`. So a replayed create of an already-finished order
+   * really does answer COMPLETED with no code while the read carries one.
+   */
+  createReturns: ProviderOrder | null = null;
+
   catalogue(): Promise<Catalogue> {
     return Promise.resolve({
       products: [
@@ -127,6 +137,12 @@ class StubProvider implements FulfilmentProvider {
       const rejection = this.refuseNextCreate;
       this.refuseNextCreate = null;
       return Promise.reject(rejection);
+    }
+
+    if (this.createReturns) {
+      const override = this.createReturns;
+      this.createReturns = null;
+      return Promise.resolve(override);
     }
 
     const providerOrderId = providerOrderIdFor(req.idempotencyKey);
@@ -652,6 +668,45 @@ describe('submission', () => {
       LOCKED: USDT_AMOUNT,
       AVAILABLE: '91.773154362416107383',
     });
+  });
+
+  /**
+   * The C1a window: our row has no `provider_order_id` because the create
+   * response was lost (a timeout, a reset, a crash between the engine's
+   * commit and our UPDATE) — the very window the `idempotency` column exists
+   * to make recoverable. The retried create is an idempotency replay, and the
+   * engine answers that with the finished order minus its secrets.
+   *
+   * The create envelope must therefore not be trusted as the settling
+   * observation when it is already terminal: the order is read back instead,
+   * and the read carries the code.
+   */
+  it('reads the order back rather than settling from a terminal create reply', async () => {
+    const orderId = await buyOrder();
+    const providerOrderId = providerOrderIdFor(BUY_KEY);
+    // What the read route answers: finished, with the card.
+    provider.respond(providerOrderId, {
+      state: 'COMPLETED',
+      code: 'FLIP-REAL-9001',
+      pin: null,
+      errorCode: null,
+    });
+    // What the replayed create answers: finished, secrets stripped.
+    provider.createReturns = {
+      providerOrderId,
+      state: 'COMPLETED',
+      code: null,
+      pin: null,
+      errorCode: null,
+    };
+
+    const result = await settlement.advance(orderId);
+
+    // Settled properly on this same pass, from the read — not sealed as null,
+    // and not left for a later sweep.
+    expect(result.status).toBe('COMPLETED');
+    expect(result.secretCiphertext).not.toBeNull();
+    expect(result.secretCiphertext).not.toContain('FLIP-REAL-9001');
   });
 
   it('does not submit again once an order already has a providerOrderId', async () => {

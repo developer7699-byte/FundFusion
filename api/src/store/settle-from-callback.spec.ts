@@ -407,4 +407,47 @@ describe('settleFrom', () => {
       settlement.settleFrom(orderId, observed()),
     ).resolves.toMatchObject({ status: 'COMPLETED' });
   });
+
+  /**
+   * A `COMPLETED` observation with nothing to deliver.
+   *
+   * The engine strips secrets from every create response, including the
+   * idempotency replay (`order_engine.py:229`, `include_secrets=False`), and
+   * `_serialize_order` adds `code`/`pin` only for a COMPLETED order when
+   * secrets are asked for. So a replayed create of an order the engine has
+   * already finished answers `status: "COMPLETED"` with no `code` key at all,
+   * which the adapter maps to `code: null`.
+   *
+   * Sealing that would debit the customer, recognise the money as revenue,
+   * tell them the card is ready, and leave `/code` answering `{code: null}` —
+   * terminally, because COMPLETED is terminal. The money rules exist to stop
+   * exactly this, so the order stays LOCKED and non-terminal instead, and the
+   * next sweep reads the order back (which *does* carry the code) and settles
+   * it properly.
+   */
+  it('refuses to complete an order with no code, leaving the money locked', async () => {
+    const orderId = await submittedOrder();
+
+    const row = await settlement.settleFrom(orderId, observed({ code: null }));
+
+    // Not settled: still in flight, so the sweep comes back for it.
+    expect(row?.status).not.toBe('COMPLETED');
+    expect(row?.secretCiphertext).toBeNull();
+    // No journal, and the customer's USDT is still held rather than spent.
+    await expect(journalsFor(`giftcard-complete:${orderId}`)).resolves.toBe(0);
+    await expect(balances.balances(accountId)).resolves.toMatchObject({
+      LOCKED: USDT_AMOUNT,
+    });
+  });
+
+  it('completes normally when the code is present but the pin is not', async () => {
+    // A pin is genuinely optional — plenty of brands issue none — so the
+    // guard above must key on the code alone, not on both fields.
+    const orderId = await submittedOrder();
+
+    const row = await settlement.settleFrom(orderId, observed({ pin: null }));
+
+    expect(settled(row).status).toBe('COMPLETED');
+    await expect(journalsFor(`giftcard-complete:${orderId}`)).resolves.toBe(1);
+  });
 });

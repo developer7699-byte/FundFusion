@@ -129,6 +129,24 @@ export class StoreSettlementService {
         return current;
       }
 
+      // A create reply that already says COMPLETED is not usable as the
+      // settling observation: the engine serialises every create response
+      // with `include_secrets=False`, the idempotency replay included
+      // (`order_engine.py:229`), and only adds `code`/`pin` for a COMPLETED
+      // order when secrets were asked for. So the one state that needs the
+      // card is the one state whose create reply never carries it.
+      //
+      // This is reachable: a lost create response leaves our row with no
+      // `provider_order_id` while the engine holds the order, and the retried
+      // create is then a replay of a finished order. Dropped here so the read
+      // below fetches it properly — `GET /orders/{id}` passes
+      // `include_secrets=True` (`api_server.py:193`). `complete()` would
+      // refuse the codeless version anyway; this settles it on this pass
+      // instead of parking it for the next sweep.
+      if (observed?.state === 'COMPLETED') {
+        observed = null;
+      }
+
       observed ??= await this.provider.readOrder(current.providerOrderId);
 
       return this.apply(tx, current, observed);
@@ -313,6 +331,35 @@ export class StoreSettlementService {
     if (providerCostInr.gt(inr(row.priceInr))) {
       this.log.error(
         `Gift card order ${row.id} cannot settle: the provider's cost for this pack is above the price the customer was charged, so the revenue leg would be negative. No journal has been written and the funds stay LOCKED; this needs a human.`,
+      );
+      return row;
+    }
+
+    // A COMPLETED observation with nothing to deliver, refused for the same
+    // reason and in the same way.
+    //
+    // The engine strips secrets from every *create* response, the idempotency
+    // replay included (`order_engine.py:229`, `include_secrets=False`), and
+    // `_serialize_order` adds `code`/`pin` only for a COMPLETED order when
+    // secrets were asked for. So a replayed create of an order it has already
+    // finished answers `status: "COMPLETED"` carrying no code, and
+    // `resolve_manual_review` likewise leaves the column untouched when an
+    // admin resolves as delivered without one (`order_engine.py:794`).
+    //
+    // Sealing that would debit the customer, book the money as revenue, tell
+    // them the card is ready, and leave the reveal route answering
+    // `{code: null}` — **terminally**, because COMPLETED is terminal and
+    // neither the sweep nor a re-fired callback would come back for it. Only
+    // a hand-written compensating journal could undo it.
+    //
+    // Left non-terminal with the funds LOCKED instead, which is also how it
+    // repairs itself: `advance` reads the order back on the next sweep, and
+    // the *read* route does carry the code (`api_server.py:193`).
+    //
+    // The pin is deliberately not checked — plenty of brands issue none.
+    if (!observed.code) {
+      this.log.error(
+        `Gift card order ${row.id} reached COMPLETED at the provider with no voucher code to seal. No journal has been written and the funds stay LOCKED; the next poll reads the order back, which carries the code. If it persists, the provider has completed an order it cannot deliver and this needs a human.`,
       );
       return row;
     }

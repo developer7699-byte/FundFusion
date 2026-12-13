@@ -175,6 +175,56 @@ A 403 from the engine is our credential, not its refusal: `ROOTER_WEBSITE_SECRET
 is wrong, and every order waits, unrefunded, until it is fixed. That is
 deliberate — refunding on a rotated key would cancel purchases nobody declined.
 
+### A gift card order reads COMPLETED at the engine but holds no code
+
+The engine can report an order COMPLETED and carry no voucher code with it.
+Two paths reach that state. The first is an idempotency replay: every *create*
+response is serialised with `include_secrets=False`
+(`core/order_engine.py:229`), so a retried submission of an order the engine
+has already finished answers COMPLETED with no `code` key at all. The second
+is an admin resolving a held order as delivered without typing one —
+`resolve_manual_review` sets the column only `if code`, then marks the order
+COMPLETED and fires its webhook regardless.
+
+Settlement refuses to seal that. No journal is written, the customer's USDT
+stays LOCKED, and the log line names the order:
+
+```
+Gift card order <id> reached COMPLETED at the provider with no voucher code to seal.
+```
+
+Sealing it would be the worse outcome — the customer would be debited, the
+money recognised as revenue, and the reveal route would answer `{code: null}`
+**terminally**, because COMPLETED is terminal and neither the sweep nor a
+re-fired callback returns to it. Only a hand-written compensating journal
+could undo it.
+
+**Seen once, it needs nobody.** The order is still non-terminal, so the 60 s
+`store-orders` sweep reads it back from `GET /api/v1/orders/{order_id}`, which
+passes `include_secrets=True` (`monitor_bot/api_server.py:193`), and settles it
+properly a minute later. The replay case repairs itself this way, and
+`advance` also re-reads rather than trusting a terminal create reply, so a
+purchase whose create response was lost still settles on the same pass.
+
+**Seen repeatedly for the same order, the engine has completed an order it
+cannot deliver.** Read it at the engine with the website secret and check
+`code`:
+
+```bash
+curl -s -H "X-Website-Secret: $ROOTER_WEBSITE_SECRET" \
+  http://localhost:8001/api/v1/orders/<provider_order_id> | jq '{status, code}'
+```
+
+If the code is genuinely absent, nothing was bought. Resolve the order
+**FAILED** from the panel's held queue so the customer is refunded. Do not
+hand-settle it and do not touch a balance — a correction is a compensating
+journal (PRD §5.1).
+
+The resolve route now refuses a COMPLETED resolution with a missing or blank
+code (`ResolveHeldOrderDto`), so an admin can no longer create this state from
+the panel or by `curl`. The settlement guard stays because the replay path
+does not go through that route.
+
 ### Every gift card order parks, or the catalogue will not sync
 
 The engine's Rooter account session has expired. A session is a cookie jar on
