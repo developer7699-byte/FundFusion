@@ -172,6 +172,8 @@ const RESERVED_PACKS: Array<{
    * `requiresUid` pack is refused on the purchase path by design.
    */
   requiresUid: boolean;
+  /** Null for the same reason: these are not UID products. */
+  uidLabel: string | null;
   spec: PackSpec;
 }> = [
   {
@@ -179,6 +181,7 @@ const RESERVED_PACKS: Array<{
     productName: 'Amazon Pay Gift Card',
     keyword: 'amazon-pay',
     requiresUid: false,
+    uidLabel: null,
     spec: {
       packId: MOCK_HELD_PACK_ID,
       faceValueInr: '5000.00',
@@ -192,6 +195,7 @@ const RESERVED_PACKS: Array<{
     productName: 'Free Fire Diamonds',
     keyword: 'free-fire',
     requiresUid: false,
+    uidLabel: null,
     spec: {
       packId: MOCK_FAIL_PACK_ID,
       faceValueInr: '100.00',
@@ -237,6 +241,7 @@ export class MockFulfilmentAdapter implements FulfilmentProvider {
       productName: string;
       keyword: string;
       requiresUid: boolean;
+      uidLabel: string | null;
     }
   >();
   private readonly orders = new Map<string, MockOrderRecord>();
@@ -252,6 +257,7 @@ export class MockFulfilmentAdapter implements FulfilmentProvider {
           productName: product.name,
           keyword: product.keyword,
           requiresUid: product.requiresUid,
+          uidLabel: product.uidLabel,
         });
       }
     }
@@ -262,6 +268,7 @@ export class MockFulfilmentAdapter implements FulfilmentProvider {
         productName: reserved.productName,
         keyword: reserved.keyword,
         requiresUid: reserved.requiresUid,
+        uidLabel: reserved.uidLabel,
       });
     }
   }
@@ -295,6 +302,7 @@ export class MockFulfilmentAdapter implements FulfilmentProvider {
       keyword: entry.keyword,
       costInr: entry.pack.costInr,
       requiresUid: entry.requiresUid,
+      uidLabel: entry.uidLabel,
     };
   }
 

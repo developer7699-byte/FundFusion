@@ -368,6 +368,7 @@ export class RooterAdapter implements FulfilmentProvider {
         keyword: product.keyword,
         costInr: inrFromProvider(pack.rooter_payable_price),
         requiresUid: product.requires_uid,
+        uidLabel: product.uid_label,
       };
     }
     return null;

@@ -86,6 +86,25 @@ export const giftCardOrder = pgTable(
     rateInr: inr('rate_inr').notNull(),
     usdtAmount: usdt('usdt_amount').notNull(),
 
+    /**
+     * The player ID a game top-up was delivered to — the account the
+     * provider credited, frozen at purchase because the catalogue is
+     * re-synced every half hour and the engine is told this string and
+     * nothing else.
+     *
+     * **Null means a voucher**, and that null is load-bearing: it is how
+     * settlement knows this order expected a code, how the reveal route
+     * knows there is one to hand over, and how the held queue knows whether
+     * an admin resolving it must type one. Nothing re-derives that from the
+     * catalogue.
+     *
+     * Stored in plain text by decision (round `store-slice2-topups-r1` Q2):
+     * it identifies a game account rather than unlocking money, support is
+     * asked "where did my diamonds go", and an admin resolving a held
+     * top-up needs to know which account to check.
+     */
+    gamingUid: text('gaming_uid'),
+
     status: giftCardOrderStatus('status').notNull().default('PENDING'),
     /** The provider's own failure code, kept verbatim for support. */
     errorCode: text('error_code'),

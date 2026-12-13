@@ -9,9 +9,11 @@ import {
   IsNumberString,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
+  MinLength,
   ValidateIf,
 } from 'class-validator';
 
@@ -35,6 +37,36 @@ export class BuyGiftCardDto {
   @ApiProperty({ example: '5.103092783505154639' })
   @IsNumberString()
   shownUsdt!: string;
+
+  /**
+   * The player ID, for a game top-up. Absent for a voucher.
+   *
+   * Validated for **shape only**. Whether an ID is required depends on the
+   * pack — the engine's `requires_uid` — and validation has not read the
+   * pack yet, so `PurchaseService.buy` enforces the requirement where the
+   * pack is known. Refusing it here as well would mean two places deciding
+   * one rule from different facts.
+   *
+   * The band: trimmed, 4 to 64 characters, letters and digits only. Both
+   * games issue digits today (`DEFAULT_UID_KEYWORDS` in the engine's
+   * `catalog_sync.py`), but the provider documents no format and the engine
+   * passes the string into a web form, so the class refuses obvious nonsense
+   * — markup, quotes, spaces, punctuation — without inventing a format the
+   * provider never promised.
+   */
+  @ApiProperty({ required: false, example: '1700000001' })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MinLength(4)
+  @MaxLength(64)
+  @Matches(/^[A-Za-z0-9]+$/, {
+    message: 'gamingUid may contain only letters and digits.',
+  })
+  gamingUid?: string;
 }
 
 /**

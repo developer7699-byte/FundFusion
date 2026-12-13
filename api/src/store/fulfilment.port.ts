@@ -62,6 +62,14 @@ export interface PackForOrder extends Pack {
    * one on its own rather than trust that the screen never offered it.
    */
   requiresUid: boolean;
+  /**
+   * The owning product's `uid_label` — the game's own name for the ID, like
+   * "Free Fire Player UID" or "BGMI Character ID". Carried down for the same
+   * reason as `requiresUid`: the purchase path refuses a top-up with no ID
+   * and the refusal has to name the field the customer was asked for, in the
+   * provider's words rather than ours. Null for a voucher.
+   */
+  uidLabel: string | null;
 }
 
 export interface CreateOrderRequest {

@@ -148,6 +148,7 @@ export class StoreController {
         packId: dto.packId,
         shownPriceInr: dto.shownPriceInr,
         shownUsdt: dto.shownUsdt,
+        gamingUid: dto.gamingUid,
         idempotencyKey,
       }),
     );

@@ -44,6 +44,7 @@ const PACK: PackForOrder = {
   keyword: 'flipkart',
   costInr: '849.56',
   requiresUid: false,
+  uidLabel: null,
 };
 
 /**
@@ -62,7 +63,11 @@ const UID_PACK: PackForOrder = {
   keyword: 'free-fire',
   costInr: '96.00',
   requiresUid: true,
+  uidLabel: 'Free Fire Player UID',
 };
+
+/** An invented player ID. The client's real one never enters this repository. */
+const TOPUP_UID = '1700000001';
 
 const RATE = '104.30';
 const USDT_AMOUNT = '8.226845637583892617';
@@ -496,10 +501,10 @@ describe('the gates', () => {
     await expect(countOrders()).resolves.toBe(0);
   });
 
-  it('refuses a pack that needs a player UID, locking nothing', async () => {
-    // Slice 1 has no way to collect a UID, so submitting this order would
-    // leave the customer's USDT LOCKED against a provider order that can
-    // never complete. The refusal has to land before the journal.
+  it('refuses a top-up while the setting is off, locking nothing', async () => {
+    // `browse()` hides these products while `giftcard.topupsEnabled` is 0,
+    // but pack ids are small sequential integers, so the purchase path has to
+    // refuse one itself. The refusal has to land before the journal.
     await expect(
       purchase.buy(
         base({
@@ -507,6 +512,7 @@ describe('the gates', () => {
           shownPriceInr: UID_PACK.priceInr,
           shownUsdt: '0.949185043144774688',
           idempotencyKey: 'uid-pack',
+          gamingUid: TOPUP_UID,
         }),
       ),
     ).rejects.toBeInstanceOf(ConflictException);
@@ -520,6 +526,76 @@ describe('the gates', () => {
     await expect(balances.balances(accountId)).resolves.toMatchObject({
       LOCKED: '0.000000000000000000',
       AVAILABLE: '100.000000000000000000',
+    });
+  });
+
+  describe('a top-up, with the setting on', () => {
+    /** Every test in here sells `UID_PACK`, which the gate now permits. */
+    beforeEach(() => build({ 'giftcard.topupsEnabled': 1 }));
+
+    function topup(over: Partial<Parameters<PurchaseService['buy']>[0]> = {}) {
+      return base({
+        packId: UID_PACK.packId,
+        shownPriceInr: UID_PACK.priceInr,
+        shownUsdt: '0.949185043144774688',
+        idempotencyKey: 'topup-1',
+        gamingUid: TOPUP_UID,
+        ...over,
+      });
+    }
+
+    it('refuses a top-up with no player ID, naming the game’s own label', async () => {
+      await expect(
+        purchase.buy(topup({ gamingUid: undefined })),
+      ).rejects.toThrow(UID_PACK.uidLabel!);
+
+      await expect(countOrders()).resolves.toBe(0);
+      await expect(balances.balances(accountId)).resolves.toMatchObject({
+        LOCKED: '0.000000000000000000',
+      });
+    });
+
+    it('refuses a whitespace-only player ID the same way', async () => {
+      // Trimmed to nothing is nothing. Frozen as blank it would reach the
+      // engine, which answers 422, after the customer's USDT was locked.
+      await expect(purchase.buy(topup({ gamingUid: '   ' }))).rejects.toThrow(
+        UID_PACK.uidLabel!,
+      );
+
+      await expect(countOrders()).resolves.toBe(0);
+    });
+
+    it('refuses a player ID sent for a pack that needs none', async () => {
+      // A voucher takes no ID. Dropping it silently would hide a client bug
+      // and leave the customer believing an account was credited.
+      await expect(
+        purchase.buy(base({ gamingUid: TOPUP_UID, idempotencyKey: 'vch-uid' })),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      await expect(countOrders()).resolves.toBe(0);
+    });
+
+    it('freezes the trimmed player ID onto the order', async () => {
+      const order = await purchase.buy(topup({ gamingUid: ` ${TOPUP_UID} ` }));
+
+      await expect(rowFor(order.id)).resolves.toMatchObject({
+        gamingUid: TOPUP_UID,
+        productKeyword: UID_PACK.keyword,
+      });
+    });
+
+    it('replays the original order when the same key arrives with a different ID', async () => {
+      const first = await purchase.buy(topup());
+
+      const replay = await purchase.buy(topup({ gamingUid: '1700000999' }));
+
+      expect(replay.id).toBe(first.id);
+      // The ID the customer confirmed is the one the engine was told. A
+      // replay that re-froze it would send diamonds to a different account.
+      await expect(rowFor(first.id)).resolves.toMatchObject({
+        gamingUid: TOPUP_UID,
+      });
+      await expect(countOrders()).resolves.toBe(1);
     });
   });
 

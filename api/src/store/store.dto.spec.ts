@@ -1,6 +1,10 @@
 import { type ClassConstructor, plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { ResolveHeldOrderDto, SetMarginDto } from './store.dto';
+import {
+  BuyGiftCardDto,
+  ResolveHeldOrderDto,
+  SetMarginDto,
+} from './store.dto';
 
 /**
  * The validation rules the `ValidationPipe` applies to the engine proxy's
@@ -74,6 +78,46 @@ describe('ResolveHeldOrderDto', () => {
     await expect(
       errorsOn(ResolveHeldOrderDto, { status: 'FAILED', note: 'n' }),
     ).resolves.toContain('reason');
+  });
+});
+
+describe('BuyGiftCardDto', () => {
+  /**
+   * Shape only. Whether a player ID is *required* depends on the pack, which
+   * validation cannot see — `PurchaseService.buy` enforces that, where the
+   * pack has been read.
+   */
+  const buy = { packId: 5, shownPriceInr: '99.00', shownUsdt: '0.94' };
+
+  it('accepts a buy with no gamingUid, which is every voucher', async () => {
+    await expect(errorsOn(BuyGiftCardDto, buy)).resolves.toEqual([]);
+  });
+
+  it('accepts a plausible player ID', async () => {
+    await expect(
+      errorsOn(BuyGiftCardDto, { ...buy, gamingUid: '1700000001' }),
+    ).resolves.toEqual([]);
+  });
+
+  it('refuses a gamingUid that is blank after trimming', async () => {
+    await expect(
+      errorsOn(BuyGiftCardDto, { ...buy, gamingUid: '   ' }),
+    ).resolves.toContain('gamingUid');
+  });
+
+  it('refuses a gamingUid longer than the bound', async () => {
+    await expect(
+      errorsOn(BuyGiftCardDto, { ...buy, gamingUid: '1'.repeat(65) }),
+    ).resolves.toContain('gamingUid');
+  });
+
+  it('refuses a gamingUid carrying characters no player ID has', async () => {
+    // Both games issue digits today. The band refuses obvious nonsense —
+    // markup, quotes, spaces inside — without inventing a format the
+    // provider does not document.
+    await expect(
+      errorsOn(BuyGiftCardDto, { ...buy, gamingUid: '<script>' }),
+    ).resolves.toContain('gamingUid');
   });
 });
 

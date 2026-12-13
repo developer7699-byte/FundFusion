@@ -137,6 +137,12 @@ export interface BuyGiftCardInput {
   shownPriceInr: string;
   /** The USDT figure the screen showed. May drift within the tolerance. */
   shownUsdt: string;
+  /**
+   * The player ID, for a game top-up — the account the provider credits.
+   * Required for a `requiresUid` pack and refused for any other, both in
+   * `buy` where the pack has been read.
+   */
+  gamingUid?: string;
   idempotencyKey: string;
   now?: number;
 }
@@ -203,23 +209,46 @@ export class PurchaseService {
         'That gift card cannot be bought right now. The store is temporarily unable to confirm its price.',
       );
     }
-    // Slice 2's gate, held shut. A game top-up needs a player UID, there is
-    // no way to collect one in slice 1, and the provider's create call
-    // without `gaming_uid` either fails or holds — which would leave the
-    // customer's USDT LOCKED with nothing able to release it. `browse()`
-    // already filters these products out, but pack ids are small sequential
-    // integers, so a holder of the GIFT_CARD capability can post one the
-    // screen never offered. Refused here, before the rate is read and before
-    // any journal is written, so nothing is locked by a request that can
-    // never settle.
+    // The three player-ID rules, all before the rate is read and before any
+    // journal exists, so nothing is locked by a request that cannot settle.
     //
-    // SLICE 2 flips exactly this check: once UID entry exists, carry the uid
-    // through `BuyGiftCardInput` into `CreateOrderRequest.gamingUid` and
-    // require it here instead of refusing. Do not invent a second guard.
+    // `browse()` hides top-ups while `giftcard.topupsEnabled` is 0, but pack
+    // ids are small sequential integers, so a holder of the GIFT_CARD
+    // capability can post one the screen never offered — which is why the
+    // gate is repeated here rather than trusted from the catalogue.
+    const gamingUid = input.gamingUid?.trim();
     if (pack.requiresUid) {
-      throw new ConflictException(
-        `${pack.productName} is a game top-up and needs a player ID, which this app cannot take yet. Nothing has been charged.`,
-      );
+      const topupsEnabled =
+        (await this.settings.integer('giftcard.topupsEnabled')) > 0;
+      if (!topupsEnabled) {
+        throw new ConflictException({
+          statusCode: 409,
+          error: 'Conflict',
+          code: 'TOPUPS_DISABLED',
+          message: `${pack.productName} is a game top-up, and top-ups are not on sale right now. Nothing has been charged.`,
+        });
+      }
+      if (!gamingUid) {
+        // Named in the game's own words, because that is the field the
+        // customer was asked for. A top-up submitted without one is refused
+        // by the engine with a 422 after the money would already be locked.
+        throw new BadRequestException({
+          statusCode: 400,
+          error: 'Bad Request',
+          code: 'UID_REQUIRED',
+          message: `${pack.productName} needs your ${pack.uidLabel ?? 'player ID'}. Nothing has been charged.`,
+        });
+      }
+    } else if (gamingUid) {
+      // A voucher is delivered as a code, to nobody's account. Accepting an
+      // ID here and dropping it would leave the customer believing a game
+      // account was credited, so the mismatch is refused rather than ignored.
+      throw new BadRequestException({
+        statusCode: 400,
+        error: 'Bad Request',
+        code: 'UID_NOT_ACCEPTED',
+        message: `${pack.productName} is a gift card, not a game top-up, so it takes no player ID. Nothing has been charged.`,
+      });
     }
 
     if (!pack.inStock) {
@@ -291,6 +320,7 @@ export class PurchaseService {
             productKeyword: pack.keyword,
             packId: pack.packId,
             packLabel: pack.label,
+            gamingUid: gamingUid ?? null,
             faceValueInr: inrString(inr(pack.faceValueInr)),
             priceInr: inrString(priceInr),
             providerCostInr: inrString(providerCostInr),

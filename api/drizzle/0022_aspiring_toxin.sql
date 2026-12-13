@@ -1,0 +1,1 @@
+ALTER TABLE "gift_card_order" ADD COLUMN "gaming_uid" text;
