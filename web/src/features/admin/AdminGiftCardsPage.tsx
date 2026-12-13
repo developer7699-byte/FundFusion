@@ -53,9 +53,36 @@ import {
   setProductActive,
   syncCatalogue,
   type EngineStockEntry,
+  type EngineStockReport,
 } from './admin-adapter'
 import { AdminLoadError } from './AdminLoadError'
 import { dp2, grp2 } from '../customer/wallet-adapter'
+
+/**
+ * The engine's stock report puts an inactive product in **two** groups: the
+ * `paused_products` check is a plain `if`, and the status check that follows
+ * is a separate `if`/`elif`/`else` (`catalog_sync.py:634`). So a paused
+ * product arrives both under `paused_products` and under its stock status.
+ *
+ * Rendered as handed to us that product gets two rows, two identical enable
+ * buttons and two margin inputs sharing one DOM id. These two helpers keep
+ * each product in exactly one place: the status groups show only what is
+ * actually sellable, and "Paused by the engine" owns the rest.
+ */
+function sellable(rows: EngineStockEntry[]): EngineStockEntry[] {
+  return rows.filter((r) => r.is_active)
+}
+
+/** Every product the report mentions, once, in a stable order. */
+function everyProduct(stock: EngineStockReport): EngineStockEntry[] {
+  const seen = new Set<string>()
+  return [
+    ...stock.in_stock,
+    ...stock.partial,
+    ...stock.out_of_stock,
+    ...stock.paused_products,
+  ].filter((r) => !seen.has(r.keyword) && seen.add(r.keyword))
+}
 
 export function AdminGiftCards() {
   const {
@@ -987,9 +1014,9 @@ export function AdminGiftCards() {
                   <div className="space-y-4 pt-1">
                     {(
                       [
-                        { key: 'in', title: 'In stock', rows: stock.in_stock, tone: 'text-emerald-400' },
-                        { key: 'partial', title: 'Some packs missing', rows: stock.partial, tone: 'text-amber-400' },
-                        { key: 'out', title: 'Out of stock', rows: stock.out_of_stock, tone: 'text-rose-400' },
+                        { key: 'in', title: 'In stock', rows: sellable(stock.in_stock), tone: 'text-emerald-400' },
+                        { key: 'partial', title: 'Some packs missing', rows: sellable(stock.partial), tone: 'text-amber-400' },
+                        { key: 'out', title: 'Out of stock', rows: sellable(stock.out_of_stock), tone: 'text-rose-400' },
                         { key: 'paused', title: 'Paused by the engine', rows: stock.paused_products, tone: 'text-rose-400' },
                       ] as { key: string; title: string; rows: EngineStockEntry[]; tone: string }[]
                     ).map((group) => (
@@ -1161,12 +1188,7 @@ export function AdminGiftCards() {
                     <h3 className="text-xs font-bold uppercase tracking-wider text-nx-muted">
                       Per-product override
                     </h3>
-                    {[
-                      ...stock.in_stock,
-                      ...stock.partial,
-                      ...stock.out_of_stock,
-                      ...stock.paused_products,
-                    ].map((row) => (
+                    {everyProduct(stock).map((row) => (
                       <div key={row.keyword} className="flex flex-col gap-2 sm:flex-row sm:items-end">
                         <div className="space-y-1.5 flex-1">
                           <label

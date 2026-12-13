@@ -393,3 +393,46 @@ it('groups the stock report into in-stock and out-of-stock', async () => {
   // with four packs and one missing would be wrong.
   expect(screen.getByText(/Rs\. 500/)).toBeInTheDocument()
 })
+
+it('shows a paused product once, though the engine reports it in two groups', async () => {
+  // `get_stock_report` appends an inactive product to `paused_products` AND
+  // to its status group — the second check is a plain `if`, not an `elif`
+  // (`catalog_sync.py:634`). Rendering both groups naively gives the product
+  // two rows, two identical enable buttons, and two margin inputs sharing one
+  // DOM id.
+  const paused = stockEntry({
+    name: 'Zomato Gold',
+    keyword: 'zomato',
+    is_active: false,
+    ui_drift_count: 3,
+    auto_paused_reason: 'UI drift suspected 3 times',
+    in_stock_count: 0,
+    oos_count: 3,
+    oos_packs: ['Rs. 500'],
+    stock_status: 'OUT_OF_STOCK',
+  })
+  renderOps({
+    stock: stockReport({
+      in_stock: [stockEntry()],
+      partial: [],
+      out_of_stock: [paused],
+      paused_products: [paused],
+      status_by_keyword: { swiggy: 'IN_STOCK', zomato: 'OUT_OF_STOCK' },
+    }),
+  })
+  await openEngineTab()
+
+  await waitFor(() => expect(screen.getByText('Swiggy Money')).toBeInTheDocument())
+
+  // One row, one action, one override field — not two of each.
+  expect(screen.getAllByText('Zomato Gold')).toHaveLength(1)
+  expect(screen.getAllByRole('button', { name: /enable zomato/i })).toHaveLength(1)
+  expect(screen.getAllByLabelText(/override for zomato/i)).toHaveLength(1)
+
+  // And it is reported as paused, not as merely out of stock: a product the
+  // engine has switched off cannot be sold even if a pack comes back.
+  const pausedGroup = screen.getByRole('heading', { name: /paused by the engine/i })
+  expect(pausedGroup.parentElement).toHaveTextContent('Zomato Gold')
+  const outGroup = screen.getByRole('heading', { name: /out of stock/i })
+  expect(outGroup.parentElement).not.toHaveTextContent('Zomato Gold')
+})
