@@ -138,14 +138,80 @@ export async function resolveDispute(
 }
 
 /** Mirrors `StoreController.held()` — `GET /v1/admin/store/held`. The
- *  read-only `MANUAL_REVIEW` queue: `GiftCardOrder` plus the one field it
- *  omits that an admin screen legitimately needs, the owning account. Still
- *  no cost figure and no secret column. There is deliberately no resolve
- *  mutation to pair with this read — the provider's own resolve endpoint
- *  lives on the client's Rooter admin panel, not ours; see the controller's
- *  class doc. */
+ *  `MANUAL_REVIEW` queue: `GiftCardOrder` plus the one field it omits that an
+ *  admin screen legitimately needs, the owning account. Still no cost figure
+ *  and no secret column. Resolution is `resolveHeldOrder` below — it used to
+ *  be impossible, because the engine was a third party's deployment and we
+ *  held no admin secret for it. */
 export type AdminHeldOrder = GiftCardOrder & { userId: string }
 
 export async function fetchHeldStoreOrders(): Promise<AdminHeldOrder[]> {
   return api<AdminHeldOrder[]>('/admin/store/held')
+}
+
+/* ---------------------------------------------------------------------------
+   The fulfilment engine.
+
+   Every call below goes through our own API, never to the engine directly:
+   the engine's admin secret stays server-side and each mutation writes an
+   audit row before it is forwarded (`StoreController`'s proxy section).
+   --------------------------------------------------------------------------- */
+
+/** The engine's own `GET /api/v1/health`, forwarded verbatim.
+ *
+ *  Snake_case because these are the engine's field names and our API proxies
+ *  its payload unchanged — renaming them here would invent a second schema to
+ *  keep in step with a service on its own release cadence, and the mismatch
+ *  would surface as a silently undefined field on a screen. */
+export type EngineHealth = {
+  status: string
+  version: string
+  /** `DRY_RUN` buys nothing. An admin who cannot see this reads a day of
+   *  "successful" orders as real, so it is rendered, never assumed. */
+  mode: string
+  purchases_paused: boolean
+  pause_reason: string
+  accounts_total: number
+  accounts_healthy: number
+  catalog_sync_stale: boolean
+  last_sync_at: string | null
+  unacknowledged_alerts: number
+}
+
+export async function fetchEngineHealth(): Promise<EngineHealth> {
+  return api<EngineHealth>('/admin/store/engine/health')
+}
+
+/** Stops the engine taking new orders. **Queued orders keep their customer's
+ *  USDT locked** for as long as the pause lasts, exactly as a held order
+ *  does, which is why the screen confirms before calling this. */
+export async function pauseEngine(reason: string): Promise<unknown> {
+  return api<unknown>('/admin/store/engine/pause', {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  })
+}
+
+export async function resumeEngine(reason: string): Promise<unknown> {
+  return api<unknown>('/admin/store/engine/resume', {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  })
+}
+
+/**
+ * What to put on screen when an engine call fails.
+ *
+ * A 503 is the engine being unreachable, which is an operational answer an
+ * admin can act on; anything else is our own API refusing, and its message is
+ * written for exactly this screen. Never the raw error — a thrown `Error`'s
+ * message is a developer's sentence.
+ */
+export function engineErrorText(err: unknown): string {
+  const status = (err as { status?: number } | null)?.status
+  if (status === 503) {
+    return 'The fulfilment engine could not be reached. Orders already placed still settle on the polling sweep.'
+  }
+  const message = (err as { message?: string } | null)?.message
+  return message && status ? message : 'That engine action could not be completed.'
 }

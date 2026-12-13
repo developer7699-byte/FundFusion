@@ -7,7 +7,6 @@ import {
   AlertTriangle,
   Clock,
   ArrowRight,
-  RefreshCw,
   Zap,
   Store,
   Sliders,
@@ -24,7 +23,7 @@ import {
   Server,
   Lock,
 } from 'lucide-react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   useAdminStore,
   type GiftCardInventoryItem,
@@ -33,7 +32,13 @@ import {
 import { ToastNotification } from '@/components/ui/ToastNotification'
 import { DemoBadge } from '@/components/ui/DemoBadge'
 import { cn } from '@/lib/utils'
-import { fetchHeldStoreOrders } from './admin-adapter'
+import {
+  engineErrorText,
+  fetchEngineHealth,
+  fetchHeldStoreOrders,
+  pauseEngine,
+  resumeEngine,
+} from './admin-adapter'
 import { AdminLoadError } from './AdminLoadError'
 import { dp2, grp2 } from '../customer/wallet-adapter'
 
@@ -44,7 +49,6 @@ export function AdminGiftCards() {
     giftCardRouteLogs,
     addInventoryItem,
     deleteInventoryItem,
-    updateApiRouterConfig,
     toggleApiStockAvailability,
     fulfillGiftCardOrder,
     merchantFulfillGiftCard,
@@ -52,10 +56,49 @@ export function AdminGiftCards() {
     forwardedGiftCardsCount,
   } = useAdminStore()
 
-  // The one live section on this screen — the rest stays client-side mock
+  // The live sections on this screen. The vault, the merchant-forwarded tier
+  // and the dispatch simulator stay client-side mock
   // (docs/decisions/2026-11-28-keep-out-of-prd-ui-on-mock.md) until slice 3.
+  const queryClient = useQueryClient()
   const heldQuery = useQuery({ queryKey: ['admin', 'store', 'held'], queryFn: fetchHeldStoreOrders })
   const heldOrders = heldQuery.data ?? []
+
+  const engineQuery = useQuery({
+    queryKey: ['admin', 'store', 'engine', 'health'],
+    queryFn: fetchEngineHealth,
+    // The engine is a separate process; its mode, its healthy account count
+    // and its sync freshness all move without anything on this page doing
+    // something. Half a minute is often enough to be current and rare enough
+    // not to drive a browser pool.
+    refetchInterval: 30_000,
+  })
+  const engine = engineQuery.data
+
+  /** Typed before a pause, and carried into the audit row our API writes. */
+  const [pauseReason, setPauseReason] = useState('')
+  const [pauseError, setPauseError] = useState<string | null>(null)
+  const [pendingPause, setPendingPause] = useState(false)
+
+  const pauseMutation = useMutation({
+    mutationFn: (reason: string) => pauseEngine(reason),
+    onSuccess: async () => {
+      setPendingPause(false)
+      setPauseReason('')
+      showToast('Fulfilment paused. Queued orders keep their funds locked.')
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'store', 'engine'] })
+    },
+    onError: (err: unknown) => setPauseError(engineErrorText(err)),
+  })
+
+  const resumeMutation = useMutation({
+    mutationFn: (reason: string) => resumeEngine(reason),
+    onSuccess: async () => {
+      setPauseReason('')
+      showToast('Fulfilment resumed. The engine is working through its queue.')
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'store', 'engine'] })
+    },
+    onError: (err: unknown) => setPauseError(engineErrorText(err)),
+  })
 
   const [activeTab, setActiveTab] = useState<'INVENTORY' | 'ROUTER' | 'FORWARDED' | 'SIMULATOR' | 'LOGS' | 'HELD'>('INVENTORY')
   const [searchQuery, setSearchQuery] = useState('')
@@ -281,7 +324,7 @@ export function AdminGiftCards() {
       <div className="flex border-b border-nx-border gap-2 overflow-x-auto no-scrollbar">
         {[
           { key: 'INVENTORY', label: 'In-House Vault (Tier 1)', count: availableInventoryCount, isMock: true },
-          { key: 'ROUTER', label: 'Automation API Gateway (Tier 2)', isMock: true },
+          { key: 'ROUTER', label: 'Fulfilment Engine', count: engine?.unacknowledged_alerts, isMock: false },
           { key: 'FORWARDED', label: 'Merchant Forwarded (Tier 3)', count: forwardedOrders.length, isMock: true },
           { key: 'SIMULATOR', label: '🧪 3-Tier Dispatch Simulator', isMock: true },
           { key: 'LOGS', label: 'Order Route Trace Logs', isMock: true },
@@ -431,147 +474,219 @@ export function AdminGiftCards() {
       )}
 
       {/* =========================================================================
-          TAB 2: AUTOMATION API GATEWAY (TIER 2)
+          TAB 2: THE FULFILMENT ENGINE — live, since the engine came in-house
           ========================================================================= */}
       {activeTab === 'ROUTER' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          {/* Gateway Settings Form */}
-          <div className="rounded-2xl border border-nx-border bg-nx-surface p-6 space-y-5">
-            <div>
-              <h2 className="text-base font-semibold text-nx-text">B2B Aggregator API Configuration</h2>
-              <p className="text-xs text-nx-muted mt-0.5">Automated Pine Labs / Qwikcilver / Gyftr Gateway Router</p>
+        <div className="space-y-4">
+          {engineQuery.isError ? (
+            /* A dead engine must never render as a healthy one with nothing in
+               it: "0 of 0 accounts healthy" and "unreachable" are two different
+               incidents with two different answers. */
+            <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 flex items-start gap-3">
+              <AlertTriangle className="h-5 w-5 text-rose-400 shrink-0 mt-0.5" />
+              <div>
+                <h3 className="font-semibold text-rose-300 text-sm">
+                  The fulfilment engine could not be reached
+                </h3>
+                <p className="text-xs text-nx-muted mt-0.5">
+                  Orders already placed still settle on the one-minute polling
+                  sweep, so nothing is lost &mdash; but no new card can be bought
+                  until the engine answers. See docs/RUNBOOK.md &sect;3.
+                </p>
+              </div>
             </div>
+          ) : !engine ? (
+            <div className="rounded-2xl border border-nx-border bg-nx-surface p-12 text-center text-nx-muted">
+              <Server className="mx-auto h-8 w-8 mb-2 opacity-80" />
+              <p className="text-sm">Reading the engine&rsquo;s state&hellip;</p>
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-2xl border border-nx-border bg-nx-surface p-5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">
+                    Mode
+                  </span>
+                  <span
+                    className={cn(
+                      'mt-1.5 block text-lg font-bold',
+                      engine.mode === 'LIVE' ? 'text-emerald-400' : 'text-amber-400',
+                    )}
+                  >
+                    {engine.mode}
+                  </span>
+                  <span className="text-xs text-nx-muted">
+                    {engine.mode === 'LIVE'
+                      ? 'Buying real cards from the provider.'
+                      : 'Buying nothing. Orders settle, no card is purchased.'}
+                  </span>
+                </div>
 
-            <div className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-nx-muted uppercase tracking-wider">Provider Name</label>
-                <input
-                  type="text"
-                  value={giftCardApiRouter.providerName}
-                  onChange={(e) => updateApiRouterConfig({ providerName: e.target.value })}
-                  className="w-full rounded-xl border border-nx-border bg-nx-base px-3.5 py-2 text-sm text-nx-text focus:border-emerald-500 focus:outline-none"
-                />
+                <div className="rounded-2xl border border-nx-border bg-nx-surface p-5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">
+                    Provider accounts
+                  </span>
+                  <span
+                    className={cn(
+                      'mt-1.5 block text-lg font-bold',
+                      engine.accounts_healthy === 0 ? 'text-rose-400' : 'text-nx-text',
+                    )}
+                  >
+                    {engine.accounts_healthy} of {engine.accounts_total} healthy
+                  </span>
+                  <span className="text-xs text-nx-muted">
+                    {engine.accounts_healthy === 0
+                      ? 'No account can buy. Every order will hold.'
+                      : 'Orders are allocated across the healthy accounts.'}
+                  </span>
+                </div>
+
+                <div className="rounded-2xl border border-nx-border bg-nx-surface p-5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">
+                    Catalogue
+                  </span>
+                  <span
+                    className={cn(
+                      'mt-1.5 block text-lg font-bold',
+                      engine.catalog_sync_stale ? 'text-amber-400' : 'text-emerald-400',
+                    )}
+                  >
+                    {engine.catalog_sync_stale ? 'Catalogue is stale' : 'Catalogue is fresh'}
+                  </span>
+                  <span className="text-xs text-nx-muted">
+                    {engine.last_sync_at
+                      ? `Last synced ${new Date(engine.last_sync_at).toLocaleString('en-IN')}`
+                      : 'Never synced.'}
+                  </span>
+                </div>
+
+                <div className="rounded-2xl border border-nx-border bg-nx-surface p-5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">
+                    Fulfilment
+                  </span>
+                  <span
+                    className={cn(
+                      'mt-1.5 block text-lg font-bold',
+                      engine.purchases_paused ? 'text-rose-400' : 'text-emerald-400',
+                    )}
+                  >
+                    {engine.purchases_paused ? 'Paused' : 'Running'}
+                  </span>
+                  <span className="text-xs text-nx-muted">
+                    {engine.purchases_paused
+                      ? engine.pause_reason || 'No reason was recorded.'
+                      : `Engine v${engine.version}`}
+                  </span>
+                </div>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-nx-muted uppercase tracking-wider">API Endpoint URL</label>
-                <input
-                  type="text"
-                  value={giftCardApiRouter.endpoint}
-                  onChange={(e) => updateApiRouterConfig({ endpoint: e.target.value })}
-                  className="w-full rounded-xl border border-nx-border bg-nx-base px-3.5 py-2 text-xs font-mono text-nx-text focus:border-emerald-500 focus:outline-none"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-nx-muted uppercase tracking-wider">API Secret Key</label>
-                <input
-                  type="password"
-                  value={giftCardApiRouter.apiKey}
-                  onChange={(e) => updateApiRouterConfig({ apiKey: e.target.value })}
-                  className="w-full rounded-xl border border-nx-border bg-nx-base px-3.5 py-2 text-xs font-mono text-nx-text focus:border-emerald-500 focus:outline-none"
-                />
-              </div>
-
-              <div className="pt-2 flex items-center justify-between border-t border-nx-border">
+              {/* ---------------------------------------------------------
+                  Pause and resume. Both carry a typed reason, which our API
+                  writes to the audit row before it forwards anything.
+                  --------------------------------------------------------- */}
+              <div className="rounded-2xl border border-nx-border bg-nx-surface p-6 space-y-4">
                 <div>
-                  <span className="font-semibold text-nx-text text-sm block">Auto-Router Routing</span>
-                  <span className="text-xs text-nx-muted">Fallback to API when local vault is empty</span>
+                  <h2 className="text-base font-semibold text-nx-text">
+                    Stop and start fulfilment
+                  </h2>
+                  <p className="text-xs text-nx-muted mt-0.5">
+                    Pausing stops the engine taking new orders. It cancels
+                    nothing: a queued order keeps the customer&rsquo;s USDT locked
+                    until fulfilment resumes.
+                  </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = !giftCardApiRouter.isAutoRouterActive
-                    updateApiRouterConfig({ isAutoRouterActive: next })
-                    showToast(`Auto-Router ${next ? 'enabled' : 'disabled'}`)
-                  }}
-                  className={cn(
-                    'rounded-xl px-4 py-2 text-xs font-bold transition-colors',
-                    giftCardApiRouter.isAutoRouterActive
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-nx-base border border-nx-border text-nx-muted'
-                  )}
-                >
-                  {giftCardApiRouter.isAutoRouterActive ? 'Enabled' : 'Disabled'}
-                </button>
-              </div>
 
-              <div className="pt-2 flex items-center justify-between border-t border-nx-border">
-                <div>
-                  <span className="font-semibold text-nx-text text-sm block">API Stock Simulation Mode</span>
-                  <span className="text-xs text-nx-muted">Toggle off to force Tier 3 Merchant Forwarding</span>
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="engine-pause-reason"
+                    className="text-xs font-semibold text-nx-muted uppercase tracking-wider"
+                  >
+                    Reason
+                  </label>
+                  <input
+                    id="engine-pause-reason"
+                    type="text"
+                    value={pauseReason}
+                    onChange={(e) => {
+                      setPauseReason(e.target.value)
+                      setPauseError(null)
+                    }}
+                    placeholder="Why fulfilment is being stopped or started"
+                    className="w-full rounded-xl border border-nx-border bg-nx-base px-3.5 py-2 text-sm text-nx-text focus:border-emerald-500 focus:outline-none"
+                  />
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = toggleApiStockAvailability()
-                    showToast(`API stock availability set to: ${next ? 'IN STOCK' : 'OUT OF STOCK'}`)
-                  }}
-                  className={cn(
-                    'rounded-xl px-4 py-2 text-xs font-bold transition-colors',
-                    giftCardApiRouter.isApiStockAvailable
-                      ? 'bg-sky-600 text-white'
-                      : 'bg-rose-600 text-white'
-                  )}
-                >
-                  {giftCardApiRouter.isApiStockAvailable ? 'IN STOCK' : 'OUT OF STOCK'}
-                </button>
-              </div>
-            </div>
-          </div>
 
-          {/* Router Diagnostics Card */}
-          <div className="rounded-2xl border border-nx-border bg-nx-surface p-6 space-y-5">
-            <div>
-              <h2 className="text-base font-semibold text-nx-text">Router Diagnostics & Telemetry</h2>
-              <p className="text-xs text-nx-muted mt-0.5">Real-time health, response latency, and failover metrics</p>
-            </div>
+                {pauseError && (
+                  <p className="text-xs font-semibold text-rose-400">{pauseError}</p>
+                )}
 
-            <div className="space-y-3">
-              <div className="p-4 rounded-xl border border-nx-border bg-nx-base flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <Server className="h-5 w-5 text-emerald-400" />
-                  <div>
-                    <span className="font-semibold text-nx-text text-sm block">API Cluster Health</span>
-                    <span className="text-xs text-nx-muted">Active Node: Mumbai AWS ap-south-1</span>
+                {pendingPause ? (
+                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 space-y-3">
+                    <div className="flex items-start gap-3">
+                      <Lock className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
+                      <p className="text-xs text-amber-200">
+                        While fulfilment is paused every order placed is queued,
+                        and each queued order keeps its customer&rsquo;s USDT
+                        <strong> locked</strong> &mdash; not refunded &mdash; until you
+                        resume. Nobody is charged twice and nobody is refunded;
+                        the money waits.
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={pauseMutation.isPending}
+                        onClick={() => pauseMutation.mutate(pauseReason.trim())}
+                        className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-60"
+                      >
+                        {pauseMutation.isPending ? 'Pausing…' : 'Confirm pause'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPendingPause(false)}
+                        className="rounded-xl border border-nx-border bg-nx-base px-4 py-2 text-xs font-bold text-nx-muted"
+                      >
+                        Keep running
+                      </button>
+                    </div>
                   </div>
-                </div>
-                <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-bold text-emerald-400 border border-emerald-500/20">
-                  HEALTHY
-                </span>
+                ) : engine.purchases_paused ? (
+                  <button
+                    type="button"
+                    disabled={resumeMutation.isPending}
+                    onClick={() => {
+                      if (!pauseReason.trim()) {
+                        setPauseError(
+                          'Resuming fulfilment needs a reason — it goes on the audit trail.',
+                        )
+                        return
+                      }
+                      resumeMutation.mutate(pauseReason.trim())
+                    }}
+                    className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-60"
+                  >
+                    {resumeMutation.isPending ? 'Resuming…' : 'Resume fulfilment'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!pauseReason.trim()) {
+                        setPauseError(
+                          'Pausing fulfilment needs a reason — it goes on the audit trail.',
+                        )
+                        return
+                      }
+                      setPendingPause(true)
+                    }}
+                    className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white"
+                  >
+                    Pause fulfilment
+                  </button>
+                )}
               </div>
-
-              <div className="p-4 rounded-xl border border-nx-border bg-nx-base flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <Zap className="h-5 w-5 text-sky-400" />
-                  <div>
-                    <span className="font-semibold text-nx-text text-sm block">Voucher Mint Latency</span>
-                    <span className="text-xs text-nx-muted">p95 round-trip response time</span>
-                  </div>
-                </div>
-                <span className="font-mono font-bold text-sky-400 text-sm">650ms</span>
-              </div>
-
-              <div className="p-4 rounded-xl border border-nx-border bg-nx-base flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <Store className="h-5 w-5 text-amber-400" />
-                  <div>
-                    <span className="font-semibold text-nx-text text-sm block">Tier 3 Fallback Dispatch</span>
-                    <span className="text-xs text-nx-muted">Dispatches to OTC Merchant Desks</span>
-                  </div>
-                </div>
-                <span className="font-mono font-bold text-amber-400 text-sm">Auto 0.2s</span>
-              </div>
-            </div>
-
-            <button
-              onClick={() => showToast('Ping successful: API Router responded in 642ms with status 200 OK')}
-              className="w-full rounded-xl border border-nx-border bg-nx-base py-2.5 text-xs font-bold text-nx-text hover:bg-nx-border/50 transition-colors flex items-center justify-center gap-2"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Test API Router Ping
-            </button>
-          </div>
+            </>
+          )}
         </div>
       )}
 
