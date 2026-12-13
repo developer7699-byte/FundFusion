@@ -388,6 +388,129 @@ describe('the store over http', () => {
     );
   });
 
+
+  /**
+   * A game top-up read back. The delivery was a credit to a player's account,
+   * so there is no code to reveal and the ID is what the screen shows in its
+   * place — and the ID the customer last used is offered back on the next
+   * purchase, because retyping it is where the unrecoverable mistake happens.
+   */
+  describe('a game top-up', () => {
+    // packId 5 (Free Fire Diamonds ₹100, mock-fulfilment.adapter.ts):
+    // priceInr 99.00 at the default 0bps markup, 99.00 / 97.00 truncates to
+    // 1.020618556701030927 USDT.
+    const TOPUP_PACK_ID = 5;
+    const TOPUP_PRICE = '99.00';
+    const TOPUP_USDT = '1.020618556701030927';
+    const TOPUP_UID = '1700000001';
+    let topupOrderId: string;
+
+    beforeAll(async () => {
+      await pool.query(
+        `INSERT INTO system_setting (key, value) VALUES ('giftcard.topupsEnabled', $1)
+         ON CONFLICT (key) DO UPDATE SET value = $1`,
+        [JSON.stringify({ value: 1 })],
+      );
+
+      const res = await request(http)
+        .post('/v1/store/orders')
+        .set(authHeader(buyerId))
+        .set('Idempotency-Key', 'store-spec-topup')
+        .send({
+          packId: TOPUP_PACK_ID,
+          shownPriceInr: TOPUP_PRICE,
+          shownUsdt: TOPUP_USDT,
+          gamingUid: TOPUP_UID,
+        })
+        .expect(201);
+      topupOrderId = data<{ id: string }>(res).id;
+
+      const settlement = moduleFixture.get(StoreSettlementService);
+      await settlement.advance(topupOrderId); // submits
+      await settlement.advance(topupOrderId); // reads back: COMPLETED, no code
+    }, 30000);
+
+    it('shows the player ID on the order, where a voucher shows none', async () => {
+      const res = await request(http)
+        .get('/v1/store/orders')
+        .set(authHeader(buyerId))
+        .expect(200);
+
+      const orders = data<{ id: string; gamingUid: string | null }[]>(res);
+      expect(orders.find((o) => o.id === topupOrderId)?.gamingUid).toBe(
+        TOPUP_UID,
+      );
+      expect(orders.find((o) => o.id === completedOrderId)?.gamingUid).toBeNull();
+    });
+
+    it('answers 409 on the reveal route, naming the account it went to', async () => {
+      // Not "has not finished settling yet": it settled, there is simply
+      // nothing to hand over.
+      const res = await request(http)
+        .get(`/v1/store/orders/${topupOrderId}/code`)
+        .set(authHeader(buyerId))
+        .expect(409);
+
+      expect((res.body as { message: string }).message).toContain(TOPUP_UID);
+    });
+
+    it('offers the ID back on the catalogue, for that product only', async () => {
+      const res = await request(http)
+        .get('/v1/store/catalogue')
+        .set(authHeader(buyerId))
+        .expect(200);
+
+      const products = data<
+        { productId: number; requiresUid: boolean; lastGamingUid: string | null }[]
+      >(res).products;
+      expect(products.find((p) => p.productId === 3)?.lastGamingUid).toBe(
+        TOPUP_UID,
+      );
+      // Another product the same customer has bought, and a voucher at that.
+      expect(products.find((p) => p.productId === 1)?.lastGamingUid).toBeNull();
+    });
+
+    it('does not offer one customer’s ID to another', async () => {
+      const res = await request(http)
+        .get('/v1/store/catalogue')
+        .set(authHeader(strangerId))
+        .expect(200);
+
+      const products = data<
+        { productId: number; lastGamingUid: string | null }[]
+      >(res).products;
+      expect(products.find((p) => p.productId === 3)?.lastGamingUid).toBeNull();
+    });
+
+    it('does not offer an ID from an order that failed', async () => {
+      // An ID that came back INVALID_UID is a known-bad value: offering it
+      // would hand the customer back the mistake they already made.
+      await pool.query(
+        `INSERT INTO gift_card_order
+           (user_id, account_id, source, product_id, product_name, product_keyword,
+            pack_id, pack_label, face_value_inr, price_inr, provider_cost_inr,
+            rate_inr, usdt_amount, gaming_uid, status, error_code, idempotency)
+         SELECT $1, account_id, 'PROVIDER', 3, 'Free Fire Diamonds', 'free-fire',
+                5, '₹100', '100.00', '99.00', '96.00', '97.00',
+                $2, $3, 'FAILED', 'INVALID_UID', 'store-spec-topup-failed'
+           FROM gift_card_order WHERE id = $4`,
+        [buyerId, TOPUP_USDT, '1700000999', topupOrderId],
+      );
+
+      const res = await request(http)
+        .get('/v1/store/catalogue')
+        .set(authHeader(buyerId))
+        .expect(200);
+
+      const products = data<
+        { productId: number; lastGamingUid: string | null }[]
+      >(res).products;
+      expect(products.find((p) => p.productId === 3)?.lastGamingUid).toBe(
+        TOPUP_UID,
+      );
+    });
+  });
+
   describe('the engine admin proxy', () => {
     beforeEach(() => {
       engine.calls.length = 0;

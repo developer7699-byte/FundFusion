@@ -13,7 +13,16 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { and, asc, count, desc, eq, gte } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+} from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { CurrentUser, type AuthUser } from '../auth/current-user';
 import { AdminGuard, RequiresAdmin } from '../auth/v1/admin.guard';
@@ -76,13 +85,69 @@ export class StoreController {
   ) {}
 
   @Get('v1/store/catalogue')
-  async browse() {
+  async browse(@CurrentUser() user: AuthUser) {
     const { products, reachability, isStale } = await this.catalogue.browse();
     const recommendedProductIds =
       reachability === 'UNREACHABLE' || products.length === 0
         ? []
         : selectRecommendedProductIds(products, await this.recentPopularity());
-    return ok({ products, reachability, isStale, recommendedProductIds });
+    return ok({
+      products: await this.withLastPlayerIds(user.sub, products),
+      reachability,
+      isStale,
+      recommendedProductIds,
+    });
+  }
+
+  /**
+   * The player ID this customer last used for each game, offered back so they
+   * need not retype it — retyping is where the one unrecoverable mistake in
+   * this product happens, and the provider has no endpoint that would catch a
+   * valid-but-wrong ID.
+   *
+   * Merged here rather than inside `CatalogueService` for two reasons: that
+   * service holds a process-wide cache of the provider's catalogue, which must
+   * never acquire a user-scoped field, and it has no database of its own.
+   *
+   * `COMPLETED` only. An ID that came back `INVALID_UID` is a known-bad value
+   * and offering it would hand the customer back the mistake they already
+   * made.
+   */
+  private async withLastPlayerIds<T extends { productId: number; requiresUid: boolean }>(
+    userId: string,
+    products: T[],
+  ): Promise<(T & { lastGamingUid: string | null })[]> {
+    const wanted = products.filter((p) => p.requiresUid).map((p) => p.productId);
+    const lastByProduct = new Map<number, string>();
+
+    if (wanted.length > 0) {
+      const rows = await this.db
+        .selectDistinctOn([schema.giftCardOrder.productId], {
+          productId: schema.giftCardOrder.productId,
+          gamingUid: schema.giftCardOrder.gamingUid,
+        })
+        .from(schema.giftCardOrder)
+        .where(
+          and(
+            eq(schema.giftCardOrder.userId, userId),
+            eq(schema.giftCardOrder.status, 'COMPLETED'),
+            isNotNull(schema.giftCardOrder.gamingUid),
+            inArray(schema.giftCardOrder.productId, wanted),
+          ),
+        )
+        .orderBy(
+          schema.giftCardOrder.productId,
+          desc(schema.giftCardOrder.createdAt),
+        );
+      for (const row of rows) {
+        if (row.gamingUid) lastByProduct.set(row.productId, row.gamingUid);
+      }
+    }
+
+    return products.map((p) => ({
+      ...p,
+      lastGamingUid: lastByProduct.get(p.productId) ?? null,
+    }));
   }
 
   /**
@@ -188,6 +253,15 @@ export class StoreController {
 
     if (!row || row.userId !== user.sub) {
       throw new NotFoundException('That gift card order does not exist.');
+    }
+    if (row.gamingUid !== null) {
+      // A top-up was delivered into the player's account, so there is no code
+      // to hand over and there never will be. Saying "not finished settling
+      // yet" here would be a lie about an order that finished — and would
+      // read as a fault the customer should wait out.
+      throw new ConflictException(
+        `This was a game top-up, not a gift card: it was delivered straight to ${row.gamingUid}, so there is no code to reveal.`,
+      );
     }
     if (
       row.status !== 'COMPLETED' ||

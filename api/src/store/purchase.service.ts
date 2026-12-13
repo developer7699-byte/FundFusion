@@ -107,6 +107,12 @@ export interface PublicGiftCardOrder {
   usdtAmount: string;
   status: GiftCardOrder['status'];
   errorCode: string | null;
+  /**
+   * The player ID a game top-up was delivered to; null for a voucher. The
+   * customer's own, on their own order, and what the screen shows where a
+   * voucher shows its code — a top-up has none to show.
+   */
+  gamingUid: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -125,6 +131,7 @@ export function publicGiftCardOrder(row: GiftCardOrder): PublicGiftCardOrder {
     usdtAmount: row.usdtAmount,
     status: row.status,
     errorCode: row.errorCode,
+    gamingUid: row.gamingUid,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
