@@ -124,6 +124,21 @@ rupees confirms them** (PRD §6.8), and no amount of admin action substitutes
 for that. If both parties are blocked, open a dispute rather than editing the
 order.
 
+### A gift card price looks wrong
+
+Two margins exist and they compound. The **engine owns the gift card margin**
+(round `rooter-selfhost-r1-2026-12-13`, Q2): it computes each customer price
+from cost plus its own margin — global, or a per-product override — and that
+is what the admin panel's margin control edits. Our own
+`giftcard.markupBps` platform setting applies a *second* margin on top and
+**defaults to zero** so it cannot.
+
+So: check the engine's margin first (`GET /v1/admin/store/margin`), and only
+then `giftcard.markupBps`. A deployment where somebody set that key non-zero
+before this slice has two margins compounding, and a default is not a
+migration — **set it back to 0 by hand**. There is no screen that would warn
+you; the price is simply higher than the engine's own figure.
+
 ### A gift card order is stuck in PENDING
 
 Settlement has two entry points and they fail differently.
