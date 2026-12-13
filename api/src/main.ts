@@ -13,7 +13,14 @@ async function bootstrap() {
   // point of serving a request with a fixed sign-in code.
   assertOtpConfig();
 
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // `rawBody: true` keeps the untouched request bytes on `req.rawBody`, which
+  // is the only thing `WebhookSignatureGuard` can verify: the engine signs
+  // bytes, and re-serializing a parsed body produces a different byte string
+  // for the same JSON. Without this every fulfilment callback is refused and
+  // orders settle by the slower polling sweep instead.
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    rawBody: true,
+  });
   app.setGlobalPrefix('api');
 
   // The rate limiter buckets by client IP, which behind a proxy is only
