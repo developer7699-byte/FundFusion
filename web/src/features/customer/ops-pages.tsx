@@ -630,23 +630,14 @@ export function OrderDetail() {
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={handleCancelBroadcast}
-            className="py-2.5 px-3 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 cursor-pointer text-center"
-          >
-            Cancel Order
-          </button>
-          <button
-            type="button"
-            disabled={!d || !canDispute(d) || disputeMut.isPending}
-            onClick={() => disputeMut.mutate()}
-            className="py-2.5 px-3 rounded-xl text-xs font-bold bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 hover:bg-rose-100 disabled:opacity-40 border border-rose-200/60 dark:border-rose-900/40 cursor-pointer text-center"
-          >
-            Raise Dispute
-          </button>
-        </div>
+        <button
+          type="button"
+          disabled={!d || !canDispute(d) || disputeMut.isPending}
+          onClick={() => disputeMut.mutate()}
+          className="w-full py-2.5 px-3 rounded-xl text-xs font-bold bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 hover:bg-rose-100 disabled:opacity-40 border border-rose-200/60 dark:border-rose-900/40 cursor-pointer text-center"
+        >
+          Raise Dispute
+        </button>
 
         <Link
           to="/customer/support"
