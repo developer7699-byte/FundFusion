@@ -9,6 +9,7 @@ import { dp2, grp2 } from '@/features/customer/wallet-adapter'
 import { isTerminal } from '../customer/order-actions'
 import { fetchOrders, type OrderDetail } from '../customer/orders-adapter'
 import { merchantAction } from './merchant-actions'
+import { PayeeRequiredBanner } from './components/PayeeRequiredBanner'
 
 const STATUS_LABEL: Record<string, string> = {
   PAYMENT_SUBMITTED: 'UTR SUBMITTED',
@@ -69,6 +70,8 @@ export function MerchantOrders({ filter: defaultFilter }: { filter?: 'active' | 
           <ChevronRight className="w-3.5 h-3.5" />
         </Link>
       </div>
+
+      <PayeeRequiredBanner />
 
       {/* Search Input */}
       <div className="relative">
