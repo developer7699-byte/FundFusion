@@ -563,8 +563,14 @@ export type EngineAccount = {
   is_in_cooldown: boolean
   has_session_file: boolean
   health_note: string
+  /** The last figure written, minus what orders in flight have reserved. */
   available_balance: number
+  /** The last figure written, before reservations. */
+  balance: number
   consecutive_failures: number
+  /** When `balance` was last read from Rooter. `null` means never — the
+   *  figure is then whatever an operator typed, not a reading. */
+  last_health_check_at: string | null
 }
 
 export type EngineAccountsReport = {
@@ -603,6 +609,34 @@ export async function importEngineAccountCookie(input: {
         reason: input.reason,
       }),
     },
+  )
+}
+
+/** What `refresh_account_health` answers — the live reading, plus the session
+ *  verdict it came with. `balance` is Rooter's own figure as of this call. */
+export type EngineAccountCheck = {
+  ok: boolean
+  account_id: number
+  healthy: boolean
+  balance: number
+  available_balance: number
+  reason: string
+}
+
+/**
+ * Reads one account's **live** Rooter wallet balance.
+ *
+ * Every other balance on this screen is a stored figure that drifts as orders
+ * spend against it. This one opens the engine's browser on shop.rooter.gg and
+ * scrapes the real wallet, so it is the only number an admin can trust before
+ * a demo. It takes as long as a page load — the button says so.
+ */
+export async function checkEngineAccount(
+  accountId: number,
+): Promise<EngineAccountCheck> {
+  return api<EngineAccountCheck>(
+    `/admin/store/engine/accounts/${encodeURIComponent(String(accountId))}/health-check`,
+    { method: 'POST' },
   )
 }
 

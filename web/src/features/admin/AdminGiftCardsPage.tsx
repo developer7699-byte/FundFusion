@@ -41,6 +41,7 @@ import { cn } from '@/lib/utils'
 import { AdminModal } from './AdminModal'
 import {
   ackEngineAlert,
+  checkEngineAccount,
   engineErrorText,
   fetchEngineAccounts,
   fetchEngineAlerts,
@@ -169,6 +170,26 @@ export function AdminGiftCards() {
     },
     onError: (err: unknown) => {
       setImportingAccountId(null)
+      setAccountError(engineErrorText(err))
+    },
+  })
+
+  /** The live reading, held per account until the row re-renders with it. */
+  const [checkingAccountId, setCheckingAccountId] = useState<number | null>(null)
+
+  const checkMutation = useMutation({
+    mutationFn: (accountId: number) => checkEngineAccount(accountId),
+    onSuccess: async (result) => {
+      setCheckingAccountId(null)
+      showToast(
+        result.healthy
+          ? `Account #${result.account_id} holds ₹${grp2(dp2(String(result.balance)))} on Rooter right now.`
+          : `Account #${result.account_id} could not be read: ${result.reason}`,
+      )
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'store', 'engine'] })
+    },
+    onError: (err: unknown) => {
+      setCheckingAccountId(null)
       setAccountError(engineErrorText(err))
     },
   })
@@ -1052,6 +1073,8 @@ export function AdminGiftCards() {
                     {engineAccounts.map((acc) => {
                       const busy =
                         importingAccountId === acc.id && cookieMutation.isPending
+                      const checking =
+                        checkingAccountId === acc.id && checkMutation.isPending
                       return (
                         <div
                           key={acc.id}
@@ -1095,12 +1118,26 @@ export function AdminGiftCards() {
                                   ? 'Session on disk'
                                   : 'No session — never signed in'}
                               </p>
-                              {/* The engine cannot read the real Rooter wallet, so
-                                  this is a figure somebody typed. Saying so costs
-                                  one line and stops it being read as money. */}
-                              <p className="text-xs text-nx-muted">
-                                Notional budget &#8377;{grp2(dp2(String(acc.available_balance)))}
+                              {/* Two different things, labelled as such. The
+                                  stored figure drifts as orders spend against
+                                  it and starts life as a number somebody typed;
+                                  only a check reads the real wallet. An admin
+                                  deciding whether a demo can go ahead needs to
+                                  know which of the two they are looking at. */}
+                              <p className="text-sm font-semibold text-nx-text">
+                                &#8377;{grp2(dp2(String(acc.balance)))}
                               </p>
+                              <p className="text-[11px] text-nx-muted">
+                                {acc.last_health_check_at
+                                  ? `read from Rooter ${new Date(acc.last_health_check_at).toLocaleString()}`
+                                  : 'never read from Rooter — typed, not measured'}
+                              </p>
+                              {acc.available_balance !== acc.balance && (
+                                <p className="text-[11px] text-amber-400/90">
+                                  &#8377;{grp2(dp2(String(acc.available_balance)))} free
+                                  &mdash; the rest is reserved by an order in flight
+                                </p>
+                              )}
                             </div>
                           </div>
 
@@ -1123,10 +1160,31 @@ export function AdminGiftCards() {
                             <button
                               type="button"
                               onClick={() => importAccountCookie(acc.id)}
-                              disabled={busy}
+                              disabled={busy || checking}
                               className="shrink-0 rounded-xl bg-emerald-500 px-4 py-2 text-sm font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50"
                             >
                               {busy ? 'Checking…' : 'Sign in'}
+                            </button>
+                            {/* Only offered where it can work: with no session
+                                on disk the engine has nothing to open Rooter
+                                with, and the check returns "Session file
+                                missing" without ever reaching the browser. */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAccountError(null)
+                                setCheckingAccountId(acc.id)
+                                checkMutation.mutate(acc.id)
+                              }}
+                              disabled={busy || checking || !acc.has_session_file}
+                              title={
+                                acc.has_session_file
+                                  ? 'Opens Rooter in the engine’s browser and reads the real wallet'
+                                  : 'Sign this account in first — there is no session to read'
+                              }
+                              className="shrink-0 rounded-xl border border-nx-border px-4 py-2 text-sm font-semibold text-nx-text transition hover:border-emerald-500 disabled:opacity-40"
+                            >
+                              {checking ? 'Reading…' : 'Check balance'}
                             </button>
                           </div>
                         </div>

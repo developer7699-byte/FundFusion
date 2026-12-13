@@ -555,6 +555,36 @@ export class StoreController {
     return ok(await engine.importAccountCookie(id, dto.cookieOrToken));
   }
 
+  /**
+   * Reads one account's live Rooter wallet balance, by driving the engine's
+   * browser at shop.rooter.gg.
+   *
+   * No typed reason, unlike every other mutation on this proxy. Those record
+   * an operator's *decision* — pause fulfilment, resync a price, resolve a
+   * held order — and the reason is the decision's justification. This records
+   * no decision: it replaces a stale figure with the current one. Asking an
+   * admin to justify looking at a balance would only teach them to type "x".
+   * The audit row is still written, with a fixed reason, so the trail shows
+   * who looked and when — a healthy result clears the account's failure count
+   * and cooldown, which is a real state change even though nobody chose it.
+   */
+  @Post('v1/admin/store/engine/accounts/:id/health-check')
+  @UseGuards(AdminGuard)
+  @RequiresAdmin()
+  async checkEngineAccount(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    const engine = this.requireEngine();
+    await this.auditEngineAction(
+      user,
+      'STORE_ENGINE_ACCOUNT_CHECK',
+      'live balance and session check from the admin panel',
+      { entity: 'fulfilment_account', entityId: String(id) },
+    );
+    return ok(await engine.refreshAccountHealth(id));
+  }
+
   @Get('v1/admin/store/margin')
   @UseGuards(AdminGuard)
   @RequiresAdmin()
