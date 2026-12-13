@@ -82,6 +82,7 @@ const SAMPLE_PACK_FOR_ORDER: PackForOrder = {
   inStock: true,
   productId: 1,
   productName: 'Google Play Gift Card',
+  keyword: 'google-play',
   costInr: '487.50',
   requiresUid: false,
 };

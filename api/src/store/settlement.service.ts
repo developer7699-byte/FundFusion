@@ -161,6 +161,11 @@ export class StoreSettlementService {
     try {
       created = await this.provider.createOrder({
         packId: row.packId,
+        productKeyword: row.productKeyword,
+        // The cost frozen at purchase, never a figure re-read from the
+        // catalogue: the engine checks it against its own current price and
+        // refuses a drifted order, which is the check working as intended.
+        amountInr: row.providerCostInr,
         externalOrderId: row.id,
         idempotencyKey: row.idempotency,
       });

@@ -163,6 +163,8 @@ const PRODUCT_SPECS: ProductSpec[] = [
 const RESERVED_PACKS: Array<{
   productId: number;
   productName: string;
+  /** The borrowed product's keyword, for the same reason as its name. */
+  keyword: string;
   /**
    * Always false, even for the one hanging off Free Fire Diamonds: these are
    * a back door for reaching a terminal state on purpose, not UID products.
@@ -175,6 +177,7 @@ const RESERVED_PACKS: Array<{
   {
     productId: 4,
     productName: 'Amazon Pay Gift Card',
+    keyword: 'amazon-pay',
     requiresUid: false,
     spec: {
       packId: MOCK_HELD_PACK_ID,
@@ -187,6 +190,7 @@ const RESERVED_PACKS: Array<{
   {
     productId: 3,
     productName: 'Free Fire Diamonds',
+    keyword: 'free-fire',
     requiresUid: false,
     spec: {
       packId: MOCK_FAIL_PACK_ID,
@@ -231,6 +235,7 @@ export class MockFulfilmentAdapter implements FulfilmentProvider {
       pack: PackSpec;
       productId: number;
       productName: string;
+      keyword: string;
       requiresUid: boolean;
     }
   >();
@@ -245,6 +250,7 @@ export class MockFulfilmentAdapter implements FulfilmentProvider {
           pack,
           productId: product.productId,
           productName: product.name,
+          keyword: product.keyword,
           requiresUid: product.requiresUid,
         });
       }
@@ -254,6 +260,7 @@ export class MockFulfilmentAdapter implements FulfilmentProvider {
         pack: reserved.spec,
         productId: reserved.productId,
         productName: reserved.productName,
+        keyword: reserved.keyword,
         requiresUid: reserved.requiresUid,
       });
     }
@@ -285,6 +292,7 @@ export class MockFulfilmentAdapter implements FulfilmentProvider {
       ...toPack(entry.pack),
       productId: entry.productId,
       productName: entry.productName,
+      keyword: entry.keyword,
       costInr: entry.pack.costInr,
       requiresUid: entry.requiresUid,
     };

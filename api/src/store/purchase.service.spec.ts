@@ -41,6 +41,7 @@ const PACK: PackForOrder = {
   inStock: true,
   productId: 1,
   productName: 'Flipkart Gift Card',
+  keyword: 'flipkart',
   costInr: '849.56',
   requiresUid: false,
 };
@@ -58,6 +59,7 @@ const UID_PACK: PackForOrder = {
   inStock: true,
   productId: 3,
   productName: 'Free Fire Diamonds',
+  keyword: 'free-fire',
   costInr: '96.00',
   requiresUid: true,
 };
@@ -77,7 +79,7 @@ class StubProvider implements FulfilmentProvider {
       products: [
         {
           productId: PACK.productId,
-          keyword: 'flipkart',
+          keyword: PACK.keyword,
           name: PACK.productName,
           category: 'Shopping',
           requiresUid: false,
@@ -285,6 +287,18 @@ describe('the purchase moves money (PRD §5)', () => {
     expect(row.providerOrderId).toBeNull();
     expect(row.secretCiphertext).toBeNull();
     expect(row.secretKeyId).toBeNull();
+  });
+
+  it('freezes the product keyword onto the order', async () => {
+    const o = await purchase.buy(base());
+
+    // The engine addresses a product by keyword, never by our pack id, and
+    // the catalogue it came from is re-synced every half hour. Frozen onto
+    // the row for the same reason every other figure on it is: the order is
+    // submitted later, against whatever the catalogue says by then.
+    const row = await rowFor(o.id);
+    const reported = (await provider.catalogue()).products[0].keyword;
+    expect(row.productKeyword).toBe(reported);
   });
 
   it('locks nothing when the order row cannot be written', async () => {

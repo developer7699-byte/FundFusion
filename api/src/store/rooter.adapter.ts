@@ -257,6 +257,7 @@ export class RooterAdapter implements FulfilmentProvider {
         ...this.toPack(pack),
         productId: product.product_id,
         productName: product.name,
+        keyword: product.keyword,
         costInr: inrFromProvider(pack.rooter_payable_price),
         requiresUid: product.requires_uid,
       };

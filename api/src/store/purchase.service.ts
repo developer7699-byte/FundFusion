@@ -294,6 +294,7 @@ export class PurchaseService {
             source: 'PROVIDER',
             productId: pack.productId,
             productName: pack.productName,
+            productKeyword: pack.keyword,
             packId: pack.packId,
             packLabel: pack.label,
             faceValueInr: inrString(inr(pack.faceValueInr)),

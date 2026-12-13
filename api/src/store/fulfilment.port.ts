@@ -46,6 +46,13 @@ export interface Catalogue {
 export interface PackForOrder extends Pack {
   productId: number;
   productName: string;
+  /**
+   * The owning product's `keyword`. The engine's create call addresses a
+   * product by this string and by nothing else, so it travels down onto the
+   * pack the same way `requiresUid` does — the purchase path is handed a bare
+   * pack id and has no product to read it from.
+   */
+  keyword: string;
   costInr: string;
   /**
    * The owning product's `requires_uid`, carried down onto the pack because
@@ -59,9 +66,24 @@ export interface PackForOrder extends Pack {
 
 export interface CreateOrderRequest {
   packId: number;
+  /** The engine's `product_keyword`. Required: it answers 422 without one. */
+  productKeyword: string;
+  /**
+   * The provider's payable price — our cost, frozen onto the order at
+   * purchase. The engine echoes this back as the amount it expects to pay
+   * and refuses the order if it has drifted beyond its own tolerance, which
+   * is the whole point of sending a figure we agreed to rather than letting
+   * it re-derive one.
+   */
+  amountInr: string;
   externalOrderId: string;
   idempotencyKey: string;
   gamingUid?: string;
+  /**
+   * Where the engine posts the signed terminal callback. Absent means it
+   * posts nowhere and the sweep is the only path; it is never sent empty.
+   */
+  callbackUrl?: string;
 }
 
 export interface ProviderOrder {

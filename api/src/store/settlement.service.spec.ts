@@ -38,6 +38,7 @@ const PACK: PackForOrder = {
   inStock: true,
   productId: 1,
   productName: 'Flipkart Gift Card',
+  keyword: 'flipkart',
   costInr: '849.56',
   requiresUid: false,
 };

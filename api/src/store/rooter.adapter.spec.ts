@@ -177,6 +177,8 @@ describe('RooterAdapter', () => {
     await adapter.catalogue();
     await adapter.createOrder({
       packId: 14894,
+      productKeyword: 'flipkart',
+      amountInr: '735.00',
       externalOrderId: 'e1',
       idempotencyKey: 'k1',
     });
@@ -200,6 +202,8 @@ describe('RooterAdapter', () => {
     await adapter.catalogue();
     await adapter.createOrder({
       packId: 14894,
+      productKeyword: 'flipkart',
+      amountInr: '735.00',
       externalOrderId: 'e1',
       idempotencyKey: 'k1',
     });
@@ -253,6 +257,8 @@ describe('RooterAdapter', () => {
 
     await adapter.createOrder({
       packId: 14894,
+      productKeyword: 'flipkart',
+      amountInr: '735.00',
       externalOrderId: 'e1',
       idempotencyKey: 'k1',
     });
