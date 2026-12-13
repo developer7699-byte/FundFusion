@@ -220,7 +220,9 @@ describe('gift card settings', () => {
   });
 
   it('defaults the gift card price tolerance to 50 bps', async () => {
-    await expect(settings.integer('giftcard.priceToleranceBps')).resolves.toBe(50);
+    await expect(settings.integer('giftcard.priceToleranceBps')).resolves.toBe(
+      50,
+    );
   });
 
   it('refuses a markup above its bound', async () => {

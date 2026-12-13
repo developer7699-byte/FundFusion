@@ -14,13 +14,7 @@ import { CapabilityService } from '../capability/capability.service';
 import { AccountService, DRIZZLE } from '../ledger/account.service';
 import { PostingService } from '../ledger/posting.service';
 import type { PostingLine } from '../ledger/ledger.types';
-import {
-  Decimal,
-  inr,
-  inrString,
-  usdt,
-  usdtString,
-} from '../money/money';
+import { Decimal, inr, inrString, usdt, usdtString } from '../money/money';
 import { RateService } from '../rates/rate.service';
 import {
   fixedSettings,

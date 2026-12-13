@@ -166,7 +166,11 @@ export class CatalogueService {
   }
 
   /** A product with every pack repriced for the customer. Never mutates the cache. */
-  private priced(product: Product, markupBps: number, rate: Decimal | null): Product {
+  private priced(
+    product: Product,
+    markupBps: number,
+    rate: Decimal | null,
+  ): Product {
     return {
       ...product,
       packs: product.packs.map((pack) => {

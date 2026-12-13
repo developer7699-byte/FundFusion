@@ -222,7 +222,7 @@ export const PLATFORM_SETTINGS = {
     min: 0,
     max: 1000,
     description:
-      'The store\'s own margin on gift cards, in basis points. Kept separate from rate.markupBps because a provider gift card already carries its margin inside the customer price — applying P2P\'s rate markup on top would charge twice.',
+      "The store's own margin on gift cards, in basis points. Kept separate from rate.markupBps because a provider gift card already carries its margin inside the customer price — applying P2P's rate markup on top would charge twice.",
   },
   'giftcard.priceToleranceBps': {
     kind: 'INTEGER',
