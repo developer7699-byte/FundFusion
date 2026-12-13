@@ -1,4 +1,7 @@
-import { CatalogueService } from './catalogue.service';
+import { MockRateProvider } from '../rates/rate.provider';
+import { RateService } from '../rates/rate.service';
+import { fixedSettings } from '../settings/platform-settings';
+import { CatalogueService, usdtForInr } from './catalogue.service';
 import type {
   Catalogue,
   CreateOrderRequest,
@@ -7,6 +10,17 @@ import type {
   Product,
   ProviderOrder,
 } from './fulfilment.port';
+import { inr, usdtString } from '../money/money';
+
+/** A `RateService` backed by `MockRateProvider`, the same pairing
+ *  `purchase.service.spec.ts` and `settlement.service.spec.ts` use — real
+ *  class, fake feed. `mid: '0'` exercises the "rate unavailable" path:
+ *  `RateService.indicative()` itself refuses a non-positive tick. */
+function stubRates(mid = '90.00'): RateService {
+  const provider = new MockRateProvider();
+  provider.next(mid);
+  return new RateService(provider, fixedSettings());
+}
 
 /**
  * A fixed point unrelated to the real clock. Real `Date.now()` during a test
@@ -68,7 +82,9 @@ const SAMPLE_PACK_FOR_ORDER: PackForOrder = {
   inStock: true,
   productId: 1,
   productName: 'Google Play Gift Card',
+  keyword: 'google-play',
   costInr: '487.50',
+  requiresUid: false,
 };
 
 /**
@@ -92,7 +108,7 @@ function stubProvider(): FulfilmentProvider & {
 describe('CatalogueService', () => {
   it('serves the provider catalogue and caches it for 60 seconds', async () => {
     const provider = stubProvider();
-    const service = new CatalogueService(provider);
+    const service = new CatalogueService(provider, stubRates());
 
     const r1 = await service.browse(t0);
     const r2 = await service.browse(t0 + 30_000); // inside the 60s TTL
@@ -111,7 +127,7 @@ describe('CatalogueService', () => {
 
   it('fetches again once the 60 second cache has expired', async () => {
     const provider = stubProvider();
-    const service = new CatalogueService(provider);
+    const service = new CatalogueService(provider, stubRates());
 
     await service.browse(t0);
     await service.browse(t0 + 61_000);
@@ -122,7 +138,7 @@ describe('CatalogueService', () => {
 
   it('filters out products that require a UID', async () => {
     const provider = stubProvider();
-    const service = new CatalogueService(provider);
+    const service = new CatalogueService(provider, stubRates());
 
     const r = await service.browse(t0);
 
@@ -130,9 +146,35 @@ describe('CatalogueService', () => {
     expect(r.products).toHaveLength(1);
   });
 
+  it('attaches an indicative USDT figure to every pack, computed off the rate feed', async () => {
+    const provider = stubProvider();
+    const service = new CatalogueService(provider, stubRates('100.00'));
+
+    const r = await service.browse(t0);
+
+    const pack = r.products[0].packs[0];
+    expect(pack.priceInr).toBe('495.00'); // 0% markup by default (fixedSettings)
+    // 495.00 / 100.00 — the exact formula `usdtForInr` applies, so the
+    // expected value is read off the same production function rather than
+    // hand-derived, catching a regression in rounding/formatting either way.
+    expect(pack.usdtAmount).toBe(
+      usdtString(usdtForInr(inr('495.00'), inr('100.00'))),
+    );
+    expect(pack.usdtAmount).toBe('4.950000000000000000');
+  });
+
+  it('leaves usdtAmount absent, not a fallback figure, when the rate feed cannot be trusted', async () => {
+    const provider = stubProvider();
+    const service = new CatalogueService(provider, stubRates('0'));
+
+    const r = await service.browse(t0);
+
+    expect(r.products[0].packs.every((p) => p.usdtAmount === null)).toBe(true);
+  });
+
   it('fetches again at exactly the 60 second boundary, not only strictly after it', async () => {
     const provider = stubProvider();
-    const service = new CatalogueService(provider);
+    const service = new CatalogueService(provider, stubRates());
 
     await service.browse(t0);
     await service.browse(t0 + 60_000); // the literal boundary
@@ -148,7 +190,7 @@ describe('CatalogueService', () => {
       isStale: true, // the provider's own sync_status.is_stale, not ours
       syncedAt: new Date(t0),
     });
-    const service = new CatalogueService(provider);
+    const service = new CatalogueService(provider, stubRates());
 
     const r = await service.browse(t0);
 
@@ -160,7 +202,7 @@ describe('CatalogueService', () => {
   describe('provider outage', () => {
     it('reports GRACE and still serves products when the provider fails inside 30 minutes', async () => {
       const provider = stubProvider();
-      const service = new CatalogueService(provider);
+      const service = new CatalogueService(provider, stubRates());
 
       await service.browse(t0); // seeds a last-good catalogue
       provider.catalogue = jest.fn().mockRejectedValue(new Error('404'));
@@ -174,7 +216,7 @@ describe('CatalogueService', () => {
 
     it('flips reachability on the very first failed fetch, not after the grace period', async () => {
       const provider = stubProvider();
-      const service = new CatalogueService(provider);
+      const service = new CatalogueService(provider, stubRates());
 
       await service.browse(t0);
       provider.catalogue = jest.fn().mockRejectedValue(new Error('404'));
@@ -190,7 +232,7 @@ describe('CatalogueService', () => {
 
     it('reports UNREACHABLE and serves nothing past 30 minutes', async () => {
       const provider = stubProvider();
-      const service = new CatalogueService(provider);
+      const service = new CatalogueService(provider, stubRates());
 
       await service.browse(t0);
       provider.catalogue = jest.fn().mockRejectedValue(new Error('404'));
@@ -204,7 +246,7 @@ describe('CatalogueService', () => {
 
     it('recovers to OK when the provider answers again', async () => {
       const provider = stubProvider();
-      const service = new CatalogueService(provider);
+      const service = new CatalogueService(provider, stubRates());
 
       await service.browse(t0);
       provider.catalogue = jest.fn().mockRejectedValue(new Error('404'));
@@ -222,7 +264,7 @@ describe('CatalogueService', () => {
 
     it('measures grace from the most recent success, not the first one ever seen', async () => {
       const provider = stubProvider();
-      const service = new CatalogueService(provider);
+      const service = new CatalogueService(provider, stubRates());
 
       await service.browse(t0); // success #1
 
@@ -257,7 +299,7 @@ describe('CatalogueService', () => {
       // catalogue, so there is nothing to serve, unlike the GRACE case.
       const provider = stubProvider();
       provider.catalogue = jest.fn().mockRejectedValue(new Error('404'));
-      const service = new CatalogueService(provider);
+      const service = new CatalogueService(provider, stubRates());
 
       const r = await service.browse(t0);
 
@@ -267,7 +309,7 @@ describe('CatalogueService', () => {
 
     it('still allows packForOrder to reach the live provider during GRACE', async () => {
       const provider = stubProvider();
-      const service = new CatalogueService(provider);
+      const service = new CatalogueService(provider, stubRates());
 
       await service.browse(t0);
       provider.catalogue = jest.fn().mockRejectedValue(new Error('404'));
@@ -282,7 +324,7 @@ describe('CatalogueService', () => {
 
     it('refuses to serve a pack for order while UNREACHABLE', async () => {
       const provider = stubProvider();
-      const service = new CatalogueService(provider);
+      const service = new CatalogueService(provider, stubRates());
 
       await service.browse(t0); // one old success, decades before "now"
       provider.catalogue = jest.fn().mockRejectedValue(new Error('404'));
@@ -296,7 +338,7 @@ describe('CatalogueService', () => {
   describe('packForOrder', () => {
     it('delegates to the provider while reachable', async () => {
       const provider = stubProvider();
-      const service = new CatalogueService(provider);
+      const service = new CatalogueService(provider, stubRates());
 
       const pack = await service.packForOrder(1, t0);
 
@@ -308,7 +350,7 @@ describe('CatalogueService', () => {
     it('passes through a null for a pack the provider does not recognise', async () => {
       const provider = stubProvider();
       provider.packForOrder = jest.fn().mockResolvedValue(null);
-      const service = new CatalogueService(provider);
+      const service = new CatalogueService(provider, stubRates());
 
       await expect(service.packForOrder(999, t0)).resolves.toBeNull();
     });

@@ -9,6 +9,7 @@ import { Decimal, inr, payoutDown, usdt, usdtString } from '../money/money';
 import { NotificationService } from '../notifications/notification.service';
 import type { FulfilmentProvider, ProviderOrder } from './fulfilment.port';
 import type { GiftCardOrder } from './purchase.service';
+import { ProviderRejection } from './rooter.adapter';
 import { SecretBox } from './secret-box';
 
 type Db = NodePgDatabase<typeof schema>;
@@ -77,6 +78,14 @@ export class StoreSettlementService {
     private readonly secretBox: SecretBox,
     private readonly posting: PostingService,
     private readonly notifications: NotificationService,
+    /**
+     * Where the engine posts its signed terminal callback, from
+     * `STORE_CALLBACK_URL`. `null` means it posts nowhere and the sweep is
+     * the only path an order settles by — a slower store, never a broken one.
+     * Required rather than defaulted, for the reason `store.module.ts`'s doc
+     * gives: a defaulted wiring compiles and silently ships the wrong one.
+     */
+    private readonly callbackUrl: string | null,
   ) {}
 
   async advance(orderId: string): Promise<GiftCardOrder> {
@@ -122,19 +131,80 @@ export class StoreSettlementService {
 
       observed ??= await this.provider.readOrder(current.providerOrderId);
 
-      switch (observed.state) {
-        case 'COMPLETED':
-          return this.complete(tx, current, observed);
-        case 'FAILED':
-          return this.fail(tx, current, observed);
-        case 'MANUAL_REVIEW':
-          return this.hold(tx, current);
-        default:
-          // PENDING and PROCESSING: still in flight. Status only, no money,
-          // no notification.
-          return this.statusOnly(tx, current, observed.state);
-      }
+      return this.apply(tx, current, observed);
     });
+  }
+
+  /**
+   * Settles an order from a view of it the engine **handed us** — its signed
+   * terminal callback — instead of one we went and asked for.
+   *
+   * Same transaction shape as `advance`: the row read `FOR UPDATE`, the same
+   * `TERMINAL` short-circuit, the same `apply`. That sameness is the whole
+   * design. Two entry points that each decided for themselves what a
+   * COMPLETED body means would be two chances to get the ledger wrong, and
+   * only one of them would be under test on any given day.
+   *
+   * Two things it deliberately does not do:
+   *
+   * - **It never calls the provider.** The body is the provider's answer.
+   *   Going back to read it would reintroduce the fifteen-second wait this
+   *   path exists to remove, and would make a settlement depend on the engine
+   *   still being reachable at the moment it told us it was finished.
+   * - **It never submits.** An order with no `providerOrderId` cannot be the
+   *   subject of a callback — the engine only knows about orders it accepted.
+   *
+   * Answers `null`, and writes nothing, for an order id we hold no row for.
+   * That is not an error: the engine treats any non-2xx as a reason to retry
+   * four times and then raise an alert, so throwing here would turn a stale
+   * re-fire — or another environment's order id — into an incident of ours.
+   */
+  async settleFrom(
+    orderId: string,
+    observed: ProviderOrder,
+  ): Promise<GiftCardOrder | null> {
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(schema.giftCardOrder)
+        .where(eq(schema.giftCardOrder.id, orderId))
+        .limit(1)
+        .for('update');
+
+      if (!row) return null;
+
+      // Terminal is terminal, for the same reason as in `advance`: a delayed
+      // FAILED behind an applied COMPLETED must not re-settle an order whose
+      // money has already found its final home. With a webhook this is not a
+      // theoretical ordering — the engine retries, and an admin can re-fire.
+      if (TERMINAL.includes(row.status)) return row;
+
+      return this.apply(tx, row, observed);
+    });
+  }
+
+  /**
+   * What an observed provider state does to an order's money. The one place
+   * that decision is made, reached identically by the poll and by the
+   * callback.
+   */
+  private async apply(
+    tx: Db,
+    row: GiftCardOrder,
+    observed: ProviderOrder,
+  ): Promise<GiftCardOrder> {
+    switch (observed.state) {
+      case 'COMPLETED':
+        return this.complete(tx, row, observed);
+      case 'FAILED':
+        return this.fail(tx, row, observed.errorCode);
+      case 'MANUAL_REVIEW':
+        return this.hold(tx, row);
+      default:
+        // PENDING and PROCESSING: still in flight. Status only, no money,
+        // no notification.
+        return this.statusOnly(tx, row, observed.state);
+    }
   }
 
   /**
@@ -161,12 +231,36 @@ export class StoreSettlementService {
     try {
       created = await this.provider.createOrder({
         packId: row.packId,
+        productKeyword: row.productKeyword,
+        // The cost frozen at purchase, never a figure re-read from the
+        // catalogue: the engine checks it against its own current price and
+        // refuses a drifted order, which is the check working as intended.
+        amountInr: row.providerCostInr,
         externalOrderId: row.id,
         idempotencyKey: row.idempotency,
+        // Omitted, never sent empty — see `CreateOrderRequest.callbackUrl`.
+        callbackUrl: this.callbackUrl ?? undefined,
       });
     } catch (err) {
+      // A refusal is not a fault. The provider has told us this exact request
+      // will never succeed — a drifted price, an unknown keyword, a product
+      // it no longer sells — so retrying it every fifteen seconds would hold
+      // the customer's money forever against an order that cannot settle.
+      // Refunded here on the same path a FAILED poll takes.
+      if (err instanceof ProviderRejection) {
+        this.log.error(
+          `Gift card order ${row.id} was refused by the provider with status ` +
+            `${err.status}; the customer has been refunded.`,
+        );
+        return { row: await this.fail(tx, row, err.errorCode), observed: null };
+      }
+      // The error's name, never its message. A Drizzle error carries its
+      // bound parameters in the message, `provider_cost_inr` among them, so
+      // interpolating it here would copy the cost book into a log nobody is
+      // watching — the same leak the response projection exists to stop.
+      // The order id is what a human needs to find the row anyway.
       this.log.error(
-        `Gift card order ${row.id} could not be submitted to the provider: ${(err as Error).message}`,
+        `Gift card order ${row.id} could not be submitted to the provider (${errorName(err)}).`,
       );
       return { row, observed: null };
     }
@@ -206,6 +300,23 @@ export class StoreSettlementService {
     const total = usdt(row.usdtAmount);
     const rate = inr(row.rateInr);
     const providerCostInr = inr(row.providerCostInr);
+
+    // The cost is a third party's number, frozen onto the row at purchase. A
+    // pack whose cost exceeds what we charged for it (markup at 0 and a
+    // provider selling above its own customer price) makes the revenue leg
+    // negative — and `leg()` would refuse to build it, or `nonZero` would
+    // drop it and leave the journal unbalanced. Neither failure says what
+    // went wrong: the order would just keep failing to settle, every sweep,
+    // forever. Refused here instead, named, with the money left exactly
+    // where it is. No figure in the message — a log is not a place to print
+    // the cost book.
+    if (providerCostInr.gt(inr(row.priceInr))) {
+      this.log.error(
+        `Gift card order ${row.id} cannot settle: the provider's cost for this pack is above the price the customer was charged, so the revenue leg would be negative. No journal has been written and the funds stay LOCKED; this needs a human.`,
+      );
+      return row;
+    }
+
     const usdtCost = usdt(payoutDown(providerCostInr.div(rate), 18).value);
     const usdtRevenue = total.minus(usdtCost);
 
@@ -268,7 +379,14 @@ export class StoreSettlementService {
   private async fail(
     tx: Db,
     row: GiftCardOrder,
-    observed: ProviderOrder,
+    /**
+     * The provider's own failure code. Taken as a bare field rather than a
+     * whole `ProviderOrder` because the refusal path has no provider order to
+     * pass — the engine never accepted one — and inventing a synthetic one
+     * just to satisfy a parameter would put a fake `providerOrderId` within
+     * reach of code that reads it.
+     */
+    errorCode: string | null,
   ): Promise<GiftCardOrder> {
     const total = usdt(row.usdtAmount);
 
@@ -291,7 +409,7 @@ export class StoreSettlementService {
       .update(schema.giftCardOrder)
       .set({
         status: 'FAILED',
-        errorCode: observed.errorCode,
+        errorCode,
         updatedAt: new Date(),
       })
       .where(eq(schema.giftCardOrder.id, row.id))
@@ -373,6 +491,17 @@ export class StoreSettlementService {
       .where(eq(schema.role.name, 'SUPER_ADMIN'));
     return rows.map((r) => r.userId);
   }
+}
+
+/**
+ * What is safe to put in a log line about a caught error. A message may carry
+ * anything the thrower chose to interpolate — a Drizzle error embeds the
+ * statement's bound parameters, cost included — whereas a name is a class
+ * name and nothing else.
+ */
+export function errorName(err: unknown): string {
+  const name = (err as { name?: unknown })?.name;
+  return typeof name === 'string' && name !== '' ? name : 'unknown error';
 }
 
 /** The ledger refuses a zero leg, and rightly: a movement that did not happen. */

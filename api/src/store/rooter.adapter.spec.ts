@@ -1,4 +1,4 @@
-import { RooterAdapter } from './rooter.adapter';
+import { ProviderRejection, RooterAdapter } from './rooter.adapter';
 
 const BASE_URL = 'https://rooter.example.test';
 const SECRET = 'website-secret-xyz';
@@ -69,11 +69,23 @@ const ORDER_JSON = {
   net_profit: 0.1,
 };
 
+/**
+ * What `POST /api/v1/orders` actually answers (`api_server.py:183-187`): the
+ * order wrapped in an acceptance envelope. `GET /api/v1/orders/{id}` answers
+ * the bare order instead (`api_server.py:202`), which is why the two shapes
+ * are separate constants rather than one.
+ */
+function createEnvelope(order: unknown, duplicate = false) {
+  return { accepted: true, duplicate, order };
+}
+
 /** Records every call and answers canned JSON keyed by method + path. */
 function makeStubFetch(responses: {
   catalog?: unknown;
   order?: unknown;
   createOrder?: unknown;
+  /** Answer every call with this status and body instead of a 200. */
+  failWith?: { status: number; body: unknown };
 }) {
   const calls: Array<{
     url: string;
@@ -107,6 +119,10 @@ function makeStubFetch(responses: {
 
     const path = new URL(url).pathname;
 
+    if (responses.failWith) {
+      return errorResponse(responses.failWith.status, responses.failWith.body);
+    }
+
     if (method === 'GET' && path === '/api/v1/catalog') {
       return jsonResponse(
         responses.catalog ?? catalogJsonWithPacks([PACK_JSON]),
@@ -116,12 +132,21 @@ function makeStubFetch(responses: {
       return jsonResponse(responses.order ?? ORDER_JSON);
     }
     if (method === 'POST' && path === '/api/v1/orders') {
-      return jsonResponse(responses.createOrder ?? ORDER_JSON);
+      return jsonResponse(responses.createOrder ?? createEnvelope(ORDER_JSON));
     }
     throw new Error(`stub fetch: no canned response for ${method} ${path}`);
   });
 
   return { stub: stub as unknown as typeof fetch, calls };
+}
+
+function errorResponse(status: number, body: unknown) {
+  return {
+    ok: false,
+    status,
+    // eslint-disable-next-line @typescript-eslint/require-await
+    json: async () => body,
+  } as Response;
 }
 
 function jsonResponse(body: unknown) {
@@ -177,6 +202,8 @@ describe('RooterAdapter', () => {
     await adapter.catalogue();
     await adapter.createOrder({
       packId: 14894,
+      productKeyword: 'flipkart',
+      amountInr: '735.00',
       externalOrderId: 'e1',
       idempotencyKey: 'k1',
     });
@@ -200,6 +227,8 @@ describe('RooterAdapter', () => {
     await adapter.catalogue();
     await adapter.createOrder({
       packId: 14894,
+      productKeyword: 'flipkart',
+      amountInr: '735.00',
       externalOrderId: 'e1',
       idempotencyKey: 'k1',
     });
@@ -253,6 +282,8 @@ describe('RooterAdapter', () => {
 
     await adapter.createOrder({
       packId: 14894,
+      productKeyword: 'flipkart',
+      amountInr: '735.00',
       externalOrderId: 'e1',
       idempotencyKey: 'k1',
     });
@@ -312,5 +343,257 @@ describe('RooterAdapter', () => {
     });
 
     await expect(adapter.readOrder('ord-14894')).rejects.toThrow();
+  });
+
+  it('sends the keyword, the cost and the pack id on create', async () => {
+    const { stub, calls } = makeStubFetch({});
+    const adapter = new RooterAdapter({
+      baseUrl: BASE_URL,
+      secret: SECRET,
+      fetch: stub,
+    });
+
+    await adapter.createOrder({
+      packId: 14894,
+      productKeyword: 'flipkart',
+      amountInr: '735.00',
+      externalOrderId: 'e1',
+      idempotencyKey: 'k1',
+    });
+
+    const create = calls.find((c) => c.method === 'POST')!;
+    // `product_keyword` and `amount` are required by the engine's own
+    // pydantic model (`api_server.py:22-38`); without either it answers 422
+    // and the order can never be placed at all.
+    expect(create.body).toMatchObject({
+      product_keyword: 'flipkart',
+      amount: '735.00',
+      pack_id: 14894,
+      external_order_id: 'e1',
+      payment_verified: true,
+    });
+    expect(create.headers['idempotency-key']).toBe('k1');
+  });
+
+  it('sends callback_url only when one is given', async () => {
+    const { stub, calls } = makeStubFetch({});
+    const adapter = new RooterAdapter({
+      baseUrl: BASE_URL,
+      secret: SECRET,
+      fetch: stub,
+    });
+
+    await adapter.createOrder({
+      packId: 14894,
+      productKeyword: 'flipkart',
+      amountInr: '735.00',
+      externalOrderId: 'e1',
+      idempotencyKey: 'k1',
+    });
+    expect(calls[0].body).not.toHaveProperty('callback_url');
+
+    await adapter.createOrder({
+      packId: 14894,
+      productKeyword: 'flipkart',
+      amountInr: '735.00',
+      externalOrderId: 'e2',
+      idempotencyKey: 'k2',
+      callbackUrl: 'http://api.internal/internal/fulfillment/order-callback',
+    });
+    expect(calls[1].body).toMatchObject({
+      callback_url: 'http://api.internal/internal/fulfillment/order-callback',
+    });
+  });
+
+  it('reads the order out of the create envelope', async () => {
+    const { stub } = makeStubFetch({
+      createOrder: createEnvelope({
+        order_id: 'ORD_AB12',
+        status: 'PENDING',
+        code: null,
+        pin: null,
+        error_code: null,
+      }),
+    });
+    const adapter = new RooterAdapter({
+      baseUrl: BASE_URL,
+      secret: SECRET,
+      fetch: stub,
+    });
+
+    await expect(
+      adapter.createOrder({
+        packId: 14894,
+        productKeyword: 'flipkart',
+        amountInr: '735.00',
+        externalOrderId: 'e1',
+        idempotencyKey: 'k1',
+      }),
+    ).resolves.toMatchObject({ providerOrderId: 'ORD_AB12', state: 'PENDING' });
+  });
+
+  it('maps a replayed create the same way', async () => {
+    // The engine answers `duplicate: true` with the original order when it
+    // recognises the idempotency key. Our caller must not be able to tell
+    // the two apart — a retry of a submission is the same submission.
+    const { stub } = makeStubFetch({
+      createOrder: createEnvelope(
+        {
+          order_id: 'ORD_AB12',
+          status: 'PENDING',
+          code: null,
+          pin: null,
+          error_code: null,
+        },
+        true,
+      ),
+    });
+    const adapter = new RooterAdapter({
+      baseUrl: BASE_URL,
+      secret: SECRET,
+      fetch: stub,
+    });
+
+    await expect(
+      adapter.createOrder({
+        packId: 14894,
+        productKeyword: 'flipkart',
+        amountInr: '735.00',
+        externalOrderId: 'e1',
+        idempotencyKey: 'k1',
+      }),
+    ).resolves.toMatchObject({ providerOrderId: 'ORD_AB12', state: 'PENDING' });
+  });
+
+  it('maps ALLOCATED to PROCESSING and QUEUED_PAUSED to PENDING', async () => {
+    // Two states the engine has that our union does not: an order with an
+    // account allocated to it is working, and one queued behind a pause has
+    // not started. Neither is terminal, so neither may move money.
+    for (const [status, expected] of [
+      ['ALLOCATED', 'PROCESSING'],
+      ['QUEUED_PAUSED', 'PENDING'],
+    ] as const) {
+      const { stub } = makeStubFetch({ order: { ...ORDER_JSON, status } });
+      const adapter = new RooterAdapter({
+        baseUrl: BASE_URL,
+        secret: SECRET,
+        fetch: stub,
+      });
+      await expect(adapter.readOrder('ord-14894')).resolves.toMatchObject({
+        state: expected,
+      });
+    }
+  });
+
+  it('throws ProviderRejection with the error code on a 400', async () => {
+    const { stub } = makeStubFetch({
+      failWith: {
+        status: 400,
+        body: { detail: 'Price drifted beyond tolerance for flipkart.' },
+      },
+    });
+    const adapter = new RooterAdapter({
+      baseUrl: BASE_URL,
+      secret: SECRET,
+      fetch: stub,
+    });
+
+    const err = await adapter
+      .createOrder({
+        packId: 14894,
+        productKeyword: 'flipkart',
+        amountInr: '735.00',
+        externalOrderId: 'e1',
+        idempotencyKey: 'k1',
+      })
+      .catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ProviderRejection);
+    expect((err as ProviderRejection).status).toBe(400);
+    expect((err as ProviderRejection).errorCode).toBe(
+      'Price drifted beyond tolerance for flipkart.',
+    );
+  });
+
+  it('throws an ordinary error on a 503', async () => {
+    const { stub } = makeStubFetch({
+      failWith: { status: 503, body: { detail: 'No healthy accounts.' } },
+    });
+    const adapter = new RooterAdapter({
+      baseUrl: BASE_URL,
+      secret: SECRET,
+      fetch: stub,
+    });
+
+    const err = await adapter
+      .createOrder({
+        packId: 14894,
+        productKeyword: 'flipkart',
+        amountInr: '735.00',
+        externalOrderId: 'e1',
+        idempotencyKey: 'k1',
+      })
+      .catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(ProviderRejection);
+  });
+
+  it('throws an ordinary error on a 429', async () => {
+    // A rate limit is the provider asking us to come back, not refusing the
+    // order. Treating it as a refusal would refund a customer whose card the
+    // provider never declined to sell.
+    const { stub } = makeStubFetch({
+      failWith: { status: 429, body: { detail: 'Too many requests.' } },
+    });
+    const adapter = new RooterAdapter({
+      baseUrl: BASE_URL,
+      secret: SECRET,
+      fetch: stub,
+    });
+
+    const err = await adapter
+      .createOrder({
+        packId: 14894,
+        productKeyword: 'flipkart',
+        amountInr: '735.00',
+        externalOrderId: 'e1',
+        idempotencyKey: 'k1',
+      })
+      .catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(ProviderRejection);
+  });
+
+  it('throws an ordinary error on a 403, because a bad secret is our fault', async () => {
+    // The engine answers 403 for a wrong or missing `X-Api-Secret`
+    // (`api_server.py:101`) and 503 when it has none configured. Neither is
+    // the provider declining to sell the card: treating 403 as a refusal
+    // would refund every in-flight order the moment a secret was rotated,
+    // when the right answer is to leave them PENDING until it is fixed.
+    for (const status of [401, 403]) {
+      const { stub } = makeStubFetch({
+        failWith: { status, body: { detail: 'Invalid website API secret.' } },
+      });
+      const adapter = new RooterAdapter({
+        baseUrl: BASE_URL,
+        secret: SECRET,
+        fetch: stub,
+      });
+
+      const err = await adapter
+        .createOrder({
+          packId: 14894,
+          productKeyword: 'flipkart',
+          amountInr: '735.00',
+          externalOrderId: 'e1',
+          idempotencyKey: 'k1',
+        })
+        .catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(Error);
+      expect(err).not.toBeInstanceOf(ProviderRejection);
+    }
   });
 });

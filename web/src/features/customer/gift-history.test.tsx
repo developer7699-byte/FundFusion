@@ -1,0 +1,100 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+
+vi.mock('@/features/store/store-adapter', () => ({
+  fetchMyVouchers: vi.fn(),
+  revealVoucher: vi.fn(),
+}))
+
+import { GiftHistory } from './ops-pages'
+import { fetchMyVouchers, revealVoucher, type GiftCardOrder } from '@/features/store/store-adapter'
+
+const mockFetchMyVouchers = vi.mocked(fetchMyVouchers)
+const mockRevealVoucher = vi.mocked(revealVoucher)
+
+const order = (over: Partial<GiftCardOrder> = {}): GiftCardOrder => ({
+  id: 'ord-1',
+  source: 'rooter',
+  productId: 10,
+  productName: 'Amazon Pay Gift Card',
+  packId: 1,
+  packLabel: '₹1,000',
+  faceValueInr: '1000.00',
+  priceInr: '1000.00',
+  rateInr: '91.50',
+  usdtAmount: '10.92',
+  status: 'COMPLETED',
+  errorCode: null,
+  createdAt: '2026-11-10T10:00:00.000Z',
+  updatedAt: '2026-11-10T10:05:00.000Z',
+  ...over,
+})
+
+function renderHistory() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter>
+        <GiftHistory />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+beforeEach(() => {
+  mockFetchMyVouchers.mockReset()
+  mockRevealVoucher.mockReset()
+})
+afterEach(cleanup)
+
+it("lists the caller's own orders", async () => {
+  mockFetchMyVouchers.mockResolvedValue([
+    order({ id: 'ord-1', productName: 'Amazon Pay Gift Card' }),
+    order({ id: 'ord-2', productName: 'Google Play Code' }),
+  ])
+  renderHistory()
+  await waitFor(() => expect(screen.getByText('Amazon Pay Gift Card')).toBeInTheDocument())
+  expect(screen.getByText('Google Play Code')).toBeInTheDocument()
+})
+
+it('renders no code until one is revealed', async () => {
+  mockFetchMyVouchers.mockResolvedValue([order({ id: 'ord-1' })])
+  renderHistory()
+  await waitFor(() => expect(screen.getByText('Amazon Pay Gift Card')).toBeInTheDocument())
+  expect(screen.queryByText(/AMZN-/)).toBeNull()
+  expect(mockRevealVoucher).not.toHaveBeenCalled()
+})
+
+it('fetches and shows one code when its reveal is tapped', async () => {
+  mockFetchMyVouchers.mockResolvedValue([
+    order({ id: 'ord-1', productName: 'Amazon Pay Gift Card' }),
+    order({ id: 'ord-2', productName: 'Google Play Code' }),
+  ])
+  mockRevealVoucher.mockResolvedValue({ code: 'AMZN-8921-9923', pin: '882910' })
+  renderHistory()
+  await waitFor(() => expect(screen.getByText('Amazon Pay Gift Card')).toBeInTheDocument())
+
+  const revealButtons = screen.getAllByRole('button', { name: /reveal/i })
+  fireEvent.click(revealButtons[0])
+
+  await waitFor(() => expect(screen.getByText('AMZN-8921-9923')).toBeInTheDocument())
+  expect(mockRevealVoucher).toHaveBeenCalledTimes(1)
+  expect(mockRevealVoucher).toHaveBeenCalledWith('ord-1')
+  expect(screen.queryByText(/GPLY-|GOOGLE-/i)).toBeNull()
+})
+
+it('shows a held order as held, with no reveal control', async () => {
+  mockFetchMyVouchers.mockResolvedValue([order({ id: 'ord-1', status: 'MANUAL_REVIEW' })])
+  renderHistory()
+  await waitFor(() => expect(screen.getByText(/held/i)).toBeInTheDocument())
+  expect(screen.queryByRole('button', { name: /reveal/i })).toBeNull()
+})
+
+it('shows a failed order as refunded, with no reveal control', async () => {
+  mockFetchMyVouchers.mockResolvedValue([order({ id: 'ord-1', status: 'FAILED' })])
+  renderHistory()
+  await waitFor(() => expect(screen.getByText(/refunded/i)).toBeInTheDocument())
+  expect(screen.queryByRole('button', { name: /reveal/i })).toBeNull()
+})

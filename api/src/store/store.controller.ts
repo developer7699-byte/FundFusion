@@ -6,7 +6,10 @@ import {
   Inject,
   NotFoundException,
   Param,
+  ParseIntPipe,
+  Patch,
   Post,
+  ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
@@ -20,10 +23,20 @@ import { IdempotencyKey } from '../common/idempotency.decorator';
 import * as schema from '../db/schema';
 import { DRIZZLE } from '../ledger/account.service';
 import { V1AuthGuard } from '../v1/v1-auth.guard';
+import { AuditService } from '../audit/audit.service';
 import { CatalogueService } from './catalogue.service';
+import { ENGINE_ADMIN, type EngineAdminClient } from './engine-admin.client';
 import { publicGiftCardOrder, PurchaseService } from './purchase.service';
 import { SecretBox } from './secret-box';
-import { BuyGiftCardDto } from './store.dto';
+import {
+  AckAlertDto,
+  BuyGiftCardDto,
+  PauseEngineDto,
+  ResolveHeldOrderDto,
+  SetMarginDto,
+  SyncCatalogueDto,
+  ToggleProductDto,
+} from './store.dto';
 
 type Db = NodePgDatabase<typeof schema>;
 
@@ -53,6 +66,8 @@ export class StoreController {
     private readonly catalogue: CatalogueService,
     private readonly purchases: PurchaseService,
     private readonly secretBox: SecretBox,
+    private readonly audit: AuditService,
+    @Inject(ENGINE_ADMIN) private readonly engine: EngineAdminClient | null,
   ) {}
 
   @Get('v1/store/catalogue')
@@ -140,11 +155,12 @@ export class StoreController {
   }
 
   /**
-   * The read-only `MANUAL_REVIEW` queue. Deliberately no `POST .../resolve`
-   * here: the provider's own resolve endpoint lives under its admin control
-   * plane (`/api/v1/admin/*`), answers our key `403 Invalid admin API
-   * secret`, and we hold no admin secret to call it with. Resolution
-   * happens on the client's own Rooter panel; this screen only ever reads.
+   * The `MANUAL_REVIEW` queue — orders the engine is holding, with the
+   * customer's USDT still LOCKED because the card may yet be delivered.
+   *
+   * Resolution is `POST v1/admin/store/orders/:id/resolve` below. It used to
+   * be impossible: the engine was a third party's deployment and we held no
+   * admin secret for it. The engine is now ours.
    */
   @Get('v1/admin/store/held')
   @UseGuards(AdminGuard)
@@ -164,5 +180,244 @@ export class StoreController {
         userId: row.userId,
       })),
     );
+  }
+
+  // ---------------------------------------------------------------------
+  // The engine admin proxy.
+  //
+  // The browser never talks to the engine. Every control below forwards
+  // through here so that three things hold that could not hold otherwise:
+  // the admin secret stays on the server, `AdminGuard` decides who may press
+  // the button, and an audit row is written before the engine is asked.
+  // ---------------------------------------------------------------------
+
+  /**
+   * Resolves an order the engine is holding.
+   *
+   * **This route moves no money of ours, and that is deliberate.** The
+   * engine's resolve fires its signed callback, and `settleFrom` is what
+   * posts our COMPLETED or refund journal. Posting one here as well would
+   * double-post against the same order. If the callback never arrives the
+   * one-minute sweep finds it — see `docs/RUNBOOK.md`.
+   */
+  @Post('v1/admin/store/orders/:id/resolve')
+  @UseGuards(AdminGuard)
+  @RequiresAdmin()
+  async resolveHeldOrder(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: ResolveHeldOrderDto,
+  ) {
+    const engine = this.requireEngine();
+
+    const [row] = await this.db
+      .select()
+      .from(schema.giftCardOrder)
+      .where(eq(schema.giftCardOrder.id, id))
+      .limit(1);
+
+    if (!row) {
+      throw new NotFoundException('That gift card order does not exist.');
+    }
+    if (row.status !== 'MANUAL_REVIEW' || !row.providerOrderId) {
+      // Anything else has either already settled or has not reached the
+      // engine at all. Forwarding would be a request with no possible
+      // effect, which reads as success and is worse than a refusal.
+      throw new ConflictException(
+        'Only an order the engine is holding for manual review can be resolved.',
+      );
+    }
+
+    await this.auditEngineAction(user, 'STORE_ORDER_RESOLVE', dto.reason, {
+      entity: 'gift_card_order',
+      entityId: row.id,
+      newValue: { status: dto.status, note: dto.note },
+    });
+
+    // The id the engine issued, not ours: `external_order_id` is what it
+    // echoes back to us, and `provider_order_id` is what it answers to.
+    return ok(
+      await engine.resolveOrder(row.providerOrderId, {
+        status: dto.status,
+        code: dto.code,
+        pin: dto.pin,
+        note: dto.note,
+      }),
+    );
+  }
+
+  @Get('v1/admin/store/engine/health')
+  @UseGuards(AdminGuard)
+  @RequiresAdmin()
+  async engineHealth() {
+    return ok(await this.requireEngine().health());
+  }
+
+  /**
+   * Stops the engine taking new orders. **Customer money is held while it is
+   * paused**: a queued order keeps its USDT LOCKED exactly as a held one
+   * does, so the screen must say so before the admin confirms (Task 11).
+   */
+  @Post('v1/admin/store/engine/pause')
+  @UseGuards(AdminGuard)
+  @RequiresAdmin()
+  async pauseEngine(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: PauseEngineDto,
+  ) {
+    const engine = this.requireEngine();
+    await this.auditEngineAction(user, 'STORE_ENGINE_PAUSE', dto.reason);
+    return ok(await engine.pause(dto.reason));
+  }
+
+  @Post('v1/admin/store/engine/resume')
+  @UseGuards(AdminGuard)
+  @RequiresAdmin()
+  async resumeEngine(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: PauseEngineDto,
+  ) {
+    const engine = this.requireEngine();
+    await this.auditEngineAction(user, 'STORE_ENGINE_RESUME', dto.reason);
+    return ok(await engine.resume());
+  }
+
+  @Get('v1/admin/store/alerts')
+  @UseGuards(AdminGuard)
+  @RequiresAdmin()
+  async engineAlerts() {
+    return ok(await this.requireEngine().alerts(true));
+  }
+
+  @Post('v1/admin/store/alerts/:id/ack')
+  @UseGuards(AdminGuard)
+  @RequiresAdmin()
+  async ackEngineAlert(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: AckAlertDto,
+  ) {
+    const engine = this.requireEngine();
+    await this.auditEngineAction(user, 'STORE_ALERT_ACK', dto.reason, {
+      entity: 'fulfilment_alert',
+      entityId: String(id),
+    });
+    return ok(await engine.ackAlert(id));
+  }
+
+  /** With a keyword, one product. Without, the whole catalogue, for minutes. */
+  @Post('v1/admin/store/sync')
+  @UseGuards(AdminGuard)
+  @RequiresAdmin()
+  async syncCatalogue(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: SyncCatalogueDto,
+  ) {
+    const engine = this.requireEngine();
+    await this.auditEngineAction(user, 'STORE_CATALOGUE_SYNC', dto.reason, {
+      entity: 'fulfilment_catalogue',
+      entityId: dto.keyword ?? 'all',
+    });
+    return ok(await engine.sync(dto.keyword));
+  }
+
+  @Get('v1/admin/store/stock')
+  @UseGuards(AdminGuard)
+  @RequiresAdmin()
+  async engineStock() {
+    return ok(await this.requireEngine().stock());
+  }
+
+  /** Re-enabling a product is also what clears an auto-pause from UI drift. */
+  @Patch('v1/admin/store/products/:keyword')
+  @UseGuards(AdminGuard)
+  @RequiresAdmin()
+  async toggleProduct(
+    @CurrentUser() user: AuthUser,
+    @Param('keyword') keyword: string,
+    @Body() dto: ToggleProductDto,
+  ) {
+    const engine = this.requireEngine();
+    await this.auditEngineAction(user, 'STORE_PRODUCT_TOGGLE', dto.reason, {
+      entity: 'fulfilment_product',
+      entityId: keyword,
+      newValue: { isActive: dto.isActive },
+    });
+    return ok(await engine.setProductActive(keyword, dto.isActive));
+  }
+
+  @Get('v1/admin/store/margin')
+  @UseGuards(AdminGuard)
+  @RequiresAdmin()
+  async engineMargin() {
+    return ok(await this.requireEngine().margin());
+  }
+
+  /**
+   * The engine owns the gift card margin (round `rooter-selfhost-r1`, Q2),
+   * global and per product. Our own `giftcard.markupBps` defaults to zero so
+   * the two cannot compound.
+   */
+  @Post('v1/admin/store/margin')
+  @UseGuards(AdminGuard)
+  @RequiresAdmin()
+  async setEngineMargin(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: SetMarginDto,
+  ) {
+    const engine = this.requireEngine();
+    await this.auditEngineAction(user, 'STORE_MARGIN_SET', dto.reason, {
+      entity: 'fulfilment_margin',
+      entityId: dto.productKeyword ?? 'global',
+      newValue: { marginPercent: dto.marginPercent },
+    });
+    return ok(
+      await engine.setMargin({
+        marginPercent: dto.marginPercent,
+        productKeyword: dto.productKeyword,
+      }),
+    );
+  }
+
+  /**
+   * `null` when `ROOTER_BASE_URL` is unset — the same condition that selects
+   * the mock fulfilment adapter. 503 rather than 500: there is no engine to
+   * administer, and the screen must be able to say that.
+   */
+  private requireEngine(): EngineAdminClient {
+    if (!this.engine) {
+      throw new ServiceUnavailableException(
+        'No fulfilment engine is configured for this environment.',
+      );
+    }
+    return this.engine;
+  }
+
+  /**
+   * The audit row, written **before** the engine is asked. A privileged
+   * action that then failed is still a privileged action that was attempted,
+   * and the record of the attempt is the only thing that survives it.
+   *
+   * No cost figure ever reaches `newValue`: these rows are read by support
+   * screens, and a margin that leaks through an audit row has leaked.
+   */
+  private async auditEngineAction(
+    user: AuthUser,
+    action: string,
+    reason: string,
+    over: {
+      entity?: string;
+      entityId?: string;
+      newValue?: Record<string, unknown>;
+    } = {},
+  ): Promise<void> {
+    await this.audit.record({
+      actorId: user.sub,
+      action,
+      entity: over.entity ?? 'fulfilment_engine',
+      entityId: over.entityId ?? 'engine',
+      reason,
+      newValue: over.newValue,
+    });
   }
 }

@@ -88,14 +88,22 @@ export class JobsService {
   }
 
   /**
-   * Polling is the only safety net slice 1 has: the provider webhook waits
-   * on a signing secret the client has not sent (2026-12-05 rule 9), so this
-   * is the only clock that ever releases or refunds a customer's locked
-   * USDT. Fifteen seconds matches `deliverNotifications` — fast enough that
-   * a customer is not left staring at PENDING, not so fast it hammers the
-   * provider.
+   * The safety net, no longer the normal path.
+   *
+   * Since the engine came in-house we hold the signing secret, so an order
+   * settles from its signed callback within a second of the engine finishing
+   * (`InternalController.orderCallback`). This sweep stays **enabled
+   * regardless**, and that is the whole point of it: a `ROOTER_WEBHOOK_SECRET`
+   * that does not match the engine's fails *silently* — every callback is
+   * refused with a 401 the engine logs and we never see — and this clock is
+   * what makes that a delay of a minute rather than an order stuck in PENDING
+   * with the customer's USDT locked behind it.
+   *
+   * A minute rather than fifteen seconds, because nothing waits on it now:
+   * it exists to catch the callback that never came, and four times a minute
+   * was four chances to submit an order the webhook had already settled.
    */
-  @Interval(15_000)
+  @Interval(60_000)
   pollStoreOrders(): Promise<void> {
     return this.run('store-orders', () => this.targets.pollStoreOrders());
   }

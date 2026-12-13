@@ -2088,3 +2088,105 @@ round({
 answer('giftcard-build-r4-2026-12-10', {
   Q1: [0, ''],
 });
+
+round({
+  id: 'rooter-selfhost-r1-2026-12-13',
+  title: 'Round 1 — Coupling FundFusion to the Rooter engine we now host ourselves',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'Where does the Rooter engine live, and what deploys it',
+      ctx: "It is a Python 3.12 / FastAPI service with its own Dockerfile, and it drives Playwright Chromium, so it needs roughly a gigabyte of RAM, one process only (the account allocator and browser pool are in-memory and must stay atomic), and a persistent volume for sessions and screenshots. It is a separate git repository today, sitting beside FundFusion on your disk. The old deployment died over hosting cost, so wherever it goes next is also a cost decision.",
+      o: [
+        "It stays its own repository and its own deploy, and FundFusion reaches it over HTTP on a private network. We add it to our docker-compose for local work as an image reference, pinned by tag",
+        "We vendor it into the FundFusion monorepo as a second service directory, with one git history, one CI pipeline and one compose file. Still HTTP between them, but one thing to deploy and one place to version",
+        "We port the engine into NestJS so there is one application",
+      ],
+      r: 1,
+      why: "Option 3 is months of work rewriting Playwright scraping, a five-account allocator and a price-sync engine, and buys nothing a port boundary does not already give us. Between 1 and 2: the engine is not third-party any more, it is ours, and every change to its wire shape now breaks our adapter in the same commit window. One repository means CI proves both halves against each other and a reviewer sees the whole change. The cost is a Python toolchain in our CI and a bigger image to build. Option 1 is right only if somebody else will own the Python side.",
+    },
+    {
+      id: 'Q2',
+      t: 'Two margins now exist and they compound',
+      ctx: "Rooter computes customer_price itself: cost plus a global margin percent, with an optional per-product override, and our catalogue adapter reads that customer_price as the pack price. Our own platform setting giftcard.markupBps then applies a second margin on top, in the catalogue service. Its description says it is kept separate from rate.markupBps precisely because the provider price already carries a margin. With both knobs ours, charging twice is now our own bug to avoid.",
+      o: [
+        "Rooter owns the margin. Our giftcard.markupBps goes to zero, and the admin screen edits Rooter's global and per-product margin through our proxy, which writes the audit row",
+        "We own the margin. Rooter's margin is set to zero so customer_price equals cost, and giftcard.markupBps stays the only one — audited in our settings table, as every other commercial number already is",
+        "Both stay, and we document the compounding so an admin can reason about it",
+      ],
+      r: 0,
+      why: "Option 3 asks a human to hold two percentages in their head while pricing. Between 1 and 2, Rooter's margin engine already does something ours cannot: a per-product override, which is exactly the control a shop needs when one brand's cost moves. Rebuilding that in our settings table is work we would be doing only to keep the number on our side of the wire, and proxying the write through our API gets the audit row anyway. Option 2 is the better answer if you would rather every commercial number live in one audited table, and it costs the per-product knob.",
+    },
+    {
+      id: 'Q3',
+      t: 'The engine can push a signed webhook that carries the voucher code',
+      ctx: "On every terminal outcome the engine posts the full order to our callback_url, HMAC-SHA256 signed, with the decrypted code and pin in the body, retrying at 0s, 1s, 3s and 8s, and there is an admin route to re-fire it. Our settlement today polls GET /orders/{id} every fifteen seconds and reads the code from the poll. Rule 9 said an unverified endpoint that can mark an order COMPLETED is never shipped; the signature now makes verification possible.",
+      o: [
+        "Polling stays the only truth. The webhook is accepted, signature-verified, and does nothing but trigger an immediate advance() for that order — we never read the code or the status out of the body",
+        "The webhook becomes the primary path: verify the signature and settle straight from the body, with polling kept as a slow safety net for orders whose webhook never arrived",
+        "Keep polling only. Do not expose a callback endpoint at all",
+      ],
+      r: 0,
+      why: "Option 2 means a code path that writes a voucher code and a terminal state from a request body, and that path has to be as careful as the poll path about replay, ordering and idempotency — two ways to settle the same order, both of which must be perfect. Option 1 collapses the webhook's worth into one sentence: it makes settlement fast instead of up to fifteen seconds slow, and the worst a forged request can do is cause one extra poll. Option 3 keeps the fifteen-second wait for no gain now that we hold the signing secret.",
+    },
+    {
+      id: 'Q4',
+      t: 'How much of the engine admin surface lands in our panel in this slice',
+      ctx: "Twenty-nine endpoints: held-order resolve, pause and resume, alerts, accounts with balance reconcile and cookie import and screenshots, catalogue sync, stock report, margin, profit stats. Our admin gift-card screen was slice three in the build order, and slice one shipped only a read-only held queue.",
+      o: [
+        "The minimum that makes the shop operable: held orders with a working resolve, pause and resume, and the alert list with acknowledge. Everything else waits",
+        "That, plus the operational half: catalogue sync trigger, stock report, per-product enable and margin — everything that does not touch an account credential",
+        "The whole surface, accounts and cookie import included, in one go",
+      ],
+      r: 1,
+      why: "Option 1 leaves somebody running curl for the thing they will do weekly — syncing a product whose price moved — which is the same complaint that made rule 23 untenable. Option 3 puts a Rooter login token paste box in the panel in the same slice as everything else, and that one control deserves its own design conversation about who may see it and what we log. The split at the credential line is natural: the operational half is read-mostly and safe to proxy now, accounts come next.",
+    },
+    {
+      id: 'Q5',
+      t: 'Pasting a Rooter login into our admin panel',
+      ctx: "An account is logged in by importing a raw user_auth token, a Playwright storage_state JSON, or a cookie export. Whoever holds that string can act as that Rooter account on shop.rooter.gg, where the real money sits. The engine encrypts it at rest with its own Fernet key. If our panel offers the paste box, the token crosses our API.",
+      o: [
+        "It goes in our panel, SUPER_ADMIN only, with a typed reason and an audit row, and our API never persists or logs the token — it forwards and forgets, the same way the reveal action is privileged but not stored",
+        "It never goes in our panel. Cookie import stays a direct call against the engine by whoever runs the server",
+        "It goes in our panel with no special gate, like any other admin form",
+      ],
+      r: 0,
+      why: "Option 3 is out: this is the highest-value credential in either system. Between 1 and 2 the honest question is whether the person importing cookies is the same person who can reach the server, and for a shop that is run day to day rather than deployed weekly, they are not. Option 1 is the same shape as the vault's reveal action, which is already designed and already audited. Option 2 is safer by one hop and makes a routine recovery task need a shell.",
+    },
+    {
+      id: 'Q6',
+      t: 'Whether the engine shares our PostgreSQL',
+      ctx: "The engine keeps its own SQLite file by default and can be pointed at PostgreSQL with a DATABASE_URL. Its own env file recommends a dedicated SQLite volume so Drizzle never conflicts. It is also the process that runs a headless browser against a third-party website.",
+      o: [
+        "It keeps its own store, on its own volume, and never shares a database with the ledger. The only thing crossing between them is HTTP",
+        "It points at our PostgreSQL instance, in its own database with its own role, so there is one backup and one thing to operate",
+        "It points at our PostgreSQL and shares the application database in a separate schema",
+      ],
+      r: 0,
+      why: "Option 3 puts the ledger's tables inside the blast radius of a process whose job is to scrape a website, and no grant list survives contact with a hurried migration. Option 2 is defensible and is mostly an operations preference: one instance to back up, at the cost of a second role to manage and a shared failure domain. Option 1 keeps the boundary exactly where the port already draws it, and a SQLite file on a volume is also the cheapest thing to host, which is how this engine came to us in the first place.",
+    },
+    {
+      id: 'Q7',
+      t: 'Where this work sits against the build order',
+      ctx: "The 2026-12-10 build order is: slice 1 the provider path, slice 2 game top-ups, slice 3 the vault. Slice 1 is done and green. Your message says this update could go in our slice as well. Self-hosting changes the adapter's create call, adds a callback endpoint, and adds an admin proxy — none of which slice 2's plan contains.",
+      o: [
+        "A slice of its own, before slice 2: reconcile the adapter against the real schema, add the signed callback, and put the operable admin controls on our panel. Slice 2 then builds UID entry on an adapter that actually works",
+        "Fold it into slice 2. One plan covers self-hosting and game top-ups, since both touch the same create-order call",
+        "Do the adapter reconciliation now as a fix, and leave the admin panel integration for after slice 3",
+      ],
+      r: 0,
+      why: "Slice 2's whole verification story is one real UID order reaching COMPLETED, and that cannot happen through an adapter that posts a body the engine rejects with a 422. Option 2 bundles a plan that must finish before the next one can be verified with a plan that is blocked on a client dependency — a real player UID — so the blocked half would hold the working half hostage. Option 3 leaves the held-money problem that rule 23 already identified unanswered for two more slices, and it is answerable today.",
+    },
+  ],
+});
+
+answer('rooter-selfhost-r1-2026-12-13', {
+  Q1: [1, ''],
+  Q2: [0, ''],
+  Q3: [1, 'webhook primary, polling kept as the slow safety net'],
+  Q4: [1, ''],
+  Q5: [0, ''],
+  Q6: [0, 'Go with the plan which is better with this system based on performance and CPU load.'],
+  Q7: [0, ''],
+});

@@ -12,6 +12,41 @@ import type {
 } from './fulfilment.port';
 
 /**
+ * The provider refused this order and will refuse it again. A `4xx` means the
+ * request itself is wrong — a drifted price, an unknown keyword, a product
+ * that no longer exists — so retrying it every fifteen seconds holds the
+ * customer's money forever against an order that can never succeed.
+ * `StoreSettlementService` fails and refunds on this, and retries on anything
+ * else.
+ *
+ * {@link TRANSIENT_4XX} is the exception list, and the test for membership is
+ * whose fault the status is. A rate limit is the provider asking us to come
+ * back; a rejected secret is our own configuration, and refunding every
+ * in-flight order because somebody rotated a key would be the wrong answer to
+ * a problem a human fixes in a minute.
+ */
+export class ProviderRejection extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly errorCode: string | null,
+  ) {
+    super(message);
+    this.name = 'ProviderRejection';
+  }
+}
+
+/**
+ * `4xx` statuses that are nonetheless faults rather than refusals, so an
+ * order that hits one is left PENDING for the next sweep instead of refunded.
+ *
+ * - `401`/`403` — the engine's answer to a wrong or missing `X-Api-Secret`
+ *   (`api_server.py:101`). Our credential, not the customer's order.
+ * - `408`/`429` — come back later, said two ways.
+ */
+const TRANSIENT_4XX: ReadonlySet<number> = new Set([401, 403, 408, 429]);
+
+/**
  * Our own display string, built from the face value — never the provider's.
  * Rooter's own `label` and `denomination` fields both carry our cost right in
  * them (a Flipkart pack's label reads `"10 ₹9.75 ₹10 -2.5%"`, where ₹9.75 is
@@ -65,17 +100,17 @@ interface RooterCatalogJson {
 }
 
 /**
- * The order read/create response shape. **Not fully confirmed** — see
- * RECONCILE-WITH-LIVE-API in the task report. `status` is assumed to already
- * be spelled exactly as our `ProviderOrderState` (PENDING/PROCESSING/
- * COMPLETED/FAILED/MANUAL_REVIEW), per the task brief's instruction to map
- * provider states onto it unchanged — but that spelling was only ever
- * confirmed in prose, never shown verbatim in a captured JSON body, so
- * `status` is typed `string` here and validated at runtime by
- * {@link toProviderOrderState} rather than trusted at compile time.
- * `rooter_payable_price`, `margin_percent` and `net_profit` are known (from
- * rooter-observed-api.md) to repeat on this response; they are intentionally
- * left untyped here for the same reason as on the catalogue shape above.
+ * The order shape, read from the engine's own serializer
+ * (`monitor_bot/core/order_engine.py:_serialize_order`) now that the engine
+ * is vendored in this repository. `status` stays typed `string` and is
+ * validated at runtime by {@link toProviderOrderState}: the engine is ours,
+ * but it is a separate process on its own release cadence, and a status it
+ * gains tomorrow must not arrive here disguised as a value TypeScript had
+ * promised was one of five.
+ *
+ * `rooter_payable_price`, `margin_percent` and `net_profit` do repeat on this
+ * response, and are intentionally left untyped for the same reason as on the
+ * catalogue shape above: there is nothing for a careless spread to pick up.
  */
 interface RooterOrderJson {
   order_id: string;
@@ -85,13 +120,46 @@ interface RooterOrderJson {
   error_code: string | null;
 }
 
-const PROVIDER_ORDER_STATES: ReadonlySet<ProviderOrderState> = new Set([
-  'PENDING',
-  'PROCESSING',
-  'COMPLETED',
-  'FAILED',
-  'MANUAL_REVIEW',
-]);
+/**
+ * `POST /api/v1/orders` wraps the order in an acceptance envelope
+ * (`api_server.py:183-187`); `GET /api/v1/orders/{id}` answers the bare order
+ * (`api_server.py:202`). `duplicate` is the engine recognising the
+ * idempotency key, and it is deliberately not surfaced on `ProviderOrder`: a
+ * retry of a submission is the same submission, and a caller that could tell
+ * them apart would be invited to treat them differently.
+ */
+interface RooterCreateOrderJson {
+  accepted: boolean;
+  duplicate: boolean;
+  order: RooterOrderJson;
+}
+
+/**
+ * The engine's order states, mapped onto our five. Everything it can report
+ * is listed here by name — `monitor_bot/core/order_engine.py` writes PENDING,
+ * QUEUED_PAUSED, ALLOCATED, PROCESSING, COMPLETED, FAILED and MANUAL_REVIEW —
+ * so a status missing from this table is a status the engine gained after
+ * this was written, which is exactly the case
+ * {@link toProviderOrderState} must refuse rather than guess at.
+ *
+ * The two that are not one-to-one:
+ * - `ALLOCATED` — an account has been picked and the browser is working the
+ *   order. In flight, same as PROCESSING.
+ * - `QUEUED_PAUSED` — accepted but queued behind an operator pause. Not
+ *   started, same as PENDING.
+ *
+ * Neither is terminal, so neither moves money, which is the only property of
+ * this mapping that the ledger depends on.
+ */
+const PROVIDER_ORDER_STATES: Readonly<Record<string, ProviderOrderState>> = {
+  PENDING: 'PENDING',
+  QUEUED_PAUSED: 'PENDING',
+  ALLOCATED: 'PROCESSING',
+  PROCESSING: 'PROCESSING',
+  COMPLETED: 'COMPLETED',
+  FAILED: 'FAILED',
+  MANUAL_REVIEW: 'MANUAL_REVIEW',
+};
 
 /**
  * Every money field in this file is validated at runtime
@@ -103,13 +171,14 @@ const PROVIDER_ORDER_STATES: ReadonlySet<ProviderOrderState> = new Set([
  * switches disguised as a value TypeScript had promised was one of five.
  */
 function toProviderOrderState(status: string): ProviderOrderState {
-  if (!PROVIDER_ORDER_STATES.has(status as ProviderOrderState)) {
+  const mapped = PROVIDER_ORDER_STATES[status];
+  if (!mapped) {
     throw new Error(
       `Rooter order status "${status}" is not a recognised ProviderOrderState ` +
-        `(expected one of PENDING, PROCESSING, COMPLETED, FAILED, MANUAL_REVIEW).`,
+        `(expected one of ${Object.keys(PROVIDER_ORDER_STATES).join(', ')}).`,
     );
   }
-  return status as ProviderOrderState;
+  return mapped;
 }
 
 /**
@@ -136,11 +205,13 @@ export interface RooterAdapterOptions {
 }
 
 /**
- * HTTP adapter for the Rooter gift-card fulfilment API. Built entirely from
- * `rooter-observed-api.md` — the live deployment has returned Railway's own
- * 404 since 2026-12-10 and could not be re-confirmed, so every wire-shape
- * assumption below is called out in the task report's RECONCILE-WITH-LIVE-API
- * list rather than treated as settled.
+ * HTTP adapter for the fulfilment engine's website API. Every wire shape
+ * below is read off the engine's own source, vendored at `engine/` in this
+ * repository — `monitor_bot/api_server.py` for the routes and request models,
+ * `monitor_bot/core/order_engine.py` for the order serializer. The earlier
+ * RECONCILE-WITH-LIVE-API list, written when the provider's deployment was a
+ * 404, is answered by
+ * `docs/superpowers/specs/2026-12-13-rooter-self-hosted-integration-design.md`.
  *
  * The one rule every method here obeys: a provider object is never spread
  * into one of ours. Every field lands by explicit assignment, because that is
@@ -161,10 +232,47 @@ export class RooterAdapter implements FulfilmentProvider {
   }
 
   private authHeaders(extra?: Record<string, string>): Record<string, string> {
-    // A single header, x-api-secret, decides website-vs-admin on the
-    // provider's side (rooter-observed-api.md). We hold only the website
-    // secret and never send anything under an x-admin-secret name.
+    // The engine reads two different headers for two different secrets
+    // (`api_server.py:91-113`): `X-Api-Secret` for the website routes this
+    // adapter uses, and `X-Admin-Secret` for the admin surface. This adapter
+    // holds only the website secret and never sends an admin header — the
+    // admin credential belongs to `EngineAdminClient` and to nothing else.
     return { 'x-api-secret': this.secret, ...extra };
+  }
+
+  /**
+   * A non-2xx, sorted into the two kinds that matter to the money: a refusal
+   * the provider will repeat, and a fault that may clear on the next sweep.
+   * Anything `4xx` except `429` is the request itself being wrong.
+   *
+   * The engine reports the reason in FastAPI's `detail`, which is prose, not
+   * a code — it is carried through as `errorCode` because it is the only
+   * machine-reachable explanation the engine gives, and a support screen with
+   * the provider's own sentence beats one with nothing. It is never shown to
+   * a customer.
+   *
+   * See {@link TRANSIENT_4XX} for the statuses that stay faults.
+   */
+  private async failure(
+    method: string,
+    path: string,
+    res: Response,
+  ): Promise<Error> {
+    let detail: string | null = null;
+    try {
+      const body = (await res.json()) as { detail?: unknown };
+      if (typeof body.detail === 'string') detail = body.detail;
+    } catch {
+      // A non-JSON error body is itself unremarkable — a proxy's HTML 502,
+      // say. The status is what classifies the failure, not the body.
+    }
+
+    const message = `Rooter ${method} ${path} failed with status ${res.status}.`;
+    const isRefusal =
+      res.status >= 400 && res.status < 500 && !TRANSIENT_4XX.has(res.status);
+    return isRefusal
+      ? new ProviderRejection(message, res.status, detail)
+      : new Error(message);
   }
 
   private async getJson<T>(path: string): Promise<T> {
@@ -174,7 +282,7 @@ export class RooterAdapter implements FulfilmentProvider {
       signal: AbortSignal.timeout(this.timeoutMs),
     });
     if (!res.ok) {
-      throw new Error(`Rooter GET ${path} failed with status ${res.status}.`);
+      throw await this.failure('GET', path, res);
     }
     return (await res.json()) as T;
   }
@@ -194,7 +302,7 @@ export class RooterAdapter implements FulfilmentProvider {
       signal: AbortSignal.timeout(this.timeoutMs),
     });
     if (!res.ok) {
-      throw new Error(`Rooter POST ${path} failed with status ${res.status}.`);
+      throw await this.failure('POST', path, res);
     }
     return (await res.json()) as T;
   }
@@ -257,17 +365,20 @@ export class RooterAdapter implements FulfilmentProvider {
         ...this.toPack(pack),
         productId: product.product_id,
         productName: product.name,
+        keyword: product.keyword,
         costInr: inrFromProvider(pack.rooter_payable_price),
+        requiresUid: product.requires_uid,
       };
     }
     return null;
   }
 
   async createOrder(req: CreateOrderRequest): Promise<ProviderOrder> {
-    // Confirmed fields only (rooter-observed-api.md): external_order_id,
-    // payment_verified, and gaming_uid for UID products. pack_id is this
-    // adapter's own assumption about how the pack is identified in the
-    // create body — see RECONCILE-WITH-LIVE-API.
+    // The engine's `CreateOrderRequest` (`api_server.py:22-38`) requires
+    // external_order_id, product_keyword, amount and payment_verified, and
+    // answers 422 without any of them. `pack_id` is optional there but always
+    // sent: its own description calls it the zero-ambiguity way to name a
+    // pack, and a keyword plus an amount alone can match two packs.
     //
     // PRECONDITION this adapter asserts on the caller's behalf, not something
     // CreateOrderRequest can express: payment_verified is always sent as
@@ -281,19 +392,27 @@ export class RooterAdapter implements FulfilmentProvider {
     // before taking the money would be lying to the provider.
     const body: Record<string, unknown> = {
       pack_id: req.packId,
+      product_keyword: req.productKeyword,
+      amount: req.amountInr,
       external_order_id: req.externalOrderId,
       payment_verified: true,
     };
     if (req.gamingUid !== undefined) {
       body.gaming_uid = req.gamingUid;
     }
+    // Omitted rather than sent null when there is none: the engine treats a
+    // present-but-empty callback_url as a URL to post to, and its SSRF guard
+    // would then alert on every order.
+    if (req.callbackUrl !== undefined) {
+      body.callback_url = req.callbackUrl;
+    }
 
-    const data = await this.postJson<RooterOrderJson>(
+    const data = await this.postJson<RooterCreateOrderJson>(
       '/api/v1/orders',
       body,
       req.idempotencyKey,
     );
-    return this.toProviderOrder(data);
+    return this.toProviderOrder(data.order);
   }
 
   async readOrder(providerOrderId: string): Promise<ProviderOrder> {

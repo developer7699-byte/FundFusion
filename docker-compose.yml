@@ -40,6 +40,29 @@ services:
       timeout: 5s
       retries: 10
 
+  # The vendored fulfilment engine (PRD §3 store slice). Published on 8001
+  # for the same reason as the two above: 8000 is a crowded port on a
+  # developer's machine, and inside the compose network it still listens on
+  # its own default. One process only — the account allocator and the
+  # Playwright pool are in-memory and must stay atomic — so never scale it.
+  # No `depends_on`: it keeps its own SQLite volume and never touches the
+  # ledger's PostgreSQL.
+  engine:
+    build: ./engine
+    container_name: fundfusion-engine
+    restart: unless-stopped
+    ports:
+      - "8001:8000"
+    env_file:
+      # Copied from engine/.env.example and filled in by hand. Marked optional
+      # so a missing engine config cannot stop `docker compose up postgres`
+      # for somebody who is not working on the store.
+      - path: engine/.env
+        required: false
+    volumes:
+      - fundfusion_engine:/app/data
+
 volumes:
   fundfusion_pg:
   fundfusion_redis:
+  fundfusion_engine:

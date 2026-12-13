@@ -34,9 +34,26 @@ describe('MockFulfilmentAdapter', () => {
     expect(c.products[0].packs[0].label).toBe('₹500');
   });
 
+  it('reports a keyword on a pack for order', async () => {
+    const pack = await adapter.packForOrder(1);
+    expect(pack!.keyword).toBe('google-play');
+  });
+
+  it('reports a keyword on the reserved packs too', async () => {
+    // These hang off a product only for its name on the ledger memo, so a
+    // keyword is the one field they could plausibly be missing — and the
+    // engine's create call addresses a product by keyword and nothing else.
+    const held = await adapter.packForOrder(MOCK_HELD_PACK_ID);
+    const failed = await adapter.packForOrder(MOCK_FAIL_PACK_ID);
+    expect(held!.keyword).toBe('amazon-pay');
+    expect(failed!.keyword).toBe('free-fire');
+  });
+
   it('drives an order PENDING then COMPLETED with a code and pin', async () => {
     const created = await adapter.createOrder({
       packId: 1,
+      productKeyword: 'google-play',
+      amountInr: '487.50',
       externalOrderId: 'e1',
       idempotencyKey: 'k1',
     });
@@ -49,6 +66,8 @@ describe('MockFulfilmentAdapter', () => {
   it('returns MANUAL_REVIEW for the pack reserved to that outcome', async () => {
     const created = await adapter.createOrder({
       packId: MOCK_HELD_PACK_ID,
+      productKeyword: 'amazon-pay',
+      amountInr: '4820.00',
       externalOrderId: 'e2',
       idempotencyKey: 'k2',
     });
@@ -60,6 +79,8 @@ describe('MockFulfilmentAdapter', () => {
   it('returns FAILED with INVALID_UID for the pack reserved to that outcome', async () => {
     const created = await adapter.createOrder({
       packId: MOCK_FAIL_PACK_ID,
+      productKeyword: 'free-fire',
+      amountInr: '96.00',
       externalOrderId: 'e3',
       idempotencyKey: 'k3',
     });
@@ -71,11 +92,15 @@ describe('MockFulfilmentAdapter', () => {
   it('replays an idempotency key to the same provider order', async () => {
     const a = await adapter.createOrder({
       packId: 1,
+      productKeyword: 'google-play',
+      amountInr: '487.50',
       externalOrderId: 'e4',
       idempotencyKey: 'same',
     });
     const b = await adapter.createOrder({
       packId: 1,
+      productKeyword: 'google-play',
+      amountInr: '487.50',
       externalOrderId: 'e5',
       idempotencyKey: 'same',
     });

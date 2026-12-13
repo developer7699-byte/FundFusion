@@ -14,20 +14,13 @@ import { CapabilityService } from '../capability/capability.service';
 import { AccountService, DRIZZLE } from '../ledger/account.service';
 import { PostingService } from '../ledger/posting.service';
 import type { PostingLine } from '../ledger/ledger.types';
-import {
-  Decimal,
-  inr,
-  inrString,
-  payoutDown,
-  usdt,
-  usdtString,
-} from '../money/money';
+import { Decimal, inr, inrString, usdt, usdtString } from '../money/money';
 import { RateService } from '../rates/rate.service';
 import {
   fixedSettings,
   type SettingsReader,
 } from '../settings/platform-settings';
-import { CatalogueService } from './catalogue.service';
+import { CatalogueService, usdtForInr } from './catalogue.service';
 
 type Db = NodePgDatabase<typeof schema>;
 
@@ -47,6 +40,37 @@ function isUniqueViolation(err: unknown): boolean {
     cur = (cur as { cause?: unknown }).cause;
   }
   return false;
+}
+
+/**
+ * The machine-readable body of the two `ConflictException`s `buy()` raises
+ * when the price moved under the customer — alongside the existing
+ * human-readable `message`, never in place of it. `priceInr` /
+ * `usdtAmount` are whichever current figures the throw site already has in
+ * hand, as the same server-computed strings the ledger would have used;
+ * nothing here is read off a caught error.
+ */
+interface PriceChangedBody {
+  statusCode: 409;
+  error: 'Conflict';
+  code: 'PRICE_CHANGED';
+  message: string;
+  priceInr?: string;
+  usdtAmount?: string;
+}
+
+function priceChanged(
+  message: string,
+  figures: { priceInr?: string; usdtAmount?: string },
+): ConflictException {
+  const body: PriceChangedBody = {
+    statusCode: 409,
+    error: 'Conflict',
+    code: 'PRICE_CHANGED',
+    message,
+    ...figures,
+  };
+  return new ConflictException(body);
 }
 
 /**
@@ -179,6 +203,25 @@ export class PurchaseService {
         'That gift card cannot be bought right now. The store is temporarily unable to confirm its price.',
       );
     }
+    // Slice 2's gate, held shut. A game top-up needs a player UID, there is
+    // no way to collect one in slice 1, and the provider's create call
+    // without `gaming_uid` either fails or holds — which would leave the
+    // customer's USDT LOCKED with nothing able to release it. `browse()`
+    // already filters these products out, but pack ids are small sequential
+    // integers, so a holder of the GIFT_CARD capability can post one the
+    // screen never offered. Refused here, before the rate is read and before
+    // any journal is written, so nothing is locked by a request that can
+    // never settle.
+    //
+    // SLICE 2 flips exactly this check: once UID entry exists, carry the uid
+    // through `BuyGiftCardInput` into `CreateOrderRequest.gamingUid` and
+    // require it here instead of refusing. Do not invent a second guard.
+    if (pack.requiresUid) {
+      throw new ConflictException(
+        `${pack.productName} is a game top-up and needs a player ID, which this app cannot take yet. Nothing has been charged.`,
+      );
+    }
+
     if (!pack.inStock) {
       throw new ConflictException(
         `${pack.productName} ${pack.label} is out of stock.`,
@@ -196,14 +239,15 @@ export class PurchaseService {
     // provider's catalogue or our markup moves, both of which are events the
     // customer must see a fresh screen for.
     if (!shownPriceInr.eq(priceInr)) {
-      throw new ConflictException(
+      throw priceChanged(
         `The price changed while you were looking at it: this card is now ₹${inrString(priceInr)}, not ₹${inrString(shownPriceInr)}. Nothing has been charged.`,
+        { priceInr: inrString(priceInr) },
       );
     }
 
     const rate = await this.referenceRate();
     const usdtAmount = this.usdtFor(priceInr, rate);
-    await this.assertWithinTolerance(input.shownUsdt, usdtAmount);
+    await this.assertWithinTolerance(input.shownUsdt, usdtAmount, priceInr);
 
     const providerCostInr = inr(pack.costInr);
     const accountId = await this.accounts.ensureAccount(input.userId, 'USDT');
@@ -244,6 +288,7 @@ export class PurchaseService {
             source: 'PROVIDER',
             productId: pack.productId,
             productName: pack.productName,
+            productKeyword: pack.keyword,
             packId: pack.packId,
             packLabel: pack.label,
             faceValueInr: inrString(inr(pack.faceValueInr)),
@@ -336,9 +381,13 @@ export class PurchaseService {
    * *minus* that one. Computing revenue by a second division instead would
    * leave a sub-unit residue between the three legs and the COMPLETED
    * journal would stop summing to zero.
+   *
+   * Delegates to `usdtForInr` in `catalogue.service.ts` — the same function
+   * `browse()` uses for the indicative figure a shopper sees before the tap,
+   * so the two agree to the digit whenever the rate hasn't moved between.
    */
   private usdtFor(priceInr: Decimal, rate: Decimal): Decimal {
-    return usdt(payoutDown(priceInr.div(rate), 18).value);
+    return usdtForInr(priceInr, rate);
   }
 
   /**
@@ -352,6 +401,7 @@ export class PurchaseService {
   private async assertWithinTolerance(
     shown: string,
     computed: Decimal,
+    priceInr: Decimal,
   ): Promise<void> {
     const toleranceBps = await this.settings.integer(
       'giftcard.priceToleranceBps',
@@ -360,8 +410,9 @@ export class PurchaseService {
     const allowed = computed.times(toleranceBps).div(10_000);
 
     if (shownUsdt.minus(computed).abs().gt(allowed)) {
-      throw new ConflictException(
+      throw priceChanged(
         `The USDT price moved while you were looking at it: this card now costs ${usdtString(computed)} USDT, not ${usdtString(shownUsdt)}. Nothing has been charged.`,
+        { priceInr: inrString(priceInr), usdtAmount: usdtString(computed) },
       );
     }
   }

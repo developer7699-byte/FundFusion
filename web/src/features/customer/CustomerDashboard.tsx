@@ -11,7 +11,6 @@ import {
   CheckCircle2,
   Sparkles,
   Smartphone,
-  Gift,
   CreditCard,
   Percent,
 } from 'lucide-react'
@@ -29,7 +28,6 @@ import { FullServicesMenu } from './components/FullServicesMenu'
 // Interactive Feature Modals
 import { DepositModal } from './components/DepositModal'
 import { BillPaymentModal } from './components/BillPaymentModal'
-import { GiftCardsModal } from './components/GiftCardsModal'
 import { OffersModal } from './components/OffersModal'
 import { LeaderboardModal } from './components/LeaderboardModal'
 import { CardlessCashModal } from './components/CardlessCashModal'
@@ -69,7 +67,6 @@ export function CustomerDashboard() {
   const [selectedBillCat, setSelectedBillCat] = useState<
     'gaming' | 'recharge' | 'electricity' | 'dth' | 'broadband' | 'gas' | 'water' | 'fastag'
   >('recharge')
-  const [isGiftsOpen, setIsGiftsOpen] = useState(false)
   const [isOffersOpen, setIsOffersOpen] = useState(false)
   const [isLeaderboardOpen, setIsLeaderboardOpen] = useState(false)
   const [isCashOpen, setIsCashOpen] = useState(false)
@@ -166,8 +163,10 @@ export function CustomerDashboard() {
     }
   }
 
-  // Out-of-PRD demo flows (bill pay / vouchers) no longer fudge the real
-  // balance; the ledger is the only source. (INT-2)
+  // The bill-pay demo's own callback. It no longer fudges the real balance;
+  // the ledger is the only source. (INT-2) The gift card screen used to call
+  // this too, in JavaScript numbers — it is a live money flow now and does
+  // not report figures to anybody.
   const handleDeductBalance = (_inr: number, _usdtAmount: number) => {}
 
   return (
@@ -372,12 +371,6 @@ export function CustomerDashboard() {
         onClose={() => setIsBillsOpen(false)}
         initialCategory={selectedBillCat}
         onPaymentSuccess={handleDeductBalance}
-      />
-
-      <GiftCardsModal
-        isOpen={isGiftsOpen}
-        onClose={() => setIsGiftsOpen(false)}
-        onBuySuccess={handleDeductBalance}
       />
 
       <OffersModal

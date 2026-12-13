@@ -1,4 +1,13 @@
-import { inr, inrString, payableUp, Decimal } from '../money/money';
+import {
+  inr,
+  inrString,
+  payableUp,
+  payoutDown,
+  usdt,
+  usdtString,
+  Decimal,
+} from '../money/money';
+import { RateService } from '../rates/rate.service';
 import {
   fixedSettings,
   type SettingsReader,
@@ -45,6 +54,17 @@ export function customerPriceInr(
   );
 }
 
+/**
+ * `payoutDown(priceInr / rate, 18)` — the identical formula and rounding
+ * direction `PurchaseService.usdtFor` applies at submit time (it calls this
+ * same function). A catalogue figure and the amount a purchase actually
+ * locks therefore agree to the digit whenever the rate has not moved
+ * between the two, which is the whole point of showing one before the tap.
+ */
+export function usdtForInr(priceInr: Decimal, rate: Decimal): Decimal {
+  return usdt(payoutDown(priceInr.div(rate), 18).value);
+}
+
 const CACHE_TTL_MS = 60_000;
 const GRACE_MS = 30 * 60_000;
 
@@ -72,6 +92,7 @@ export class CatalogueService {
 
   constructor(
     private readonly provider: FulfilmentProvider,
+    private readonly rates: RateService,
     private readonly settings: SettingsReader = fixedSettings(),
   ) {}
 
@@ -80,12 +101,17 @@ export class CatalogueService {
 
     const reachability = this.reachability(now);
     const markupBps = await this.settings.integer('giftcard.markupBps');
+    // One rate for the whole response: every pack in this render either
+    // gets an indicative USDT figure or none of them do, which is what lets
+    // the browser disable buying for the render as a whole rather than
+    // pack-by-pack.
+    const rate = await this.indicativeRate();
     const products =
       reachability === 'UNREACHABLE'
         ? []
         : (this.cached?.products ?? [])
             .filter((p) => !p.requiresUid)
-            .map((p) => this.priced(p, markupBps));
+            .map((p) => this.priced(p, markupBps, rate));
 
     // Two different facts, both folded into one flag the browser can act on:
     // our own reachability (could we reach the provider just now?) and the
@@ -108,7 +134,13 @@ export class CatalogueService {
     await this.ensureFresh(now);
     if (this.reachability(now) === 'UNREACHABLE') return null;
 
-    const pack = await this.provider.packForOrder(packId);
+    // The attempt is still made during GRACE — a provider can recover inside
+    // the window, and a shopper who can be served should be. What must not
+    // happen is the failure escaping: the adapter throws a plain `Error`,
+    // which is not an `HttpException`, so Nest would answer 500 and report a
+    // dead provider as our own fault. `null` is the one answer this method's
+    // caller already knows how to turn into the 503 it has ready.
+    const pack = await this.providerPack(packId);
     if (!pack) return null;
 
     // Through the same function `browse()` used, so the figure the purchase
@@ -118,15 +150,55 @@ export class CatalogueService {
     return { ...pack, priceInr: customerPriceInr(pack.priceInr, markupBps) };
   }
 
+  /**
+   * The live per-pack read, with the provider's own failure turned into
+   * `null`. Nothing is swallowed that a caller could act on differently: a
+   * pack the provider does not sell and a provider that cannot be asked are
+   * both "no price can be confirmed right now", and the purchase path
+   * refuses both the same way.
+   */
+  private async providerPack(packId: number): Promise<PackForOrder | null> {
+    try {
+      return await this.provider.packForOrder(packId);
+    } catch {
+      return null;
+    }
+  }
+
   /** A product with every pack repriced for the customer. Never mutates the cache. */
-  private priced(product: Product, markupBps: number): Product {
+  private priced(
+    product: Product,
+    markupBps: number,
+    rate: Decimal | null,
+  ): Product {
     return {
       ...product,
-      packs: product.packs.map((pack) => ({
-        ...pack,
-        priceInr: customerPriceInr(pack.priceInr, markupBps),
-      })),
+      packs: product.packs.map((pack) => {
+        const priceInr = customerPriceInr(pack.priceInr, markupBps);
+        return {
+          ...pack,
+          priceInr,
+          usdtAmount: rate ? usdtString(usdtForInr(inr(priceInr), rate)) : null,
+        };
+      }),
     };
+  }
+
+  /**
+   * A read-only look at the rate for catalogue display.
+   * `RateService.indicative()` never writes `lastGood`, so browsing cannot
+   * move the deviation baseline a real purchase's `quote('SELL')` checks
+   * against — only a purchase itself may do that. `null` here, not a
+   * fallback rate, is what lets `browse()` serve a render with no USDT
+   * figure at all rather than a wrong one.
+   */
+  private async indicativeRate(): Promise<Decimal | null> {
+    try {
+      const mid = inr(await this.rates.indicative());
+      return mid.gt(0) ? mid : null;
+    } catch {
+      return null;
+    }
   }
 
   /**

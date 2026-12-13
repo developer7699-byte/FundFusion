@@ -12,6 +12,7 @@ import { SettingsModule } from './settings/settings.module';
 import { EmailModule } from './auth/v1/email.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { JobsModule } from './jobs/jobs.module';
+import { InternalModule } from './internal/internal.module';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { HealthController } from './health.controller';
 import { ChainModule } from './chain/chain.module';
@@ -50,6 +51,7 @@ import { RequestContextMiddleware } from './common/request-context.middleware';
     WalletV1Module,
     PaymentModule,
     StoreModule,
+    InternalModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

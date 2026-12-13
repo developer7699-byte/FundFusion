@@ -222,7 +222,7 @@ export const PLATFORM_SETTINGS = {
     min: 0,
     max: 1000,
     description:
-      'The store\'s own margin on gift cards, in basis points. Kept separate from rate.markupBps because a provider gift card already carries its margin inside the customer price — applying P2P\'s rate markup on top would charge twice.',
+      "An override of last resort, and zero by default. THE FULFILMENT ENGINE OWNS THE GIFT CARD MARGIN: it computes each customer price from cost plus its own margin, global or per product, edited from the admin panel's engine controls. A non-zero figure here applies a second margin on top of that one and the two compound, which is why it is not where a price is normally set. Separate from rate.markupBps for the same reason — a gift card price already carries its margin, so P2P's rate markup on top would charge twice.",
   },
   'giftcard.priceToleranceBps': {
     kind: 'INTEGER',

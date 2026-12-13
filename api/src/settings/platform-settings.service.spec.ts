@@ -219,8 +219,23 @@ describe('gift card settings', () => {
     await expect(settings.integer('giftcard.markupBps')).resolves.toBe(0);
   });
 
+  it('says the engine owns the gift card margin', () => {
+    // Two margins now exist and they compound: the engine computes a customer
+    // price from cost plus its own global or per-product margin, and this
+    // setting would then apply a second one on top. Round
+    // `rooter-selfhost-r1-2026-12-13` Q2 settled that the engine owns it —
+    // it is the one of the two with a per-product override. This key stays
+    // only as an override of last resort, and the description is where an
+    // admin reading the settings screen learns that.
+    const { description } = PLATFORM_SETTINGS['giftcard.markupBps'];
+    expect(description).toMatch(/engine/i);
+    expect(description).toMatch(/override of last resort/i);
+  });
+
   it('defaults the gift card price tolerance to 50 bps', async () => {
-    await expect(settings.integer('giftcard.priceToleranceBps')).resolves.toBe(50);
+    await expect(settings.integer('giftcard.priceToleranceBps')).resolves.toBe(
+      50,
+    );
   });
 
   it('refuses a markup above its bound', async () => {

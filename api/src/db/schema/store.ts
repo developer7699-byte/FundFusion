@@ -54,6 +54,13 @@ export const giftCardOrder = pgTable(
 
     productId: integer('product_id').notNull(),
     productName: text('product_name').notNull(),
+    /**
+     * The provider's own product keyword, frozen at purchase. The create
+     * call addresses a product by this string, and the catalogue it was read
+     * from is re-synced every half hour — so re-deriving it at submission
+     * would place the order against whatever the catalogue says by then.
+     */
+    productKeyword: text('product_keyword').notNull(),
     packId: integer('pack_id').notNull(),
     /** Our own label, built from the face value. Never the provider's string. */
     packLabel: text('pack_label').notNull(),

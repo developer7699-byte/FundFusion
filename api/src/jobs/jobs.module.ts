@@ -8,7 +8,7 @@ import { V1Module } from '../v1/v1.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { TimeoutService } from '../p2p/timeout.service';
 import { StoreModule } from '../store/store.module';
-import { StoreSettlementService } from '../store/settlement.service';
+import { errorName, StoreSettlementService } from '../store/settlement.service';
 import { JobsService, type JobTargets } from './jobs.service';
 
 const log = new Logger('JobsModule');
@@ -24,11 +24,11 @@ interface StoreOrderLogger {
 }
 
 /**
- * `JobTargets.pollStoreOrders`'s real work (2026-12-05 rule 9;
- * `settlement.service.ts` has the full story on why submission lives inside
- * `advance`). A rejection on one order — a provider timeout, a network
- * error, a row that cannot be submitted — must not cost every order behind
- * it its turn this tick: isolated here, logged, and the sweep moves on.
+ * `JobTargets.pollStoreOrders`'s real work (`settlement.service.ts` has the
+ * full story on why submission lives inside `advance`). A rejection on one
+ * order — a provider timeout, a network error, a row that cannot be
+ * submitted — must not cost every order behind it its turn this tick:
+ * isolated here, logged, and the sweep moves on.
  *
  * No backoff, no circuit breaker, no escalation on a repeatedly-failing
  * order. A real operational gap, but nobody has decided how many failures
@@ -38,13 +38,22 @@ export async function sweepStoreOrders(
   settlement: StoreSettlement,
   logger: StoreOrderLogger,
 ): Promise<void> {
-  const orders = await settlement.pending(50);
+  // Twenty, not fifty. Since the signed callback became the settling path
+  // this sweep catches stragglers — an order whose webhook never arrived, or
+  // one still unsubmitted — and a batch that size keeps one tick short enough
+  // that it cannot still be running when the next fires.
+  const orders = await settlement.pending(20);
   for (const order of orders) {
     try {
       await settlement.advance(order.id);
     } catch (err) {
+      // The name, never the message: `advance()` runs database statements,
+      // and a Drizzle error's message embeds the bound parameters it was
+      // given — `provider_cost_inr` among them. The order id is what makes
+      // the failure findable; the message would only make the log a second
+      // home for the cost book.
       logger.error(
-        `Store order ${order.id} could not be advanced: ${(err as Error).message}`,
+        `Store order ${order.id} could not be advanced (${errorName(err)}).`,
       );
     }
   }

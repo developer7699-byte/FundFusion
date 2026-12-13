@@ -41,7 +41,27 @@ const PACK: PackForOrder = {
   inStock: true,
   productId: 1,
   productName: 'Flipkart Gift Card',
+  keyword: 'flipkart',
   costInr: '849.56',
+  requiresUid: false,
+};
+
+/**
+ * A game top-up pack. `browse()` never shows one, but pack ids are small
+ * sequential integers, so the purchase path is reachable with one by anybody
+ * who can guess — which is the point of the gate the tests below pin.
+ */
+const UID_PACK: PackForOrder = {
+  packId: 5,
+  label: '₹100',
+  faceValueInr: '100.00',
+  priceInr: '99.00',
+  inStock: true,
+  productId: 3,
+  productName: 'Free Fire Diamonds',
+  keyword: 'free-fire',
+  costInr: '96.00',
+  requiresUid: true,
 };
 
 const RATE = '104.30';
@@ -59,7 +79,7 @@ class StubProvider implements FulfilmentProvider {
       products: [
         {
           productId: PACK.productId,
-          keyword: 'flipkart',
+          keyword: PACK.keyword,
           name: PACK.productName,
           category: 'Shopping',
           requiresUid: false,
@@ -81,6 +101,7 @@ class StubProvider implements FulfilmentProvider {
   }
 
   packForOrder(packId: number): Promise<PackForOrder | null> {
+    if (packId === UID_PACK.packId) return Promise.resolve(UID_PACK);
     return Promise.resolve(packId === PACK.packId ? PACK : null);
   }
 
@@ -118,10 +139,10 @@ beforeAll(() => {
 function build(overrides: Record<string, string | number> = {}) {
   const settings = fixedSettings(overrides);
   provider = new StubProvider();
-  catalogue = new CatalogueService(provider, settings);
   rateProvider = new MockRateProvider();
   rateProvider.next(RATE);
   rates = new RateService(rateProvider, settings);
+  catalogue = new CatalogueService(provider, rates, settings);
   purchase = new PurchaseService(
     t.db,
     catalogue,
@@ -266,6 +287,18 @@ describe('the purchase moves money (PRD §5)', () => {
     expect(row.providerOrderId).toBeNull();
     expect(row.secretCiphertext).toBeNull();
     expect(row.secretKeyId).toBeNull();
+  });
+
+  it('freezes the product keyword onto the order', async () => {
+    const o = await purchase.buy(base());
+
+    // The engine addresses a product by keyword, never by our pack id, and
+    // the catalogue it came from is re-synced every half hour. Frozen onto
+    // the row for the same reason every other figure on it is: the order is
+    // submitted later, against whatever the catalogue says by then.
+    const row = await rowFor(o.id);
+    const reported = (await provider.catalogue()).products[0].keyword;
+    expect(row.productKeyword).toBe(reported);
   });
 
   it('locks nothing when the order row cannot be written', async () => {
@@ -460,6 +493,54 @@ describe('the gates', () => {
 
   it('refuses a pack the provider does not sell', async () => {
     await expect(purchase.buy(base({ packId: 4242 }))).rejects.toThrow();
+    await expect(countOrders()).resolves.toBe(0);
+  });
+
+  it('refuses a pack that needs a player UID, locking nothing', async () => {
+    // Slice 1 has no way to collect a UID, so submitting this order would
+    // leave the customer's USDT LOCKED against a provider order that can
+    // never complete. The refusal has to land before the journal.
+    await expect(
+      purchase.buy(
+        base({
+          packId: UID_PACK.packId,
+          shownPriceInr: UID_PACK.priceInr,
+          shownUsdt: '0.949185043144774688',
+          idempotencyKey: 'uid-pack',
+        }),
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+
+    await expect(countOrders()).resolves.toBe(0);
+    const journals = await t.pool.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM ledger_transaction
+        WHERE idempotency = 'giftcard:uid-pack'`,
+    );
+    expect(journals.rows[0].n).toBe('0');
+    await expect(balances.balances(accountId)).resolves.toMatchObject({
+      LOCKED: '0.000000000000000000',
+      AVAILABLE: '100.000000000000000000',
+    });
+  });
+
+  it('answers 503, not 500, when the live provider fails during GRACE', async () => {
+    // GRACE means the provider is failing by definition, so the live
+    // per-pack read is expected to throw. A plain Error is not an
+    // HttpException and would surface as "Internal server error" — our fault
+    // rather than the provider's.
+    const t0 = Date.now();
+    await catalogue.browse(t0); // one good fetch for grace to measure from
+    provider.reachable = false; // catalogue() now rejects -> GRACE
+    provider.packForOrder = jest
+      .fn()
+      .mockRejectedValue(new Error('404 Application not found'));
+
+    await expect(
+      purchase.buy(base({ now: t0 + 61_000 })),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- a jest.fn(), no `this` to lose
+    expect(provider.packForOrder).toHaveBeenCalledWith(PACK.packId);
     await expect(countOrders()).resolves.toBe(0);
   });
 

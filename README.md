@@ -49,6 +49,43 @@ they cannot collide with or quietly shadow an existing instance.
 `npm run db:reset` throws both databases away and rebuilds them from the
 migrations. `npm run db:down` stops the containers and keeps the data.
 
+### The fulfilment engine
+
+`engine/` is the gift card fulfilment service — Python 3.12, FastAPI and a
+headless Chromium that buys from the provider's shop. It is ours, vendored
+from its own repository, and the API reaches it over HTTP only; it shares no
+database with the ledger.
+
+```bash
+cp engine/.env.example engine/.env   # then fill in the three secrets it names
+docker compose up -d --build engine  # http://localhost:8001/api/v1/health
+```
+
+Published on **8001**, for the same reason as the ports above. Keep
+`DRY_RUN=true` until the provider accounts are live. One process only: the
+account allocator and the browser pool are in-memory, so it must never be
+scaled.
+
+Its own suite runs from `engine/`:
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest
+.venv/bin/python -m pytest tests -q
+```
+
+One real purchase, end to end, against the vendored engine — sign up, read the
+catalogue, buy a pack, wait for the signed callback, reveal the code:
+
+```bash
+api/scripts/rooter-e2e.sh [product-keyword]
+```
+
+It spends nothing while the engine is on `DRY_RUN=true`, and it needs one
+logged-in Rooter account or every order parks at `QUEUED_PAUSED`. An admin
+operates the engine from our own panel — the gift card screen's **Fulfilment
+Engine** and **Engine Alerts** tabs — never by calling it directly; its admin
+secret stays server-side.
+
 Swagger: `http://localhost:3001/api/docs`
 
 ## Layout
@@ -56,6 +93,7 @@ Swagger: `http://localhost:3001/api/docs`
 ```
 api/     NestJS modular monolith — auth, ledger, wallet, chain, rates, p2p, admin
 web/     Vite + React SPA — customer, merchant and admin routing
+engine/  Vendored Python fulfilment engine — reached over HTTP, never shared state
 docs/    Spec, dependencies and decision record
 questions/   Open questions for the project owner
 ```
