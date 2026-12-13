@@ -445,3 +445,73 @@ it('renders server-provided recommendedProductIds from the catalogue API', async
   const names = Array.from(section.querySelectorAll('button p')).map((el) => el.textContent)
   expect(names).toEqual(['API Brand 6', 'API Brand 4', 'API Brand 2', 'API Brand 1'])
 })
+
+it('disables out-of-stock brand cards with Out of Stock label and re-enables when back in stock', async () => {
+  mockFetchCatalogue.mockResolvedValue(
+    catalogue({
+      products: [
+        {
+          productId: 901,
+          keyword: 'razer-gold-gift-cards',
+          name: 'Razer Gold Gift Cards',
+          category: 'Gaming',
+          requiresUid: false,
+          uidLabel: null,
+          packs: [
+            {
+              packId: 9101,
+              label: '₹100',
+              faceValueInr: '100.00',
+              priceInr: '99.00',
+              inStock: false,
+              usdtAmount: '1.100000000000000000',
+            },
+          ],
+        },
+      ],
+    }),
+  )
+  mockFetchMyVouchers.mockResolvedValue([])
+
+  mount()
+
+  const oosCard = (await screen.findByText('Razer Gold Gift Cards')).closest('button')
+  expect(oosCard).not.toBeNull()
+  expect(oosCard).toBeDisabled()
+  expect(screen.getByText('Out of Stock')).toBeInTheDocument()
+  expect(screen.queryByText('Get Voucher')).toBeNull()
+
+  cleanup()
+
+  mockFetchCatalogue.mockResolvedValue(
+    catalogue({
+      products: [
+        {
+          productId: 901,
+          keyword: 'razer-gold-gift-cards',
+          name: 'Razer Gold Gift Cards',
+          category: 'Gaming',
+          requiresUid: false,
+          uidLabel: null,
+          packs: [
+            {
+              packId: 9101,
+              label: '₹100',
+              faceValueInr: '100.00',
+              priceInr: '99.00',
+              inStock: true,
+              usdtAmount: '1.100000000000000000',
+            },
+          ],
+        },
+      ],
+    }),
+  )
+
+  mount()
+
+  const liveCard = (await screen.findByText('Razer Gold Gift Cards')).closest('button')
+  expect(liveCard).not.toBeNull()
+  expect(liveCard).toBeEnabled()
+  expect(screen.getByText('Get Voucher')).toBeInTheDocument()
+})

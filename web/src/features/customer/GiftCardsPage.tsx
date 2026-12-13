@@ -11,7 +11,6 @@ import {
   ArrowRight,
   Receipt,
   Search,
-  Sparkles,
   Flame,
   Zap,
   Gift,
@@ -147,7 +146,7 @@ export function GiftCardsPage() {
   const groups = useMemo(() => groupByCategory(products), [products])
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    return products.filter((p) => {
+    const matches = products.filter((p) => {
       if (selectedCategory !== 'ALL' && p.category !== selectedCategory) return false
       if (q) {
         return (
@@ -158,7 +157,16 @@ export function GiftCardsPage() {
       }
       return true
     })
+    return [...matches].sort((a, b) => {
+      const aInStock = a.packs.some((pack) => pack.inStock) ? 1 : 0
+      const bInStock = b.packs.some((pack) => pack.inStock) ? 1 : 0
+      return bInStock - aInStock
+    })
   }, [products, selectedCategory, searchQuery])
+  const inStockBrandCount = useMemo(
+    () => filteredProducts.filter((p) => p.packs.some((pack) => pack.inStock)).length,
+    [filteredProducts],
+  )
 
   const selectedProduct =
     products.find((p) => p.productId === selectedProductId) ?? products[0] ?? null
@@ -348,7 +356,7 @@ export function GiftCardsPage() {
   const selectedAsset = selectedProduct ? brandAsset(selectedProduct.keyword) : null
 
   return (
-    <div className="space-y-3.5 max-w-lg mx-auto w-full pb-28">
+    <div className="space-y-4 max-w-xl mx-auto w-full pb-28">
       {/* Header */}
       <div className="pb-2.5 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-center justify-between gap-2">
@@ -467,12 +475,25 @@ export function GiftCardsPage() {
                         <button
                           key={`rec-${p.productId}`}
                           type="button"
-                          onClick={() => openProductModal(p)}
-                          className="group relative flex flex-col justify-between p-3 rounded-[22px] border border-[#f7a83b]/30 bg-gradient-to-br from-[#f7a83b]/[0.08] via-white to-white dark:from-[#f7a83b]/12 dark:via-[#111827] dark:to-[#111827] hover:border-[#f7a83b]/70 shadow-xs hover:shadow-md hover:shadow-amber-500/10 text-left transition-all duration-200 cursor-pointer hover:-translate-y-0.5 active:scale-[0.98]"
+                          disabled={isOos}
+                          onClick={() => {
+                            if (!isOos) openProductModal(p)
+                          }}
+                          className={cn(
+                            'group relative flex flex-col justify-between p-3 rounded-[22px] border text-left transition-all duration-200',
+                            isOos
+                              ? 'border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/50 opacity-75 cursor-not-allowed'
+                              : 'border-[#f7a83b]/30 bg-gradient-to-br from-[#f7a83b]/[0.08] via-white to-white dark:from-[#f7a83b]/12 dark:via-[#111827] dark:to-[#111827] hover:border-[#f7a83b]/70 shadow-xs hover:shadow-md hover:shadow-amber-500/10 cursor-pointer hover:-translate-y-0.5 active:scale-[0.98]',
+                          )}
                         >
                           <div className="flex items-start justify-between gap-2 w-full">
                             {asset.logo ? (
-                              <div className="w-9 h-9 rounded-xl bg-white p-1.5 border border-slate-100 shadow-xs shrink-0 flex items-center justify-center group-hover:scale-105 transition-transform">
+                              <div
+                                className={cn(
+                                  'w-9 h-9 rounded-xl bg-white p-1.5 border border-slate-100 shadow-xs shrink-0 flex items-center justify-center transition-transform',
+                                  isOos ? 'grayscale-[40%]' : 'group-hover:scale-105',
+                                )}
+                              >
                                 <img
                                   src={asset.logo}
                                   alt=""
@@ -481,14 +502,21 @@ export function GiftCardsPage() {
                               </div>
                             ) : (
                               <span
-                                className="w-9 h-9 rounded-xl text-white text-xs font-extrabold grid place-items-center shrink-0 shadow-xs group-hover:scale-105 transition-transform"
+                                className="w-9 h-9 rounded-xl text-white text-xs font-extrabold grid place-items-center shrink-0 shadow-xs"
                                 style={{ backgroundColor: asset.colour }}
                               >
                                 {p.name.slice(0, 1).toUpperCase()}
                               </span>
                             )}
-                            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-[#f7a83b]/15 text-[#b45309] dark:text-[#ffd166] border border-[#f7a83b]/25 whitespace-nowrap">
-                              {badgeLabel}
+                            <span
+                              className={cn(
+                                'inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[9px] font-extrabold border whitespace-nowrap',
+                                isOos
+                                  ? 'bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-300/60 dark:border-slate-700'
+                                  : 'bg-[#f7a83b]/15 text-[#b45309] dark:text-[#ffd166] border-[#f7a83b]/25',
+                              )}
+                            >
+                              {isOos ? 'Unavailable' : badgeLabel}
                             </span>
                           </div>
 
@@ -502,14 +530,20 @@ export function GiftCardsPage() {
                                 Min ₹{formatInrCompact(minPrice)}
                               </span>
                             ) : (
-                              <span className="text-[10px] font-bold text-rose-500">
-                                Out of stock
+                              <span className="text-[10px] font-semibold text-slate-400">
+                                Restocking
                               </span>
                             )}
-                            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#f7a83b]/15 text-[10px] font-black text-[#b45309] dark:text-[#ffd166] group-hover:bg-[#f7a83b] group-hover:text-slate-950 transition-colors">
-                              {isOos ? 'View' : 'Get'}
-                              <ArrowRight className="w-2.5 h-2.5" />
-                            </span>
+                            {isOos ? (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-800 text-[10px] font-extrabold text-slate-500 dark:text-slate-400">
+                                Out of Stock
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#f7a83b]/15 text-[10px] font-black text-[#b45309] dark:text-[#ffd166] group-hover:bg-[#f7a83b] group-hover:text-slate-950 transition-colors">
+                                Get
+                                <ArrowRight className="w-2.5 h-2.5" />
+                              </span>
+                            )}
                           </div>
                         </button>
                       )
@@ -577,68 +611,121 @@ export function GiftCardsPage() {
                 <span className="font-black text-slate-900 dark:text-slate-100">
                   Available Brands ({filteredProducts.length})
                 </span>
-                <span className="text-[11px] font-semibold text-slate-400">
-                  Zero network fee
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  {inStockBrandCount} Live
                 </span>
               </div>
 
               {filteredProducts.length === 0 ? (
-                <div className="p-8 rounded-3xl bg-white dark:bg-[#111827] border border-dashed border-slate-200 dark:border-slate-800 text-center space-y-1.5">
+                <div className="p-8 rounded-3xl bg-white dark:bg-[#111827] border border-dashed border-slate-200 dark:border-slate-800 text-center space-y-2.5">
                   <Search className="w-6 h-6 mx-auto text-slate-400" />
-                  <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                    No matching gift card brands found
-                  </p>
-                  <p className="text-[11px] text-slate-400">Try clearing the filter or searching another brand.</p>
+                  <div className="space-y-1">
+                    <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                      No matching gift card brands found
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      Try clearing the filter or searching another brand.
+                    </p>
+                  </div>
+                  {(searchQuery || selectedCategory !== 'ALL') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('')
+                        setSelectedCategory('ALL')
+                      }}
+                      className="px-3.5 py-1.5 rounded-xl bg-slate-900 dark:bg-[#ffd166] text-white dark:text-slate-950 text-[11px] font-extrabold cursor-pointer hover:opacity-90 transition-opacity"
+                    >
+                      Reset Filters
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="grid grid-cols-2 gap-3">
-                  {filteredProducts.map((product, idx) => {
+                  {filteredProducts.map((product) => {
                     const asset = brandAsset(product.keyword)
                     const minPrice = minPriceInr(product.packs)
-                    const tagText = idx === 0 ? 'Popular' : idx === 1 ? 'Fast' : 'Instant'
+                    const availablePacksCount = product.packs.filter((p) => p.inStock).length
+                    const isOos = minPrice === null
                     return (
                       <button
                         key={product.productId}
                         type="button"
-                        onClick={() => openProductModal(product)}
-                        className="rounded-3xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111827] hover:border-[#f7a83b]/70 shadow-xs hover:shadow-lg hover:shadow-amber-500/10 text-left transition-all duration-200 cursor-pointer overflow-hidden flex flex-col justify-between group hover:-translate-y-0.5 active:scale-[0.98]"
+                        disabled={isOos}
+                        onClick={() => {
+                          if (!isOos) openProductModal(product)
+                        }}
+                        className={cn(
+                          'rounded-3xl border text-left transition-all duration-200 overflow-hidden flex flex-col justify-between group',
+                          isOos
+                            ? 'border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/75 dark:bg-[#0d1320] opacity-75 cursor-not-allowed'
+                            : 'border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111827] hover:border-[#f7a83b]/75 shadow-xs hover:shadow-lg hover:shadow-amber-500/10 cursor-pointer hover:-translate-y-0.5 active:scale-[0.98]',
+                        )}
                       >
                         <div
                           className="p-3 pb-2.5 flex items-center justify-between gap-1.5 border-b border-slate-100/90 dark:border-white/5"
-                          style={{ backgroundColor: `${asset.colour}18` }}
+                          style={{ backgroundColor: isOos ? undefined : `${asset.colour}16` }}
                         >
                           {asset.logo ? (
-                            <div className="w-11 h-11 rounded-2xl bg-white shadow-sm ring-1 ring-black/5 flex items-center justify-center p-1.5 shrink-0 group-hover:scale-105 transition-transform">
+                            <div
+                              className={cn(
+                                'w-11 h-11 rounded-2xl bg-white shadow-sm ring-1 ring-black/5 flex items-center justify-center p-1.5 shrink-0 transition-transform',
+                                isOos ? 'grayscale-[55%] opacity-80' : 'group-hover:scale-105',
+                              )}
+                            >
                               <img src={asset.logo} alt="" className="w-full h-full object-contain" />
                             </div>
                           ) : (
                             <span
-                              className="w-11 h-11 rounded-2xl shrink-0 flex items-center justify-center text-sm font-black text-white shadow-sm group-hover:scale-105 transition-transform"
+                              className={cn(
+                                'w-11 h-11 rounded-2xl shrink-0 flex items-center justify-center text-sm font-black text-white shadow-sm transition-transform',
+                                !isOos && 'group-hover:scale-105',
+                              )}
                               style={{ backgroundColor: asset.colour }}
                             >
                               {product.name.charAt(0).toUpperCase()}
                             </span>
                           )}
-                          <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-white/90 dark:bg-slate-900/85 text-amber-800 dark:text-[#f7a83b] border border-[#f7a83b]/30 flex items-center gap-0.5 shrink-0 shadow-2xs">
-                            <Sparkles className="w-2.5 h-2.5" />
-                            {tagText}
+                          <span
+                            className={cn(
+                              'px-2 py-0.5 rounded-full text-[9px] font-black border flex items-center gap-1 shrink-0 shadow-2xs',
+                              isOos
+                                ? 'bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-300/60 dark:border-slate-700'
+                                : 'bg-white/95 dark:bg-slate-900/90 text-slate-700 dark:text-[#ffd166] border-slate-200/80 dark:border-[#f7a83b]/30',
+                            )}
+                          >
+                            {isOos ? (
+                              'Sold Out'
+                            ) : (
+                              <>
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                {availablePacksCount} {availablePacksCount === 1 ? 'Pack' : 'Packs'}
+                              </>
+                            )}
                           </span>
                         </div>
 
                         <div className="p-3 pt-2.5 space-y-2.5 flex-1 flex flex-col justify-between">
                           <div className="space-y-1 min-w-0">
-                            <span className="text-[13px] font-black text-slate-900 dark:text-white line-clamp-2 leading-tight block">
+                            <span className="text-[13px] font-black text-slate-900 dark:text-white line-clamp-2 leading-snug min-h-[34px] block">
                               {product.name}
                             </span>
                             <span className="inline-block text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400">
-                              {minPrice ? `Starts ₹${formatInrCompact(minPrice)}` : 'Out of stock'}
+                              {minPrice ? `Starts ₹${formatInrCompact(minPrice)}` : 'Restocking soon'}
                             </span>
                           </div>
 
-                          <div className="w-full py-1.5 px-2.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 transition-all bg-gradient-to-r from-[#f7a83b]/15 to-amber-500/10 dark:from-slate-800 dark:to-slate-800/90 border border-[#f7a83b]/25 text-amber-900 dark:text-[#ffd166] group-hover:from-[#ffd166] group-hover:to-[#f7a83b] group-hover:text-slate-950 group-hover:border-transparent">
-                            <span>Get Voucher</span>
-                            <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
-                          </div>
+                          {isOos ? (
+                            <div className="w-full py-1.5 px-2.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center bg-slate-200/75 dark:bg-slate-800/80 border border-slate-300/60 dark:border-slate-700 text-slate-500 dark:text-slate-400">
+                              <span>Out of Stock</span>
+                            </div>
+                          ) : (
+                            <div className="w-full py-1.5 px-2.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 transition-all bg-gradient-to-r from-[#f7a83b]/15 to-amber-500/10 dark:from-slate-800 dark:to-slate-800/90 border border-[#f7a83b]/25 text-amber-900 dark:text-[#ffd166] group-hover:from-[#ffd166] group-hover:to-[#f7a83b] group-hover:text-slate-950 group-hover:border-transparent">
+                              <span>Get Voucher</span>
+                              <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+                            </div>
+                          )}
                         </div>
                       </button>
                     )
