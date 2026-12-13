@@ -3,6 +3,7 @@ import { Store, Search } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BackButton } from '@/components/ui/BackButton'
 import { AcceptOrderModal } from './components/MerchantModals'
+import { PayeeRequiredBanner } from './components/PayeeRequiredBanner'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 import { ApiError } from '@/lib/api'
 import { newIdempotencyKey } from '@/lib/idempotency'
@@ -92,6 +93,8 @@ export function MerchantAvailable() {
         </div>
 
       </div>
+
+      <PayeeRequiredBanner />
 
       {/* Search Input */}
       <div className="relative">
