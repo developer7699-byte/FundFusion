@@ -339,24 +339,34 @@ export class MockFulfilmentAdapter implements FulfilmentProvider {
     if (record.packId === MOCK_FAIL_PACK_ID) {
       return this.snapshot(providerOrderId, 'FAILED', 'INVALID_UID');
     }
-    return this.snapshot(providerOrderId, 'COMPLETED');
+    return this.snapshot(providerOrderId, 'COMPLETED', null, record.packId);
   }
 
   private pendingSnapshot(providerOrderId: string): ProviderOrder {
     return this.snapshot(providerOrderId, 'PENDING');
   }
 
+  /**
+   * `packId` decides whether a COMPLETED order carries a code. A game top-up
+   * never does: the engine credits the player's account and answers
+   * `delivery_type: "DIRECT_TOPUP"` with `code: None`
+   * (`rooter_client.py:1941`). A mock that handed one back would leave
+   * settlement's codeless path untested for everyone running without an
+   * engine, which is every developer by default (`ROOTER_BASE_URL` unset).
+   */
   private snapshot(
     providerOrderId: string,
     state: ProviderOrderState,
     errorCode: string | null = null,
+    packId?: number,
   ): ProviderOrder {
-    const settled = state === 'COMPLETED';
+    const entry = packId === undefined ? undefined : this.packIndex.get(packId);
+    const delivered = state === 'COMPLETED' && !entry?.requiresUid;
     return {
       providerOrderId,
       state,
-      code: settled ? `MOCK-${providerOrderId}` : null,
-      pin: settled ? `PIN-${providerOrderId}` : null,
+      code: delivered ? `MOCK-${providerOrderId}` : null,
+      pin: delivered ? `PIN-${providerOrderId}` : null,
       errorCode,
     };
   }

@@ -89,6 +89,27 @@ describe('MockFulfilmentAdapter', () => {
     ).resolves.toMatchObject({ state: 'FAILED', errorCode: 'INVALID_UID' });
   });
 
+  it('completes a game top-up with no code, the way a real one arrives', async () => {
+    // Pack 5 hangs off the `free-fire` product, whose `requiresUid` is true.
+    // The engine answers such an order COMPLETED with `delivery_type:
+    // "DIRECT_TOPUP"` and `code: None` — the delivery is the credit to the
+    // player's account. A mock that handed back a code here would be the one
+    // lie that matters: settlement's codeless path would never be exercised
+    // by anyone running without an engine.
+    const created = await adapter.createOrder({
+      packId: 5,
+      productKeyword: 'free-fire',
+      amountInr: '96.00',
+      externalOrderId: 'e6',
+      idempotencyKey: 'k6',
+      gamingUid: '1700000001',
+    });
+
+    await expect(
+      adapter.readOrder(created.providerOrderId),
+    ).resolves.toMatchObject({ state: 'COMPLETED', code: null, pin: null });
+  });
+
   it('replays an idempotency key to the same provider order', async () => {
     const a = await adapter.createOrder({
       packId: 1,

@@ -44,6 +44,30 @@ const PACK: PackForOrder = {
   requiresUid: false,
 };
 
+/**
+ * A game top-up pack. Same shape, one difference that drives this whole
+ * task: the provider delivers it into a player's account, so a COMPLETED
+ * order carries no code at all.
+ */
+const TOPUP_PACK: PackForOrder = {
+  packId: 5,
+  label: '80 Diamonds',
+  faceValueInr: '80.00',
+  priceInr: '80.00',
+  inStock: true,
+  productId: 3,
+  productName: 'Free Fire Diamonds',
+  keyword: 'free-fire-diamonds',
+  costInr: '78.40',
+  requiresUid: true,
+  uidLabel: 'Free Fire Player UID',
+};
+
+/** An invented player ID. The client's real one never enters this repository. */
+const TOPUP_UID = '1700000001';
+const TOPUP_USDT = '0.766989453499520613';
+const TOPUP_KEY = 'buy-topup-1';
+
 const RATE = '104.30';
 const USDT_AMOUNT = '8.226845637583892617';
 const EXTERNAL_LEG = '8.145349952061361457';
@@ -123,6 +147,7 @@ class StubProvider implements FulfilmentProvider {
   }
 
   packForOrder(packId: number): Promise<PackForOrder | null> {
+    if (packId === TOPUP_PACK.packId) return Promise.resolve(TOPUP_PACK);
     return Promise.resolve(packId === PACK.packId ? PACK : null);
   }
 
@@ -203,8 +228,11 @@ beforeAll(() => {
   notifications = new NotificationService(t.db);
 }, 30000);
 
-function build(callbackUrl: string | null = null) {
-  const settings = fixedSettings();
+function build(
+  callbackUrl: string | null = null,
+  settingOverrides: Record<string, string | number> = {},
+) {
+  const settings = fixedSettings(settingOverrides);
   provider = new StubProvider();
   rateProvider = new MockRateProvider();
   rateProvider.next(RATE);
@@ -286,6 +314,19 @@ async function buyOrder(idempotencyKey = BUY_KEY): Promise<string> {
   return order.id;
 }
 
+/** Buys the top-up pack. Needs the gate open, which `build` is told about. */
+async function buyTopup(idempotencyKey = TOPUP_KEY): Promise<string> {
+  const order = await purchase.buy({
+    userId,
+    packId: TOPUP_PACK.packId,
+    shownPriceInr: TOPUP_PACK.priceInr,
+    shownUsdt: TOPUP_USDT,
+    gamingUid: TOPUP_UID,
+    idempotencyKey,
+  });
+  return order.id;
+}
+
 async function rowFor(id: string) {
   const [row] = await t.db
     .select()
@@ -294,12 +335,15 @@ async function rowFor(id: string) {
   return row;
 }
 
-async function journalCount(orderId: string): Promise<number> {
+async function journalCount(
+  orderId: string,
+  buyKey: string = BUY_KEY,
+): Promise<number> {
   const res = await t.pool.query<{ n: string }>(
     `SELECT count(*)::text AS n FROM ledger_transaction WHERE idempotency = ANY($1)`,
     [
       [
-        `giftcard:${BUY_KEY}`,
+        `giftcard:${buyKey}`,
         `giftcard-complete:${orderId}`,
         `giftcard-failed:${orderId}`,
       ],
@@ -807,5 +851,112 @@ describe('what the engine is actually sent, and what a refusal costs', () => {
     expect(result.providerOrderId).toBeNull();
     // Only the purchase's own journal — no refund, nothing settled.
     await expect(journalCount(orderId)).resolves.toBe(1);
+  });
+});
+
+/**
+ * A game top-up is the same path with one difference that reaches all the way
+ * into the money: the provider credits a player's account rather than handing
+ * back a code, so a delivered top-up legitimately carries none. The guard that
+ * refuses a codeless COMPLETED voucher must not refuse these — it would hold
+ * every top-up forever with the customer's USDT locked.
+ */
+describe('game top-ups', () => {
+  beforeEach(() => build(null, { 'giftcard.topupsEnabled': 1 }));
+
+  it('sends the frozen player ID on the create call', async () => {
+    const orderId = await buyTopup();
+
+    await settlement.advance(orderId);
+
+    expect(provider.createRequests[0]).toMatchObject({
+      productKeyword: TOPUP_PACK.keyword,
+      gamingUid: TOPUP_UID,
+    });
+  });
+
+  it('settles a top-up with no code, and splits the money exactly as a voucher does', async () => {
+    const orderId = await buyTopup();
+    await settlement.advance(orderId); // submits
+    provider.respond(providerOrderIdFor(TOPUP_KEY), {
+      state: 'COMPLETED',
+      code: null, // DIRECT_TOPUP: the delivery is the credit, not a string
+      pin: null,
+      errorCode: null,
+    });
+
+    const row = await settlement.advance(orderId);
+
+    expect(row.status).toBe('COMPLETED');
+    // Nothing to seal, so nothing is sealed — not an empty ciphertext.
+    expect(row.secretCiphertext).toBeNull();
+    expect(row.secretKeyId).toBeNull();
+    // 80.00 / 104.30 → 0.766989453499520613 locked, of which
+    // 78.40 / 104.30 → 0.751677852348993288 is the provider's cost.
+    await expect(balances.balances(accountId)).resolves.toMatchObject({
+      LOCKED: '0.000000000000000000',
+    });
+    // The purchase journal and the completion journal, and nothing else.
+    await expect(journalCount(orderId, TOPUP_KEY)).resolves.toBe(2);
+  });
+
+  it('still refuses a voucher that completed with no code', async () => {
+    // The same guard, still shut for the product that owes a code.
+    const orderId = await buyOrder();
+    await settlement.advance(orderId);
+    provider.respond(providerOrderIdFor(BUY_KEY), {
+      state: 'COMPLETED',
+      code: null,
+      pin: null,
+      errorCode: null,
+    });
+
+    const row = await settlement.advance(orderId);
+
+    expect(row.status).not.toBe('COMPLETED');
+    await expect(balances.balances(accountId)).resolves.toMatchObject({
+      LOCKED: USDT_AMOUNT,
+    });
+  });
+
+  it('settles a top-up even after top-ups are turned off', async () => {
+    // The setting gates selling, never settling. An order already paid for
+    // must finish; a gate consulted here would strand the customer's money
+    // the moment an admin flipped it.
+    const orderId = await buyTopup();
+    build(null, { 'giftcard.topupsEnabled': 0 });
+    await settlement.advance(orderId); // submits against the rebuilt provider
+    provider.respond(providerOrderIdFor(TOPUP_KEY), {
+      state: 'COMPLETED',
+      code: null,
+      pin: null,
+      errorCode: null,
+    });
+
+    const row = await settlement.advance(orderId);
+
+    expect(row.status).toBe('COMPLETED');
+  });
+
+  it('refunds a top-up the provider refused for an invalid player ID', async () => {
+    // The ID check runs before the Pay click (`rooter_client.py:1432`), so
+    // nothing was delivered and nothing was spent: a refund is correct.
+    const orderId = await buyTopup();
+    await settlement.advance(orderId);
+    provider.respond(providerOrderIdFor(TOPUP_KEY), {
+      state: 'FAILED',
+      code: null,
+      pin: null,
+      errorCode: 'INVALID_UID',
+    });
+
+    const row = await settlement.advance(orderId);
+
+    expect(row.status).toBe('FAILED');
+    expect(row.errorCode).toBe('INVALID_UID');
+    await expect(balances.balances(accountId)).resolves.toMatchObject({
+      LOCKED: '0.000000000000000000',
+      AVAILABLE: '100.000000000000000000',
+    });
   });
 });

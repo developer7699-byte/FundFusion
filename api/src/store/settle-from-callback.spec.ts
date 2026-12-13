@@ -34,6 +34,7 @@ const PACK: PackForOrder = {
   keyword: 'flipkart',
   costInr: '849.56',
   requiresUid: false,
+  uidLabel: null,
 };
 
 const RATE = '104.30';
@@ -449,5 +450,33 @@ describe('settleFrom', () => {
 
     expect(settled(row).status).toBe('COMPLETED');
     await expect(journalsFor(`giftcard-complete:${orderId}`)).resolves.toBe(1);
+  });
+});
+
+/**
+ * The callback path for a top-up. The engine posts `status: "COMPLETED"` with
+ * `delivery_type: "DIRECT_TOPUP"` and no code at all — the delivery was the
+ * credit to the player's account. Settling must treat that as finished, not
+ * as the codeless voucher the guard above refuses.
+ */
+describe('a game top-up settled from a callback', () => {
+  it('settles with no code, and seals nothing', async () => {
+    const orderId = await submittedOrder();
+    // What makes this order a top-up: the player ID frozen at purchase.
+    await t.db
+      .update(schema.giftCardOrder)
+      .set({ gamingUid: '1700000001' })
+      .where(eq(schema.giftCardOrder.id, orderId));
+
+    const row = settled(
+      await settlement.settleFrom(orderId, observed({ code: null, pin: null })),
+    );
+
+    expect(row.status).toBe('COMPLETED');
+    expect(row.secretCiphertext).toBeNull();
+    await expect(journalsFor(`giftcard-complete:${orderId}`)).resolves.toBe(1);
+    await expect(balances.balances(accountId)).resolves.toMatchObject({
+      LOCKED: '0.000000000000000000',
+    });
   });
 });

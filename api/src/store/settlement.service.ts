@@ -143,7 +143,10 @@ export class StoreSettlementService {
       // `include_secrets=True` (`api_server.py:193`). `complete()` would
       // refuse the codeless version anyway; this settles it on this pass
       // instead of parking it for the next sweep.
-      if (observed?.state === 'COMPLETED') {
+      // A top-up is exempt: its create reply never carries a code *because
+      // there is none to carry*, so re-reading would learn nothing and cost a
+      // round trip. `complete()` accepts it as it stands.
+      if (observed?.state === 'COMPLETED' && current.gamingUid === null) {
         observed = null;
       }
 
@@ -256,6 +259,11 @@ export class StoreSettlementService {
         amountInr: row.providerCostInr,
         externalOrderId: row.id,
         idempotencyKey: row.idempotency,
+        // The player ID the customer confirmed, frozen at purchase. The
+        // engine answers 422 without one for a `requires_uid` product
+        // (`order_engine.py:245`), and this is the only string that decides
+        // whose game account is credited.
+        gamingUid: row.gamingUid ?? undefined,
         // Omitted, never sent empty — see `CreateOrderRequest.callbackUrl`.
         callbackUrl: this.callbackUrl ?? undefined,
       });
@@ -357,7 +365,17 @@ export class StoreSettlementService {
     // the *read* route does carry the code (`api_server.py:193`).
     //
     // The pin is deliberately not checked — plenty of brands issue none.
-    if (!observed.code) {
+    //
+    // **A game top-up owes no code at all** and is therefore exempt: the
+    // engine delivers it into the player's account and answers COMPLETED with
+    // `delivery_type: "DIRECT_TOPUP"` and `code: None`
+    // (`rooter_client.py:1941`). The test is `row.gamingUid === null` — the
+    // player ID frozen at purchase — and never the live catalogue, which is
+    // re-synced every half hour and could call the product something else by
+    // the time this runs. Without the exemption every top-up would hold here
+    // forever with the customer's USDT locked, which is the same failure this
+    // guard exists to prevent, pointed the other way.
+    if (row.gamingUid === null && !observed.code) {
       this.log.error(
         `Gift card order ${row.id} reached COMPLETED at the provider with no voucher code to seal. No journal has been written and the funds stay LOCKED; the next poll reads the order back, which carries the code. If it persists, the provider has completed an order it cannot deliver and this needs a human.`,
       );
@@ -385,18 +403,26 @@ export class StoreSettlementService {
 
     // One encryption, one key id, for the code and the pin together — they
     // are revealed together, so they are sealed together (Ruling 1).
-    const sealed = this.secretBox.seal(
-      JSON.stringify({ code: observed.code, pin: observed.pin }),
-    );
+    //
+    // A top-up seals nothing: there is no code, and a ciphertext of
+    // `{"code":null,"pin":null}` would be a secret that decrypts to nothing,
+    // which the reveal route would then have to tell apart from a real one.
+    // Every `secret_*` column stays null, and `gaming_uid` is what the reveal
+    // route reads to say there is nothing to hand over.
+    const sealed = observed.code
+      ? this.secretBox.seal(
+          JSON.stringify({ code: observed.code, pin: observed.pin }),
+        )
+      : null;
 
     const [updated] = await tx
       .update(schema.giftCardOrder)
       .set({
         status: 'COMPLETED',
-        secretCiphertext: sealed.ciphertext,
-        secretNonce: sealed.nonce,
-        secretTag: sealed.tag,
-        secretKeyId: sealed.keyId,
+        secretCiphertext: sealed?.ciphertext ?? null,
+        secretNonce: sealed?.nonce ?? null,
+        secretTag: sealed?.tag ?? null,
+        secretKeyId: sealed?.keyId ?? null,
         updatedAt: new Date(),
       })
       .where(eq(schema.giftCardOrder.id, row.id))
