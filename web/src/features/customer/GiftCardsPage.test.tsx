@@ -638,3 +638,31 @@ it('will not let an empty ID through', async () => {
   expect(mockBuyGiftCard).not.toHaveBeenCalled()
   expect(screen.getByLabelText(/Free Fire Player UID/i)).toBeInTheDocument()
 })
+
+it('shows a delivered top-up as delivered, and never asks for a code', async () => {
+  // There is no code to reveal: the delivery was the credit to the player's
+  // account. Asking anyway gets a 409 and the screen would tell the customer
+  // their gift card is ready but its code could not be loaded — wrong twice
+  // over, about a purchase that worked.
+  const user = userEvent.setup()
+  mockFetchCatalogue.mockResolvedValue(topupCatalogue())
+  mockBuyGiftCard.mockResolvedValue(
+    order({
+      productId: 3,
+      productName: 'Free Fire Diamonds',
+      packId: FREE_FIRE_PACK.packId,
+      gamingUid: '1700000042',
+    }),
+  )
+  mount()
+
+  await openTopup(user)
+  await user.type(screen.getByLabelText(/Free Fire Player UID/i), '1700000042')
+  await user.click(screen.getByRole('button', { name: /buy free fire diamonds/i }))
+  await user.click(screen.getByRole('button', { name: /confirm & pay/i }))
+
+  expect(await screen.findByText(/delivered/i)).toBeInTheDocument()
+  expect(screen.getByText('1700000042')).toBeInTheDocument()
+  expect(mockRevealVoucher).not.toHaveBeenCalled()
+  expect(screen.queryByText(/could not be loaded/i)).toBeNull()
+})

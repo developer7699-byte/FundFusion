@@ -98,3 +98,24 @@ it('shows a failed order as refunded, with no reveal control', async () => {
   await waitFor(() => expect(screen.getByText(/refunded/i)).toBeInTheDocument())
   expect(screen.queryByRole('button', { name: /reveal/i })).toBeNull()
 })
+
+it('shows a completed top-up as delivered to its account, with no reveal control', async () => {
+  // A top-up has no code: the delivery was the credit to the player's game
+  // account. A reveal button here would call a route that answers 409 for
+  // this order, on a purchase that worked.
+  mockFetchMyVouchers.mockResolvedValue([
+    order({
+      id: 'ord-topup',
+      productId: 3,
+      productName: 'Free Fire Diamonds',
+      packLabel: '80 Diamonds',
+      gamingUid: '1700000042',
+    }),
+  ])
+
+  renderHistory()
+
+  expect(await screen.findByText('1700000042')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /reveal/i })).toBeNull()
+  expect(mockRevealVoucher).not.toHaveBeenCalled()
+})

@@ -875,6 +875,25 @@ function GiftHistoryCode({ order }: { order: GiftCardOrder }) {
     setTimeout(() => setCopiedField(null), 2000)
   }
 
+  // A game top-up has no code to reveal: it was credited to the player's own
+  // game account, and the reveal route answers 409 for one. Checked before the
+  // status branches, because a *completed* top-up is exactly the row that
+  // would otherwise be offered a reveal button that cannot work.
+  if (order.gamingUid) {
+    return (
+      <div className="p-3 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/25 border border-emerald-200/70 dark:border-emerald-900/50 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+          <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+            Delivered to
+          </span>
+        </div>
+        <span className="text-[11px] font-black font-mono text-slate-900 dark:text-white truncate">
+          {order.gamingUid}
+        </span>
+      </div>
+    )
+  }
   if (order.status === 'MANUAL_REVIEW') {
     return (
       <div className="p-3 rounded-2xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900/50 flex items-center justify-between gap-2">

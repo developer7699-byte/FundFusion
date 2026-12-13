@@ -430,14 +430,26 @@ export class StoreSettlementService {
 
     // The code never rides along here — it has its own owner-only route.
     // This is only "it is ready", never "here it is".
+    // A top-up gets its own words. The voucher copy would send the customer
+    // to a reveal route that answers 409 for this very order, and "your gift
+    // card is ready" is not what happened: the currency was credited to their
+    // game account, which is the delivery itself.
     await this.notifications.post(
-      {
-        userId: row.userId,
-        type: 'GIFT_CARD',
-        title: 'Your gift card is ready',
-        body: `Your ${row.productName} ${row.packLabel} gift card is ready. View it at /v1/store/orders/${row.id}/code.`,
-        email: true,
-      },
+      row.gamingUid
+        ? {
+            userId: row.userId,
+            type: 'GIFT_CARD',
+            title: 'Your top-up was delivered',
+            body: `Your ${row.productName} ${row.packLabel} was delivered to ${row.gamingUid}. There is no code for a top-up — check the game to see it land.`,
+            email: true,
+          }
+        : {
+            userId: row.userId,
+            type: 'GIFT_CARD',
+            title: 'Your gift card is ready',
+            body: `Your ${row.productName} ${row.packLabel} gift card is ready. View it at /v1/store/orders/${row.id}/code.`,
+            email: true,
+          },
       tx,
     );
 

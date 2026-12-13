@@ -939,6 +939,27 @@ describe('game top-ups', () => {
     expect(row.status).toBe('COMPLETED');
   });
 
+  it('tells the customer a top-up was delivered, not that a code is waiting', async () => {
+    // The completion notice is the one message the customer gets. Pointing a
+    // top-up at the reveal route would send them to a link that answers 409
+    // for this very order, and "your gift card is ready" is not what happened
+    // — the diamonds were credited to their game account.
+    const orderId = await buyTopup();
+    await settlement.advance(orderId);
+    provider.respond(providerOrderIdFor(TOPUP_KEY), {
+      state: 'COMPLETED',
+      code: null,
+      pin: null,
+      errorCode: null,
+    });
+
+    await settlement.advance(orderId);
+
+    const n = await notificationFor(userId);
+    expect(n.body).not.toContain('/code');
+    expect(n.body).toContain(TOPUP_UID);
+  });
+
   it('refunds a top-up the provider refused for an invalid player ID', async () => {
     // The ID check runs before the Pay click (`rooter_client.py:1432`), so
     // nothing was delivered and nothing was spent: a refund is correct.

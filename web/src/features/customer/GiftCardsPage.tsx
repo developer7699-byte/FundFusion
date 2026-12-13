@@ -214,10 +214,18 @@ export function GiftCardsPage() {
   })
   const currentOrder = orderStatus.data ?? order
 
+  /** A top-up has no code: the delivery was the credit to the player's own
+   *  game account, and the reveal route answers 409 for one. Asking anyway
+   *  would show "the code could not be loaded" after a purchase that worked. */
+  const isTopup = !!currentOrder?.gamingUid
   const code = useQuery({
     queryKey: ['store', 'voucher-code', orderId],
     queryFn: () => revealVoucher(orderId!),
-    enabled: isModalOpen && step === 'success' && currentOrder?.status === 'COMPLETED',
+    enabled:
+      isModalOpen &&
+      step === 'success' &&
+      currentOrder?.status === 'COMPLETED' &&
+      !isTopup,
     retry: false,
   })
 
@@ -867,6 +875,30 @@ export function GiftCardsPage() {
                       <Loader2 className="w-8 h-8 mx-auto animate-spin text-amber-500" />
                       <p className="text-xs text-slate-500 font-semibold">Finalising your gift card…</p>
                     </div>
+                  ) : isTopup ? (
+                    <>
+                      <div className="w-16 h-16 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto ring-8 ring-emerald-500/10">
+                        <CheckCircle2 className="w-8 h-8" />
+                      </div>
+                      <h4 className="text-base font-black text-slate-900 dark:text-white">
+                        Delivered to your account
+                      </h4>
+                      <p className="text-xs text-slate-500">
+                        {currentOrder.productName} {currentOrder.packLabel} was sent straight to
+                      </p>
+                      <span className="text-xl font-black font-mono tracking-wide text-slate-900 dark:text-white block break-all">
+                        {currentOrder.gamingUid}
+                      </span>
+                      <p className="text-[11px] text-slate-500">
+                        There is no code for a top-up — check the game to see it land.
+                      </p>
+                      <Button
+                        onClick={closeModal}
+                        className="w-full py-3 rounded-2xl font-black bg-emerald-600 hover:bg-emerald-500 text-white"
+                      >
+                        Done
+                      </Button>
+                    </>
                   ) : code.isError ? (
                     <>
                       <div className="w-16 h-16 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto ring-8 ring-emerald-500/10">
