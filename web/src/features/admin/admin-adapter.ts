@@ -215,3 +215,45 @@ export function engineErrorText(err: unknown): string {
   const message = (err as { message?: string } | null)?.message
   return message && status ? message : 'That engine action could not be completed.'
 }
+
+/** What an admin decided about an order the engine was holding. */
+export type ResolveHeldOrderInput = {
+  /** The engine accepts these two words and no others. */
+  status: 'COMPLETED' | 'FAILED'
+  /** Required by the screen for a COMPLETED resolution — see the form. */
+  code?: string
+  pin?: string
+  /** Goes on our audit row and on the engine's own order event trail. */
+  reason: string
+}
+
+/**
+ * Resolves an order the engine is holding in MANUAL_REVIEW.
+ *
+ * Addressed by **our** order id: the API looks the engine's own
+ * `provider_order_id` up from the row, because the browser has no business
+ * knowing the engine's identifiers.
+ *
+ * **This call moves no money by itself.** The engine fires its signed
+ * callback on the resolution and our API posts the completion or refund
+ * journal from that — so the customer's balance changes a moment later, not
+ * in this response. The form says so, because an admin who expected it to be
+ * instant would report a bug every time it took a second.
+ */
+export async function resolveHeldOrder(
+  orderId: string,
+  input: ResolveHeldOrderInput,
+): Promise<unknown> {
+  return api<unknown>(`/admin/store/orders/${orderId}/resolve`, {
+    method: 'POST',
+    body: JSON.stringify({
+      status: input.status,
+      code: input.code,
+      pin: input.pin,
+      // The engine records a note of its own beside our audit reason. One
+      // typed sentence serves both rather than asking for two.
+      note: input.reason,
+      reason: input.reason,
+    }),
+  })
+}

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import {
   Gift,
   Plus,
@@ -37,6 +37,7 @@ import {
   fetchEngineHealth,
   fetchHeldStoreOrders,
   pauseEngine,
+  resolveHeldOrder,
   resumeEngine,
 } from './admin-adapter'
 import { AdminLoadError } from './AdminLoadError'
@@ -89,6 +90,62 @@ export function AdminGiftCards() {
     },
     onError: (err: unknown) => setPauseError(engineErrorText(err)),
   })
+
+  /* ---------------------------------------------------------------------
+     Resolving one held order. The form is per-row: `resolvingId` is the
+     order whose form is open, and null means none is.
+     --------------------------------------------------------------------- */
+  const [resolvingId, setResolvingId] = useState<string | null>(null)
+  const [resolveStatus, setResolveStatus] = useState<'COMPLETED' | 'FAILED'>('FAILED')
+  const [resolveCode, setResolveCode] = useState('')
+  const [resolvePin, setResolvePin] = useState('')
+  const [resolveReason, setResolveReason] = useState('')
+  const [resolveError, setResolveError] = useState<string | null>(null)
+
+  function closeResolveForm() {
+    setResolvingId(null)
+    setResolveStatus('FAILED')
+    setResolveCode('')
+    setResolvePin('')
+    setResolveReason('')
+    setResolveError(null)
+  }
+
+  const resolveMutation = useMutation({
+    mutationFn: (vars: { orderId: string }) =>
+      resolveHeldOrder(vars.orderId, {
+        status: resolveStatus,
+        code: resolveStatus === 'COMPLETED' ? resolveCode.trim() : undefined,
+        pin:
+          resolveStatus === 'COMPLETED' && resolvePin.trim()
+            ? resolvePin.trim()
+            : undefined,
+        reason: resolveReason.trim(),
+      }),
+    onSuccess: async () => {
+      closeResolveForm()
+      showToast(
+        'Sent to the engine. The customer\u2019s balance changes when its callback arrives.',
+      )
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'store', 'held'] })
+    },
+    onError: (err: unknown) => setResolveError(engineErrorText(err)),
+  })
+
+  function submitResolution(orderId: string) {
+    if (!resolveReason.trim()) {
+      setResolveError('A resolution needs a reason — it goes on the audit trail.')
+      return
+    }
+    if (resolveStatus === 'COMPLETED' && !resolveCode.trim()) {
+      // Otherwise the customer gets a COMPLETED order with nothing sealed
+      // against it, and the reveal route answers 409 forever.
+      setResolveError('Resolving as delivered needs the card code you delivered.')
+      return
+    }
+    setResolveError(null)
+    resolveMutation.mutate({ orderId })
+  }
 
   const resumeMutation = useMutation({
     mutationFn: (reason: string) => resumeEngine(reason),
@@ -908,11 +965,16 @@ export function AdminGiftCards() {
           <div className="rounded-2xl border border-sky-500/30 bg-sky-500/10 p-4 flex items-start gap-3">
             <Lock className="h-5 w-5 text-sky-400 shrink-0 mt-0.5" />
             <div>
-              <h3 className="font-semibold text-sky-300 text-sm">Read-only — resolve this on the client's Rooter panel</h3>
+              <h3 className="font-semibold text-sky-300 text-sm">
+                The customer&rsquo;s funds are locked, not refunded
+              </h3>
               <p className="text-xs text-nx-muted mt-0.5">
-                A provider MANUAL_REVIEW keeps the customer's USDT LOCKED instead of auto-refunding it, since the
-                provider may still deliver the card. We hold no admin secret for the provider's own resolve endpoint, so
-                there is no action to take here — release or refund each order from the client's own Rooter panel.
+                A MANUAL_REVIEW keeps the USDT locked rather than auto-refunding
+                it, because the engine may still deliver the card. Resolving one
+                below tells the engine what happened; the balance itself changes
+                a moment later, when the engine&rsquo;s signed callback arrives and
+                our ledger posts the completion or the refund &mdash; not by this
+                button.
               </p>
             </div>
           </div>
@@ -936,11 +998,13 @@ export function AdminGiftCards() {
                         <th className="px-5 py-3.5 font-bold">Pack</th>
                         <th className="px-5 py-3.5 font-bold">Amount Held</th>
                         <th className="px-5 py-3.5 font-bold">Held Since</th>
+                        <th className="px-5 py-3.5 font-bold">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-nx-border">
                       {heldOrders.map((row) => (
-                        <tr key={row.id} className="hover:bg-nx-border/20 transition-colors">
+                        <Fragment key={row.id}>
+                        <tr className="hover:bg-nx-border/20 transition-colors">
                           <td className="px-5 py-3.5 font-mono font-bold text-nx-text">{row.id}</td>
                           <td className="px-5 py-3.5 font-mono text-nx-text">{row.userId}</td>
                           <td className="px-5 py-3.5">
@@ -952,7 +1016,165 @@ export function AdminGiftCards() {
                             <span className="text-nx-muted">₹{grp2(row.priceInr)}</span>
                           </td>
                           <td className="px-5 py-3.5 text-nx-muted">{new Date(row.createdAt).toLocaleString('en-IN')}</td>
+                          <td className="px-5 py-3.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                closeResolveForm()
+                                setResolvingId(row.id)
+                              }}
+                              className="rounded-xl border border-nx-border bg-nx-base px-3 py-1.5 text-xs font-bold text-nx-text hover:border-emerald-500"
+                            >
+                              Resolve
+                            </button>
+                          </td>
                         </tr>
+                        {resolvingId === row.id && (
+                          <tr>
+                            <td colSpan={6} className="bg-nx-base px-5 py-5">
+                              <div className="space-y-4">
+                                <div>
+                                  <h4 className="text-sm font-bold text-nx-text">
+                                    Resolve {row.productName} {row.packLabel}
+                                  </h4>
+                                  <p className="text-xs text-nx-muted mt-0.5">
+                                    This tells the engine what happened to the
+                                    order. The customer&rsquo;s balance changes when
+                                    the engine&rsquo;s callback arrives &mdash; not by
+                                    this button.
+                                  </p>
+                                </div>
+
+                                <fieldset className="space-y-2">
+                                  <legend className="text-xs font-semibold text-nx-muted uppercase tracking-wider">
+                                    Outcome
+                                  </legend>
+                                  <label className="flex items-center gap-2 text-xs text-nx-text">
+                                    <input
+                                      type="radio"
+                                      name={`resolve-status-${row.id}`}
+                                      value="FAILED"
+                                      aria-label="Failed — refund the customer"
+                                      checked={resolveStatus === 'FAILED'}
+                                      onChange={() => {
+                                        setResolveStatus('FAILED')
+                                        setResolveError(null)
+                                      }}
+                                    />
+                                    <span>
+                                      <strong>Failed</strong> &mdash; the card was
+                                      never delivered. The engine&rsquo;s callback
+                                      refunds the customer.
+                                    </span>
+                                  </label>
+                                  <label className="flex items-center gap-2 text-xs text-nx-text">
+                                    <input
+                                      type="radio"
+                                      name={`resolve-status-${row.id}`}
+                                      value="COMPLETED"
+                                      aria-label="Delivered — the card was issued"
+                                      checked={resolveStatus === 'COMPLETED'}
+                                      onChange={() => {
+                                        setResolveStatus('COMPLETED')
+                                        setResolveError(null)
+                                      }}
+                                    />
+                                    <span>
+                                      <strong>Delivered</strong> &mdash; you have the
+                                      card. Enter it below; the customer sees it
+                                      once the callback settles the order.
+                                    </span>
+                                  </label>
+                                </fieldset>
+
+                                {resolveStatus === 'COMPLETED' && (
+                                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                    <div className="space-y-1.5">
+                                      <label
+                                        htmlFor={`resolve-code-${row.id}`}
+                                        className="text-xs font-semibold text-nx-muted uppercase tracking-wider"
+                                      >
+                                        Code
+                                      </label>
+                                      <input
+                                        id={`resolve-code-${row.id}`}
+                                        type="text"
+                                        value={resolveCode}
+                                        onChange={(e) => {
+                                          setResolveCode(e.target.value)
+                                          setResolveError(null)
+                                        }}
+                                        className="w-full rounded-xl border border-nx-border bg-nx-surface px-3.5 py-2 text-sm font-mono text-nx-text focus:border-emerald-500 focus:outline-none"
+                                      />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                      <label
+                                        htmlFor={`resolve-pin-${row.id}`}
+                                        className="text-xs font-semibold text-nx-muted uppercase tracking-wider"
+                                      >
+                                        PIN (if the card has one)
+                                      </label>
+                                      <input
+                                        id={`resolve-pin-${row.id}`}
+                                        type="text"
+                                        value={resolvePin}
+                                        onChange={(e) => setResolvePin(e.target.value)}
+                                        className="w-full rounded-xl border border-nx-border bg-nx-surface px-3.5 py-2 text-sm font-mono text-nx-text focus:border-emerald-500 focus:outline-none"
+                                      />
+                                    </div>
+                                  </div>
+                                )}
+
+                                <div className="space-y-1.5">
+                                  <label
+                                    htmlFor={`resolve-reason-${row.id}`}
+                                    className="text-xs font-semibold text-nx-muted uppercase tracking-wider"
+                                  >
+                                    Reason
+                                  </label>
+                                  <input
+                                    id={`resolve-reason-${row.id}`}
+                                    type="text"
+                                    value={resolveReason}
+                                    onChange={(e) => {
+                                      setResolveReason(e.target.value)
+                                      setResolveError(null)
+                                    }}
+                                    placeholder="What happened, for the audit trail"
+                                    className="w-full rounded-xl border border-nx-border bg-nx-surface px-3.5 py-2 text-sm text-nx-text focus:border-emerald-500 focus:outline-none"
+                                  />
+                                </div>
+
+                                {resolveError && (
+                                  <p className="text-xs font-semibold text-rose-400">
+                                    {resolveError}
+                                  </p>
+                                )}
+
+                                <div className="flex gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={resolveMutation.isPending}
+                                    onClick={() => submitResolution(row.id)}
+                                    className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-60"
+                                  >
+                                    {resolveMutation.isPending
+                                      ? 'Sending…'
+                                      : 'Confirm resolution'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={closeResolveForm}
+                                    className="rounded-xl border border-nx-border bg-nx-surface px-4 py-2 text-xs font-bold text-nx-muted"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                        </Fragment>
                       ))}
                     </tbody>
                   </table>

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 vi.mock('@/lib/api', async () => {
@@ -31,9 +32,29 @@ const heldOrder = (over: Record<string, unknown> = {}) => ({
   ...over,
 })
 
+interface Routed {
+  path: string
+  init?: { method?: string; body?: string }
+}
+
+/** The adapter sends a JSON string, as every other mutation here does. */
+function sentBody(call: Routed): Record<string, unknown> | undefined {
+  return call.init?.body
+    ? (JSON.parse(call.init.body) as Record<string, unknown>)
+    : undefined
+}
+
+const calls: Routed[] = []
+let resolveFails: (Error & { status?: number }) | null = null
+
 function renderGiftCards(heldRows: unknown[] = []) {
-  mockApi.mockImplementation(async (path: string) => {
+  mockApi.mockImplementation(async (path: string, init?: unknown) => {
+    calls.push({ path, init: init as Routed['init'] })
     if (path === '/admin/store/held') return heldRows as never
+    if (path.endsWith('/resolve')) {
+      if (resolveFails) throw resolveFails
+      return { ok: true } as never
+    }
     return {} as never
   })
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -44,7 +65,24 @@ function renderGiftCards(heldRows: unknown[] = []) {
   )
 }
 
-beforeEach(() => mockApi.mockReset())
+/** Opens the held tab and the resolve form on the one held row. */
+async function openResolveForm(): Promise<void> {
+  await userEvent.click(
+    screen.getByRole('button', { name: /Held for Manual Review/i }),
+  )
+  await waitFor(() => expect(screen.getByText('cust-abc')).toBeInTheDocument())
+  await userEvent.click(screen.getByRole('button', { name: /^resolve/i }))
+}
+
+function resolveCall(): Routed | undefined {
+  return calls.find((c) => c.path.endsWith('/resolve'))
+}
+
+beforeEach(() => {
+  mockApi.mockReset()
+  calls.length = 0
+  resolveFails = null
+})
 afterEach(cleanup)
 
 it('lists held orders with the customer, the pack and the amount held', async () => {
@@ -55,17 +93,96 @@ it('lists held orders with the customer, the pack and the amount held', async ()
   expect(screen.getByText(/11.03 USDT/)).toBeInTheDocument()
 })
 
-it('renders no resolve control', async () => {
+it('resolves a held order as delivered with a code', async () => {
   renderGiftCards([heldOrder()])
-  screen.getByRole('button', { name: /Held for Manual Review/i }).click()
-  await waitFor(() => expect(screen.getByText('cust-abc')).toBeInTheDocument())
-  expect(screen.queryByRole('button', { name: /resolve/i })).toBeNull()
+  await openResolveForm()
+
+  await userEvent.click(screen.getByRole('radio', { name: /delivered/i }))
+  await userEvent.type(screen.getByLabelText(/^code/i), 'AMZN-GIFT-7781')
+  await userEvent.type(screen.getByLabelText(/^pin/i), '4455')
+  await userEvent.type(screen.getByLabelText(/reason/i), 'delivered by hand')
+  await userEvent.click(screen.getByRole('button', { name: /confirm/i }))
+
+  await waitFor(() => expect(resolveCall()).toBeDefined())
+  const call = resolveCall()!
+  // Our order id — the API looks the provider's id up from the row, because
+  // the browser has no business knowing the engine's own identifiers.
+  expect(call.path).toBe('/admin/store/orders/gco-1/resolve')
+  expect(call.init?.method).toBe('POST')
+  expect(sentBody(call)).toMatchObject({
+    status: 'COMPLETED',
+    code: 'AMZN-GIFT-7781',
+    pin: '4455',
+    reason: 'delivered by hand',
+  })
 })
 
-it('says where resolution actually happens', async () => {
+it('resolves a held order as failed with a reason', async () => {
   renderGiftCards([heldOrder()])
-  screen.getByRole('button', { name: /Held for Manual Review/i }).click()
-  await waitFor(() => expect(screen.getAllByText(/Rooter/i).length).toBeGreaterThan(0))
+  await openResolveForm()
+
+  await userEvent.click(screen.getByRole('radio', { name: /failed/i }))
+  await userEvent.type(screen.getByLabelText(/reason/i), 'provider never delivered')
+  await userEvent.click(screen.getByRole('button', { name: /confirm/i }))
+
+  await waitFor(() => expect(resolveCall()).toBeDefined())
+  expect(sentBody(resolveCall()!)).toMatchObject({
+    status: 'FAILED',
+    reason: 'provider never delivered',
+  })
+})
+
+it('will not submit a resolution with no reason', async () => {
+  renderGiftCards([heldOrder()])
+  await openResolveForm()
+
+  await userEvent.click(screen.getByRole('radio', { name: /failed/i }))
+  await userEvent.click(screen.getByRole('button', { name: /confirm/i }))
+
+  expect(screen.getByText(/needs a reason/i)).toBeInTheDocument()
+  expect(resolveCall()).toBeUndefined()
+})
+
+it('will not submit a delivered resolution with no code', async () => {
+  // A COMPLETED order with no card sealed against it leaves the customer a
+  // settled purchase and nothing to show for it, and the reveal route
+  // answers 409 forever.
+  renderGiftCards([heldOrder()])
+  await openResolveForm()
+
+  await userEvent.click(screen.getByRole('radio', { name: /delivered/i }))
+  await userEvent.type(screen.getByLabelText(/reason/i), 'delivered by hand')
+  await userEvent.click(screen.getByRole('button', { name: /confirm/i }))
+
+  expect(screen.getByText(/needs the card code/i)).toBeInTheDocument()
+  expect(resolveCall()).toBeUndefined()
+})
+
+it('tells the admin the customer is refunded by the engine callback, not by this button', async () => {
+  // The refund is a journal our API posts when the engine's signed callback
+  // arrives. A screen that implied this button moved the money would have an
+  // admin reporting a bug every time it took a second.
+  renderGiftCards([heldOrder()])
+  await openResolveForm()
+
+  // Said twice on purpose — once on the queue banner, once in the form the
+  // admin is actually looking at when they press the button.
+  expect(screen.getAllByText(/callback/i).length).toBeGreaterThanOrEqual(2)
+  expect(screen.getAllByText(/not by this button/i).length).toBeGreaterThan(0)
+})
+
+it('surfaces a 503 as the engine being unreachable', async () => {
+  resolveFails = Object.assign(new Error('engine down'), { status: 503 })
+  renderGiftCards([heldOrder()])
+  await openResolveForm()
+
+  await userEvent.click(screen.getByRole('radio', { name: /failed/i }))
+  await userEvent.type(screen.getByLabelText(/reason/i), 'provider never delivered')
+  await userEvent.click(screen.getByRole('button', { name: /confirm/i }))
+
+  await waitFor(() =>
+    expect(screen.getByText(/could not be reached/i)).toBeInTheDocument(),
+  )
 })
 
 it('leaves the other tabs on their demo mock', async () => {
