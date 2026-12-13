@@ -14,6 +14,7 @@ import { RateService } from '../rates/rate.service';
 import { PlatformSettingsService } from '../settings/platform-settings.service';
 import { SettingsModule } from '../settings/settings.module';
 import { CatalogueService } from './catalogue.service';
+import { ENGINE_ADMIN, EngineAdminClient } from './engine-admin.client';
 import {
   FULFILMENT_PROVIDER,
   type FulfilmentProvider,
@@ -39,6 +40,28 @@ function makeFulfilmentProvider(): FulfilmentProvider {
   return new RooterAdapter({
     baseUrl,
     secret: process.env.ROOTER_WEBSITE_SECRET ?? '',
+  });
+}
+
+/**
+ * The engine's admin API, or nothing.
+ *
+ * `null` when `ROOTER_BASE_URL` is unset, which is the same condition that
+ * selects the mock fulfilment adapter: there is no engine to administer, and
+ * the admin screen's engine controls answer 503 saying exactly that.
+ *
+ * When there *is* an engine, the admin secret is required and its absence
+ * throws here, while the application is still wiring itself. That is
+ * deliberate and it is the whole reason this is a factory: a proxy built
+ * without a credential starts fine and then answers 403 to every control, and
+ * no screen can explain why.
+ */
+function makeEngineAdminClient(): EngineAdminClient | null {
+  const baseUrl = process.env.ROOTER_BASE_URL;
+  if (!baseUrl) return null;
+  return new EngineAdminClient({
+    baseUrl,
+    adminSecret: process.env.ROOTER_ADMIN_SECRET ?? '',
   });
 }
 
@@ -72,6 +95,7 @@ function makeFulfilmentProvider(): FulfilmentProvider {
       inject: [DbService],
     },
     { provide: FULFILMENT_PROVIDER, useFactory: makeFulfilmentProvider },
+    { provide: ENGINE_ADMIN, useFactory: makeEngineAdminClient },
     {
       // Secrets are not settings (PRD / 2026-12-05 rule): the key list comes
       // only from the environment, never from `system_setting` or an admin
@@ -154,6 +178,11 @@ function makeFulfilmentProvider(): FulfilmentProvider {
   // `StoreSettlementService` is exported for Task 9's polling clock, which
   // imports this module rather than re-wiring the provider and secret box a
   // second time.
-  exports: [CatalogueService, PurchaseService, StoreSettlementService],
+  exports: [
+    CatalogueService,
+    PurchaseService,
+    StoreSettlementService,
+    ENGINE_ADMIN,
+  ],
 })
 export class StoreModule {}
