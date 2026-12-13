@@ -32,12 +32,18 @@ function formatVaultDate(raw: string): string {
   })
 }
 
-export function MerchantWallet() {
+export function MerchantWallet({ mode = 'wallet' }: { mode?: 'wallet' | 'settlements' | 'withdrawals' }) {
   const { t } = useLanguage()
   const { data: snap, isError: walletError } = useQuery({ queryKey: ['wallet'], queryFn: fetchWallet })
   // The vault ledger is the user's own wallet activity from v1 (fetchWallet
   // already returns it), newest-first; no mock list, no client-side money math.
-  const ledger = snap?.activity ?? []
+  const allLedger = snap?.activity ?? []
+  const ledger =
+    mode === 'settlements'
+      ? allLedger.filter((item) => /ESCROW|RELEASE|P2P|SETTLE/i.test(item.type))
+      : mode === 'withdrawals'
+        ? allLedger.filter((item) => /WITHDRAW/i.test(item.type))
+        : allLedger
   const { data: accounts = [] } = useQuery({
     queryKey: ['payment-methods'],
     queryFn: fetchPaymentMethods,
@@ -64,9 +70,19 @@ export function MerchantWallet() {
           <BackButton fallback="/merchant/dashboard" />
           <div>
             <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
-              {t('merchantWallet.title')}
+              {mode === 'settlements'
+                ? 'Fiat Settlements & Bank Rails'
+                : mode === 'withdrawals'
+                  ? 'On-Chain USDT Withdrawals'
+                  : t('merchantWallet.title')}
             </h1>
-            <p className="text-[11px] text-slate-500">{t('merchantWallet.subtitle')}</p>
+            <p className="text-[11px] text-slate-500">
+              {mode === 'settlements'
+                ? 'Default payout bank & P2P escrow settlement ledger'
+                : mode === 'withdrawals'
+                  ? 'Available USDT balance & outbound withdrawal movements'
+                  : t('merchantWallet.subtitle')}
+            </p>
           </div>
         </div>
       </div>
@@ -174,9 +190,20 @@ export function MerchantWallet() {
 
       {/* Ledger History */}
       <div className="space-y-2">
-        <h2 className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1">
-          Vault Ledger & Settlements
-        </h2>
+        <div className="flex items-center justify-between px-1">
+          <h2 className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            {mode === 'settlements'
+              ? 'Escrow & Settlement Movements'
+              : mode === 'withdrawals'
+                ? 'Withdrawal Movements'
+                : 'Vault Ledger & Settlements'}
+          </h2>
+          {mode !== 'wallet' && (
+            <Link to="/merchant/wallet" className="text-[11px] font-bold text-amber-700 dark:text-[#f7a83b] hover:underline">
+              All Vault Activity →
+            </Link>
+          )}
+        </div>
 
         <div className="space-y-2">
           {ledger.length === 0 ? (

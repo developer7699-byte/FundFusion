@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useLocation, useParams } from 'react-router-dom'
 import { ArrowLeftRight, Search } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { DemoBadge } from '@/components/ui/DemoBadge'
@@ -21,12 +22,22 @@ type OrderFilter =
   | 'EXPIRED'
 
 export function AdminOrders() {
+  const { orderId } = useParams()
+  const { pathname } = useLocation()
+  const isEscrowView = pathname.includes('/escrow')
+
   const q = useQuery({ queryKey: ['admin', 'orders'], queryFn: fetchAdminOrders })
   const orders = q.data ?? []
-  const [filter, setFilter] = useState<OrderFilter>('ALL')
-  const [searchQuery, setSearchQuery] = useState('')
+  const [filter, setFilter] = useState<OrderFilter>(isEscrowView ? 'ACCEPTED' : 'ALL')
+  const [searchQuery, setSearchQuery] = useState(orderId ?? '')
   const [selectedOrder, setSelectedOrder] = useState<AdminOrderRow | null>(null)
   const detail = selectedOrder
+
+  useEffect(() => {
+    if (!orderId || orders.length === 0) return
+    const match = orders.find((o) => o.orderId === orderId)
+    if (match) setSelectedOrder(match)
+  }, [orderId, orders])
 
   const filteredOrders = orders.filter((o) => {
     if (filter !== 'ALL' && o.status !== filter) return false
@@ -52,10 +63,12 @@ export function AdminOrders() {
         <div>
           <h1 className="text-xl sm:text-2xl font-black text-nx-text flex items-center gap-2.5">
             <ArrowLeftRight className="w-6 h-6 text-nx-accent" />
-            <span>Platform Escrow Book & Order Lifecycle</span>
+            <span>{isEscrowView ? 'Active Escrow Custody Book' : 'Platform Escrow Book & Order Lifecycle'}</span>
           </h1>
           <p className="text-xs text-nx-muted mt-0.5">
-            Live P2P customer orders, merchant assignments, platform fees, and escrow states.
+            {isEscrowView
+              ? 'Focused view of locked escrow orders (`ACCEPTED`, `PAYMENT_SUBMITTED`, `DISPUTED`) awaiting settlement.'
+              : 'Live P2P customer orders, merchant assignments, platform fees, and escrow states.'}
           </p>
         </div>
 

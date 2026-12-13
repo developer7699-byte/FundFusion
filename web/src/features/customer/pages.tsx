@@ -37,6 +37,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { DemoBadge } from '@/components/ui/DemoBadge'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/api'
@@ -244,10 +245,11 @@ export function UtilitiesHub() {
         <div className="flex items-center gap-2.5">
           <BackButton fallback="/customer/dashboard" />
           <div>
-            <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
-              Bills & Recharges
+            <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+              <span>Bills &amp; Recharges</span>
+              <DemoBadge />
             </h1>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">Pay directly with USDT at 0% fee</p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">Out-of-v1 preview — pay directly with USDT</p>
           </div>
         </div>
 
@@ -422,10 +424,11 @@ export function PayHome() {
         <div className="flex items-center gap-2.5">
           <BackButton fallback="/customer/dashboard" />
           <div>
-            <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
-              Scan & Pay UPI
+            <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+              <span>Scan &amp; Pay UPI</span>
+              <DemoBadge />
             </h1>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">Instant merchant settlements via USDT</p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">Client-side UPI preview (out of v1 scope)</p>
           </div>
         </div>
 

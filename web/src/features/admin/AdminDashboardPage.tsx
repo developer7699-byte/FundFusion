@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import {
   Scale,
   Lock,
@@ -39,6 +39,9 @@ const demoChartData = [
 ]
 
 export function AdminHome() {
+  const { pathname } = useLocation()
+  const isReports = pathname.includes('/reports')
+  const isAnalytics = pathname.includes('/analytics')
   const { orders } = useAdminStore()
 
   const overview = useQuery({ queryKey: ['admin', 'overview'], queryFn: fetchOverview })
@@ -71,10 +74,18 @@ export function AdminHome() {
             <span className="text-xs text-nx-muted">Customer & Merchant Operations</span>
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-nx-text tracking-tight">
-            FundFusion Master Platform Overview
+            {isReports
+              ? 'Platform Ledger & Settlement Reports'
+              : isAnalytics
+                ? 'Platform Volume & Liquidity Analytics'
+                : 'FundFusion Master Platform Overview'}
           </h1>
           <p className="text-xs text-nx-muted">
-            Authoritative escrow locked balances, merchant bond collateral, revenue ledger, and dispute queue.
+            {isReports
+              ? 'Reconciled ledger totals, active escrow lock counts, and fee reporting.'
+              : isAnalytics
+                ? 'Order state breakdown, escrow velocity, and bond pool distribution.'
+                : 'Authoritative escrow locked balances, merchant bond collateral, revenue ledger, and dispute queue.'}
           </p>
         </div>
 

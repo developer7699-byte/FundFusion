@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import {
   ShieldCheck,
   RefreshCw,
@@ -18,6 +18,10 @@ import { dp2 } from '../customer/wallet-adapter'
 import { fetchOverview } from './admin-adapter'
 
 export function AdminWallets() {
+  const { pathname } = useLocation()
+  const isWithdrawalsView = pathname.includes('/withdrawals')
+  const isFinancialsView = pathname.includes('/financials')
+
   const { settings, addAuditLog } = useAdminStore()
   const overview = useQuery({ queryKey: ['admin', 'overview'], queryFn: fetchOverview })
   const live = overview.data
@@ -98,11 +102,19 @@ export function AdminWallets() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between pb-3 border-b border-nx-border">
         <div>
           <h1 className="text-xl sm:text-2xl font-black tracking-tight text-nx-text flex items-center gap-2 flex-wrap">
-            <span>System Vaults, Custody & Reserves</span>
+            <span>
+              {isWithdrawalsView
+                ? 'Withdrawal Review & Custody Ceilings'
+                : isFinancialsView
+                  ? 'Platform Financials, Custody & Reserves'
+                  : 'System Vaults, Custody & Reserves'}
+            </span>
             <DemoBadge />
           </h1>
           <p className="mt-0.5 text-xs text-nx-muted">
-            BEP-20 (BNB Smart Chain) custody overview paired with live engine ledger totals.
+            {isWithdrawalsView
+              ? 'Manual withdrawal review queue requires a dedicated v1 approval route (planned §7.3). Below are live ledger totals & BEP-20 custody preview.'
+              : 'BEP-20 (BNB Smart Chain) custody overview paired with live engine ledger totals.'}
           </p>
         </div>
         <div className="flex items-center gap-2 self-start sm:self-auto">

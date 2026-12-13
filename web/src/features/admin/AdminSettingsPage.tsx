@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { Sliders, Search, ShieldCheck, Info } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api'
@@ -16,8 +17,16 @@ import {
   type SettingView,
 } from './admin-adapter'
 
+function familyFromPath(pathname: string): string {
+  if (pathname.endsWith('/fees')) return 'Rate & Quote'
+  if (pathname.endsWith('/limits')) return 'Withdrawals & Risk Caps'
+  if (pathname.endsWith('/platform')) return 'Merchant Desk & Disputes'
+  return 'ALL'
+}
+
 export function AdminSettings() {
   const { user } = useAuth()
+  const { pathname } = useLocation()
   const qc = useQueryClient()
   const canEdit = !!user?.roles.includes('SUPER_ADMIN')
 
@@ -27,7 +36,10 @@ export function AdminSettings() {
   })
   const registry = q.data ?? {}
 
-  const [activeFamily, setActiveFamily] = useState<string>('ALL')
+  const [activeFamily, setActiveFamily] = useState<string>(() => familyFromPath(pathname))
+  useEffect(() => {
+    setActiveFamily(familyFromPath(pathname))
+  }, [pathname])
   const [searchQuery, setSearchQuery] = useState('')
   const [editingKey, setEditingKey] = useState<SettingKey | null>(null)
   const [nextValue, setNextValue] = useState('')

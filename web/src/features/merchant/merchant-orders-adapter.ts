@@ -45,6 +45,21 @@ export async function fetchDesk(): Promise<MerchantDesk | null> {
   return api<MerchantDesk | null>('/p2p/merchant/desk')
 }
 
+/** Mirrors `MerchantStatsService.forUser()` (`GET /v1/p2p/merchant/stats`).
+ *  Money fields are strings from PostgreSQL; format via dp2/grp2. */
+export type MerchantStats = {
+  completedTrades: number
+  settledUsdt: string
+  settledInr: string
+  platformFeesPaidUsdt: string
+  todaySettledUsdt: string
+  todaySettledInr: string
+}
+
+export async function fetchMerchantStats(): Promise<MerchantStats> {
+  return api<MerchantStats>('/p2p/merchant/stats')
+}
+
 export async function openDesk(deskName: string): Promise<MerchantDesk> {
   return api<MerchantDesk>('/p2p/merchant/desk', {
     method: 'POST',

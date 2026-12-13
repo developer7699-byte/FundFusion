@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   Sliders,
   Headphones,
+  BookOpen,
   LogOut,
   Menu,
   X,
@@ -121,6 +122,11 @@ export function AdminLayout() {
       title: 'FINANCIALS & AUDIT',
       items: [
         {
+          to: '/admin/ledger',
+          label: 'Double-Entry Ledger',
+          icon: BookOpen,
+        },
+        {
           to: '/admin/wallets',
           label: 'System Vaults & Reserves',
           icon: Wallet,
@@ -166,9 +172,33 @@ export function AdminLayout() {
       {/* Top Admin Operational Strip */}
       <div className="bg-nx-bg2 border-b border-nx-border px-3 sm:px-5 py-1.5 flex flex-wrap items-center justify-between text-[11px] font-mono shrink-0 gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+          <span
+            className={cn(
+              'w-2 h-2 rounded-full shrink-0',
+              overview.isError
+                ? 'bg-rose-500'
+                : overview.isPending
+                  ? 'bg-amber-400 animate-pulse'
+                  : 'bg-emerald-500',
+            )}
+          />
           <span className="text-nx-muted font-bold hidden sm:inline">Telemetry:</span>
-          <span className="text-emerald-600 dark:text-emerald-400 font-bold truncate">Live API Connected</span>
+          <span
+            className={cn(
+              'font-bold truncate',
+              overview.isError
+                ? 'text-rose-500'
+                : overview.isPending
+                  ? 'text-amber-500'
+                  : 'text-emerald-600 dark:text-emerald-400',
+            )}
+          >
+            {overview.isError
+              ? 'Engine Unreachable'
+              : overview.isPending
+                ? 'Syncing Engine...'
+                : 'Live API Connected'}
+          </span>
           <span className="text-nx-muted/50 hidden md:inline">|</span>
           <span className="text-nx-muted hidden md:inline-flex items-center gap-1.5">
             Ref Rate: <span className="text-nx-text font-bold">₹{settings.baseUsdtRate.toFixed(2)}</span>

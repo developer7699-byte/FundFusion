@@ -10,6 +10,8 @@ import { AdminOrders } from './AdminOrdersPage'
 import { AdminSettlements } from './AdminSettlementsPage'
 import { AdminWallets } from './AdminWalletsPage'
 import { AdminAudit } from './AdminAuditPage'
+import { AdminLedgerPage } from './AdminLedgerPage'
+import { AdminNotices } from './AdminNotificationsPage'
 import { AdminSettings } from './AdminSettingsPage'
 import { AdminSupport } from './AdminSupportPage'
 import { AdminGiftCards } from './AdminGiftCardsPage'
@@ -23,6 +25,7 @@ export {
   AdminSettlements,
   AdminWallets,
   AdminAudit,
+  AdminNotices,
   AdminSettings,
   AdminSupport,
   AdminGiftCards,
@@ -38,7 +41,41 @@ export function AdminUserDetail() {
 }
 
 export function AdminLedger() {
-  return <AdminAudit />
+  return <AdminLedgerPage />
+}
+
+export function AdminProfile() {
+  const { user } = useAuth()
+  const isSuperAdmin = !!user?.roles.includes('SUPER_ADMIN')
+  const hasMfa = !!user?.mfaEnrolledAt
+  return (
+    <div className="space-y-4">
+      <h1 className="text-xl sm:text-2xl font-black tracking-tight text-nx-text">Operator Profile &amp; Session</h1>
+      <Card className="rounded-2xl border border-nx-border bg-nx-card p-6 text-sm text-nx-text space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div className="p-3.5 rounded-xl bg-nx-surface border border-nx-border">
+            <span className="text-[10px] font-bold uppercase text-nx-muted block">Operator Account</span>
+            <strong className="text-nx-text font-mono mt-1 block">{user?.email ?? '—'}</strong>
+          </div>
+          <div className="p-3.5 rounded-xl bg-nx-surface border border-nx-border">
+            <span className="text-[10px] font-bold uppercase text-nx-muted block">RBAC Role</span>
+            <strong className="text-nx-accent mt-1 block">
+              {isSuperAdmin ? 'SUPER_ADMIN (Full Operations)' : 'SUPPORT (Read-Only)'}
+            </strong>
+          </div>
+          <div className="p-3.5 rounded-xl bg-nx-surface border border-nx-border">
+            <span className="text-[10px] font-bold uppercase text-nx-muted block">TOTP Authenticator (PRD §9.4)</span>
+            <strong className={hasMfa ? 'text-emerald-500 mt-1 block' : 'text-rose-500 mt-1 block'}>
+              {hasMfa ? 'Enrolled' : 'Not Enrolled'}
+            </strong>
+          </div>
+        </div>
+        <p className="text-xs text-nx-muted leading-relaxed">
+          Privileged writes require a typed reason recorded in the append-only audit log (`SUPER_ADMIN` only).
+        </p>
+      </Card>
+    </div>
+  )
 }
 
 export function AdminNote({ title, body }: { title: string; body: string }) {

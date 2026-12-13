@@ -1,4 +1,5 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import {
   Gift,
   Plus,
@@ -35,7 +36,9 @@ import {
 } from '@/lib/admin-store'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 import { DemoBadge } from '@/components/ui/DemoBadge'
+import { useAuth } from '@/lib/auth'
 import { cn } from '@/lib/utils'
+import { AdminModal } from './AdminModal'
 import {
   ackEngineAlert,
   engineErrorText,
@@ -85,6 +88,10 @@ function everyProduct(stock: EngineStockReport): EngineStockEntry[] {
 }
 
 export function AdminGiftCards() {
+  const { user } = useAuth()
+  const { pathname } = useLocation()
+  const isSuperAdmin = !!user?.roles.includes('SUPER_ADMIN')
+
   const {
     giftCardInventory,
     giftCardApiRouter,
@@ -94,6 +101,7 @@ export function AdminGiftCards() {
     toggleApiStockAvailability,
     fulfillGiftCardOrder,
     merchantFulfillGiftCard,
+    addAuditLog,
     availableInventoryCount,
     forwardedGiftCardsCount,
   } = useAdminStore()
@@ -331,11 +339,28 @@ export function AdminGiftCards() {
     run()
   }
 
-  const [activeTab, setActiveTab] = useState<'INVENTORY' | 'ROUTER' | 'FORWARDED' | 'SIMULATOR' | 'LOGS' | 'HELD'>('INVENTORY')
+  const tabFromPath = (path: string): 'INVENTORY' | 'ROUTER' | 'FORWARDED' | 'SIMULATOR' | 'LOGS' | 'HELD' => {
+    if (path.endsWith('/router')) return 'ROUTER'
+    if (path.endsWith('/forwarded')) return 'FORWARDED'
+    if (path.endsWith('/orders')) return 'HELD'
+    return 'INVENTORY'
+  }
+
+  const [activeTab, setActiveTab] = useState<'INVENTORY' | 'ROUTER' | 'FORWARDED' | 'SIMULATOR' | 'LOGS' | 'HELD'>(
+    () => tabFromPath(pathname),
+  )
+  useEffect(() => {
+    setActiveTab(tabFromPath(pathname))
+  }, [pathname])
+
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedBrandFilter, setSelectedBrandFilter] = useState('ALL')
   const [toastMessage, setToastMessage] = useState<string | null>(null)
   const [revealedCodes, setRevealedCodes] = useState<Record<string, boolean>>({})
+  const [exposedCodes, setExposedCodes] = useState<Record<string, boolean>>({})
+  const [revealTarget, setRevealTarget] = useState<GiftCardInventoryItem | null>(null)
+  const [revealReason, setRevealReason] = useState('')
+  const [revealError, setRevealError] = useState<string | null>(null)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
 
   // Add Voucher Modal State
@@ -370,8 +395,43 @@ export function AdminGiftCards() {
     setTimeout(() => setCopiedKey(null), 2000)
   }
 
-  const toggleReveal = (id: string) => {
-    setRevealedCodes((prev) => ({ ...prev, [id]: !prev[id] }))
+  const toggleReveal = (item: GiftCardInventoryItem) => {
+    if (revealedCodes[item.id]) {
+      setRevealedCodes((prev) => ({ ...prev, [item.id]: false }))
+      return
+    }
+    if (!isSuperAdmin) {
+      showToast('Revealing an unsold voucher code is SUPER_ADMIN only (Rule 16).')
+      return
+    }
+    if (exposedCodes[item.id]) {
+      setRevealedCodes((prev) => ({ ...prev, [item.id]: true }))
+      return
+    }
+    setRevealTarget(item)
+    setRevealReason('')
+    setRevealError(null)
+  }
+
+  const confirmPrivilegedReveal = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!revealTarget) return
+    const trimmed = revealReason.trim()
+    if (!trimmed) {
+      setRevealError('A typed reason is mandatory before revealing an unsold code (Rule 16).')
+      return
+    }
+    addAuditLog(
+      'REVEAL_UNSOLD_VOUCHER_CODE',
+      revealTarget.id,
+      `Privileged code reveal (${revealTarget.brand} ₹${revealTarget.denominationInr}): ${trimmed}`,
+    )
+    setExposedCodes((prev) => ({ ...prev, [revealTarget.id]: true }))
+    setRevealedCodes((prev) => ({ ...prev, [revealTarget.id]: true }))
+    showToast(`Code ${revealTarget.id} revealed, flagged EXPOSED, and logged.`)
+    setRevealTarget(null)
+    setRevealReason('')
+    setRevealError(null)
   }
 
   const handleAddSubmit = (e: React.FormEvent) => {
@@ -510,22 +570,31 @@ export function AdminGiftCards() {
       {/* KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-nx-border bg-nx-surface p-5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-nx-muted">In-House Vault Stock</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-nx-muted flex items-center gap-1.5">
+            <span>In-House Vault Stock</span>
+            <DemoBadge />
+          </p>
           <p className="mt-2 text-2xl font-bold text-emerald-400">{availableInventoryCount} Vouchers</p>
           <p className="mt-1 text-xs text-nx-muted">Face Value: ₹{totalVaultValueInr.toLocaleString('en-IN')}</p>
         </div>
 
         <div className="rounded-2xl border border-nx-border bg-nx-surface p-5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-nx-muted">API Router Health</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-nx-muted flex items-center gap-1.5">
+            <span>API Router Preview</span>
+            <DemoBadge />
+          </p>
           <div className="mt-2 flex items-center gap-2">
             <span className="flex h-2.5 w-2.5 rounded-full bg-sky-400 animate-pulse" />
-            <p className="text-lg font-bold text-sky-400">{giftCardApiRouter.providerName.split('/')[0]}</p>
+            <p className="text-lg font-bold text-sky-400 truncate">{giftCardApiRouter.providerName.split('(')[0]}</p>
           </div>
-          <p className="mt-1 text-xs text-nx-muted">Avg Response: 650ms | Latency: 99.9%</p>
+          <p className="mt-1 text-xs text-nx-muted">Secrets configured via server env (Rule 22)</p>
         </div>
 
         <div className="rounded-2xl border border-nx-border bg-nx-surface p-5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-nx-muted">API Stock Status</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-nx-muted flex items-center gap-1.5">
+            <span>API Stock Simulation</span>
+            <DemoBadge />
+          </p>
           <div className="mt-2 flex items-center justify-between">
             <span className={cn(
               'rounded-full px-2.5 py-0.5 text-xs font-bold border',
@@ -549,9 +618,12 @@ export function AdminGiftCards() {
         </div>
 
         <div className="rounded-2xl border border-nx-border bg-nx-surface p-5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-nx-muted">Forwarded to Merchants</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-nx-muted flex items-center gap-1.5">
+            <span>Forwarded to Merchants</span>
+            <DemoBadge />
+          </p>
           <p className="mt-2 text-2xl font-bold text-amber-400">{forwardedOrders.length} Pending</p>
-          <p className="mt-1 text-xs text-nx-muted">Manual OTC retail procurement</p>
+          <p className="mt-1 text-xs text-nx-muted">Demo OTC procurement queue</p>
         </div>
       </div>
 
@@ -655,23 +727,43 @@ export function AdminGiftCards() {
                             <span className="font-bold text-nx-text">
                               {isRevealed ? item.code : `${item.code.slice(0, 4)}-••••-••••`}
                             </span>
-                            <button
-                              onClick={() => toggleReveal(item.id)}
-                              className="text-nx-muted hover:text-nx-text p-0.5"
-                              title={isRevealed ? 'Hide Code' : 'Reveal Code'}
-                            >
-                              {isRevealed ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                            </button>
-                            <button
-                              onClick={() => copyToClipboard(item.code, item.id)}
-                              className="text-nx-muted hover:text-nx-text p-0.5"
-                              title="Copy Code"
-                            >
-                              {copiedKey === item.id ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                            </button>
+                            {isSuperAdmin ? (
+                              <button
+                                type="button"
+                                onClick={() => toggleReveal(item)}
+                                className="text-nx-muted hover:text-nx-text p-0.5 cursor-pointer"
+                                title={isRevealed ? 'Hide Code' : 'Privileged Reveal (SUPER_ADMIN + Reason)'}
+                              >
+                                {isRevealed ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                              </button>
+                            ) : (
+                              <span
+                                className="text-[10px] text-nx-muted italic"
+                                title="SUPER_ADMIN only (Rule 16)"
+                              >
+                                Restricted
+                              </span>
+                            )}
+                            {exposedCodes[item.id] && (
+                              <span className="rounded-full bg-amber-500/15 text-amber-500 border border-amber-500/30 px-1.5 py-0.2 text-[9px] font-black">
+                                EXPOSED
+                              </span>
+                            )}
+                            {isRevealed && (
+                              <button
+                                type="button"
+                                onClick={() => copyToClipboard(item.code, item.id)}
+                                className="text-nx-muted hover:text-nx-text p-0.5 cursor-pointer"
+                                title="Copy Code"
+                              >
+                                {copiedKey === item.id ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                              </button>
+                            )}
                           </div>
                           {item.pin && item.pin !== '—' && (
-                            <span className="text-[10px] text-nx-muted font-mono block">PIN: {item.pin}</span>
+                            <span className="text-[10px] text-nx-muted font-mono block">
+                              PIN: {isRevealed ? item.pin : '••••'}
+                            </span>
                           )}
                         </td>
                         <td className="px-5 py-3.5 text-nx-muted">{item.expiryDate}</td>
@@ -690,13 +782,20 @@ export function AdminGiftCards() {
                         </td>
                         <td className="px-5 py-3.5 text-nx-muted">{item.addedAt}</td>
                         <td className="px-5 py-3.5 text-right">
-                          <button
-                            onClick={() => deleteInventoryItem(item.id)}
-                            className="text-rose-400 hover:text-rose-300 p-1 rounded-lg hover:bg-rose-500/10"
-                            title="Delete Voucher"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          {item.status === 'DELIVERED' ? (
+                            <span className="text-[10px] text-nx-muted italic" title="Sold rows cannot be removed (Rule 19)">
+                              Locked
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => deleteInventoryItem(item.id)}
+                              className="text-rose-400 hover:text-rose-300 p-1 rounded-lg hover:bg-rose-500/10 cursor-pointer"
+                              title="Void Unsold Voucher"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                         </td>
                       </tr>
                     )
@@ -1897,6 +1996,65 @@ export function AdminGiftCards() {
           </form>
         </div>
       )}
+      {/* PRIVILEGED REVEAL CODE MODAL (Rule 16) */}
+      <AdminModal
+        open={!!revealTarget}
+        onClose={() => setRevealTarget(null)}
+        title="Privileged Unsold Code Reveal"
+        subtitle={
+          revealTarget
+            ? `${revealTarget.id} • ${revealTarget.brand} (₹${revealTarget.denominationInr})`
+            : undefined
+        }
+        icon={<Eye className="w-5 h-5 text-amber-500" />}
+        iconClassName="bg-amber-500/10 text-amber-500 border border-amber-500/25"
+        maxWidth="md"
+      >
+        <form onSubmit={confirmPrivilegedReveal} className="space-y-4">
+          <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-nx-text">
+            Revealing an unsold bearer code flags this voucher as <strong>EXPOSED</strong> and writes an immutable entry
+            to the audit log (SUPER_ADMIN only).
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-nx-muted">
+              Typed Audit Reason (Mandatory)
+            </label>
+            <textarea
+              rows={3}
+              value={revealReason}
+              onChange={(e) => {
+                setRevealReason(e.target.value)
+                setRevealError(null)
+              }}
+              placeholder="e.g. Verifying supplier batch integrity for ticket #441 before manual replacement."
+              className="w-full rounded-xl border border-nx-border bg-nx-surface p-3 text-xs text-nx-text placeholder:text-nx-muted focus:outline-none focus:ring-2 focus:ring-amber-500"
+            />
+          </div>
+
+          {revealError && (
+            <p className="text-xs font-semibold text-rose-500 bg-rose-500/10 border border-rose-500/25 rounded-xl p-2.5">
+              {revealError}
+            </p>
+          )}
+
+          <div className="flex flex-col-reverse sm:flex-row gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setRevealTarget(null)}
+              className="flex-1 rounded-xl border border-nx-border bg-nx-surface py-2.5 text-xs font-bold text-nx-text cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="flex-1 rounded-xl bg-amber-600 hover:bg-amber-500 py-2.5 text-xs font-black text-white cursor-pointer"
+            >
+              Reveal &amp; Flag Exposed
+            </button>
+          </div>
+        </form>
+      </AdminModal>
     </div>
   )
 }

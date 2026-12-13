@@ -185,9 +185,9 @@ const INITIAL_STATE: AdminState = {
     isEscrowFrozen: false,
   },
   giftCardApiRouter: {
-    providerName: 'Pine Labs / Qwikcilver Enterprise Router',
-    endpoint: 'https://api.qwikcilver.com/v2/cards/instant-issue',
-    apiKey: 'live_qwik_992109841289_prod',
+    providerName: 'Fulfilment Engine (Environment Configured)',
+    endpoint: '',
+    apiKey: '',
     isAutoRouterActive: true,
     isApiStockAvailable: true,
     timeoutMs: 2500,

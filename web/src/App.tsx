@@ -74,8 +74,10 @@ import {
   AdminLedger,
   AdminMerchants,
   AdminNote,
+  AdminNotices,
   AdminOrderDetail,
   AdminOrders,
+  AdminProfile,
   AdminSettlements,
   AdminSettings,
   AdminSupport,
@@ -185,13 +187,13 @@ export function AppRoutes() {
           <Route path="notifications" element={<NoticeCenter />} />
           <Route path="support" element={<SupportDesk />} />
           <Route path="support/:ticketId" element={<TicketDetail />} />
-          <Route path="referrals" element={<AccountLive title="Referrals" />} />
-          <Route path="rewards" element={<AccountLive title="Rewards" />} />
+          <Route path="referrals" element={<AccountLive title="Referrals" section="referrals" />} />
+          <Route path="rewards" element={<AccountLive title="Rewards" section="rewards" />} />
           <Route path="profile" element={<CustomerProfilePage />} />
-          <Route path="settings" element={<AccountLive title="Settings" />} />
-          <Route path="security" element={<AccountLive title="Security" />} />
-          <Route path="sessions" element={<AccountLive title="Sessions" />} />
-          <Route path="verification" element={<AccountLive title="Verification" />} />
+          <Route path="settings" element={<AccountLive title="Settings" section="settings" />} />
+          <Route path="security" element={<AccountLive title="Security" section="security" />} />
+          <Route path="sessions" element={<AccountLive title="Sessions" section="sessions" />} />
+          <Route path="verification" element={<AccountLive title="Verification" section="verification" />} />
         </Route>
       </Route>
 
@@ -204,11 +206,11 @@ export function AppRoutes() {
           <Route path="completed-orders" element={<MerchantOrders filter="done" />} />
           <Route path="orders" element={<MerchantOrders />} />
           <Route path="orders/:orderId" element={<MerchantOrderDetail />} />
-          <Route path="wallet" element={<MerchantWallet />} />
-          <Route path="earnings" element={<MerchantEarnings />} />
-          <Route path="settlements" element={<MerchantWallet />} />
-          <Route path="withdrawals" element={<MerchantWallet />} />
-          <Route path="performance" element={<MerchantEarnings />} />
+          <Route path="wallet" element={<MerchantWallet mode="wallet" />} />
+          <Route path="earnings" element={<MerchantEarnings view="earnings" />} />
+          <Route path="settlements" element={<MerchantWallet mode="settlements" />} />
+          <Route path="withdrawals" element={<MerchantWallet mode="withdrawals" />} />
+          <Route path="performance" element={<MerchantEarnings view="performance" />} />
           <Route path="payment-methods" element={<MerchantPaymentMethods />} />
           <Route path="notifications" element={<MerchantNotices />} />
           <Route path="profile" element={<MerchantProfile />} />
@@ -238,9 +240,9 @@ export function AppRoutes() {
           <Route path="gift-cards/router" element={<AdminGiftCards />} />
           <Route path="gift-cards/forwarded" element={<AdminGiftCards />} />
           <Route path="gift-cards/orders" element={<AdminGiftCards />} />
-          <Route path="utilities" element={<AdminNote title="BBPS Utility Rails" body="NPCI BBPS biller aggregators and mock biller adapters are active." />} />
+          <Route path="utilities" element={<AdminNote title="BBPS Utilities (Out of v1 Scope)" body="Utility bill payments and recharges are outside PRD v1 backend scope. Customer utilities screens remain client-side demo previews only." />} />
           <Route path="utilities/orders" element={<AdminOrders />} />
-          <Route path="notifications" element={<AdminSupport />} />
+          <Route path="notifications" element={<AdminNotices />} />
           <Route path="support" element={<AdminSupport />} />
           <Route path="reports" element={<AdminHome />} />
           <Route path="financials" element={<AdminWallets />} />
@@ -252,7 +254,7 @@ export function AppRoutes() {
           <Route path="settings/platform" element={<AdminSettings />} />
           <Route path="settings/fees" element={<AdminSettings />} />
           <Route path="settings/limits" element={<AdminSettings />} />
-          <Route path="profile" element={<AdminNote title="SuperAdmin Profile" body="SuperAdmin operator session authenticated with hardware 2FA." />} />
+          <Route path="profile" element={<AdminProfile />} />
         </Route>
       </Route>
     </Routes>

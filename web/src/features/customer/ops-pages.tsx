@@ -35,9 +35,12 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { DemoBadge } from '@/components/ui/DemoBadge'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
+import { useTheme } from '@/lib/theme'
+import { useLanguage } from '@/lib/language'
 import { cn } from '@/lib/utils'
 import { BackButton } from '@/components/ui/BackButton'
 import { useNotifications } from '@/lib/notifications'
@@ -729,8 +732,11 @@ export function PayConfirm() {
       <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100 dark:border-slate-800">
         <BackButton fallback="/customer/pay" />
         <div>
-          <h1 className="text-base font-black text-slate-900 dark:text-white">Confirm UPI Pay</h1>
-          <p className="text-[11px] text-slate-500">Zero fee instant USDT settlement</p>
+          <h1 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+            <span>Confirm UPI Pay</span>
+            <DemoBadge />
+          </h1>
+          <p className="text-[11px] text-slate-500">Client-side preview (out of v1 scope)</p>
         </div>
       </div>
 
@@ -973,8 +979,11 @@ export function UtilityFlow({ service }: { service: string }) {
       <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100 dark:border-slate-800">
         <BackButton fallback="/customer/utilities" />
         <div>
-          <h1 className="text-base font-black text-slate-900 dark:text-white uppercase">{service}</h1>
-          <p className="text-[11px] text-slate-500">BBPS Zero-Fee USDT Settlement</p>
+          <h1 className="text-base font-black text-slate-900 dark:text-white uppercase flex items-center gap-1.5">
+            <span>{service}</span>
+            <DemoBadge />
+          </h1>
+          <p className="text-[11px] text-slate-500">BBPS Preview (out of v1 scope)</p>
         </div>
       </div>
 
@@ -1212,10 +1221,11 @@ export function SupportDesk() {
         <div className="flex items-center gap-2.5">
           <BackButton fallback="/customer/dashboard" />
           <div>
-            <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
-              Help & Support
+            <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+              <span>Help &amp; Support</span>
+              <DemoBadge />
             </h1>
-            <p className="text-[11px] text-slate-500">24/7 Live Desk & Ticket Resolution</p>
+            <p className="text-[11px] text-slate-500">Simulated ticket desk &amp; FAQ preview</p>
           </div>
         </div>
 
@@ -1435,13 +1445,46 @@ export function TicketDetail() {
 }
 
 /* =========================================================================
-   11. ACCOUNT LIVE (Referrals, Rewards, Settings, Security)
+   11. ACCOUNT LIVE (Dedicated views per route: referrals, rewards, settings,
+       security, sessions, verification)
    ========================================================================= */
-export function AccountLive({ title }: { title: string }) {
-  const { user } = useAuth()
+export type AccountSection =
+  | 'referrals'
+  | 'rewards'
+  | 'settings'
+  | 'security'
+  | 'sessions'
+  | 'verification'
+
+export function AccountLive({
+  title,
+  section,
+}: {
+  title: string
+  section?: AccountSection
+}) {
+  const { user, logout } = useAuth()
+  const { theme, toggle } = useTheme()
+  const { language, setLanguage } = useLanguage()
   const [copiedRef, setCopiedRef] = useState(false)
 
-  const isReferralOrRewards = title.toLowerCase().includes('referral') || title.toLowerCase().includes('reward')
+  const resolvedSection: AccountSection =
+    section ??
+    (title.toLowerCase().includes('reward')
+      ? 'rewards'
+      : title.toLowerCase().includes('referral')
+        ? 'referrals'
+        : title.toLowerCase().includes('security')
+          ? 'security'
+          : title.toLowerCase().includes('session')
+            ? 'sessions'
+            : title.toLowerCase().includes('verif')
+              ? 'verification'
+              : 'settings')
+
+  const isReferralOrRewards = resolvedSection === 'referrals' || resolvedSection === 'rewards'
+  const hasMfa = !!user?.mfaEnrolledAt
+  const hasVerifiedEmail = !!user?.emailVerifiedAt
 
   if (isReferralOrRewards) {
     return (
@@ -1449,21 +1492,26 @@ export function AccountLive({ title }: { title: string }) {
         <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100 dark:border-slate-800">
           <BackButton fallback="/customer/dashboard" />
           <div>
-            <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
-              Refer & Earn
+            <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+              <span>{resolvedSection === 'rewards' ? 'Rewards & Cashback' : 'Refer & Earn'}</span>
+              <DemoBadge />
             </h1>
-            <p className="text-[11px] text-slate-500">Up to 40% Lifetime Trading Rebate</p>
+            <p className="text-[11px] text-slate-500">
+              {resolvedSection === 'rewards'
+                ? 'Simulated partner rebates & promotional tier preview'
+                : 'Up to 40% Lifetime Trading Rebate (Demo Preview)'}
+            </p>
           </div>
         </div>
 
         {/* Hero Card */}
         <div className="rounded-[28px] bg-gradient-to-tr from-emerald-600 via-teal-600 to-blue-600 p-5 text-white shadow-xl space-y-3">
           <span className="text-[10px] font-black uppercase tracking-wider bg-white/20 px-2.5 py-0.5 rounded-full inline-block">
-            VIP Tier 2 • 30% Commission
+            {resolvedSection === 'rewards' ? 'Rewards Vault Preview' : 'VIP Tier 2 • 30% Commission'}
           </span>
           <div>
             <div className="text-3xl font-black font-mono tracking-tight">$342.50 USDT</div>
-            <span className="text-xs text-emerald-100 font-mono">≈ ₹31,338 INR Earned</span>
+            <span className="text-xs text-emerald-100 font-mono">Sample preview balance (not ledger-backed)</span>
           </div>
 
           <div className="pt-2 border-t border-white/20 grid grid-cols-2 gap-2 text-xs">
@@ -1522,7 +1570,7 @@ export function AccountLive({ title }: { title: string }) {
                 </div>
                 <div className="text-right">
                   <span className="font-black text-emerald-600 font-mono block">{r.earned}</span>
-                  <span className="text-[9px] text-slate-400">Commission</span>
+                  <span className="text-[9px] text-slate-400">Demo</span>
                 </div>
               </div>
             ))}
@@ -1532,14 +1580,129 @@ export function AccountLive({ title }: { title: string }) {
     )
   }
 
-  // Settings / Security / Sessions / Verification
+  if (resolvedSection === 'settings') {
+    return (
+      <div className="space-y-4 max-w-lg mx-auto w-full pb-4">
+        <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100 dark:border-slate-800">
+          <BackButton fallback="/customer/dashboard" />
+          <div>
+            <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">App Settings</h1>
+            <p className="text-[11px] text-slate-500">Appearance, language &amp; quick account links</p>
+          </div>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 space-y-3.5 shadow-2xs">
+          <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
+            <div>
+              <span className="text-xs font-black text-slate-900 dark:text-white block">Theme Mode</span>
+              <span className="text-[11px] text-slate-500">Current: {theme === 'dark' ? 'Dark' : 'Light'}</span>
+            </div>
+            <button
+              type="button"
+              onClick={toggle}
+              className="px-3 py-1.5 rounded-xl bg-[#f7a83b] text-slate-950 font-black text-xs cursor-pointer"
+            >
+              Switch to {theme === 'dark' ? 'Light' : 'Dark'}
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
+            <div>
+              <span className="text-xs font-black text-slate-900 dark:text-white block">Interface Language</span>
+              <span className="text-[11px] text-slate-500">Active locale: {language.toUpperCase()}</span>
+            </div>
+            <div className="flex gap-1.5">
+              {(['en', 'hi'] as const).map((lang) => (
+                <button
+                  key={lang}
+                  type="button"
+                  onClick={() => setLanguage(lang)}
+                  className={cn(
+                    'px-2.5 py-1 rounded-lg text-xs font-bold border cursor-pointer uppercase',
+                    language === lang
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'border-slate-200 dark:border-slate-800 text-slate-500',
+                  )}
+                >
+                  {lang}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between py-2">
+            <div>
+              <span className="text-xs font-black text-slate-900 dark:text-white block">Profile &amp; Payment Rails</span>
+              <span className="text-[11px] text-slate-500">Manage payout bank accounts &amp; UPI handles</span>
+            </div>
+            <Link to="/customer/profile" className="text-xs font-bold text-emerald-600 hover:underline">
+              Open Profile →
+            </Link>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (resolvedSection === 'sessions') {
+    return (
+      <div className="space-y-4 max-w-lg mx-auto w-full pb-4">
+        <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100 dark:border-slate-800">
+          <BackButton fallback="/customer/dashboard" />
+          <div>
+            <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">Active Session</h1>
+            <p className="text-[11px] text-slate-500">Authenticated session &amp; token controls</p>
+          </div>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 space-y-3.5 shadow-2xs">
+          <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
+            <div>
+              <span className="text-xs font-black text-slate-900 dark:text-white block">Signed-In Account</span>
+              <span className="text-[11px] text-slate-500 font-mono">{user?.email ?? '—'}</span>
+            </div>
+            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600">
+              Current Browser
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
+            <div>
+              <span className="text-xs font-black text-slate-900 dark:text-white block">Assigned Roles</span>
+              <span className="text-[11px] text-slate-500 font-mono">{user?.roles.join(', ') || 'CUSTOMER'}</span>
+            </div>
+            <span className="text-[10px] font-bold text-slate-500">JWT + Refresh</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              void logout()
+            }}
+            className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs cursor-pointer"
+          >
+            Sign Out of Current Session
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  // 'security' or 'verification' — strictly live account fields, no invented KYC tiers
+  const isVerification = resolvedSection === 'verification'
   return (
     <div className="space-y-4 max-w-lg mx-auto w-full pb-4">
       <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100 dark:border-slate-800">
         <BackButton fallback="/customer/dashboard" />
         <div>
-          <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">{title}</h1>
-          <p className="text-[11px] text-slate-500">Security & Account Configuration</p>
+          <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+            {isVerification ? 'Account Verification Status' : 'Account Security'}
+          </h1>
+          <p className="text-[11px] text-slate-500">
+            {isVerification
+              ? 'Email verification & authenticator readiness (PRD §9.1)'
+              : 'Two-factor authenticator & money-gate protection'}
+          </p>
         </div>
       </div>
 
@@ -1547,39 +1710,45 @@ export function AccountLive({ title }: { title: string }) {
         <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
           <div>
             <span className="text-xs font-black text-slate-900 dark:text-white block">Email Address</span>
-            <span className="text-[11px] text-slate-500 font-mono">{user?.email || 'customer@fundfusion.dev'}</span>
+            <span className="text-[11px] text-slate-500 font-mono">{user?.email ?? '—'}</span>
           </div>
-          <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600">
-            Verified
+          <span
+            className={cn(
+              'text-[10px] font-black px-2 py-0.5 rounded-full',
+              hasVerifiedEmail ? 'bg-emerald-500/10 text-emerald-600' : 'bg-amber-500/10 text-amber-600',
+            )}
+          >
+            {hasVerifiedEmail ? 'Verified' : 'Unverified'}
           </span>
         </div>
 
         <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
           <div>
-            <span className="text-xs font-black text-slate-900 dark:text-white block">KYC Verification</span>
-            <span className="text-[11px] text-slate-500">PAN & Aadhaar Identity Match</span>
+            <span className="text-xs font-black text-slate-900 dark:text-white block">2FA Authenticator (TOTP)</span>
+            <span className="text-[11px] text-slate-500">Required for deposits, withdrawals &amp; P2P trades</span>
           </div>
-          <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600">
-            Tier 2 Active
-          </span>
-        </div>
-
-        <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
-          <div>
-            <span className="text-xs font-black text-slate-900 dark:text-white block">2FA Two-Factor Security</span>
-            <span className="text-[11px] text-slate-500">Google Authenticator OTP</span>
-          </div>
-          <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600">
-            Enabled
-          </span>
+          {hasMfa ? (
+            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600">
+              Enrolled
+            </span>
+          ) : (
+            <Link
+              to="/enrol"
+              className="text-[10px] font-black px-2.5 py-1 rounded-full bg-rose-600 text-white hover:bg-rose-500"
+            >
+              Enrol Now
+            </Link>
+          )}
         </div>
 
         <div className="flex items-center justify-between py-2">
           <div>
-            <span className="text-xs font-black text-slate-900 dark:text-white block">Active Sessions</span>
-            <span className="text-[11px] text-slate-500">Chrome on Windows (Current device)</span>
+            <span className="text-xs font-black text-slate-900 dark:text-white block">Document KYC</span>
+            <span className="text-[11px] text-slate-500">Not served in v1 — gated by email OTP &amp; TOTP</span>
           </div>
-          <span className="text-[10px] font-bold text-slate-400">Active</span>
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500">
+            Not in v1
+          </span>
         </div>
       </div>
     </div>

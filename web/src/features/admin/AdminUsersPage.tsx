@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useLocation, useParams } from 'react-router-dom'
 import { Users, Search, ShieldCheck, ShieldBan, CheckCircle2, KeyRound } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api'
@@ -20,6 +21,10 @@ import {
 } from './admin-adapter'
 
 export function AdminUsers() {
+  const { userId } = useParams()
+  const { pathname } = useLocation()
+  const isFraudView = pathname.includes('/fraud-monitoring')
+
   const { user } = useAuth()
   const qc = useQueryClient()
   const canManageCaps = !!user?.roles.includes('SUPER_ADMIN')
@@ -27,14 +32,22 @@ export function AdminUsers() {
   const q = useQuery({ queryKey: ['admin', 'users'], queryFn: fetchAdminUsers })
   const users = q.data ?? []
 
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'SUSPENDED'>('ALL')
-  const [searchQuery, setSearchQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'SUSPENDED'>(
+    isFraudView ? 'SUSPENDED' : 'ALL',
+  )
+  const [searchQuery, setSearchQuery] = useState(userId ?? '')
   const [selectedUser, setSelectedUser] = useState<AdminUser | null>(null)
   const [selectedCap, setSelectedCap] = useState<CapabilityKey>('WITHDRAW')
   const [capEffect, setCapEffect] = useState<'DENY' | 'ALLOW'>('DENY')
   const [capReason, setCapReason] = useState('')
   const [capError, setCapError] = useState<string | null>(null)
   const [toastMessage, setToastMessage] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!userId || users.length === 0) return
+    const match = users.find((u) => u.id === userId)
+    if (match) setSelectedUser(match)
+  }, [userId, users])
 
   const showToast = (msg: string) => {
     setToastMessage(msg)
@@ -124,10 +137,16 @@ export function AdminUsers() {
         <div>
           <h1 className="text-xl sm:text-2xl font-black text-nx-text flex items-center gap-2.5">
             <Users className="w-6 h-6 text-nx-accent" />
-            <span>Platform User Directory & Capabilities</span>
+            <span>
+              {isFraudView
+                ? 'Fraud Monitoring & Capability Holds'
+                : 'Platform User Directory & Capabilities'}
+            </span>
           </h1>
           <p className="text-xs text-nx-muted mt-0.5">
-            Inspect customer & merchant accounts, MFA readiness, email verification, and live PRD §9.3 capability holds.
+            {isFraudView
+              ? 'Review suspended accounts, MFA enrollment gaps, and place deny-wins capability risk holds (PRD §9.3).'
+              : 'Inspect customer & merchant accounts, MFA readiness, email verification, and live PRD §9.3 capability holds.'}
           </p>
         </div>
 

@@ -14,6 +14,7 @@ import {
 import { createQuote, confirmOrder, type QuoteSnapshot } from './orders-adapter'
 import { fetchPaymentMethods, methodDetails, type PaymentMethod } from './payment-methods-adapter'
 import { newIdempotencyKey } from '@/lib/idempotency'
+import { DemoBadge } from '@/components/ui/DemoBadge'
 import { QRCodeSVG } from 'qrcode.react'
 import {
   ArrowLeft,
@@ -1024,8 +1025,13 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
             <BackButton fallback="/customer/dashboard" />
           )}
           <div className="min-w-0">
-            <h1 className="text-base font-black text-slate-900 dark:text-white tracking-tight truncate">{pageTitle}</h1>
-            <p className="text-[10px] font-bold text-slate-400">P2P Escrow Verified</p>
+            <h1 className="text-base font-black text-slate-900 dark:text-white tracking-tight truncate flex items-center gap-1.5">
+              <span>{pageTitle}</span>
+              {side === 'CONVERT' && <DemoBadge />}
+            </h1>
+            <p className="text-[10px] font-bold text-slate-400">
+              {side === 'CONVERT' ? 'Instant Swap Preview (Simulated)' : 'P2P Escrow Verified'}
+            </p>
           </div>
         </div>
 

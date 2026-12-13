@@ -20,6 +20,7 @@ import {
 import { BackButton } from '@/components/ui/BackButton'
 import { useAuth } from '@/lib/auth'
 import { cn } from '@/lib/utils'
+import { DemoBadge } from '@/components/ui/DemoBadge'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 
 interface MoneyRequest {
@@ -162,7 +163,7 @@ export function RequestMoneyPage() {
           <div>
             <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
               <span>Request Money</span>
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <DemoBadge />
             </h1>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
               Share payment link or QR for instant settlement

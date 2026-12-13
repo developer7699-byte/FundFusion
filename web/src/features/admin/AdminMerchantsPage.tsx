@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
 import { Store, Sliders, Play, Pause, Percent, Info } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { useAdminStore, type AdminMerchant } from '@/lib/admin-store'
@@ -11,6 +11,7 @@ import { fetchOverview } from './admin-adapter'
 import { AdminModal } from './AdminModal'
 
 export function AdminMerchants() {
+  const { merchantId } = useParams()
   const {
     merchants,
     toggleMerchantStatus,
@@ -23,6 +24,15 @@ export function AdminMerchants() {
   const [selectedMerchant, setSelectedMerchant] = useState<AdminMerchant | null>(null)
   const [newCommission, setNewCommission] = useState('1.5')
   const [toastMessage, setToastMessage] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!merchantId) return
+    const match = merchants.find((m) => m.id === merchantId)
+    if (match) {
+      setSelectedMerchant(match)
+      setNewCommission((match.commissionRate * 100).toFixed(2))
+    }
+  }, [merchantId, merchants])
 
   const showToast = (msg: string) => {
     setToastMessage(msg)

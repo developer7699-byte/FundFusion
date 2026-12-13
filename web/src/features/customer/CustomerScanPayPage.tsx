@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { cn } from '@/lib/utils'
+import { DemoBadge } from '@/components/ui/DemoBadge'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 
 export function CustomerScanPayPage() {
@@ -269,10 +270,11 @@ export function CustomerScanPayPage() {
             <ChevronLeft className="w-5 h-5" />
           </button>
           <div className="min-w-0">
-            <h1 className="text-base font-black tracking-tight text-slate-900 dark:text-white truncate">
-              {activeTab === 'SCAN' ? 'Scan & Pay' : 'Receive via QR'}
+            <h1 className="text-base font-black tracking-tight text-slate-900 dark:text-white truncate flex items-center gap-1.5">
+              <span>{activeTab === 'SCAN' ? 'Scan & Pay' : 'Receive via QR'}</span>
+              <DemoBadge />
             </h1>
-            <p className="text-[10px] font-bold text-slate-400 truncate">Instant UPI & USDT Pay</p>
+            <p className="text-[10px] font-bold text-slate-400 truncate">Instant UPI & USDT Pay Preview</p>
           </div>
         </div>
 

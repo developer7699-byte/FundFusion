@@ -1,25 +1,25 @@
+import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
+import { TrendingUp, ShieldCheck, CheckCircle2, Receipt, ArrowLeftRight, Info } from 'lucide-react'
 import { BackButton } from '@/components/ui/BackButton'
-import { DemoBadge } from '@/components/ui/DemoBadge'
-import { useMerchantStore } from '@/lib/merchant-store'
+import { Skeleton } from '@/components/ui/skeleton'
+import { dp2, grp2 } from '@/features/customer/wallet-adapter'
+import { fetchDesk, fetchMerchantStats } from './merchant-orders-adapter'
 import { useLanguage } from '@/lib/language'
-import { TrendingUp, Sparkles, Percent, Award, ShieldCheck, CheckCircle2 } from 'lucide-react'
 
 /**
- * Client-side demo mock, by the client's answer in round
- * `phase1-close-2026-12-06` Q1: the screen keeps its confirmed shape and is
- * integrated later. The engine read it will bind to exists already —
- * `GET v1/p2p/merchant/stats`, built in the same round under Q2 — and it
- * reports what this desk settled and what the platform charged, because the
- * merchant's own spread is realised in rupees outside the system (PRD §6.4).
- * Nothing on this screen is a ledger figure: the rupee conversions below
- * multiply by a hardcoded rate, which is exactly why it carries a badge.
+ * Live merchant desk settlement volume & platform fee totals from
+ * `GET /v1/p2p/merchant/stats` (PRD §6.4: merchant rupee spread is realized
+ * outside the system, so only authoritative settled USDT/INR totals and
+ * platform fees paid are displayed).
  */
-export function MerchantEarnings() {
+export function MerchantEarnings({ view = 'earnings' }: { view?: 'earnings' | 'performance' }) {
   const { t } = useLanguage()
-  const { earnings, commissionRate, totalTrades } = useMerchantStore()
+  const statsQ = useQuery({ queryKey: ['merchant-stats'], queryFn: fetchMerchantStats })
+  const deskQ = useQuery({ queryKey: ['merchant-desk'], queryFn: fetchDesk })
 
-  const todayInrEquivalent = (earnings.todayCommissionUsdt * 91.5).toFixed(2)
-  const totalInrEquivalent = (earnings.totalCommissionUsdt * 91.5).toFixed(2)
+  const stats = statsQ.data
+  const isPerformance = view === 'performance'
 
   return (
     <div className="space-y-4 max-w-lg mx-auto w-full pb-4">
@@ -29,79 +29,137 @@ export function MerchantEarnings() {
           <BackButton fallback="/merchant/dashboard" />
           <div>
             <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
-              {t('merchantEarnings.title')}
+              {isPerformance ? 'Desk Settlement Performance' : t('merchantEarnings.title')}
             </h1>
-            <p className="text-[11px] text-slate-500 inline-flex items-center gap-1">
-              {t('merchantEarnings.subtitle')} <DemoBadge />
+            <p className="text-[11px] text-slate-500">
+              {isPerformance
+                ? 'Live completed trade throughput & fee summary'
+                : 'Authoritative settled volume & platform fees paid'}
             </p>
           </div>
         </div>
+        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-[#f7a83b]/15 text-amber-800 dark:text-[#f7a83b] border border-[#f7a83b]/35">
+          LIVE
+        </span>
       </div>
+
+      {statsQ.isError && (
+        <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-xs text-rose-600 dark:text-rose-400 font-semibold">
+          Could not load merchant desk statistics right now.
+        </div>
+      )}
 
       {/* Hero Overview Card */}
       <div className="rounded-3xl bg-gradient-to-br from-[#fff9eb] via-[#ffefc7] to-[#fde09b] dark:from-[#171624] dark:via-[#221c12] dark:to-[#131420] border border-[#f7a83b]/55 dark:border-[#f7a83b]/35 p-5 space-y-4 shadow-md dark:shadow-xl">
         <div className="flex justify-between items-center text-xs">
-          <span className="font-bold text-slate-700 dark:text-slate-300">Total Net Revenue Earned</span>
-          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500/20 text-amber-700 dark:text-amber-300">
-            Tier Rate: 1.50%
+          <span className="font-bold text-slate-700 dark:text-slate-300">
+            {isPerformance ? 'Lifetime Settled USDT' : 'Total Settled Volume (INR)'}
+          </span>
+          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-white/70 dark:bg-[#f7a83b]/20 text-amber-900 dark:text-[#f7a83b] border border-[#f7a83b]/30">
+            {deskQ.data?.deskName ?? 'Merchant Desk'}
           </span>
         </div>
 
-        <div>
-          <span className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white font-mono block">
-            +{earnings.totalCommissionUsdt.toFixed(2)} USDT
-          </span>
-          <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">
-            ≈ ₹{parseFloat(totalInrEquivalent).toLocaleString('en-IN')} in settled commission
-          </span>
-        </div>
+        {statsQ.isPending ? (
+          <Skeleton className="h-10 w-44 rounded-xl" />
+        ) : (
+          <div>
+            <span className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white font-mono block">
+              {stats
+                ? isPerformance
+                  ? `${dp2(stats.settledUsdt)} USDT`
+                  : `₹${grp2(stats.settledInr)}`
+                : '—'}
+            </span>
+            <span className="text-xs text-amber-900/80 dark:text-amber-200/80 font-mono">
+              {stats
+                ? isPerformance
+                  ? `≈ ₹${grp2(stats.settledInr)} across ${stats.completedTrades} completed trades`
+                  : `${dp2(stats.settledUsdt)} USDT · ${stats.completedTrades} completed trades`
+                : '—'}
+            </span>
+          </div>
+        )}
 
         {/* 2 Stats Split */}
         <div className="grid grid-cols-2 gap-2 pt-2 text-xs">
           <div className="p-3 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 space-y-0.5">
-            <span className="text-slate-400 text-[10px] block uppercase font-bold">Today Fee</span>
-            <span className="font-mono font-black text-amber-700 dark:text-[#f7a83b] text-sm">
-              +{earnings.todayCommissionUsdt.toFixed(2)} USDT
+            <span className="text-slate-500 dark:text-slate-400 text-[10px] block uppercase font-bold">
+              Today Settled
             </span>
-            <span className="text-[10px] text-slate-400 block font-mono">≈ ₹{todayInrEquivalent}</span>
+            <span className="font-mono font-black text-amber-700 dark:text-[#f7a83b] text-sm block">
+              {stats ? `${dp2(stats.todaySettledUsdt)} USDT` : '—'}
+            </span>
+            <span className="text-[10px] text-slate-500 block font-mono">
+              {stats ? `₹${grp2(stats.todaySettledInr)}` : '—'}
+            </span>
           </div>
 
           <div className="p-3 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 space-y-0.5">
-            <span className="text-slate-400 text-[10px] block uppercase font-bold">Volume Processed</span>
-            <span className="font-mono font-black text-slate-900 dark:text-white text-sm">
-              ₹{earnings.totalVolumeInr.toLocaleString('en-IN')}
+            <span className="text-slate-500 dark:text-slate-400 text-[10px] block uppercase font-bold">
+              Platform Fees Paid
             </span>
-            <span className="text-[10px] text-slate-400 block">{totalTrades} completed trades</span>
+            <span className="font-mono font-black text-slate-900 dark:text-white text-sm block">
+              {stats ? `${dp2(stats.platformFeesPaidUsdt)} USDT` : '—'}
+            </span>
+            <span className="text-[10px] text-slate-500 block">Settled BUY fees</span>
           </div>
         </div>
       </div>
 
-      {/* Partner Tier Level */}
+      {/* Desk Metrics Breakdown */}
       <div className="p-4 rounded-3xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800/80 shadow-2xs space-y-3">
         <div className="flex items-center gap-2">
-          <Award className="w-5 h-5 text-amber-500" />
+          <TrendingUp className="w-5 h-5 text-amber-500" />
           <div>
-            <h2 className="text-xs font-black text-slate-900 dark:text-white">VIP Gold Liquidity Partner</h2>
-            <p className="text-[10px] text-slate-400">Current tier status based on monthly volume</p>
+            <h2 className="text-xs font-black text-slate-900 dark:text-white">
+              {isPerformance ? 'Execution & Desk Status' : 'Settlement Accounting (PRD §6.4)'}
+            </h2>
+            <p className="text-[10px] text-slate-400">PostgreSQL ledger aggregation (string-exact)</p>
           </div>
         </div>
 
         <div className="space-y-2 text-xs">
           <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between">
-            <span className="text-slate-600 dark:text-slate-300">Base Commission Rate</span>
-            <span className="font-bold text-slate-900 dark:text-white">1.50% per trade</span>
+            <span className="text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+              Completed P2P Trades
+            </span>
+            <span className="font-bold font-mono text-slate-900 dark:text-white">
+              {stats ? stats.completedTrades : '—'}
+            </span>
           </div>
+
           <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between">
-            <span className="text-slate-600 dark:text-slate-300">Bank Payout Fee</span>
-            <span className="font-bold text-amber-700 dark:text-[#f7a83b]">0% Zero Fee</span>
+            <span className="text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-amber-500" />
+              Desk Status
+            </span>
+            <span className="font-bold text-slate-900 dark:text-white">
+              {deskQ.data?.status ?? '—'}
+            </span>
           </div>
+
           <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between">
-            <span className="text-slate-600 dark:text-slate-300">Order Matching Priority</span>
-            <span className="font-bold text-slate-900 dark:text-white">Tier 1 Fast-Track</span>
+            <span className="text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+              <Receipt className="w-3.5 h-3.5 text-sky-500" />
+              Desk Liquidity Vault
+            </span>
+            <Link to="/merchant/wallet" className="font-bold text-amber-700 dark:text-[#f7a83b] hover:underline flex items-center gap-1">
+              <span>Inspect Vault</span>
+              <ArrowLeftRight className="w-3 h-3" />
+            </Link>
           </div>
+        </div>
+
+        <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-start gap-2 text-[11px] text-slate-600 dark:text-slate-300">
+          <Info className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+          <p className="leading-relaxed">
+            Merchant rupee margins settle outside the ledger (PRD §6.4). Only verified USDT/INR settled volume and
+            platform BUY fees are tracked on-ledger.
+          </p>
         </div>
       </div>
     </div>
   )
 }
-
