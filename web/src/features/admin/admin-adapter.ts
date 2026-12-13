@@ -544,6 +544,68 @@ export async function setProductActive(
   })
 }
 
+/**
+ * One Rooter account the engine drives. Mirrors a row of
+ * `list_accounts_summary()` (`account_manager.py:543`).
+ *
+ * `available_balance` is a figure somebody typed, not a reading — the engine
+ * cannot see the real Rooter wallet — so the screen labels it as notional
+ * rather than presenting it as money on hand.
+ *
+ * No field here carries the session itself: `has_session_file` says whether
+ * one exists, and that is all an admin screen ever needs to know.
+ */
+export type EngineAccount = {
+  id: number
+  is_active: boolean
+  is_healthy: boolean
+  is_busy: boolean
+  is_in_cooldown: boolean
+  has_session_file: boolean
+  health_note: string
+  available_balance: number
+  consecutive_failures: number
+}
+
+export type EngineAccountsReport = {
+  purchases_paused: boolean
+  pause_reason: string
+  accounts: EngineAccount[]
+}
+
+export async function fetchEngineAccounts(): Promise<EngineAccountsReport> {
+  return api<EngineAccountsReport>('/admin/store/engine/accounts')
+}
+
+/**
+ * Signs one Rooter account in with a fresh `user_auth` token or an exported
+ * cookie JSON.
+ *
+ * This is also how a dead account comes back: the engine re-verifies the
+ * session against Rooter and clears the failure counter and cooldown on
+ * success. Nothing else re-checks a session the circuit breaker shut off, so
+ * re-importing an unchanged token is a real repair, not a no-op.
+ *
+ * `cookieOrToken` is a live credential. It goes straight to our API and is
+ * never stored on this side — the caller clears its input on success.
+ */
+export async function importEngineAccountCookie(input: {
+  accountId: number
+  cookieOrToken: string
+  reason: string
+}): Promise<unknown> {
+  return api<unknown>(
+    `/admin/store/engine/accounts/${encodeURIComponent(String(input.accountId))}/cookie`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        cookieOrToken: input.cookieOrToken,
+        reason: input.reason,
+      }),
+    },
+  )
+}
+
 /** The engine owns the gift card margin, global and per product (Q2). Our own
  *  `giftcard.markupBps` is zero so the two cannot compound. */
 export type EngineMargin = { global_margin_percent: number }
