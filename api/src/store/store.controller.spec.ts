@@ -1,4 +1,8 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import {
+  INestApplication,
+  ServiceUnavailableException,
+  ValidationPipe,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Pool } from 'pg';
@@ -11,12 +15,60 @@ import { DbModule } from '../db/db.module';
 import { PostingService } from '../ledger/posting.service';
 import { RATE_PROVIDER } from '../rates/rate.module';
 import { MockRateProvider } from '../rates/rate.provider';
+import { ENGINE_ADMIN } from './engine-admin.client';
 import { StoreSettlementService } from './settlement.service';
 import { StoreModule } from './store.module';
 
 function data<T = Record<string, unknown>>(res: { body: unknown }): T {
   return (res.body as { data: T }).data;
 }
+
+interface EngineCall {
+  method: string;
+  args: unknown[];
+}
+
+/**
+ * The engine's admin client, recorded rather than called. `EngineAdminClient`
+ * itself is proven against a stubbed `fetch` in its own spec; what these tests
+ * are about is the guard, the audit row and the reason code in front of it.
+ */
+class StubEngine {
+  readonly calls: EngineCall[] = [];
+  /** Makes the next call reject, as an unreachable engine does. */
+  failNext: Error | null = null;
+
+  private record(method: string, ...args: unknown[]): Promise<unknown> {
+    this.calls.push({ method, args });
+    if (this.failNext) {
+      const err = this.failNext;
+      this.failNext = null;
+      return Promise.reject(err);
+    }
+    return Promise.resolve({ ok: true, method });
+  }
+
+  health = () => this.record('health');
+  resolveOrder = (id: string, body: unknown) =>
+    this.record('resolveOrder', id, body);
+  pause = (reason: string) => this.record('pause', reason);
+  resume = () => this.record('resume');
+  alerts = (unacknowledgedOnly: boolean) =>
+    this.record('alerts', unacknowledgedOnly);
+  ackAlert = (alertId: number) => this.record('ackAlert', alertId);
+  sync = (keyword?: string) => this.record('sync', keyword);
+  stock = () => this.record('stock');
+  setProductActive = (keyword: string, isActive: boolean) =>
+    this.record('setProductActive', keyword, isActive);
+  margin = () => this.record('margin');
+  setMargin = (body: unknown) => this.record('setMargin', body);
+
+  lastCall(): EngineCall | undefined {
+    return this.calls[this.calls.length - 1];
+  }
+}
+
+const engine = new StubEngine();
 
 /**
  * The store's HTTP surface (Task 10). Built like the other controller e2e
@@ -39,6 +91,7 @@ describe('the store over http', () => {
   let adminId: string;
   let completedOrderId: string;
   let heldOrderId: string;
+  let heldProviderOrderId: string;
   let revealedCode: string;
 
   function authHeader(userId: string): { Authorization: string } {
@@ -106,7 +159,14 @@ describe('the store over http', () => {
 
     moduleFixture = await Test.createTestingModule({
       imports: [DbModule, EmailModule, StoreModule],
-    }).compile();
+    })
+      // `ROOTER_BASE_URL` is deleted above, so the real factory would answer
+      // `null` here and every proxy route would be a 503. Overridden rather
+      // than pointed at a live engine: these tests are about our guard, our
+      // audit row and our reason code, not about the engine's HTTP.
+      .overrideProvider(ENGINE_ADMIN)
+      .useValue(engine)
+      .compile();
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(
       new ValidationPipe({ whitelist: true, transform: true }),
@@ -196,6 +256,14 @@ describe('the store over http', () => {
     );
     await settlement.advance(heldOrderId);
     await settlement.advance(heldOrderId);
+
+    // The id the engine knows this order by. A resolve addressed with our own
+    // id would resolve nothing on its side.
+    const held = await pool.query<{ provider_order_id: string }>(
+      `SELECT provider_order_id FROM gift_card_order WHERE id = $1`,
+      [heldOrderId],
+    );
+    heldProviderOrderId = held.rows[0].provider_order_id;
 
     const revealed = await request(http)
       .get(`/v1/store/orders/${completedOrderId}/code`)
@@ -296,10 +364,326 @@ describe('the store over http', () => {
     );
   });
 
-  it('exposes no resolve route', async () => {
-    await request(http)
-      .post(`/v1/admin/store/held/${heldOrderId}/resolve`)
-      .set(authHeader(adminId))
-      .expect(404);
+  describe('the engine admin proxy', () => {
+    beforeEach(() => {
+      engine.calls.length = 0;
+      engine.failNext = null;
+    });
+
+    async function auditRows(action: string): Promise<
+      Array<{
+        reason: string;
+        entity_id: string | null;
+        actor_id: string | null;
+      }>
+    > {
+      const res = await pool.query<{
+        reason: string;
+        entity_id: string | null;
+        actor_id: string | null;
+      }>(
+        `SELECT reason, entity_id, actor_id FROM audit_log WHERE action = $1`,
+        [action],
+      );
+      return res.rows;
+    }
+
+    it('writes an audit row before forwarding a resolve', async () => {
+      // A privileged action that then failed is still a privileged action
+      // that was attempted, and the record of it is the only thing that
+      // survives the failure.
+      engine.failNext = new ServiceUnavailableException('engine is down');
+
+      await request(http)
+        .post(`/v1/admin/store/orders/${heldOrderId}/resolve`)
+        .set(authHeader(adminId))
+        .send({
+          status: 'FAILED',
+          note: 'provider never delivered',
+          reason: 'provider never delivered',
+        })
+        .expect(503);
+
+      const rows = await auditRows('STORE_ORDER_RESOLVE');
+      expect(rows).toHaveLength(1);
+      expect(rows[0].actor_id).toBe(adminId);
+      expect(rows[0].reason).toBe('provider never delivered');
+    });
+
+    it('refuses a mutation with no reason code', async () => {
+      await request(http)
+        .post('/v1/admin/store/engine/pause')
+        .set(authHeader(adminId))
+        .send({})
+        .expect(400);
+
+      expect(engine.calls).toHaveLength(0);
+      await expect(auditRows('STORE_ENGINE_PAUSE')).resolves.toEqual([]);
+    });
+
+    it('does not post our refund journal on a resolve', async () => {
+      // The engine's resolve fires its signed callback, and `settleFrom` is
+      // what moves our money. Refunding here as well would post twice
+      // against the same order.
+      const before = await pool.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM ledger_transaction`,
+      );
+
+      await request(http)
+        .post(`/v1/admin/store/orders/${heldOrderId}/resolve`)
+        .set(authHeader(adminId))
+        .send({
+          status: 'FAILED',
+          note: 'out of stock',
+          reason: 'out of stock',
+        })
+        .expect(201);
+
+      const after = await pool.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM ledger_transaction`,
+      );
+      expect(after.rows[0].n).toBe(before.rows[0].n);
+      const row = await pool.query<{ status: string }>(
+        `SELECT status FROM gift_card_order WHERE id = $1`,
+        [heldOrderId],
+      );
+      expect(row.rows[0].status).toBe('MANUAL_REVIEW');
+    });
+
+    it('resolves by the provider order id, not our own', async () => {
+      // The engine knows the order by the id it issued. Sending ours would
+      // resolve nothing, or worse, something else.
+      await request(http)
+        .post(`/v1/admin/store/orders/${heldOrderId}/resolve`)
+        .set(authHeader(adminId))
+        .send({
+          status: 'COMPLETED',
+          code: 'HAND-DELIVERED-1',
+          note: 'delivered by hand',
+          reason: 'delivered by hand',
+        })
+        .expect(201);
+
+      const call = engine.lastCall()!;
+      expect(call.method).toBe('resolveOrder');
+      expect(call.args[0]).toBe(heldProviderOrderId);
+      expect(call.args[1]).toMatchObject({
+        status: 'COMPLETED',
+        code: 'HAND-DELIVERED-1',
+      });
+    });
+
+    it('refuses to resolve an order the engine is not holding', async () => {
+      // A COMPLETED order has already settled on both sides. Forwarding a
+      // resolve for it would ask the engine to re-settle something terminal,
+      // and the callback it fired would arrive at a `settleFrom` that
+      // correctly ignores it — a request with no possible effect, which is
+      // worse than a refusal because it looks like it worked.
+      await request(http)
+        .post(`/v1/admin/store/orders/${completedOrderId}/resolve`)
+        .set(authHeader(adminId))
+        .send({ status: 'FAILED', note: 'n', reason: 'already settled' })
+        .expect(409);
+
+      expect(engine.calls).toHaveLength(0);
+    });
+
+    it('passes the keyword through to a single-product sync', async () => {
+      await request(http)
+        .post('/v1/admin/store/sync')
+        .set(authHeader(adminId))
+        .send({ keyword: 'flipkart', reason: 'price moved' })
+        .expect(201);
+      expect(engine.lastCall()).toMatchObject({
+        method: 'sync',
+        args: ['flipkart'],
+      });
+
+      await request(http)
+        .post('/v1/admin/store/sync')
+        .set(authHeader(adminId))
+        .send({ reason: 'weekly refresh' })
+        .expect(201);
+      expect(engine.lastCall()).toMatchObject({
+        method: 'sync',
+        args: [undefined],
+      });
+    });
+
+    it('answers 503 when the engine is down', async () => {
+      engine.failNext = new ServiceUnavailableException('engine is down');
+
+      await request(http)
+        .get('/v1/admin/store/engine/health')
+        .set(authHeader(adminId))
+        .expect(503);
+    });
+
+    it('reads the engine health, the alerts and the stock report', async () => {
+      // Reads write no audit row — measured as a delta, because other tests
+      // in this describe have already written rows of their own and
+      // `audit_log` is truncated once, in beforeAll.
+      const before = await pool.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM audit_log`,
+      );
+
+      await request(http)
+        .get('/v1/admin/store/engine/health')
+        .set(authHeader(adminId))
+        .expect(200);
+      expect(engine.lastCall()).toMatchObject({ method: 'health' });
+
+      await request(http)
+        .get('/v1/admin/store/alerts')
+        .set(authHeader(adminId))
+        .expect(200);
+      expect(engine.lastCall()).toMatchObject({
+        method: 'alerts',
+        args: [true],
+      });
+
+      await request(http)
+        .get('/v1/admin/store/stock')
+        .set(authHeader(adminId))
+        .expect(200);
+      expect(engine.lastCall()).toMatchObject({ method: 'stock' });
+
+      await request(http)
+        .get('/v1/admin/store/margin')
+        .set(authHeader(adminId))
+        .expect(200);
+      expect(engine.lastCall()).toMatchObject({ method: 'margin' });
+
+      const after = await pool.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM audit_log`,
+      );
+      expect(after.rows[0].n).toBe(before.rows[0].n);
+    });
+
+    it('pauses with the reason and resumes, auditing both', async () => {
+      await request(http)
+        .post('/v1/admin/store/engine/pause')
+        .set(authHeader(adminId))
+        .send({ reason: 'provider price feed is wrong' })
+        .expect(201);
+      expect(engine.lastCall()).toMatchObject({
+        method: 'pause',
+        args: ['provider price feed is wrong'],
+      });
+
+      await request(http)
+        .post('/v1/admin/store/engine/resume')
+        .set(authHeader(adminId))
+        .send({ reason: 'feed is back' })
+        .expect(201);
+      expect(engine.lastCall()).toMatchObject({ method: 'resume' });
+
+      await expect(auditRows('STORE_ENGINE_PAUSE')).resolves.toHaveLength(1);
+      await expect(auditRows('STORE_ENGINE_RESUME')).resolves.toHaveLength(1);
+    });
+
+    it('acknowledges an alert by its numeric id', async () => {
+      await request(http)
+        .post('/v1/admin/store/alerts/7/ack')
+        .set(authHeader(adminId))
+        .send({ reason: 'seen and handled' })
+        .expect(201);
+
+      expect(engine.lastCall()).toMatchObject({
+        method: 'ackAlert',
+        args: [7],
+      });
+      await expect(auditRows('STORE_ALERT_ACK')).resolves.toHaveLength(1);
+    });
+
+    it('toggles a product', async () => {
+      await request(http)
+        .patch('/v1/admin/store/products/free-fire')
+        .set(authHeader(adminId))
+        .send({ isActive: true, reason: 'drift cleared' })
+        .expect(200);
+
+      expect(engine.lastCall()).toMatchObject({
+        method: 'setProductActive',
+        args: ['free-fire', true],
+      });
+      await expect(auditRows('STORE_PRODUCT_TOGGLE')).resolves.toHaveLength(1);
+    });
+
+    it('sets a global margin and a per-product override', async () => {
+      await request(http)
+        .post('/v1/admin/store/margin')
+        .set(authHeader(adminId))
+        .send({ marginPercent: 2.5, reason: 'margin review' })
+        .expect(201);
+      expect(engine.lastCall()).toMatchObject({
+        method: 'setMargin',
+        args: [{ marginPercent: 2.5 }],
+      });
+
+      await request(http)
+        .post('/v1/admin/store/margin')
+        .set(authHeader(adminId))
+        .send({
+          marginPercent: 3,
+          productKeyword: 'swiggy',
+          reason: 'swiggy cost moved',
+        })
+        .expect(201);
+      expect(engine.lastCall()).toMatchObject({
+        method: 'setMargin',
+        args: [{ marginPercent: 3, productKeyword: 'swiggy' }],
+      });
+
+      await expect(auditRows('STORE_MARGIN_SET')).resolves.toHaveLength(2);
+    });
+
+    it('refuses a margin outside the engine’s own bound', async () => {
+      for (const marginPercent of [-1, 50.1]) {
+        await request(http)
+          .post('/v1/admin/store/margin')
+          .set(authHeader(adminId))
+          .send({ marginPercent, reason: 'out of range' })
+          .expect(400);
+      }
+      expect(engine.calls).toHaveLength(0);
+    });
+
+    it('refuses a resolution status the engine does not accept', async () => {
+      await request(http)
+        .post(`/v1/admin/store/orders/${heldOrderId}/resolve`)
+        .set(authHeader(adminId))
+        .send({ status: 'MANUAL_REVIEW', note: 'n', reason: 'r' })
+        .expect(400);
+
+      expect(engine.calls).toHaveLength(0);
+    });
+
+    it('refuses every proxy route to a non-admin', async () => {
+      // Looped over the route list so a route added later without the guard
+      // fails here rather than shipping open.
+      const routes: Array<['get' | 'post' | 'patch', string]> = [
+        ['get', '/v1/admin/store/engine/health'],
+        ['post', '/v1/admin/store/engine/pause'],
+        ['post', '/v1/admin/store/engine/resume'],
+        ['get', '/v1/admin/store/alerts'],
+        ['post', '/v1/admin/store/alerts/1/ack'],
+        ['post', '/v1/admin/store/sync'],
+        ['get', '/v1/admin/store/stock'],
+        ['patch', '/v1/admin/store/products/flipkart'],
+        ['get', '/v1/admin/store/margin'],
+        ['post', '/v1/admin/store/margin'],
+        ['post', `/v1/admin/store/orders/${heldOrderId}/resolve`],
+      ];
+
+      for (const [method, path] of routes) {
+        await request(http)
+          [method](path)
+          .set(authHeader(buyerId))
+          .send({ reason: 'not an admin' })
+          .expect(403);
+      }
+      expect(engine.calls).toHaveLength(0);
+    });
   });
 });
