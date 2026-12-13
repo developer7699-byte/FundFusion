@@ -36,6 +36,12 @@ round `rooter-selfhost-r1-2026-12-13`.
   held queue, an engine alerts tab, and the catalogue and margin controls.
 - `api/scripts/rooter-e2e.sh` — one real purchase end to end against the
   vendored engine, on `DRY_RUN=true`, using only curl, jq and node.
+- `api/scripts/rooter-demo-preflight.sh` — the green-light check before a live
+  purchase is shown to a client: engine mode, pause flag and catalogue
+  freshness, one active+healthy+idle+logged-in Rooter account, the product's
+  active flag and UI-drift strike count, the cheapest in-stock pack with the
+  ceiling the price guard actually allows, and whether `shop.rooter.gg` itself
+  is answering. It reads and reports; it buys nothing.
 - `gift_card_order.product_keyword`: the engine answers 422 on a create
   without it.
 
@@ -58,6 +64,22 @@ round `rooter-selfhost-r1-2026-12-13`.
 
 ### Fixed
 
+- An order that reached **COMPLETED at the engine with no voucher code** was
+  sealed as a delivered order with nothing to deliver: the customer debited,
+  the money booked as revenue, and the reveal route answering `{code: null}`
+  terminally. Two paths reached it — an idempotency replay of a create, which
+  is serialised with `include_secrets=False`, and an admin resolving a held
+  order as delivered without typing a code, which the engine accepts because
+  it only stores one `if code`. Settlement now refuses such an observation,
+  writes no journal and leaves the funds LOCKED and the order non-terminal, so
+  the sweep reads the order back from the route that does carry secrets and
+  settles it properly. `advance` likewise re-reads rather than settling from a
+  create reply that already says COMPLETED. The pin is not checked — plenty of
+  brands issue none. See `RUNBOOK.md` §3.
+- `POST /v1/admin/store/orders/:id/resolve` now refuses a `COMPLETED`
+  resolution whose code is missing or blank, and trims it before validating
+  and forwarding. The screen already refused it, but a guard that lives only
+  in the browser is not a guard.
 - The engine reported an **expired** Rooter session as healthy: it read a
   `user_auth` key that survives expiry without checking the HTTP status or
   whether the page was an error page. Catalogue sync then reused the bad

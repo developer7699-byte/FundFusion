@@ -81,7 +81,15 @@ api/scripts/rooter-e2e.sh [product-keyword]
 ```
 
 It spends nothing while the engine is on `DRY_RUN=true`, and it needs one
-logged-in Rooter account or every order parks at `QUEUED_PAUSED`. An admin
+logged-in Rooter account or every order parks at `QUEUED_PAUSED`. Before a
+purchase is shown to a client, check the things that fail in front of them —
+engine mode, catalogue freshness, account health, the product's drift strikes,
+the pack and its price ceiling, and Rooter itself:
+
+```bash
+api/scripts/rooter-demo-preflight.sh [product-keyword]
+```
+ An admin
 operates the engine from our own panel — the gift card screen's **Fulfilment
 Engine** and **Engine Alerts** tabs — never by calling it directly; its admin
 secret stays server-side.
