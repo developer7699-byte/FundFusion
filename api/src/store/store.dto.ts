@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsIn,
@@ -111,15 +112,32 @@ export class ResolveHeldOrderDto extends EngineMutationDto {
   status!: 'COMPLETED' | 'FAILED';
 
   /**
-   * The card, for a resolution the admin is completing by hand. Required by
-   * the screen for a COMPLETED resolution, because resolving as delivered
-   * with nothing to deliver leaves the customer a settled order and no card
-   * — that check lives on the screen (Task 12) and in the engine, not here,
-   * since the engine also accepts a resolution for a card it already holds.
+   * The card, for a resolution the admin is completing by hand. **Required
+   * when resolving as COMPLETED**, and enforced here rather than only on the
+   * screen.
+   *
+   * An earlier version of this comment said the engine validated it for us.
+   * It does not: `resolve_manual_review` is
+   * `if code: order.encrypted_code = ...` (`order_engine.py:794`), so a
+   * resolution with no code leaves the column null, marks the order
+   * COMPLETED, and fires the webhook anyway. Our settlement would then debit
+   * the customer, book the money as revenue, and seal `{code: null}` against
+   * an order that is terminal and so never revisited.
+   *
+   * The browser already refuses this (`AdminGiftCardsPage.tsx`), but a guard
+   * that lives only in the browser is not a guard — `curl`, a stale tab, or
+   * any regression on that screen reaches this route directly.
    */
   @ApiProperty({ required: false })
-  @IsOptional()
+  // Trimmed before it is validated AND before it is forwarded: the engine
+  // does `code.strip()` and then tests `if code:`, so a code of spaces would
+  // pass `@IsNotEmpty()` here and still store nothing there.
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @ValidateIf((o: ResolveHeldOrderDto) => o.status === 'COMPLETED')
   @IsString()
+  @IsNotEmpty()
   @MaxLength(200)
   code?: string;
 
