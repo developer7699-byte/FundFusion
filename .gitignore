@@ -13,6 +13,17 @@ api/dist
 api/generated
 shell-test.txt
 *.pdf
+# ...except the vendor's own handover documents, which are the only record
+# of the engine's wire contract we did not write ourselves.
+!docs/vendor/rooter/*.pdf
 .superpowers
 
 .worktrees/
+
+# The vendored fulfilment engine (Python). Its virtualenv, its SQLite volume
+# and its secrets never leave the machine they were created on.
+engine/.venv/
+engine/data/
+engine/.env
+engine/**/__pycache__/
+engine/.pytest_cache/
