@@ -9,6 +9,7 @@ import { Decimal, inr, payoutDown, usdt, usdtString } from '../money/money';
 import { NotificationService } from '../notifications/notification.service';
 import type { FulfilmentProvider, ProviderOrder } from './fulfilment.port';
 import type { GiftCardOrder } from './purchase.service';
+import { ProviderRejection } from './rooter.adapter';
 import { SecretBox } from './secret-box';
 
 type Db = NodePgDatabase<typeof schema>;
@@ -77,6 +78,14 @@ export class StoreSettlementService {
     private readonly secretBox: SecretBox,
     private readonly posting: PostingService,
     private readonly notifications: NotificationService,
+    /**
+     * Where the engine posts its signed terminal callback, from
+     * `STORE_CALLBACK_URL`. `null` means it posts nowhere and the sweep is
+     * the only path an order settles by — a slower store, never a broken one.
+     * Required rather than defaulted, for the reason `store.module.ts`'s doc
+     * gives: a defaulted wiring compiles and silently ships the wrong one.
+     */
+    private readonly callbackUrl: string | null,
   ) {}
 
   async advance(orderId: string): Promise<GiftCardOrder> {
@@ -126,7 +135,7 @@ export class StoreSettlementService {
         case 'COMPLETED':
           return this.complete(tx, current, observed);
         case 'FAILED':
-          return this.fail(tx, current, observed);
+          return this.fail(tx, current, observed.errorCode);
         case 'MANUAL_REVIEW':
           return this.hold(tx, current);
         default:
@@ -168,8 +177,22 @@ export class StoreSettlementService {
         amountInr: row.providerCostInr,
         externalOrderId: row.id,
         idempotencyKey: row.idempotency,
+        // Omitted, never sent empty — see `CreateOrderRequest.callbackUrl`.
+        callbackUrl: this.callbackUrl ?? undefined,
       });
     } catch (err) {
+      // A refusal is not a fault. The provider has told us this exact request
+      // will never succeed — a drifted price, an unknown keyword, a product
+      // it no longer sells — so retrying it every fifteen seconds would hold
+      // the customer's money forever against an order that cannot settle.
+      // Refunded here on the same path a FAILED poll takes.
+      if (err instanceof ProviderRejection) {
+        this.log.error(
+          `Gift card order ${row.id} was refused by the provider with status ` +
+            `${err.status}; the customer has been refunded.`,
+        );
+        return { row: await this.fail(tx, row, err.errorCode), observed: null };
+      }
       // The error's name, never its message. A Drizzle error carries its
       // bound parameters in the message, `provider_cost_inr` among them, so
       // interpolating it here would copy the cost book into a log nobody is
@@ -295,7 +318,14 @@ export class StoreSettlementService {
   private async fail(
     tx: Db,
     row: GiftCardOrder,
-    observed: ProviderOrder,
+    /**
+     * The provider's own failure code. Taken as a bare field rather than a
+     * whole `ProviderOrder` because the refusal path has no provider order to
+     * pass — the engine never accepted one — and inventing a synthetic one
+     * just to satisfy a parameter would put a fake `providerOrderId` within
+     * reach of code that reads it.
+     */
+    errorCode: string | null,
   ): Promise<GiftCardOrder> {
     const total = usdt(row.usdtAmount);
 
@@ -318,7 +348,7 @@ export class StoreSettlementService {
       .update(schema.giftCardOrder)
       .set({
         status: 'FAILED',
-        errorCode: observed.errorCode,
+        errorCode,
         updatedAt: new Date(),
       })
       .where(eq(schema.giftCardOrder.id, row.id))

@@ -19,6 +19,7 @@ import type {
   ProviderOrder,
 } from './fulfilment.port';
 import { PurchaseService } from './purchase.service';
+import { ProviderRejection } from './rooter.adapter';
 import { SecretBox } from './secret-box';
 import { StoreSettlementService } from './settlement.service';
 
@@ -76,6 +77,14 @@ class StubProvider implements FulfilmentProvider {
   createOrderCalls = 0;
   /** Makes the next `createOrder` call reject, as a transient provider fault would. */
   failNextCreate = false;
+  /**
+   * Makes the next `createOrder` call reject with a `ProviderRejection`, as
+   * the engine's own 4xx does — a refusal it will repeat, not a fault that
+   * may clear.
+   */
+  refuseNextCreate: ProviderRejection | null = null;
+  /** Every create request this stub was handed, in order. */
+  readonly createRequests: CreateOrderRequest[] = [];
 
   catalogue(): Promise<Catalogue> {
     return Promise.resolve({
@@ -109,9 +118,15 @@ class StubProvider implements FulfilmentProvider {
 
   createOrder(req: CreateOrderRequest): Promise<ProviderOrder> {
     this.createOrderCalls += 1;
+    this.createRequests.push(req);
     if (this.failNextCreate) {
       this.failNextCreate = false;
       return Promise.reject(new Error('provider temporarily unreachable'));
+    }
+    if (this.refuseNextCreate) {
+      const rejection = this.refuseNextCreate;
+      this.refuseNextCreate = null;
+      return Promise.reject(rejection);
     }
 
     const providerOrderId = providerOrderIdFor(req.idempotencyKey);
@@ -172,7 +187,7 @@ beforeAll(() => {
   notifications = new NotificationService(t.db);
 }, 30000);
 
-function build() {
+function build(callbackUrl: string | null = null) {
   const settings = fixedSettings();
   provider = new StubProvider();
   rateProvider = new MockRateProvider();
@@ -195,6 +210,7 @@ function build() {
     new SecretBox(SECRET_KEY),
     posting,
     notifications,
+    callbackUrl,
   );
 }
 
@@ -646,5 +662,95 @@ describe('submission', () => {
     await settlement.advance(orderId);
 
     expect(provider.createOrderCalls).toBe(1);
+  });
+});
+
+describe('what the engine is actually sent, and what a refusal costs', () => {
+  it('submits the keyword and the frozen cost from the row', async () => {
+    const orderId = await buyOrder();
+
+    await settlement.advance(orderId);
+
+    const row = await rowFor(orderId);
+    const req = provider.createRequests[0];
+    // Both read off the row, never re-derived: the catalogue may have been
+    // re-synced since the purchase, and the figure the customer agreed to is
+    // the one the engine must be asked to honour.
+    expect(req.productKeyword).toBe(row.productKeyword);
+    expect(req.amountInr).toBe(row.providerCostInr);
+    expect(req.externalOrderId).toBe(orderId);
+  });
+
+  it('sends the configured callback url', async () => {
+    build(
+      'http://host.docker.internal:3001/internal/fulfillment/order-callback',
+    );
+    const withUrl = await buyOrder('cb-1');
+    await settlement.advance(withUrl);
+    expect(provider.createRequests[0].callbackUrl).toBe(
+      'http://host.docker.internal:3001/internal/fulfillment/order-callback',
+    );
+
+    // Unconfigured means the engine posts nowhere and the sweep is the only
+    // path — never an empty string, which its SSRF guard would alert on.
+    build();
+    const without = await buyOrder('cb-2');
+    await settlement.advance(without);
+    expect(provider.createRequests[0].callbackUrl).toBeUndefined();
+  });
+
+  it('refunds the customer when the provider refuses the order', async () => {
+    // Review Focus 5. A 400 is a request that will never succeed — a drifted
+    // price, an unknown keyword. Retrying it every fifteen seconds holds the
+    // customer's money against an order that can never settle.
+    provider.refuseNextCreate = new ProviderRejection(
+      'Rooter POST /api/v1/orders failed with status 400.',
+      400,
+      'Price drifted beyond tolerance for flipkart.',
+    );
+    const orderId = await buyOrder();
+
+    const result = await settlement.advance(orderId);
+
+    expect(result.status).toBe('FAILED');
+    expect(result.providerOrderId).toBeNull();
+    await expect(journalLegs(`giftcard-failed:${orderId}`)).resolves.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ accountType: 'LOCKED', direction: 'DEBIT' }),
+        expect.objectContaining({
+          accountType: 'AVAILABLE',
+          direction: 'CREDIT',
+        }),
+      ]),
+    );
+    await expect(balances.balances(accountId)).resolves.toMatchObject({
+      AVAILABLE: '100.000000000000000000',
+      LOCKED: '0.000000000000000000',
+    });
+  });
+
+  it('records the provider error code on a refusal', async () => {
+    provider.refuseNextCreate = new ProviderRejection(
+      'Rooter POST /api/v1/orders failed with status 400.',
+      400,
+      'Unknown product keyword "flipkartt".',
+    );
+    const orderId = await buyOrder();
+
+    const result = await settlement.advance(orderId);
+
+    expect(result.errorCode).toBe('Unknown product keyword "flipkartt".');
+  });
+
+  it('leaves the order pending when the provider is merely unreachable', async () => {
+    provider.failNextCreate = true;
+    const orderId = await buyOrder();
+
+    const result = await settlement.advance(orderId);
+
+    expect(result.status).toBe('PENDING');
+    expect(result.providerOrderId).toBeNull();
+    // Only the purchase's own journal — no refund, nothing settled.
+    await expect(journalCount(orderId)).resolves.toBe(1);
   });
 });

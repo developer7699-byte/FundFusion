@@ -137,6 +137,10 @@ function makeFulfilmentProvider(): FulfilmentProvider {
           secretBox,
           posting,
           notifications,
+          // Trimmed and emptied to null: an env var set to the empty string
+          // is the same as unset, and the engine's SSRF guard alerts on a
+          // callback_url it cannot resolve.
+          process.env.STORE_CALLBACK_URL?.trim() || null,
         ),
       inject: [
         DbService,
