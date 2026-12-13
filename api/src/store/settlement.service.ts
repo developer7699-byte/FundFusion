@@ -131,19 +131,80 @@ export class StoreSettlementService {
 
       observed ??= await this.provider.readOrder(current.providerOrderId);
 
-      switch (observed.state) {
-        case 'COMPLETED':
-          return this.complete(tx, current, observed);
-        case 'FAILED':
-          return this.fail(tx, current, observed.errorCode);
-        case 'MANUAL_REVIEW':
-          return this.hold(tx, current);
-        default:
-          // PENDING and PROCESSING: still in flight. Status only, no money,
-          // no notification.
-          return this.statusOnly(tx, current, observed.state);
-      }
+      return this.apply(tx, current, observed);
     });
+  }
+
+  /**
+   * Settles an order from a view of it the engine **handed us** — its signed
+   * terminal callback — instead of one we went and asked for.
+   *
+   * Same transaction shape as `advance`: the row read `FOR UPDATE`, the same
+   * `TERMINAL` short-circuit, the same `apply`. That sameness is the whole
+   * design. Two entry points that each decided for themselves what a
+   * COMPLETED body means would be two chances to get the ledger wrong, and
+   * only one of them would be under test on any given day.
+   *
+   * Two things it deliberately does not do:
+   *
+   * - **It never calls the provider.** The body is the provider's answer.
+   *   Going back to read it would reintroduce the fifteen-second wait this
+   *   path exists to remove, and would make a settlement depend on the engine
+   *   still being reachable at the moment it told us it was finished.
+   * - **It never submits.** An order with no `providerOrderId` cannot be the
+   *   subject of a callback — the engine only knows about orders it accepted.
+   *
+   * Answers `null`, and writes nothing, for an order id we hold no row for.
+   * That is not an error: the engine treats any non-2xx as a reason to retry
+   * four times and then raise an alert, so throwing here would turn a stale
+   * re-fire — or another environment's order id — into an incident of ours.
+   */
+  async settleFrom(
+    orderId: string,
+    observed: ProviderOrder,
+  ): Promise<GiftCardOrder | null> {
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(schema.giftCardOrder)
+        .where(eq(schema.giftCardOrder.id, orderId))
+        .limit(1)
+        .for('update');
+
+      if (!row) return null;
+
+      // Terminal is terminal, for the same reason as in `advance`: a delayed
+      // FAILED behind an applied COMPLETED must not re-settle an order whose
+      // money has already found its final home. With a webhook this is not a
+      // theoretical ordering — the engine retries, and an admin can re-fire.
+      if (TERMINAL.includes(row.status)) return row;
+
+      return this.apply(tx, row, observed);
+    });
+  }
+
+  /**
+   * What an observed provider state does to an order's money. The one place
+   * that decision is made, reached identically by the poll and by the
+   * callback.
+   */
+  private async apply(
+    tx: Db,
+    row: GiftCardOrder,
+    observed: ProviderOrder,
+  ): Promise<GiftCardOrder> {
+    switch (observed.state) {
+      case 'COMPLETED':
+        return this.complete(tx, row, observed);
+      case 'FAILED':
+        return this.fail(tx, row, observed.errorCode);
+      case 'MANUAL_REVIEW':
+        return this.hold(tx, row);
+      default:
+        // PENDING and PROCESSING: still in flight. Status only, no money,
+        // no notification.
+        return this.statusOnly(tx, row, observed.state);
+    }
   }
 
   /**

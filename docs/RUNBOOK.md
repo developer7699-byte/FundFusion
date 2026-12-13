@@ -23,6 +23,7 @@ thing to get wrong, because nothing errors when it is off.
 | `notifications` | 15 s | The email leg never sends. The in-app centre is unaffected — it was written inside the money transaction. |
 | `otp-purge` | daily 04:00 | `otp_challenge` grows without bound. No user-visible effect for a long time. |
 | `reconciliation` | daily 03:00 | **Nobody is asking whether the ledger still matches the chain** (PRD §13.1). |
+| `store-orders` | 60 s | Gift card orders that the engine's signed callback never reached stay PENDING, with the customer's USDT locked. This is a **safety net, not the settling path** — see §3 below. |
 
 A job that throws is logged and the next tick runs; a job already running is
 skipped rather than stacked.
@@ -122,6 +123,42 @@ party whose confirmation the state is waiting on — **whoever receives the
 rupees confirms them** (PRD §6.8), and no amount of admin action substitutes
 for that. If both parties are blocked, open a dispute rather than editing the
 order.
+
+### A gift card order is stuck in PENDING
+
+Settlement has two entry points and they fail differently.
+
+The normal one is the engine's signed callback: it posts to
+`STORE_CALLBACK_URL` the moment an order reaches a terminal state, and
+`settleFrom` applies it within a second. The `store-orders` sweep is the other,
+every 60 s, and it exists for exactly one failure — **a `ROOTER_WEBHOOK_SECRET`
+that does not match the engine's.** That mismatch is silent on both sides: we
+answer 401 to every callback and the engine records a delivery failure neither
+side is watching. Orders still settle, a minute late, which is why the sweep is
+never turned off.
+
+In order:
+
+1. **Is `JOBS_ENABLED` true?** If not, nothing settles at all and the callback
+   is the only thing that ever did.
+2. **Does `ROOTER_WEBHOOK_SECRET` equal the engine's effective signing
+   secret** — its `WEBHOOK_SIGNING_SECRET`, or its `WEBSITE_API_SECRET` if that
+   is blank? A 401 on `/api/internal/fulfillment/order-callback` in our log is
+   this and nothing else.
+3. **Does the engine's `ALLOWED_WEBHOOK_HOSTS` admit our host?** If not, it
+   never posts at all and our log is silent.
+4. **Is the order `MANUAL_REVIEW`?** Then it is not stuck: the engine is
+   holding it, the money stays LOCKED on purpose, and it resolves from the
+   admin panel's held queue. Refunding a held order that the engine later
+   delivers pays twice.
+5. **Is the order PENDING with no `provider_order_id`?** The submission has
+   not landed. A provider fault retries on the next sweep; a refusal — any 4xx
+   except 401, 403, 408 and 429 — has already refunded the customer and the
+   order reads FAILED with the engine's own reason in `error_code`.
+
+A 403 from the engine is our credential, not its refusal: `ROOTER_WEBSITE_SECRET`
+is wrong, and every order waits, unrefunded, until it is fixed. That is
+deliberate — refunding on a rotated key would cancel purchases nobody declined.
 
 ### A dispute cannot be resolved
 

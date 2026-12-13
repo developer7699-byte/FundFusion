@@ -1,0 +1,410 @@
+import { eq } from 'drizzle-orm';
+import * as schema from '../db/schema';
+import { AuditService } from '../audit/audit.service';
+import { CapabilityService } from '../capability/capability.service';
+import { AccountService } from '../ledger/account.service';
+import { BalanceService } from '../ledger/balance.service';
+import { PostingService } from '../ledger/posting.service';
+import { makeTestDb, seedUser, type TestDb } from '../ledger/test-db';
+import { NotificationService } from '../notifications/notification.service';
+import { MockRateProvider } from '../rates/rate.provider';
+import { RateService } from '../rates/rate.service';
+import { fixedSettings } from '../settings/platform-settings';
+import { CatalogueService } from './catalogue.service';
+import type {
+  Catalogue,
+  FulfilmentProvider,
+  PackForOrder,
+  ProviderOrder,
+} from './fulfilment.port';
+import type { GiftCardOrder } from './purchase.service';
+import { PurchaseService } from './purchase.service';
+import { SecretBox } from './secret-box';
+import { StoreSettlementService } from './settlement.service';
+
+/** The same pack and figures `settlement.service.spec.ts` pins. */
+const PACK: PackForOrder = {
+  packId: 1,
+  label: '₹900',
+  faceValueInr: '900.00',
+  priceInr: '858.06',
+  inStock: true,
+  productId: 1,
+  productName: 'Flipkart Gift Card',
+  keyword: 'flipkart',
+  costInr: '849.56',
+  requiresUid: false,
+};
+
+const RATE = '104.30';
+const USDT_AMOUNT = '8.226845637583892617';
+const EXTERNAL_LEG = '8.145349952061361457';
+const REVENUE_LEG = '0.081495685522531160';
+const PROVIDER_ORDER_ID = 'ORD_AB12';
+const CODE = 'FLIPKART-CODE-9931';
+
+/**
+ * A provider that answers the catalogue and nothing else. `settleFrom` must
+ * never call `createOrder` or `readOrder` — the callback body *is* the
+ * provider's answer, and a settlement path that went back to ask would
+ * defeat the whole point of being told. Both reject loudly so a test fails
+ * rather than quietly passing on a second opinion.
+ */
+class NoReadProvider implements FulfilmentProvider {
+  catalogue(): Promise<Catalogue> {
+    return Promise.resolve({
+      products: [
+        {
+          productId: PACK.productId,
+          keyword: PACK.keyword,
+          name: PACK.productName,
+          category: 'Shopping',
+          requiresUid: false,
+          uidLabel: null,
+          packs: [
+            {
+              packId: PACK.packId,
+              label: PACK.label,
+              faceValueInr: PACK.faceValueInr,
+              priceInr: PACK.priceInr,
+              inStock: PACK.inStock,
+            },
+          ],
+        },
+      ],
+      isStale: false,
+      syncedAt: new Date(),
+    });
+  }
+
+  packForOrder(packId: number): Promise<PackForOrder | null> {
+    return Promise.resolve(packId === PACK.packId ? PACK : null);
+  }
+
+  createOrder(): Promise<ProviderOrder> {
+    return Promise.reject(
+      new Error('settleFrom must never place an order with the provider'),
+    );
+  }
+
+  readOrder(): Promise<ProviderOrder> {
+    return Promise.reject(
+      new Error('settleFrom must never read back from the provider'),
+    );
+  }
+}
+
+const SECRET_KEY = `k1:${Buffer.alloc(32, 7).toString('base64')}`;
+
+let t: TestDb;
+let accounts: AccountService;
+let balances: BalanceService;
+let posting: PostingService;
+let capabilities: CapabilityService;
+let notifications: NotificationService;
+let purchase: PurchaseService;
+let settlement: StoreSettlementService;
+let userId: string;
+let accountId: string;
+
+beforeAll(() => {
+  t = makeTestDb();
+  accounts = new AccountService(t.db);
+  balances = new BalanceService(t.db);
+  posting = new PostingService(t.db, accounts, balances);
+  capabilities = new CapabilityService(t.db);
+  notifications = new NotificationService(t.db);
+}, 30000);
+
+beforeEach(async () => {
+  await t.reset();
+  await t.pool.query(
+    `INSERT INTO asset (symbol, name, decimals, kind)
+     VALUES ('USDT', 'Tether USD', 18, 'CRYPTO')`,
+  );
+
+  const settings = fixedSettings();
+  const provider = new NoReadProvider();
+  const rateProvider = new MockRateProvider();
+  rateProvider.next(RATE);
+  const rates = new RateService(rateProvider, settings);
+  const catalogue = new CatalogueService(provider, rates, settings);
+  purchase = new PurchaseService(
+    t.db,
+    catalogue,
+    rates,
+    capabilities,
+    posting,
+    accounts,
+    new AuditService(t.db),
+    settings,
+  );
+  settlement = new StoreSettlementService(
+    t.db,
+    provider,
+    new SecretBox(SECRET_KEY),
+    posting,
+    notifications,
+    null,
+  );
+
+  userId = await seedUser(t.pool, 'shopper@example.test');
+  accountId = await accounts.ensureAccount(userId, 'USDT');
+  await capabilities.grant(userId, 'GIFT_CARD', {
+    actorId: null,
+    reason: 'customer onboarding',
+  });
+  await fund('100');
+});
+
+afterAll(async () => {
+  await t.close();
+});
+
+async function fund(amount: string) {
+  await posting.post({
+    idempotencyKey: `fund-${amount}`,
+    memo: 'opening balance',
+    lines: [
+      {
+        accountId,
+        accountType: 'AVAILABLE',
+        direction: 'CREDIT',
+        amount,
+        assetSymbol: 'USDT',
+      },
+      {
+        accountType: 'EXTERNAL',
+        direction: 'DEBIT',
+        amount,
+        assetSymbol: 'USDT',
+      },
+    ],
+  });
+}
+
+/**
+ * A bought order that the engine has already accepted. The callback can only
+ * ever arrive for an order that was submitted, so the `providerOrderId` is
+ * written here rather than left for a submission `settleFrom` must not make.
+ */
+async function submittedOrder(idempotencyKey = 'buy-1'): Promise<string> {
+  const order = await purchase.buy({
+    userId,
+    packId: PACK.packId,
+    shownPriceInr: PACK.priceInr,
+    shownUsdt: USDT_AMOUNT,
+    idempotencyKey,
+  });
+  await t.db
+    .update(schema.giftCardOrder)
+    .set({ providerOrderId: `${PROVIDER_ORDER_ID}-${idempotencyKey}` })
+    .where(eq(schema.giftCardOrder.id, order.id));
+  return order.id;
+}
+
+async function rowFor(id: string) {
+  const [row] = await t.db
+    .select()
+    .from(schema.giftCardOrder)
+    .where(eq(schema.giftCardOrder.id, id));
+  return row;
+}
+
+interface Leg {
+  accountType: string;
+  direction: 'DEBIT' | 'CREDIT';
+  amount: string;
+}
+
+async function journalLegs(idempotencyKey: string): Promise<Leg[]> {
+  const res = await t.pool.query<Leg>(
+    `SELECT le.account_type AS "accountType", le.direction, le.amount
+       FROM ledger_entry le
+       JOIN ledger_transaction lt ON lt.id = le.transaction_id
+      WHERE lt.idempotency = $1`,
+    [idempotencyKey],
+  );
+  return res.rows;
+}
+
+async function journalsFor(idempotencyKey: string): Promise<number> {
+  const res = await t.pool.query<{ n: string }>(
+    `SELECT count(*)::text AS n FROM ledger_transaction WHERE idempotency = $1`,
+    [idempotencyKey],
+  );
+  return Number(res.rows[0].n);
+}
+
+function legFor(legs: Leg[], accountType: string): string | undefined {
+  return legs.find((l) => l.accountType === accountType)?.amount;
+}
+
+/**
+ * Every test below settles an order that exists, so a `null` here is the
+ * test failing rather than a case to handle — the missing-row answer has its
+ * own test at the bottom.
+ */
+function settled(row: GiftCardOrder | null): GiftCardOrder {
+  if (!row) throw new Error('expected settleFrom to answer a row');
+  return row;
+}
+
+function observed(over: Partial<ProviderOrder> = {}): ProviderOrder {
+  return {
+    providerOrderId: PROVIDER_ORDER_ID,
+    state: 'COMPLETED',
+    code: CODE,
+    pin: 'PIN-1234',
+    errorCode: null,
+    ...over,
+  };
+}
+
+/**
+ * Settling from the engine's signed callback instead of from a poll.
+ *
+ * The callback body is the provider's own view of the order, handed to us
+ * rather than asked for. Everything the poll path guarantees must hold here
+ * too — one journal per order, terminal is terminal, the code sealed before
+ * it touches a column — because the engine retries four times and an admin
+ * can re-fire a callback by hand.
+ */
+describe('settleFrom', () => {
+  it('completes an order from the callback body and stores the code sealed', async () => {
+    const orderId = await submittedOrder();
+
+    const row = settled(await settlement.settleFrom(orderId, observed()));
+
+    expect(row.status).toBe('COMPLETED');
+    const legs = await journalLegs(`giftcard-complete:${orderId}`);
+    expect(legFor(legs, 'EXTERNAL')).toBe(EXTERNAL_LEG);
+    expect(legFor(legs, 'REVENUE')).toBe(REVENUE_LEG);
+    expect(legFor(legs, 'LOCKED')).toBe(USDT_AMOUNT);
+
+    const stored = await rowFor(orderId);
+    expect(stored.secretCiphertext).toBeTruthy();
+    expect(stored.secretCiphertext).not.toBe(CODE);
+    expect(JSON.stringify(stored)).not.toContain(CODE);
+  });
+
+  it('ignores a second delivery of the same callback', async () => {
+    // The engine retries at 0s, 1s, 3s and 8s on anything that is not a 2xx,
+    // and an admin can re-fire one by hand. A second delivery must cost
+    // nothing at all.
+    const orderId = await submittedOrder();
+
+    await settlement.settleFrom(orderId, observed());
+    const before = await rowFor(orderId);
+    const again = settled(await settlement.settleFrom(orderId, observed()));
+
+    expect(again.status).toBe('COMPLETED');
+    expect(again.updatedAt).toEqual(before.updatedAt);
+    await expect(journalsFor(`giftcard-complete:${orderId}`)).resolves.toBe(1);
+  });
+
+  it('ignores a callback that contradicts an already-terminal order', async () => {
+    const orderId = await submittedOrder();
+    await settlement.settleFrom(orderId, observed());
+
+    const row = settled(
+      await settlement.settleFrom(
+        orderId,
+        observed({ state: 'FAILED', code: null, pin: null, errorCode: 'LATE' }),
+      ),
+    );
+
+    expect(row.status).toBe('COMPLETED');
+    expect(row.errorCode).toBeNull();
+    await expect(journalsFor(`giftcard-failed:${orderId}`)).resolves.toBe(0);
+    await expect(balances.balances(accountId)).resolves.toMatchObject({
+      LOCKED: '0.000000000000000000',
+    });
+  });
+
+  it('ignores a non-terminal callback', async () => {
+    const orderId = await submittedOrder();
+
+    const row = settled(
+      await settlement.settleFrom(
+        orderId,
+        observed({ state: 'PROCESSING', code: null, pin: null }),
+      ),
+    );
+
+    expect(row.status).toBe('PROCESSING');
+    await expect(journalsFor(`giftcard-complete:${orderId}`)).resolves.toBe(0);
+    await expect(balances.balances(accountId)).resolves.toMatchObject({
+      LOCKED: USDT_AMOUNT,
+    });
+  });
+
+  it('refunds from a FAILED callback', async () => {
+    const orderId = await submittedOrder();
+
+    const row = settled(
+      await settlement.settleFrom(
+        orderId,
+        observed({
+          state: 'FAILED',
+          code: null,
+          pin: null,
+          errorCode: 'OUT_OF_STOCK',
+        }),
+      ),
+    );
+
+    expect(row.status).toBe('FAILED');
+    expect(row.errorCode).toBe('OUT_OF_STOCK');
+    const legs = await journalLegs(`giftcard-failed:${orderId}`);
+    expect(legFor(legs, 'LOCKED')).toBe(USDT_AMOUNT);
+    expect(legFor(legs, 'AVAILABLE')).toBe(USDT_AMOUNT);
+    await expect(balances.balances(accountId)).resolves.toMatchObject({
+      AVAILABLE: '100.000000000000000000',
+      LOCKED: '0.000000000000000000',
+    });
+  });
+
+  it('holds on a MANUAL_REVIEW callback', async () => {
+    const orderId = await submittedOrder();
+
+    const row = settled(
+      await settlement.settleFrom(
+        orderId,
+        observed({ state: 'MANUAL_REVIEW', code: null, pin: null }),
+      ),
+    );
+
+    expect(row.status).toBe('MANUAL_REVIEW');
+    await expect(journalsFor(`giftcard-complete:${orderId}`)).resolves.toBe(0);
+    await expect(journalsFor(`giftcard-failed:${orderId}`)).resolves.toBe(0);
+    // The money stays exactly where the purchase left it: the engine may yet
+    // resolve this card, and refunding a customer who then receives it pays
+    // twice.
+    await expect(balances.balances(accountId)).resolves.toMatchObject({
+      LOCKED: USDT_AMOUNT,
+    });
+  });
+
+  it('does nothing for an order id we have no row for', async () => {
+    // Review Focus 1. A callback for an order we never wrote — a stale
+    // re-fire, a different environment's order id — must not throw: the
+    // engine answers a non-2xx by retrying four times and then alerting, so
+    // a throw turns somebody else's stale row into our incident.
+    await expect(
+      settlement.settleFrom('00000000-0000-4000-8000-000000000000', observed()),
+    ).resolves.toBeNull();
+  });
+
+  it('never asks the provider anything', async () => {
+    // The stub rejects on both provider calls, so this passing at all is the
+    // assertion. Settling from a body we were handed and then going back to
+    // ask would reintroduce exactly the fifteen-second wait the callback
+    // exists to remove.
+    const orderId = await submittedOrder();
+
+    await expect(
+      settlement.settleFrom(orderId, observed()),
+    ).resolves.toMatchObject({ status: 'COMPLETED' });
+  });
+});

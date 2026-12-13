@@ -1,8 +1,10 @@
 import {
   CanActivate,
   ExecutionContext,
+  Inject,
   Injectable,
   Logger,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -16,6 +18,17 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
  * signed callback would be refused by one of them.
  */
 const MAX_AGE_SECONDS = 300;
+
+/**
+ * The webhook secret, as a provider token.
+ *
+ * A token rather than a reflected constructor parameter because a `string |
+ * null` has no runtime type for Nest to resolve: `@UseGuards` instantiates a
+ * guard through the injector, and a primitive parameter leaves it with
+ * nothing to inject. Naming it here also puts the one place the environment
+ * is read — `internal.module.ts` — next to the one place it is consumed.
+ */
+export const ROOTER_WEBHOOK_SECRET = Symbol('ROOTER_WEBHOOK_SECRET');
 
 const TIMESTAMP_HEADER = 'x-webhook-timestamp';
 const SIGNATURE_HEADER = 'x-webhook-signature';
@@ -75,8 +88,15 @@ export class WebhookSignatureGuard implements CanActivate {
      * (`config.effective_webhook_secret`). `null` when unconfigured, and
      * every request is then refused.
      */
+    @Inject(ROOTER_WEBHOOK_SECRET)
     private readonly secret: string | null,
-    /** Injected so a test can hold the replay window still. */
+    /**
+     * Injected so a test can hold the replay window still. `@Optional()`
+     * because Nest resolves constructor parameters by their reflected type
+     * and a function has none to resolve — left unresolved, the default
+     * below applies, which is what every non-test caller wants.
+     */
+    @Optional()
     private readonly now: () => number = Date.now,
   ) {}
 
