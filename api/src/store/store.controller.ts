@@ -46,6 +46,7 @@ import { SecretBox } from './secret-box';
 import {
   AckAlertDto,
   BuyGiftCardDto,
+  ImportAccountCookieDto,
   PauseEngineDto,
   ResolveHeldOrderDto,
   SetMarginDto,
@@ -507,6 +508,51 @@ export class StoreController {
       newValue: { isActive: dto.isActive },
     });
     return ok(await engine.setProductActive(keyword, dto.isActive));
+  }
+
+  /**
+   * Every Rooter account the engine drives, so the panel can show all of them
+   * at once rather than one at a time. Read-only and credential-free: the
+   * engine's summary reports whether a session file exists, never its
+   * contents.
+   */
+  @Get('v1/admin/store/engine/accounts')
+  @UseGuards(AdminGuard)
+  @RequiresAdmin()
+  async engineAccounts() {
+    return ok(await this.requireEngine().accounts());
+  }
+
+  /**
+   * Signs one Rooter account in from the panel, so re-authenticating does not
+   * mean a terminal and a hand-held admin secret.
+   *
+   * The import is also the only thing that revives an account the circuit
+   * breaker marked unhealthy — the engine re-verifies the session live and
+   * clears the failure counter and cooldown on success
+   * (`account_manager.py:118`). Nothing else ever re-checks a dead session.
+   *
+   * `dto.cookieOrToken` is a live Rooter credential. It is passed straight to
+   * the engine and appears nowhere else: not in the audit row, not in the
+   * response, not in a log line. The audit trail records that an import
+   * happened, by whom and against which account — never the secret itself.
+   */
+  @Post('v1/admin/store/engine/accounts/:id/cookie')
+  @UseGuards(AdminGuard)
+  @RequiresAdmin()
+  async importEngineAccountCookie(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ImportAccountCookieDto,
+  ) {
+    const engine = this.requireEngine();
+    await this.auditEngineAction(
+      user,
+      'STORE_ENGINE_COOKIE_IMPORT',
+      dto.reason,
+      { entity: 'fulfilment_account', entityId: String(id) },
+    );
+    return ok(await engine.importAccountCookie(id, dto.cookieOrToken));
   }
 
   @Get('v1/admin/store/margin')

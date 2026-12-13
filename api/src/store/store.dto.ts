@@ -106,6 +106,34 @@ export class ToggleProductDto extends EngineMutationDto {
   isActive!: boolean;
 }
 
+/**
+ * A Rooter sign-in handed to one engine account: a raw `user_auth` token, or
+ * an exported cookie JSON (Playwright storage_state or EditThisCookie). The
+ * engine accepts all three shapes and decides between them itself
+ * (`import_cookie_detailed`, `rooter_client.py:851`), so this stays a free
+ * string rather than guessing the format on this side of the wire.
+ *
+ * **This field is a live credential.** `writeOnly` keeps it out of the
+ * generated docs' response examples, and nothing downstream may log it,
+ * echo it, or put it on the audit row — the audit records *that* an import
+ * happened and by whom, never what was imported.
+ *
+ * The lower bound matches the engine's own `min_length=5`; the upper one is
+ * sized for a full storage_state JSON, which is far larger than a bare token.
+ */
+export class ImportAccountCookieDto extends EngineMutationDto {
+  @ApiProperty({
+    example: 'eyJhbGciOiJIUzI1NiIs…',
+    writeOnly: true,
+    description: 'Raw user_auth token or exported cookie JSON. Never logged.',
+  })
+  @IsString()
+  @IsNotEmpty()
+  @MinLength(5)
+  @MaxLength(200_000)
+  cookieOrToken!: string;
+}
+
 export class SetMarginDto extends EngineMutationDto {
   /**
    * The engine's own bound (`SetMarginRequest`: `ge=0.0, le=50.0`), enforced
