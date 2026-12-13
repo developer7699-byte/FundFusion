@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Search, X, Gift, Smartphone, Zap, ArrowRight, ShieldCheck, Flame } from 'lucide-react'
+import { UsdtLogo } from '@/components/brand/UsdtLogo'
 import { cn } from '@/lib/utils'
 
 interface SearchTokenModalProps {
@@ -128,7 +129,7 @@ export function SearchTokenModal({ isOpen, onClose }: SearchTokenModalProps) {
                     ) : item.category === 'Bills' ? (
                       <Zap className="w-4 h-4 text-emerald-500" />
                     ) : (
-                      <span className="text-xs font-mono font-bold text-blue-500">₮</span>
+                      <UsdtLogo className="w-5 h-5" />
                     )}
                   </div>
                   <div className="min-w-0">

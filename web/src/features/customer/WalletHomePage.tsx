@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { ArrowDown, ArrowUp, ArrowUpRight, ArrowDownLeft } from 'lucide-react'
+import { UsdtLogo } from '@/components/brand/UsdtLogo'
 import { BackButton } from '@/components/ui/BackButton'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
@@ -47,17 +48,7 @@ function AssetCoinLogo({ symbol }: { symbol: string }) {
   const key = symbol.toUpperCase()
 
   if (key === 'USDT') {
-    return (
-      <div className="relative w-9 h-9 rounded-full bg-gradient-to-br from-[#ffd166] via-[#f7a83b] to-[#d97706] p-[1.5px] shadow-[0_3px_10px_rgba(247,168,59,0.35)] shrink-0">
-        <div className="w-full h-full rounded-full bg-gradient-to-b from-[#f9b84a] to-[#e5921c] flex items-center justify-center relative overflow-hidden">
-          <div className="absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/35 to-transparent pointer-events-none" />
-          {/* Authentic Tether ₮ Vector Emblem */}
-          <svg viewBox="0 0 24 24" className="w-5 h-5 text-slate-950 relative z-10 fill-current">
-            <path d="M13.5 10.12V7.8h4.9V5H5.6v2.8h4.9v2.32C6.8 10.35 4.2 11.2 4.2 12.22c0 1.03 2.6 1.88 6.3 2.1V19.5h3v-5.18c3.7-.22 6.3-1.07 6.3-2.1 0-1.02-2.6-1.87-6.3-2.1zm-1.5 3.45c-3.2 0-5.4-.58-5.4-1.2 0-.55 1.8-1.05 4.3-1.18v1.6c.35.03.72.05 1.1.05s.75-.02 1.1-.05v-1.6c2.5.13 4.3.63 4.3 1.18 0 .62-2.2 1.2-5.4 1.2z" />
-          </svg>
-        </div>
-      </div>
-    )
+    return <UsdtLogo className="w-9 h-9 shadow-xs" />
   }
 
   return (
@@ -112,7 +103,8 @@ export function WalletHome() {
                 Total Vault Balance
               </span>
               <span className="inline-flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-full bg-[#f7a83b] text-slate-950 shadow-2xs">
-                ₮ BEP20
+                <UsdtLogo className="w-3.5 h-3.5" />
+                <span>BEP20</span>
               </span>
             </div>
             <div className="text-3xl sm:text-4xl font-black font-mono tracking-tight mt-1 tabular-nums">

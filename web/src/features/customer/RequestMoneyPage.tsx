@@ -18,6 +18,7 @@ import {
   ExternalLink,
 } from 'lucide-react'
 import { BackButton } from '@/components/ui/BackButton'
+import { UsdtLogo } from '@/components/brand/UsdtLogo'
 import { useAuth } from '@/lib/auth'
 import { cn } from '@/lib/utils'
 import { DemoBadge } from '@/components/ui/DemoBadge'
@@ -235,13 +236,14 @@ export function RequestMoneyPage() {
                   type="button"
                   onClick={() => setCurrency('USDT')}
                   className={cn(
-                    'px-2.5 py-1 rounded-full text-[11px] font-black transition-all cursor-pointer',
+                    'px-2.5 py-1 rounded-full text-[11px] font-black transition-all cursor-pointer inline-flex items-center gap-1',
                     currency === 'USDT'
                       ? 'bg-emerald-500 text-white shadow-xs'
                       : 'text-slate-500 dark:text-slate-400'
                   )}
                 >
-                  ₮ USDT
+                  <UsdtLogo className="w-3.5 h-3.5" />
+                  <span>USDT</span>
                 </button>
               </div>
             </div>
