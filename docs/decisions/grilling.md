@@ -566,3 +566,95 @@ design pass.
 Q6 was answered on performance grounds and lands where the port already drew
 the boundary. It also keeps a process whose job is to drive a headless browser
 against a third-party website out of the ledger's blast radius.
+
+## Round `store-slice2-topups-r1-2026-12-13` — game top-ups
+
+| Question | Chosen answer | My comment |
+|---|---|---|
+| Q1 An uncertain top-up: refund it, or hold it for a human | **Hold it. `STRICT_TOPUP_MANUAL_REVIEW` on, money stays LOCKED, an admin resolves it from the held queue** | — |
+| Q2 Whether the player ID is stored, and encrypted | **A plain `gaming_uid` column on `gift_card_order`, readable by support and on the held queue** | — |
+| Q3 Remembering the last player ID per game | **Derived on the server from the customer's own completed top-up orders** | — |
+| Q4 Shipping before a real ID has verified a top-up | **Build it all, keep the two products behind a setting until one real top-up verifies, then flip it** | — |
+
+## Round `store-slice2-topups-r2-2026-12-13` — the supplied player ID
+
+| Question | Chosen answer | My comment |
+|---|---|---|
+| Q1 Which game the ID belongs to | **Free Fire — a Player UID, so the verification order buys diamonds** | ID supplied in chat; kept out of the repository per `DEPENDENCIES.md` §5.4.2 |
+| Q2 Spending real money on one verification order | **Yes, alongside a real voucher purchase in the same sitting** | Closes the client's "one voucher and one top-up" gate in one go |
+
+## How the answers shaped the work
+
+Q1 is the decision that separates a top-up from a voucher. A refused voucher
+refunds safely because nothing was delivered; diamonds credited to a game
+account cannot be pulled back, so an uncertain top-up must never auto-refund.
+The engine already had the switch for this, so the cost is one environment
+variable plus tests proving a top-up **holds** where a voucher **refunds** —
+and the held queue and its resolve action, built in the previous slice, are
+what an operator uses to settle it either way.
+
+Q2 and Q3 compound into one piece of work rather than two. Storing the player
+ID on the order is what lets support answer "where did my diamonds go", lets an
+admin resolving a held top-up see which account to check, and — because the
+most recent ID per product can be read straight off the customer's own order
+history — removes the need for any saved-IDs table or screen. A dedicated
+table stays possible later, and nothing has asked for two accounts per game
+yet.
+
+Q4 keeps the slice shippable while dependency 5.4.2 is open. Everything gets
+built and reviewed now; the two products stay hidden behind a single setting an
+operator can see, which turns a blocked dependency into one visible step.
+
+Round 2 narrowed the verification target to **Free Fire diamonds** (cheapest
+pack ₹80, `free-fire-diamonds`), to be bought in the same sitting as a real
+voucher once release gate 5.4.4 clears — the Rooter shop account sessions must
+be re-established from a fresh login first, because a dry run cannot verify a
+player ID at all: `DRY_RUN=true` returns `COMPLETED` one step before the Pay
+click and never contacts the game account.
+
+## Round `store-slice2-topups-r3-2026-12-13` — what ships with the UI frozen
+
+| Question | Chosen answer | My comment |
+|---|---|---|
+| Q1 Nothing in the confirmed UI can collect a player ID on the engine path | **API plus the smallest UI addition: a labelled ID field driven by the product's own `uid_label`, and the confirm-twice step, on the existing gift-card screen with nothing else touched** | — |
+| Q2 Whether top-up products appear before a screen can buy them | **Keep filtering them out while the setting is off; the setting turns visibility and buying on together** | — |
+
+## How the answers shaped the work
+
+"UI is king" was tested immediately: the only screen that asks for a player ID
+today is the **utilities mock** (`BillPaymentModal.tsx`), which the scope line
+forbids giving any backend. The engine-backed screen knows about
+`requiresUid` and `uidLabel` in its own types and ignores both. So the slice
+could have been API-complete and customer-incomplete. Q1 settled that the
+field and the confirm step are the missing half of a screen that already
+belongs to this feature, not a redesign: they go in, driven by the catalogue's
+own label, and nothing else on that screen is touched or restyled.
+
+Q2 keeps one switch rather than two. While `giftcard.topupsEnabled` is off the
+products stay filtered out of the catalogue entirely, so it is impossible for a
+customer to meet a tile no screen can complete; a developer turns the setting
+on locally to see the real products.
+
+## Round `store-slice2-topups-r4-2026-12-13` — correcting round 1 Q1
+
+| Question | Chosen answer | My comment |
+|---|---|---|
+| Q1 Hold every top-up, or only the ambiguous ones | **Leave `STRICT_TOPUP_MANUAL_REVIEW` off. Ambiguity already holds; a verified top-up completes by itself** | Supersedes round 1 Q1 — **Changed** |
+
+**Round 1 Q1 is Changed, not deleted.** It was answered "turn the switch on" on
+my own wrong description of what the switch does. Reading
+`rooter_client.py` end to end: with it **off**, an explicit payment failure is
+`FAILED / PAYMENT_FAILED` (we refund), an invalid player ID is
+`FAILED / INVALID_UID` caught at line 1432 **before** the Pay click (we refund,
+and nothing was spent at the provider), a positively verified top-up is
+`COMPLETED` with `code: None` and `delivery_type: DIRECT_TOPUP`, and anything
+ambiguous falls through unconditionally to `MANUAL_REVIEW` — "Payment clicked
+but final voucher/top-up confirmation was ambiguous. Auto-retry disabled."
+With it **on**, line 1940 skips the verified path, so *every* top-up waits for
+an admin.
+
+So the "delivered and also refunded" loss that round 1 Q1 set out to prevent is
+already impossible with the switch off, and turning it on would have put an
+operator in front of every routine order — the kind of queue people learn to
+click through. The hold stays where the uncertainty is. Nothing else from
+rounds 1 to 3 is affected.

@@ -2190,3 +2190,163 @@ answer('rooter-selfhost-r1-2026-12-13', {
   Q6: [0, 'Go with the plan which is better with this system based on performance and CPU load.'],
   Q7: [0, ''],
 });
+
+round({
+  id: 'store-slice2-topups-r1-2026-12-13',
+  title: 'Slice 2 — game top-ups (player UID entry)',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'A top-up whose outcome the engine cannot confirm: refund it, or hold it for a human',
+      ctx: "Today a provider refusal refunds the customer and a provider fault retries (slice 2 of the engine work). That is right for a voucher: nothing was delivered, so nothing is lost by refunding. A top-up is different — the diamonds or UC land in the player's game account and cannot be pulled back. The engine already has a switch for exactly this, STRICT_TOPUP_MANUAL_REVIEW, currently false in engine/.env. With it true, a top-up whose outcome is uncertain goes to MANUAL_REVIEW instead of being called FAILED, and the customer's USDT stays LOCKED until an admin resolves it from our panel.",
+      o: [
+        "Turn STRICT_TOPUP_MANUAL_REVIEW on. An uncertain top-up holds: money stays LOCKED, the order sits in the held queue, an admin checks the game account or the Rooter order and resolves it as delivered or refunded",
+        "Leave it off. An uncertain top-up is refunded automatically, the same as a voucher, and we accept paying twice when the provider actually delivered",
+        "On for one game and off for the other, decided per product once we see which one is flakier",
+      ],
+      r: 0,
+      why: "Option 2 is the one failure the money rules exist to prevent: a delivery that happened plus a refund that also happened, with no way to claw either back. Option 1 costs an operator a few minutes per incident and the customer a wait, which is recoverable; option 2 costs real money and is not. Option 3 is option 1 with extra bookkeeping and no screen to manage it. The held queue and its resolve action already exist, so option 1 needs no new surface — it is one environment variable plus the tests that prove a top-up holds rather than refunds.",
+    },
+    {
+      id: 'Q2',
+      t: 'Whether we store the player UID on the order, and whether it is encrypted',
+      ctx: "The UID is what the top-up was sent to. Support needs it to answer 'where did my diamonds go', and an admin resolving a held top-up needs it to check the game account. It is not a secret like a voucher code — the customer types it from their own game client and it identifies their account rather than unlocking money — but it is personal data about a named customer, and gift_card_order has no column for it today. The voucher code column is already encrypted with AES-256-GCM through SecretBox.",
+      o: [
+        "A plain gaming_uid column on gift_card_order. Readable by support and on the held queue, carried in the audit row for a resolution",
+        "An encrypted column through the existing SecretBox, decrypted only on the order detail and the held queue, with the reveal audited the way a voucher code is",
+        "Not stored at all. It goes to the engine on create and lives only in the engine's own order row, which our panel can read through the admin proxy",
+      ],
+      r: 0,
+      why: "Option 2 treats a game account name like a bearer secret: it buys nothing, because the UID cannot be spent, and it costs every support and admin view a decrypt plus an audit row. Option 3 is the purest but it makes the one question support will actually be asked answerable only by proxying to the engine, and it leaves our own order row unable to explain itself after the engine's retention window. Option 1 is what the data is: an identifier the customer gave us, stored beside the order it belongs to, visible to the staff roles that already see the customer's email and amounts.",
+    },
+    {
+      id: 'Q3',
+      t: 'Remembering the last player ID per game',
+      ctx: "The design already settled that the last ID used per game is remembered and offered back, because retyping is where mistakes come from, and a top-up to a mistyped ID is unrecoverable. Where it is remembered is still open. If Q2 stores the UID on the order, the server can derive the last one from the customer's own order history with no new table.",
+      o: [
+        "Derived on the server from the customer's own completed top-up orders — the most recent UID per product, returned with the catalogue or on the top-up screen",
+        "Remembered in the browser's localStorage only, so it never leaves the device and needs no route",
+        "A dedicated table of saved player IDs per customer, with a name per entry, so somebody can keep two accounts",
+      ],
+      r: 0,
+      why: "Option 1 follows from Q2 option 1 at no extra cost and survives a new phone or a cleared browser, which is exactly when somebody is most likely to retype an ID wrongly. Option 2 is free but forgets at the worst moment and cannot be shown to support. Option 3 is a real feature with a screen, a naming flow and a delete flow, and nothing has asked for two accounts yet — it stays available later because option 1 stores the same fact on the order either way.",
+    },
+    {
+      id: 'Q4',
+      t: 'Shipping slice 2 before a real player UID exists to verify it',
+      ctx: "Dependency 5.4.2 is still open: nobody has supplied a real BGMI or Free Fire player ID, and the provider has no validation endpoint — the only proof a UID works is a real order reaching COMPLETED. The engine's catalogue has both products live right now with 18 in-stock packs (BGMI UC from ₹75, Free Fire diamonds from ₹80). The engine is on DRY_RUN=true, which returns COMPLETED one step before the Pay click, so the whole path can be exercised without spending money or touching a real game account.",
+      o: [
+        "Build it all and leave the two products hidden behind a setting until one real top-up has verified a real UID, then flip the setting",
+        "Build it all and ship it visible. DRY_RUN already means nothing is really bought, and the setting is one more thing to forget",
+        "Build and verify in DRY_RUN only, and treat the real-UID order as a separate task that waits for the client",
+      ],
+      r: 0,
+      why: "Option 2 risks the worst version of this feature reaching a customer: a real order, real money locked, and an unverified claim that the ID will work. Option 3 is honest but leaves the slice unfinishable on paper for as long as the dependency sits open, which makes the build order hard to read. Option 1 keeps the slice shippable and reviewable now, puts the risky switch in one place an operator can see, and turns the client dependency into a single visible step rather than a blocker on the whole slice.",
+    },
+  ],
+});
+
+round({
+  id: 'store-slice2-topups-r2-2026-12-13',
+  title: 'Slice 2 — the player ID you supplied',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'Which game does the player ID belong to',
+      ctx: "You gave a ten-digit player ID in chat (kept out of the repository, per DEPENDENCIES.md 5.4.2). Ten digits fits both candidate products, and they are different namespaces: the engine's catalogue carries bgmi-uc-purchase with the label 'BGMI Character ID' and free-fire-diamonds with 'Free Fire Player UID'. Sending diamonds to a BGMI character ID is exactly the unrecoverable mistake the confirm step exists to prevent, so the verification order has to be aimed at the right one.",
+      o: [
+        "BGMI — it is a Character ID, so the verification order buys UC (packs from ₹75)",
+        "Free Fire — it is a Player UID, so the verification order buys diamonds (packs from ₹80)",
+        "Both games are mine and I can supply the second ID too, so each product gets its own verification order",
+      ],
+      r: 0,
+      why: "No recommendation is possible on the facts — only you know which game the account is in, and the provider has no endpoint that would tell us. BGMI is listed first only because its cheapest pack is the cheapest verification order of the two (₹75 against ₹80). Option 3 is the strongest outcome if it happens to be true: it closes the dependency for both products rather than leaving the second one unverified when DRY_RUN comes off.",
+    },
+    {
+      id: 'Q2',
+      t: 'Spending real money on the one verification order, once the credential gate clears',
+      ctx: "A dry run cannot verify a player ID: DRY_RUN=true returns COMPLETED one step before the Pay click with a fake code, so it never touches the game account. The only proof is a real order, which needs DRY_RUN=false — blocked today by release gate 5.4.4, because the Rooter shop account sessions arrived through a chat window and are treated as compromised until re-established from a fresh login. The engine also believes its account holds ₹490, which is a figure somebody typed rather than a reading of the real wallet.",
+      o: [
+        "Yes — once the sessions are re-established, run one real top-up of the cheapest pack and treat that as the slice's verification",
+        "Yes, but only alongside a real voucher purchase in the same sitting, so the client's 'one voucher and one top-up' gate closes in one go",
+        "No — keep everything on DRY_RUN for now and leave the real order as a separate decision later",
+      ],
+      r: 1,
+      why: "Option 2 is the gate the client already set: one voucher and one top-up verified before DRY_RUN comes off. Doing both in one sitting means the Rooter wallet is checked once, the account session is proven once, and the two orders can be compared against each other if one behaves oddly — a voucher that works while a top-up fails points at the UID rather than the engine. Option 1 is the same thing minus that comparison. Option 3 is defensible while the sessions are compromised, but it is the status quo rather than a decision, and it leaves the slice unverifiable on paper.",
+    },
+  ],
+});
+
+answer('store-slice2-topups-r1-2026-12-13', {
+  Q1: [0, ''],
+  Q2: [0, ''],
+  Q3: [0, ''],
+  Q4: [0, ''],
+});
+
+answer('store-slice2-topups-r2-2026-12-13', {
+  Q1: [1, 'Free Fire — Player UID'],
+  Q2: [1, ''],
+});
+
+round({
+  id: 'store-slice2-topups-r3-2026-12-13',
+  title: 'Slice 2 — what ships, with the UI frozen',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'Nothing in the confirmed UI can collect a player ID on the engine path. What ships?',
+      ctx: "Two screens mention game top-ups. The utilities mock (BillPaymentModal.tsx) has an operator dropdown, a consumer-ID field and an amount — but it is BBPS surface, and CLAUDE.md with the 2026-11-28 decision forbid giving those screens any backend route, table or migration. The engine-backed screen (GiftCardsPage) buys a pack with no ID field at all; its types already carry requiresUid and uidLabel per product (store-adapter.ts:27-28) and ignore them. So the server can be finished and proven while a customer still cannot complete a top-up, because no screen asks for the ID.",
+      o: [
+        "API only. Build and prove the whole server path, keep the products behind the setting, and hand your UI partner a short written contract: the field, its label source, the confirm step, the error codes and what each means",
+        "API plus the smallest possible UI addition — a labelled ID field driven by the product's own uid_label, and the confirm-twice step the design already specifies, added to the existing gift-card screen with nothing else on it touched or restyled",
+        "Wire the existing utilities mock to the engine, since it already has the field and the amount",
+      ],
+      r: 1,
+      why: "Option 3 is out: it puts a backend behind a screen the scope line says must have none, and it would make a game top-up look like a bill payment to the ledger and to support. Between 1 and 2 the question is what 'do not change the UI' protects. If it protects the design and the layout, option 2 honours it — the addition is a field and a confirmation panel on a screen that already belongs to this feature, using the game's own label from the catalogue rather than invented copy, and it is the difference between a slice a customer can use and a slice only curl can use. If it protects the files themselves, because your UI partner is working in them right now and a merge conflict costs more than the delay, option 1 is right and the contract document is what keeps their work unblocked.",
+    },
+    {
+      id: 'Q2',
+      t: 'Whether top-up products appear in the catalogue before a screen can buy them',
+      ctx: "Q4 of round 1 settled that the two products stay behind a setting until one real top-up verifies a real player ID. That setting also decides whether they are visible at all: the API filters them out of the catalogue today (catalogue.service.ts:113), which is what keeps them off the gift-card screen.",
+      o: [
+        "Keep filtering them out while the setting is off, so no tile can appear that no screen can complete. The setting turns both visibility and buying on together",
+        "Serve them with a flag the screen can read, so the UI partner can build and see the real products before the setting is turned on",
+      ],
+      r: 0,
+      why: "Option 1 means one switch, and it is impossible for a customer to meet a tile that refuses them. Option 2 is friendlier to whoever builds the screen, but it puts the burden of hiding an unbuyable product on the browser, and a screen that forgets is a customer tapping a tile that cannot work. A developer can turn the setting on locally to see the real products, which gets option 2's benefit without the risk.",
+    },
+  ],
+});
+
+answer('store-slice2-topups-r3-2026-12-13', {
+  Q1: [1, ''],
+  Q2: [0, ''],
+});
+
+round({
+  id: 'store-slice2-topups-r4-2026-12-13',
+  title: 'Slice 2 — correcting round 1 Q1 on STRICT_TOPUP_MANUAL_REVIEW',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'Now that the switch is understood: hold every top-up, or only the ambiguous ones?',
+      ctx: "Round 1 Q1 was answered on my wrong description of this switch. Reading rooter_client.py end to end: with STRICT_TOPUP_MANUAL_REVIEW off, an explicit payment failure is FAILED/PAYMENT_FAILED (we refund), an invalid player ID is FAILED/INVALID_UID caught BEFORE the Pay click at line 1432 (we refund, and nothing was spent at the provider), a positively verified top-up is COMPLETED with code None, and anything ambiguous falls through unconditionally to MANUAL_REVIEW with 'Payment clicked but final top-up confirmation was ambiguous. Auto-retry disabled.' With the switch ON, line 1940 skips the verified path, so every top-up — verified ones included — goes to MANUAL_REVIEW and waits for an admin. The double-payment risk round 1 was defending against is already covered with the switch off.",
+      o: [
+        "Leave it off. Ambiguity already holds; a verified top-up completes by itself and the customer gets their diamonds in seconds instead of waiting for an operator",
+        "Turn it on anyway. Every top-up gets a human look before the customer's money is recognised as revenue, accepting that somebody must work the queue for every single order",
+        "Off now, with a platform setting of our own that can turn held-every-top-up on later if the provider proves unreliable",
+      ],
+      r: 0,
+      why: "Option 2 buys a second pair of eyes but pays for it on every order, including the ones the engine already verified — and an operator who resolves fifty routine top-ups learns to click through them, which is worse than no review. Option 1 keeps the hold where the uncertainty actually is. Option 3 sounds prudent but it is a setting with no demand behind it: the engine's switch already exists and flipping it is one line in engine/.env plus a restart, so wrapping it in our own platform setting is a second control for the same fact. If the provider turns out to be unreliable, flip the engine's switch then.",
+    },
+  ],
+});
+
+answer('store-slice2-topups-r4-2026-12-13', {
+  Q1: [0, ''],
+});
