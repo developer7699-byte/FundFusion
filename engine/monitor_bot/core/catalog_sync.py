@@ -253,9 +253,9 @@ class CatalogSyncService:
         for acc in accounts:
             if acc["is_healthy"] and acc["has_session_file"]:
                 return await self.account_manager.get_session_path(acc["id"])
-        for acc in accounts:
-            if acc["has_session_file"]:
-                return await self.account_manager.get_session_path(acc["id"])
+        # Never fall back to an unhealthy/expired session file; public catalog
+        # pages on shop.rooter.gg load cleanly unauthenticated while invalid
+        # cookies can trigger HTTP 500.
         return None
 
     async def sync_single_product(
@@ -291,6 +291,23 @@ class CatalogSyncService:
 
         try:
             live_data = await fetch_live_denominations(product_url, storage_path=effective_storage)
+            if effective_storage and int(live_data.get("http_status") or 0) >= 400:
+                logger.warning(
+                    "Catalog sync for %s got HTTP %s using account session; retrying unauthenticated",
+                    keyword,
+                    live_data.get("http_status"),
+                )
+                live_data = await fetch_live_denominations(product_url, storage_path=None)
+
+            http_status = int(live_data.get("http_status") or 0)
+            if http_status >= 400 or (http_status == 0 and not live_data.get("all_options")):
+                err_text = f"Rooter returned HTTP {http_status}"
+                async with self.db.session_factory() as session:
+                    prod = await session.get(CatalogProduct, product_id)
+                    if prod:
+                        prod.last_sync_error = err_text
+                        await session.commit()
+                return {"ok": False, "keyword": keyword, "error": err_text}
 
             if live_data.get("ui_drift_suspected"):
                 await self.record_ui_drift_signal(

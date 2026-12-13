@@ -529,16 +529,19 @@ def _deep_extract_voucher_fields(obj: Any) -> dict:
 
 
 async def _extract_wallet_and_auth_state(page) -> dict:
-    """Accurately inspects header & wallet indicators without mistaking product prices for wallet balance."""
+    """Accurately inspects header & wallet indicators without mistaking product prices or error pages for an active session."""
     data = await page.evaluate(r"""
         () => {
             const bodyText = document.body ? (document.body.innerText || '') : '';
             const header = document.querySelector('header') || document.querySelector('nav');
+            const hasHeader = Boolean(header);
             const headerText = header ? (header.innerText || '') : '';
             const headerBtns = header
                 ? Array.from(header.querySelectorAll('button, a')).map(el => (el.innerText || '').trim().toLowerCase())
                 : [];
             const hasLoginPrompt = headerBtns.some(t => t === 'login' || t === 'sign in' || t === 'log in');
+            const isErrorPage =
+                /\b(500|502|503|404)\b[\s\S]{0,60}(?:internal server error|bad gateway|service unavailable|not found)|application error:\s*a (?:client|server)-side exception/i.test(bodyText);
 
             let headerBalance = null;
             if (header) {
@@ -554,18 +557,25 @@ async def _extract_wallet_and_auth_state(page) -> dict:
 
             let hasUserAuth = false;
             try { hasUserAuth = Boolean(window.localStorage.getItem('user_auth')); } catch (e) {}
-            return { hasLoginPrompt, headerBalance, labeledBalance, hasUserAuth };
+            return { hasHeader, isErrorPage, hasLoginPrompt, headerBalance, labeledBalance, hasUserAuth };
         }
     """)
     balance_str = data.get("labeledBalance") or data.get("headerBalance")
     wallet_balance = _to_float(balance_str)
-    logged_in = (not data.get("hasLoginPrompt")) and (
-        wallet_balance is not None or bool(data.get("hasUserAuth"))
+    has_header = bool(data.get("hasHeader"))
+    is_error_page = bool(data.get("isErrorPage"))
+    logged_in = (
+        has_header
+        and (not is_error_page)
+        and (not data.get("hasLoginPrompt"))
+        and (wallet_balance is not None or bool(data.get("hasUserAuth")))
     )
     return {
         "logged_in": logged_in,
         "wallet_balance": wallet_balance,
         "has_login_prompt": bool(data.get("hasLoginPrompt")),
+        "has_header": has_header,
+        "is_error_page": is_error_page,
     }
 
 
@@ -669,10 +679,25 @@ async def check_account_session(storage_path: str) -> dict:
     async with browser_manager.managed_context(storage_path) as context:
         page = await context.new_page()
         try:
-            await page.goto("https://shop.rooter.gg/", wait_until="domcontentloaded", timeout=45000)
+            response = await page.goto("https://shop.rooter.gg/", wait_until="domcontentloaded", timeout=45000)
+            http_status = response.status if response else 0
             await page.wait_for_timeout(2800)
+            if http_status >= 400 or http_status == 0:
+                return {
+                    "healthy": False,
+                    "logged_in": False,
+                    "wallet_balance": None,
+                    "reason": f"Rooter returned HTTP {http_status} (session cookie invalid or expired)",
+                }
             await handle_popup_and_banners(page)
             auth_state = await _extract_wallet_and_auth_state(page)
+            if auth_state.get("is_error_page") or not auth_state.get("has_header"):
+                return {
+                    "healthy": False,
+                    "logged_in": False,
+                    "wallet_balance": None,
+                    "reason": "Rooter returned an error or blank page (session cookie invalid)",
+                }
             if not auth_state["logged_in"]:
                 return {
                     "healthy": False,
@@ -1456,15 +1481,25 @@ async def purchase_product(
             except Exception:
                 pass
 
-            await page.goto(clean_url, wait_until="domcontentloaded", timeout=60000)
+            prod_response = await page.goto(clean_url, wait_until="domcontentloaded", timeout=60000)
+            prod_status = prod_response.status if prod_response else 0
             await page.wait_for_timeout(2800)
             await handle_popup_and_banners(page)
 
             auth_state = await _extract_wallet_and_auth_state(page)
-            if auth_state.get("has_login_prompt"):
+            if (
+                prod_status >= 400
+                or auth_state.get("is_error_page")
+                or auth_state.get("has_login_prompt")
+                or not auth_state.get("logged_in")
+            ):
                 shot = _shot_path("session_expired", run_id)
                 await page.screenshot(path=shot)
-                err = "Rooter session expired. Re-login required."
+                err = (
+                    f"Rooter returned HTTP {prod_status} (session cookie invalid/expired)."
+                    if prod_status >= 400 or auth_state.get("is_error_page")
+                    else "Rooter session expired. Re-login required."
+                )
                 await _notify(f"🔐 {err}", photo_path=shot)
                 return {"success": False, "status": "FAILED", "error_code": "SESSION_EXPIRED", "error": err, "screenshot_path": shot}
 

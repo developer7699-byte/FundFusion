@@ -598,3 +598,96 @@ def test_unit_price_stripping_new_brands_and_api_first_extractor():
     assert compute_product_stock_status(0, 5, allow_custom=False) == "OUT_OF_STOCK"
     assert compute_product_stock_status(3, 2, allow_custom=False) == "PARTIAL"
     assert compute_product_stock_status(4, 0, allow_custom=False) == "IN_STOCK"
+
+
+def test_unhealthy_session_rejected_and_catalog_sync_falls_back_unauthenticated(tmp_path: Path):
+    from monitor_bot.rooter_client import _extract_wallet_and_auth_state
+
+    class FakeErrorPage:
+        async def evaluate(self, _script):
+            return {
+                "hasHeader": False,
+                "isErrorPage": True,
+                "hasLoginPrompt": False,
+                "headerBalance": None,
+                "labeledBalance": None,
+                "hasUserAuth": True,
+            }
+
+    async def _run():
+        auth_state = await _extract_wallet_and_auth_state(FakeErrorPage())
+        assert auth_state["logged_in"] is False
+        assert auth_state["is_error_page"] is True
+
+        cfg = _make_test_config(tmp_path)
+        rt = RuntimeServices(cfg)
+        rt.notifier = FakeNotifier()
+        await rt.db.init()
+        await rt.catalog_sync.seed_from_json()
+
+        try:
+            # Create an unhealthy session file on disk for Account #1
+            s1 = Path(await rt.account_manager.get_session_path(1))
+            s1.parent.mkdir(parents=True, exist_ok=True)
+            s1.write_text('{"cookies": [], "origins": []}', encoding="utf-8")
+            await rt.account_manager.backup_session_to_db(
+                1, wallet_balance=None, is_healthy=False, health_note="HTTP 500"
+            )
+            assert await rt.catalog_sync._pick_sync_storage_path() is None
+
+            # Even if an explicit broken storage_path is passed and returns HTTP 500,
+            # sync_single_product retries unauthenticated (storage_path=None) and succeeds.
+            seen_storages = []
+
+            async def fake_fetch(product_url: str, storage_path=None):
+                seen_storages.append(storage_path)
+                if storage_path is not None:
+                    return {
+                        "http_status": 500,
+                        "options": [],
+                        "oos_options": [],
+                        "all_options": [],
+                        "out_of_stock_count": 0,
+                        "allow_custom": False,
+                        "is_topup_mode": False,
+                        "ui_drift_suspected": False,
+                    }
+                return {
+                    "http_status": 200,
+                    "options": [
+                        {
+                            "label": "Rs. 750 ₹735 ₹750 -2%",
+                            "denomination": "Rs. 750",
+                            "payable_price": 735.0,
+                            "face_value": 750.0,
+                            "discount_percent": 2.0,
+                            "in_stock": True,
+                        }
+                    ],
+                    "oos_options": [],
+                    "all_options": [
+                        {
+                            "label": "Rs. 750 ₹735 ₹750 -2%",
+                            "denomination": "Rs. 750",
+                            "payable_price_candidate": "735.0",
+                            "original_price_candidate": "750.0",
+                            "discount_percent": 2.0,
+                            "stock_status": "IN STOCK",
+                        }
+                    ],
+                    "out_of_stock_count": 0,
+                    "allow_custom": False,
+                    "is_topup_mode": False,
+                    "ui_drift_suspected": False,
+                }
+
+            with patch("monitor_bot.core.catalog_sync.fetch_live_denominations", side_effect=fake_fetch):
+                res = await rt.catalog_sync.sync_single_product("zomato-gift-cards", storage_path=str(s1))
+
+            assert seen_storages == [str(s1), None]
+            assert res["ok"] is True
+            assert res["in_stock_count"] == 1
+        finally:
+            await rt.db.close()
+
+    asyncio.run(_run())
