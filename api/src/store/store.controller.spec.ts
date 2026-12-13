@@ -287,9 +287,33 @@ describe('the store over http', () => {
       products: unknown[];
       reachability: string;
       isStale: boolean;
+      recommendedProductIds: number[];
     }>(res);
     expect(body.products.length).toBeGreaterThan(0);
     expect(body.reachability).toBe('OK');
+    expect(Array.isArray(body.recommendedProductIds)).toBe(true);
+    expect(JSON.stringify(res.body)).not.toMatch(
+      /payable|margin|profit|discount_percent|costInr/i,
+    );
+  });
+
+  it('serves store recommendations ranked without cost fields', async () => {
+    const res = await request(http)
+      .get('/v1/store/recommendations')
+      .set(authHeader(buyerId))
+      .expect(200);
+
+    const body = data<{
+      products: Array<{ productId: number }>;
+      productIds: number[];
+      reachability: string;
+      isStale: boolean;
+      refreshesAt: string;
+    }>(res);
+    expect(body.reachability).toBe('OK');
+    expect(body.productIds.length).toBeGreaterThan(0);
+    expect(body.products.map((p) => p.productId)).toEqual(body.productIds);
+    expect(new Date(body.refreshesAt).toString()).not.toBe('Invalid Date');
     expect(JSON.stringify(res.body)).not.toMatch(
       /payable|margin|profit|discount_percent|costInr/i,
     );

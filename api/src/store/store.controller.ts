@@ -13,7 +13,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { asc, desc, eq } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { CurrentUser, type AuthUser } from '../auth/current-user';
 import { AdminGuard, RequiresAdmin } from '../auth/v1/admin.guard';
@@ -27,6 +27,11 @@ import { AuditService } from '../audit/audit.service';
 import { CatalogueService } from './catalogue.service';
 import { ENGINE_ADMIN, type EngineAdminClient } from './engine-admin.client';
 import { publicGiftCardOrder, PurchaseService } from './purchase.service';
+import {
+  nextIstMidnightIso,
+  selectRecommendedProductIds,
+  type ProductPopularity,
+} from './recommendations';
 import { SecretBox } from './secret-box';
 import {
   AckAlertDto,
@@ -73,7 +78,60 @@ export class StoreController {
   @Get('v1/store/catalogue')
   async browse() {
     const { products, reachability, isStale } = await this.catalogue.browse();
-    return ok({ products, reachability, isStale });
+    const recommendedProductIds =
+      reachability === 'UNREACHABLE' || products.length === 0
+        ? []
+        : selectRecommendedProductIds(products, await this.recentPopularity());
+    return ok({ products, reachability, isStale, recommendedProductIds });
+  }
+
+  /**
+   * Today's Top 4 recommended gift cards, ranked server-side from recent
+   * completed orders + a daily midnight-IST rotation over in-stock brands.
+   */
+  @Get('v1/store/recommendations')
+  async recommendations() {
+    const { products, reachability, isStale } = await this.catalogue.browse();
+    const productIds =
+      reachability === 'UNREACHABLE' || products.length === 0
+        ? []
+        : selectRecommendedProductIds(products, await this.recentPopularity(), {
+            minCatalogueSizeForSpotlight: 1,
+          });
+    const byId = new Map(products.map((p) => [p.productId, p]));
+    const recommended = productIds
+      .map((id) => byId.get(id))
+      .filter((p): p is (typeof products)[number] => p !== undefined);
+    return ok({
+      products: recommended,
+      productIds,
+      reachability,
+      isStale,
+      refreshesAt: nextIstMidnightIso(),
+    });
+  }
+
+  private async recentPopularity(): Promise<ProductPopularity[]> {
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 86_400_000);
+    const rows = await this.db
+      .select({
+        productId: schema.giftCardOrder.productId,
+        orderCount: count(),
+      })
+      .from(schema.giftCardOrder)
+      .where(
+        and(
+          eq(schema.giftCardOrder.status, 'COMPLETED'),
+          gte(schema.giftCardOrder.createdAt, thirtyDaysAgo),
+        ),
+      )
+      .groupBy(schema.giftCardOrder.productId)
+      .orderBy(desc(count()));
+
+    return rows.map((row) => ({
+      productId: row.productId,
+      orderCount: Number(row.orderCount) || 0,
+    }));
   }
 
   @Post('v1/store/orders')

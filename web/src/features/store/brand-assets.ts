@@ -46,14 +46,35 @@ function hashKeyword(keyword: string): number {
   return Math.abs(hash);
 }
 
+const KEYWORD_SUFFIXES = [
+  '-money-gift-voucher',
+  '-gift-voucher',
+  '-gift-vouchers',
+  '-gift-cards',
+  '-gift-card',
+  '-subscription',
+  '-game-pass',
+  '-pokecoins',
+  '-uc-purchase',
+  '-diamonds',
+] as const;
+
 /**
  * A brand's artwork: a logo path under `/brands/` if the fetch script got
  * one, `null` otherwise — and a colour that is always present, so a brand
  * the fetch script never heard of is never blank.
  */
 export function brandAsset(keyword: string): { logo: string | null; colour: string } {
-  const known = GENERATED[keyword];
+  const normalized = keyword.trim().toLowerCase();
+  const known = GENERATED[normalized];
   if (known) return known;
+
+  for (const suffix of KEYWORD_SUFFIXES) {
+    if (normalized.endsWith(suffix)) {
+      const base = normalized.slice(0, -suffix.length);
+      if (GENERATED[base]) return GENERATED[base];
+    }
+  }
 
   return {
     logo: null,

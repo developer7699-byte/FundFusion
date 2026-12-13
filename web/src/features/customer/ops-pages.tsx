@@ -8,6 +8,9 @@ import {
   Clock,
   Copy,
   Check,
+  Eye,
+  Loader2,
+  Receipt,
   ExternalLink,
   ChevronRight,
   AlertCircle,
@@ -56,6 +59,7 @@ import {
 import { canDispute, customerAction, isTerminal } from './order-actions'
 import { dp2, grp2 } from './wallet-adapter'
 import { fetchMyVouchers, revealVoucher, type GiftCardOrder } from '@/features/store/store-adapter'
+import { brandAsset } from '@/features/store/brand-assets'
 
 type Order = {
   id: string
@@ -821,6 +825,41 @@ export function PayConfirm() {
 /* =========================================================================
    6. GIFT HISTORY (/customer/gift-cards/orders)
    ========================================================================= */
+type VoucherFilter = 'ALL' | 'COMPLETED' | 'IN_PROGRESS' | 'FAILED'
+
+function orderBrandKeyword(productName: string): string {
+  return productName
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+}
+
+function orderStatusBadge(status: GiftCardOrder['status']) {
+  if (status === 'COMPLETED') {
+    return {
+      label: 'Completed',
+      cls: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25',
+    }
+  }
+  if (status === 'MANUAL_REVIEW') {
+    return {
+      label: 'Held for review',
+      cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30',
+    }
+  }
+  if (status === 'FAILED') {
+    return {
+      label: 'Refunded',
+      cls: 'bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-300/60 dark:border-slate-700',
+    }
+  }
+  return {
+    label: 'Processing',
+    cls: 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/25',
+  }
+}
+
 function GiftHistoryCode({ order }: { order: GiftCardOrder }) {
   const [copied, setCopied] = useState(false)
   const revealMut = useMutation({
@@ -829,22 +868,37 @@ function GiftHistoryCode({ order }: { order: GiftCardOrder }) {
 
   if (order.status === 'MANUAL_REVIEW') {
     return (
-      <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-900/50">
-        <span className="text-[11px] font-bold text-amber-600">Held for review</span>
+      <div className="p-3 rounded-2xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900/50 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+          <span className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
+            Held for review
+          </span>
+        </div>
+        <span className="text-[10px] font-medium text-amber-600/80 dark:text-amber-400/80 shrink-0">
+          USDT safe
+        </span>
       </div>
     )
   }
   if (order.status === 'FAILED') {
     return (
-      <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800">
-        <span className="text-[11px] font-bold text-slate-500">Refunded</span>
+      <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-2">
+        <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">Refunded</span>
+        <span className="text-[10px] font-medium text-slate-400">Returned to wallet</span>
       </div>
     )
   }
   if (order.status === 'PENDING' || order.status === 'PROCESSING') {
     return (
-      <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800">
-        <span className="text-[11px] font-bold text-slate-500">Processing</span>
+      <div className="p-3 rounded-2xl bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200/70 dark:border-sky-900/50 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Loader2 className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 animate-spin shrink-0" />
+          <span className="text-[11px] font-bold text-sky-700 dark:text-sky-300">Processing</span>
+        </div>
+        <span className="text-[10px] font-medium text-sky-600/80 dark:text-sky-400/80">
+          Issuing code…
+        </span>
       </div>
     )
   }
@@ -853,15 +907,15 @@ function GiftHistoryCode({ order }: { order: GiftCardOrder }) {
   if (revealMut.data) {
     const code = revealMut.data
     return (
-      <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800 flex items-center justify-between">
-        <div>
+      <div className="p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-500/25 flex items-center justify-between gap-3">
+        <div className="min-w-0 flex-1">
           {/* A provider may issue a code with no PIN at all, so neither the
               separator nor the clipboard text may assume one — otherwise a
               shopper copies the literal string "AMZN-1234 null". */}
-          <span className="text-[10px] text-slate-400 block">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 block">
             {code.pin ? 'Code / PIN:' : 'Code:'}
           </span>
-          <span className="text-xs font-mono font-black text-slate-900 dark:text-white">
+          <span className="text-xs sm:text-sm font-mono font-black text-slate-900 dark:text-white break-all">
             <span>{code.code}</span>
             {code.pin ? <span> · {code.pin}</span> : null}
           </span>
@@ -873,85 +927,256 @@ function GiftHistoryCode({ order }: { order: GiftCardOrder }) {
             setCopied(true)
             setTimeout(() => setCopied(false), 2000)
           }}
-          className="text-xs font-bold text-emerald-600 hover:underline cursor-pointer"
+          className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-emerald-500/30 text-xs font-extrabold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 flex items-center gap-1.5 shrink-0 cursor-pointer shadow-2xs transition-colors"
         >
-          {copied ? 'Copied' : 'Copy'}
+          {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+          <span>{copied ? 'Copied' : 'Copy'}</span>
         </button>
       </div>
     )
   }
 
   return (
-    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800 flex items-center justify-between">
-      <span className="text-[10px] text-slate-400">Code hidden</span>
-      <button
-        type="button"
-        onClick={() => revealMut.mutate()}
-        disabled={revealMut.isPending}
-        className="text-xs font-bold text-emerald-600 hover:underline cursor-pointer disabled:opacity-50"
-      >
-        {revealMut.isPending ? 'Revealing…' : 'Reveal'}
-      </button>
+    <div className="space-y-1.5">
+      <div className="p-3 rounded-2xl bg-slate-50/90 dark:bg-slate-900/70 border border-dashed border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            Code hidden
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => revealMut.mutate()}
+          disabled={revealMut.isPending}
+          className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#ffd166] to-[#f7a83b] hover:brightness-105 text-slate-950 text-xs font-black flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50 shadow-xs transition-all active:scale-95"
+        >
+          {revealMut.isPending ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          ) : (
+            <Eye className="w-3.5 h-3.5" />
+          )}
+          <span>{revealMut.isPending ? 'Revealing…' : 'Reveal'}</span>
+        </button>
+      </div>
+      {revealMut.isError && (
+        <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 px-1">
+          Could not reveal code right now. Please tap Reveal again.
+        </p>
+      )}
     </div>
   )
 }
 
 export function GiftHistory() {
+  const [filter, setFilter] = useState<VoucherFilter>('ALL')
   const q = useQuery({ queryKey: ['store', 'orders'], queryFn: fetchMyVouchers })
   const orders = q.data ?? []
 
+  const completedCount = orders.filter((o) => o.status === 'COMPLETED').length
+  const filteredOrders = orders.filter((o) => {
+    if (filter === 'ALL') return true
+    if (filter === 'COMPLETED') return o.status === 'COMPLETED'
+    if (filter === 'FAILED') return o.status === 'FAILED'
+    return o.status === 'PENDING' || o.status === 'PROCESSING' || o.status === 'MANUAL_REVIEW'
+  })
+
   return (
-    <div className="space-y-4 max-w-lg mx-auto w-full pb-4">
-      <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100 dark:border-slate-800">
-        <BackButton fallback="/customer/gift-cards" />
-        <div>
-          <h1 className="text-base font-black text-slate-900 dark:text-white">Purchased Vouchers</h1>
-          <p className="text-[11px] text-slate-500">Your digital gift codes & PINs</p>
+    <div className="space-y-4 max-w-lg mx-auto w-full pb-24">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <BackButton fallback="/customer/gift-cards" />
+          <div className="min-w-0">
+            <h1 className="text-base font-black text-slate-900 dark:text-white truncate">
+              Purchased Vouchers
+            </h1>
+            <p className="text-[11px] text-slate-500">Your digital gift codes &amp; PINs</p>
+          </div>
         </div>
+
+        <Link
+          to="/customer/gift-cards"
+          className="px-3 py-1.5 rounded-xl text-xs font-extrabold text-slate-950 bg-gradient-to-r from-[#ffd166] to-[#f7a83b] hover:brightness-105 flex items-center gap-1 shrink-0 shadow-xs transition-all whitespace-nowrap"
+        >
+          <Gift className="w-3.5 h-3.5" />
+          <span>Buy More</span>
+        </Link>
       </div>
 
-      <div className="space-y-2.5">
+      {/* Vault Summary Card (when orders exist) */}
+      {!q.isLoading && !q.isError && orders.length > 0 && (
+        <div className="rounded-[24px] bg-gradient-to-br from-[#111524] via-[#1b1812] to-[#0d121f] p-4 text-white border border-[#f7a83b]/30 shadow-lg relative overflow-hidden">
+          <div className="absolute -top-10 -right-10 w-32 h-32 rounded-full bg-[#f7a83b]/20 blur-2xl pointer-events-none" />
+          <div className="relative z-10 flex items-center justify-between gap-3">
+            <div className="space-y-1">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-[#f7a83b]/20 text-[#ffd166] border border-[#f7a83b]/35">
+                <Receipt className="w-2.5 h-2.5" />
+                My Voucher Vault
+              </span>
+              <p className="text-sm font-black tracking-tight">
+                {orders.length} {orders.length === 1 ? 'Voucher' : 'Vouchers'} Purchased
+              </p>
+              <p className="text-[11px] text-slate-300">
+                {completedCount} ready to reveal &amp; redeem anytime
+              </p>
+            </div>
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#ffd166] to-[#f7a83b] text-slate-950 flex items-center justify-center shadow-md shrink-0">
+              <ShieldCheck className="w-5 h-5 stroke-[2.2]" />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Filter Pills */}
+      {!q.isLoading && !q.isError && orders.length > 0 && (
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          {(
+            [
+              ['ALL', 'All'],
+              ['COMPLETED', 'Ready'],
+              ['IN_PROGRESS', 'In Progress'],
+              ['FAILED', 'Refunded'],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setFilter(key)}
+              className={cn(
+                'px-3.5 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap shrink-0 transition-all cursor-pointer border',
+                filter === key
+                  ? 'bg-gradient-to-r from-slate-900 to-slate-800 dark:from-[#ffd166] dark:to-[#f7a83b] text-white dark:text-slate-950 border-transparent shadow-sm'
+                  : 'bg-white dark:bg-[#111827] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-[#f7a83b]/40',
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="space-y-3">
         {q.isLoading && (
-          <div className="p-8 text-center rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 text-slate-400 text-xs">
-            Loading your vouchers…
+          <div className="space-y-3 animate-pulse" aria-busy="true">
+            <div className="h-24 rounded-[24px] bg-slate-200/80 dark:bg-slate-800/70" />
+            {[0, 1, 2].map((n) => (
+              <div
+                key={n}
+                className="h-28 rounded-3xl bg-slate-200/70 dark:bg-slate-800/60"
+              />
+            ))}
           </div>
         )}
 
         {q.isError && (
-          <div className="p-8 text-center rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 text-slate-400 text-xs">
+          <div className="p-8 text-center rounded-3xl bg-rose-50/70 dark:bg-rose-950/20 border border-rose-200/70 dark:border-rose-900/40 text-rose-700 dark:text-rose-300 text-xs font-semibold">
             Your vouchers could not be loaded just now.
           </div>
         )}
 
         {!q.isLoading && !q.isError && orders.length === 0 && (
-          <div className="p-8 text-center rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 text-slate-400 text-xs">
-            You haven't bought a gift card yet.
+          <div className="p-8 text-center rounded-3xl bg-white dark:bg-[#111827] border border-dashed border-slate-200 dark:border-slate-800 space-y-3 shadow-xs">
+            <div className="w-12 h-12 rounded-2xl bg-[#f7a83b]/15 text-[#d97706] dark:text-[#ffd166] flex items-center justify-center mx-auto">
+              <Gift className="w-6 h-6" />
+            </div>
+            <div className="space-y-1">
+              <p className="text-sm font-black text-slate-900 dark:text-white">
+                You haven&apos;t bought a gift card yet.
+              </p>
+              <p className="text-[11px] text-slate-500">
+                Shop 30+ top brands directly with USDT for instant code delivery.
+              </p>
+            </div>
+            <Link
+              to="/customer/gift-cards"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[#ffd166] to-[#f7a83b] text-slate-950 text-xs font-black shadow-sm hover:brightness-105 transition-all"
+            >
+              <span>Browse Gift Cards</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
           </div>
         )}
 
-        {orders.map((o) => (
-          <div
-            key={o.id}
-            className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 space-y-2 shadow-2xs"
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="text-xs font-black text-slate-900 dark:text-white block">{o.productName}</span>
-                <span className="text-[10px] text-slate-400">
-                  {new Date(o.createdAt).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' })}
-                </span>
+        {!q.isLoading &&
+          !q.isError &&
+          orders.length > 0 &&
+          filteredOrders.length === 0 && (
+            <div className="p-8 text-center rounded-3xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 text-slate-400 text-xs font-semibold">
+              No vouchers match this filter.
+            </div>
+          )}
+
+        {filteredOrders.map((o) => {
+          const asset = brandAsset(orderBrandKeyword(o.productName))
+          const badge = orderStatusBadge(o.status)
+          return (
+            <div
+              key={o.id}
+              className="rounded-3xl bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden"
+            >
+              <div
+                className="p-3.5 flex items-start justify-between gap-3 border-b border-slate-100 dark:border-slate-800/80"
+                style={{ backgroundColor: `${asset.colour}10` }}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  {asset.logo ? (
+                    <div className="w-10 h-10 rounded-2xl bg-white shadow-sm ring-1 ring-black/5 flex items-center justify-center p-1.5 shrink-0">
+                      <img src={asset.logo} alt="" className="w-full h-full object-contain" />
+                    </div>
+                  ) : (
+                    <span
+                      className="w-10 h-10 rounded-2xl shrink-0 flex items-center justify-center text-sm font-black text-white shadow-sm"
+                      style={{ backgroundColor: asset.colour }}
+                    >
+                      {o.productName.charAt(0).toUpperCase()}
+                    </span>
+                  )}
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-xs sm:text-[13px] font-black text-slate-900 dark:text-white truncate">
+                        {o.productName}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-white/90 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700">
+                        {o.packLabel}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                        {new Date(o.createdAt).toLocaleDateString('en-IN', {
+                          month: 'short',
+                          day: 'numeric',
+                          year: 'numeric',
+                        })}
+                      </span>
+                      <span
+                        className={cn(
+                          'px-2 py-0.5 rounded-full text-[9px] font-black border',
+                          badge.cls,
+                        )}
+                      >
+                        {badge.label}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="text-right shrink-0">
+                  <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-white block font-mono">
+                    ₹{grp2(o.priceInr)}
+                  </span>
+                  <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 font-mono">
+                    {dp2(o.usdtAmount)} USDT
+                  </span>
+                </div>
               </div>
-              <div className="text-right">
-                <span className="text-xs font-black text-slate-900 dark:text-white block font-mono">
-                  ₹{grp2(o.priceInr)}
-                </span>
-                <span className="text-[10px] text-emerald-600 font-mono">{dp2(o.usdtAmount)} USDT</span>
+
+              <div className="p-3.5">
+                <GiftHistoryCode order={o} />
               </div>
             </div>
-
-            <GiftHistoryCode order={o} />
-          </div>
-        ))}
+          )
+        })}
       </div>
     </div>
   )

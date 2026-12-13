@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import {
-  Gift,
   Copy,
   Check,
   CheckCircle2,
@@ -11,6 +10,12 @@ import {
   Loader2,
   ArrowRight,
   Receipt,
+  Search,
+  Sparkles,
+  Flame,
+  Zap,
+  Gift,
+  X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { BackButton } from '@/components/ui/BackButton'
@@ -29,6 +34,7 @@ import {
   type BuyGiftCardInput,
 } from '../store/store-adapter'
 import { brandAsset } from '../store/brand-assets'
+import { dp2, grp2 } from './wallet-adapter'
 
 type Step = 'select' | 'confirm' | 'success'
 
@@ -54,12 +60,37 @@ function groupByCategory(products: GiftCardProduct[]): Array<{ category: string;
   return order.map((category) => ({ category, products: byCategory.get(category)! }))
 }
 
+function minPriceInr(packs: GiftCardPack[]): string | null {
+  const available = packs.filter((p) => p.inStock)
+  if (available.length === 0) return null
+  return available[0].priceInr
+}
+
+function formatInrCompact(value: string): string {
+  return value.endsWith('.00') ? value.slice(0, -3) : value
+}
+
+const DAILY_RECOMMEND_BADGES = [
+  'Top Pick',
+  'Super Fast',
+  'Instant Code',
+  'Trending',
+] as const
+
+function dailyRecommendedProducts(products: GiftCardProduct[], count = 4): GiftCardProduct[] {
+  if (products.length <= count) return []
+  const now = new Date()
+  const localDay = Math.floor(
+    Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000,
+  )
+  const start = (localDay * count) % products.length
+  return Array.from({ length: count }, (_, i) => products[(start + i) % products.length])
+}
+
 /**
- * The live gift card catalogue at `/customer/gift-cards` — the one URL every
- * link in the app points at, and the one the landing page deep-links. It was
- * a modal hung off the dashboard until the whole-branch review found nothing
- * ever opened it while this URL served a mock that fabricated voucher codes;
- * the engine's catalogue belongs on the canonical route, not beside it.
+ * The live gift card catalogue at `/customer/gift-cards` — tapping any brand
+ * opens an interactive purchase popup (denomination selection, USDT quote via
+ * `dp2`, confirmation, and instant voucher code + PIN reveal).
  */
 export function GiftCardsPage() {
   const qc = useQueryClient()
@@ -71,6 +102,10 @@ export function GiftCardsPage() {
 
   const [selectedProductId, setSelectedProductId] = useState<number | null>(null)
   const [selectedPackId, setSelectedPackId] = useState<number | null>(null)
+  const [isModalOpen, setIsModalOpen] = useState(false)
+  const [amountInput, setAmountInput] = useState('')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [selectedCategory, setSelectedCategory] = useState<string>('ALL')
   const [step, setStep] = useState<Step>('select')
   const [quote, setQuote] = useState<Quote | null>(null)
   const [priceNotice, setPriceNotice] = useState<string | null>(null)
@@ -78,11 +113,8 @@ export function GiftCardsPage() {
   const [order, setOrder] = useState<GiftCardOrder | null>(null)
   const [copied, setCopied] = useState(false)
 
-  // Idempotency key lifecycle, the same shape every other money flow here
-  // uses (see `WithdrawFlow` in wallet-flows.tsx). A fresh key per call would
-  // turn a retry of a POST that timed out in flight into a second purchase
-  // and a second debit; the key is therefore held, rotated when the shopper
-  // changes which pack they are buying, and rotated again after a success.
+  // Idempotency key lifecycle: held per intent, rotated when pack changes or
+  // purchase succeeds / rejects on PRICE_CHANGED.
   const keyRef = useRef<string>(newIdempotencyKey())
   const keyPackRef = useRef<number | null>(null)
   function keyFor(packId: number): string {
@@ -102,22 +134,37 @@ export function GiftCardsPage() {
   })
 
   const products = catalogue.data?.products ?? []
+  const recommendedIds = catalogue.data?.recommendedProductIds
+  const recommendedProducts = useMemo(() => {
+    if (recommendedIds !== undefined) {
+      const byId = new Map(products.map((p) => [p.productId, p]))
+      return recommendedIds
+        .map((id) => byId.get(id))
+        .filter((p): p is GiftCardProduct => p !== undefined)
+    }
+    return dailyRecommendedProducts(products, 4)
+  }, [products, recommendedIds])
   const groups = useMemo(() => groupByCategory(products), [products])
+  const filteredProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return products.filter((p) => {
+      if (selectedCategory !== 'ALL' && p.category !== selectedCategory) return false
+      if (q) {
+        return (
+          p.name.toLowerCase().includes(q) ||
+          p.keyword.toLowerCase().includes(q) ||
+          p.category.toLowerCase().includes(q)
+        )
+      }
+      return true
+    })
+  }, [products, selectedCategory, searchQuery])
 
   const selectedProduct =
     products.find((p) => p.productId === selectedProductId) ?? products[0] ?? null
   const inStockPacks: GiftCardPack[] = selectedProduct?.packs.filter((p) => p.inStock) ?? []
   const selectedPack =
     inStockPacks.find((p) => p.packId === selectedPackId) ?? inStockPacks[0] ?? null
-
-  // Default to the catalogue's first product/pack once it loads. The
-  // catalogue is the only source of what is actually offered — nothing here
-  // is hardcoded.
-  useEffect(() => {
-    if (selectedProductId === null && products.length > 0) {
-      setSelectedProductId(products[0].productId)
-    }
-  }, [products, selectedProductId])
 
   useEffect(() => {
     if (!selectedProduct) return
@@ -127,6 +174,17 @@ export function GiftCardsPage() {
     }
   }, [selectedProduct, selectedPackId])
 
+  useEffect(() => {
+    if (!isModalOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !buy.isPending) {
+        closeModal()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [isModalOpen, buy.isPending])
+
   const orderId = order?.id ?? null
   const orderStatus = useQuery({
     queryKey: ['store', 'order-status', orderId],
@@ -134,7 +192,7 @@ export function GiftCardsPage() {
       const mine = await fetchMyVouchers()
       return mine.find((o) => o.id === orderId) ?? order!
     },
-    enabled: step === 'success' && !!orderId,
+    enabled: isModalOpen && step === 'success' && !!orderId,
     initialData: order ?? undefined,
     refetchInterval: (q) => {
       const status = q.state.data?.status
@@ -146,21 +204,31 @@ export function GiftCardsPage() {
   const code = useQuery({
     queryKey: ['store', 'voucher-code', orderId],
     queryFn: () => revealVoucher(orderId!),
-    enabled: step === 'success' && currentOrder?.status === 'COMPLETED',
+    enabled: isModalOpen && step === 'success' && currentOrder?.status === 'COMPLETED',
     retry: false,
   })
 
   const reachability = catalogue.data?.reachability
-  // The catalogue prices every pack in one render off one rate fetch (see
-  // `CatalogueService.browse()`), so a missing `usdtAmount` on the selected
-  // pack means the whole render came back without a trustworthy rate, not
-  // that this one pack is special.
   const rateAvailable = selectedPack?.usdtAmount != null
   const canBuy = reachability === 'OK' && rateAvailable
 
-  function reset() {
-    setSelectedProductId(null)
-    setSelectedPackId(null)
+  function openProductModal(product: GiftCardProduct) {
+    setSelectedProductId(product.productId)
+    const firstPack = product.packs.find((p) => p.inStock) ?? null
+    setSelectedPackId(firstPack?.packId ?? null)
+    setAmountInput('')
+    setStep('select')
+    setQuote(null)
+    setPriceNotice(null)
+    setBuyError(null)
+    setOrder(null)
+    setCopied(false)
+    setIsModalOpen(true)
+  }
+
+  function closeModal() {
+    setIsModalOpen(false)
+    setAmountInput('')
     setStep('select')
     setQuote(null)
     setPriceNotice(null)
@@ -169,21 +237,24 @@ export function GiftCardsPage() {
     setCopied(false)
   }
 
-  /**
-   * What the "the price changed" screen is allowed to show, and where each
-   * figure may come from. Two different refusals land here:
-   *
-   * - The USDT leg refused (`purchase.service.ts`'s tolerance band). The body
-   *   carries both figures, computed together at submit time off one rate.
-   *   That pair is the most authoritative thing available; it is used as is.
-   * - The rupee leg refused. The body carries the new rupee price and no USDT
-   *   figure at all — the engine had not read a rate yet. Keeping the USDT
-   *   number already on screen would show a figure the engine cannot produce,
-   *   and the confirm tap would be refused a second time on exactly that
-   *   stale number. So the catalogue is refreshed and the pack's own priced
-   *   pair is taken instead — price and USDT from the same render, never one
-   *   of each, and never arithmetic in the browser.
-   */
+  function handleAmountInputChange(raw: string) {
+    const cleaned = raw.replace(/[^0-9.]/g, '')
+    setAmountInput(cleaned)
+    if (!cleaned || !selectedProduct) return
+    const match = inStockPacks.find((p) => {
+      const faceCompact = formatInrCompact(p.faceValueInr)
+      const priceCompact = formatInrCompact(p.priceInr)
+      return (
+        faceCompact === cleaned ||
+        priceCompact === cleaned ||
+        p.label.toLowerCase().includes(cleaned.toLowerCase())
+      )
+    })
+    if (match) {
+      setSelectedPackId(match.packId)
+    }
+  }
+
   async function quoteAfterPriceChange(
     packId: number,
     err: PriceChangedError,
@@ -208,16 +279,12 @@ export function GiftCardsPage() {
   async function handleBuyTap() {
     if (!selectedPack || !canBuy || !selectedPack.usdtAmount) return
     const pack = selectedPack
-    // Narrowed by the guard above: `usdtAmount` is non-null here.
     const shownUsdt = pack.usdtAmount as string
     setBuyError(null)
     try {
       const result = await buy.mutateAsync({
         input: {
           packId: pack.packId,
-          // The exact figures the catalogue showed — the server echoes both
-          // back against what it computes fresh at submit time, and a 409
-          // here means the price genuinely moved in between.
           shownPriceInr: pack.priceInr,
           shownUsdt,
         },
@@ -228,7 +295,6 @@ export function GiftCardsPage() {
       setStep('success')
     } catch (err) {
       if (err instanceof PriceChangedError) {
-        // A new price is a new intent, and this key is spent on a refusal.
         rotateKey()
         setQuote(
           await quoteAfterPriceChange(pack.packId, err, {
@@ -279,27 +345,26 @@ export function GiftCardsPage() {
     setTimeout(() => setCopied(false), 2000)
   }
 
+  const selectedAsset = selectedProduct ? brandAsset(selectedProduct.keyword) : null
+
   return (
     <div className="space-y-3.5 max-w-lg mx-auto w-full pb-28">
       {/* Header */}
-      <div className="pb-2 border-b border-slate-100 dark:border-slate-800 space-y-1.5">
+      <div className="pb-2.5 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <BackButton fallback="/customer/dashboard" />
-            <div className="w-8 h-8 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-              <Gift className="w-4 h-4" />
-            </div>
             <div className="min-w-0">
-              <h1 className="text-sm sm:text-base font-black text-slate-900 dark:text-white whitespace-nowrap tracking-tight">
+              <h1 className="text-base font-black text-slate-900 dark:text-white whitespace-nowrap tracking-tight">
                 Gift Cards &amp; Vouchers
               </h1>
-              <p className="text-[11px] text-slate-500">Instant delivery, paid in USDT</p>
+              <p className="text-[11px] text-slate-500">Instant code &amp; PIN delivery via USDT</p>
             </div>
           </div>
 
           <Link
             to="/customer/gift-cards/orders"
-            className="px-2.5 py-1 rounded-xl text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 flex items-center gap-1 transition-all whitespace-nowrap shadow-2xs shrink-0"
+            className="px-3.5 py-1.5 rounded-full text-xs font-extrabold text-slate-950 bg-gradient-to-r from-[#ffd166] to-[#f7a83b] hover:brightness-105 flex items-center gap-1.5 transition-all whitespace-nowrap shadow-xs shrink-0 active:scale-95"
           >
             <Receipt className="w-3.5 h-3.5" />
             <span>My Vouchers</span>
@@ -307,336 +372,647 @@ export function GiftCardsPage() {
         </div>
       </div>
 
-      {step === 'success' ? (
-        <div className="p-6 text-center space-y-4 rounded-[28px] bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 shadow-2xs">
-          {currentOrder?.status === 'FAILED' ? (
-            <>
-              <div className="w-16 h-16 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto ring-8 ring-rose-500/10">
-                <AlertTriangle className="w-8 h-8" />
-              </div>
-              <h4 className="text-base font-black text-slate-900 dark:text-white">
-                That purchase could not be completed
-              </h4>
-              <p className="text-xs text-slate-500">
-                Nothing is owed — any locked funds are returned automatically.
-              </p>
-              <Button
-                onClick={reset}
-                className="w-full py-2.5 rounded-xl font-bold bg-[#22c55e] hover:bg-[#16a34a] text-white"
-              >
-                Done
-              </Button>
-            </>
-          ) : currentOrder?.status === 'MANUAL_REVIEW' ? (
-            <>
-              <div className="w-16 h-16 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto ring-8 ring-amber-500/10">
-                <AlertTriangle className="w-8 h-8" />
-              </div>
-              <h4 className="text-base font-black text-slate-900 dark:text-white">
-                Your purchase is under review
-              </h4>
-              <p className="text-xs text-slate-500">Check My Vouchers shortly for an update.</p>
-              <Button
-                onClick={reset}
-                className="w-full py-2.5 rounded-xl font-bold bg-[#22c55e] hover:bg-[#16a34a] text-white"
-              >
-                Done
-              </Button>
-            </>
-          ) : currentOrder?.status !== 'COMPLETED' ? (
-            <>
-              <Loader2 className="w-8 h-8 mx-auto animate-spin text-amber-500" />
-              <p className="text-xs text-slate-500">Finalising your gift card…</p>
-            </>
-          ) : code.isError ? (
-            <>
-              <div className="w-16 h-16 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto ring-8 ring-emerald-500/10">
-                <CheckCircle2 className="w-8 h-8" />
-              </div>
-              <p className="text-xs text-slate-500">
-                Your gift card is ready, but the code could not be loaded just now.
-              </p>
-              <Button
-                onClick={reset}
-                className="w-full py-2.5 rounded-xl font-bold bg-[#22c55e] hover:bg-[#16a34a] text-white"
-              >
-                Done
-              </Button>
-            </>
-          ) : code.data ? (
-            <>
-              <div className="w-16 h-16 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto ring-8 ring-emerald-500/10">
-                <CheckCircle2 className="w-8 h-8" />
-              </div>
+      <div className="space-y-4">
+        {catalogue.isLoading && (
+          <div className="space-y-4 animate-pulse" aria-busy="true">
+            <div className="h-28 rounded-[26px] bg-slate-200/80 dark:bg-slate-800/70" />
+            <div className="h-11 rounded-2xl bg-slate-200/70 dark:bg-slate-800/60" />
+            <div className="grid grid-cols-2 gap-3">
+              {[0, 1, 2, 3].map((n) => (
+                <div
+                  key={n}
+                  className="h-36 rounded-3xl bg-slate-200/70 dark:bg-slate-800/60"
+                />
+              ))}
+            </div>
+          </div>
+        )}
 
-              <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full">
-                  Voucher Generated Instantly
-                </span>
-                <h4 className="text-xl font-black text-slate-900 dark:text-white mt-1">
-                  {currentOrder.productName} {currentOrder.packLabel}
-                </h4>
-                <p className="text-xs text-slate-500">Paid: ₹{currentOrder.priceInr}</p>
-              </div>
+        {catalogue.isError && (
+          <p className="text-xs text-slate-500 text-center py-6">
+            Could not load the gift card catalogue right now.
+          </p>
+        )}
 
-              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2">
-                <span className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider block">
-                  Your Digital Code{code.data.pin ? ' / PIN' : ''}
-                </span>
-                <div className="flex items-center justify-between gap-2 bg-white dark:bg-slate-900 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
-                  <span className="font-mono text-sm font-black text-slate-900 dark:text-white tracking-wider">
-                    {code.data.code}
-                    {code.data.pin ? ` · ${code.data.pin}` : ''}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleCopy}
-                    className="p-1.5 rounded-lg bg-emerald-500 text-white hover:bg-emerald-600 transition-colors cursor-pointer flex items-center gap-1 text-xs font-bold"
-                  >
-                    {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copied ? 'Copied' : 'Copy'}</span>
-                  </button>
-                </div>
-                <p className="text-[10px] text-slate-500 text-left pt-1">
-                  Redeem on {currentOrder.productName}'s app or website at checkout.
+        {reachability === 'UNREACHABLE' && (
+          <div className="p-3 rounded-2xl bg-rose-400/10 border border-rose-400/20 flex items-start gap-2.5 text-[11px] text-slate-600 dark:text-slate-300">
+            <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+            <p className="leading-snug">Gift cards aren't available to buy right now.</p>
+          </div>
+        )}
+
+        {catalogue.data && reachability !== 'UNREACHABLE' && (
+          <>
+            {reachability === 'GRACE' && (
+              <div className="p-3 rounded-2xl bg-amber-400/10 border border-amber-400/20 flex items-start gap-2.5 text-[11px] text-slate-600 dark:text-slate-300">
+                <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                <p className="leading-snug">
+                  Buying is paused while we reconnect to the gift card provider.
                 </p>
               </div>
-
-              <Button
-                onClick={reset}
-                className="w-full py-2.5 rounded-xl font-bold bg-[#22c55e] hover:bg-[#16a34a] text-white"
-              >
-                Done &amp; Save Voucher
-              </Button>
-            </>
-          ) : (
-            <>
-              <Loader2 className="w-8 h-8 mx-auto animate-spin text-amber-500" />
-              <p className="text-xs text-slate-500">Fetching your code securely…</p>
-            </>
-          )}
-        </div>
-      ) : step === 'confirm' && selectedProduct && selectedPack && quote ? (
-        <div className="p-4 space-y-4 rounded-[28px] bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 shadow-2xs">
-          <div>
-            <h4 className="text-sm font-black text-slate-900 dark:text-white">
-              Confirm your purchase
-            </h4>
-            <p className="text-xs text-slate-500">
-              {selectedProduct.name} — {selectedPack.label}
-            </p>
-          </div>
-
-          {priceNotice && (
-            <div className="p-3 rounded-2xl bg-amber-400/10 border border-amber-400/20 flex items-start gap-2.5 text-[11px] text-slate-600 dark:text-slate-300">
-              <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-              <p className="leading-snug">{priceNotice}</p>
-            </div>
-          )}
-
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs">
-            <div>
-              <span className="text-slate-500 dark:text-slate-400 block text-[10px]">
-                Total USDT to Deduct
-              </span>
-              <span className="text-base font-extrabold text-[#f7a83b] dark:text-[#f7a83b] font-mono">
-                {quote.usdt} USDT
-              </span>
-            </div>
-            <div className="text-right">
-              <span className="text-[10px] text-slate-400 block">Voucher Value</span>
-              <span className="text-sm font-bold text-slate-900 dark:text-white font-mono">
-                ₹{quote.priceInr}
-              </span>
-            </div>
-          </div>
-
-          <p className="text-[11px] text-slate-500 flex items-start gap-1.5">
-            <ShieldCheck className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-            <span>Once revealed, a gift card code cannot be returned or refunded.</span>
-          </p>
-
-          <Button
-            onClick={handleConfirmTap}
-            disabled={buy.isPending}
-            className="w-full py-3 rounded-2xl font-black bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 shadow-md shadow-amber-400/20 text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            {buy.isPending ? (
-              <span>Processing…</span>
-            ) : (
-              <>
-                <span>Confirm &amp; Pay</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </>
             )}
-          </Button>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {catalogue.isLoading && (
-            <p className="text-xs text-slate-500 text-center py-6">Loading gift cards…</p>
-          )}
 
-          {catalogue.isError && (
-            <p className="text-xs text-slate-500 text-center py-6">
-              Could not load the gift card catalogue right now.
-            </p>
-          )}
-
-          {reachability === 'UNREACHABLE' && (
-            <div className="p-3 rounded-2xl bg-rose-400/10 border border-rose-400/20 flex items-start gap-2.5 text-[11px] text-slate-600 dark:text-slate-300">
-              <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
-              <p className="leading-snug">Gift cards aren't available to buy right now.</p>
+            {/* Spotlight Hero Banner */}
+            <div className="rounded-[26px] bg-gradient-to-br from-[#111524] via-[#1b1812] to-[#0d121f] p-4 sm:p-5 text-white border border-[#f7a83b]/35 shadow-xl shadow-slate-950/10 relative overflow-hidden">
+              <div className="absolute -top-12 -right-10 w-40 h-40 rounded-full bg-[#f7a83b]/25 blur-2xl pointer-events-none" />
+              <div className="absolute -bottom-10 left-6 w-32 h-32 rounded-full bg-emerald-500/15 blur-2xl pointer-events-none" />
+              <div className="relative z-10 flex items-center justify-between gap-3">
+                <div className="space-y-1.5 min-w-0">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-[#f7a83b]/20 text-[#ffd166] border border-[#f7a83b]/40">
+                    <Zap className="w-2.5 h-2.5" />
+                    Instant Voucher Vault
+                  </span>
+                  <h2 className="text-[15px] sm:text-base font-black tracking-tight leading-snug">
+                    Shop Top Brands Directly with USDT
+                  </h2>
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10px] font-semibold text-slate-200">
+                    <span className="px-2 py-0.5 rounded-lg bg-white/10 border border-white/10">
+                      {products.length} Live Brands
+                    </span>
+                    <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+                      Sealed Code &amp; PIN
+                    </span>
+                  </div>
+                </div>
+                <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-[#ffd166] via-[#f7a83b] to-[#d97706] text-slate-950 flex items-center justify-center shadow-lg shadow-amber-500/30 shrink-0 rotate-3 ring-2 ring-white/15">
+                  <Gift className="w-6 h-6 sm:w-7 sm:h-7 stroke-[2.2]" />
+                </div>
+              </div>
             </div>
-          )}
 
-          {catalogue.data && reachability !== 'UNREACHABLE' && (
-            <>
-              {reachability === 'GRACE' && (
-                <div className="p-3 rounded-2xl bg-amber-400/10 border border-amber-400/20 flex items-start gap-2.5 text-[11px] text-slate-600 dark:text-slate-300">
-                  <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-                  <p className="leading-snug">
-                    Buying is paused while we reconnect to the gift card provider.
-                  </p>
-                </div>
-              )}
+            {/* Daily Rotating Top 4 Recommended Vouchers */}
+            {recommendedProducts.length > 0 &&
+              selectedCategory === 'ALL' &&
+              !searchQuery.trim() && (
+                <div className="space-y-2.5" data-testid="daily-recommended-vouchers">
+                  <div className="flex items-center justify-between px-0.5">
+                    <div className="flex items-center gap-1.5">
+                      <Flame className="w-4 h-4 text-[#f7a83b] fill-[#f7a83b]/30" />
+                      <h2 className="text-[13px] font-black text-slate-900 dark:text-white tracking-tight">
+                        Top Recommended Vouchers
+                      </h2>
+                    </div>
+                    <span className="text-[10px] font-bold text-slate-400">
+                      Daily Picks · Refreshes 12 AM
+                    </span>
+                  </div>
 
-              {reachability === 'OK' && selectedPack && !rateAvailable && (
-                <div className="p-3 rounded-2xl bg-amber-400/10 border border-amber-400/20 flex items-start gap-2.5 text-[11px] text-slate-600 dark:text-slate-300">
-                  <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-                  <p className="leading-snug">
-                    Live pricing is temporarily unavailable, so buying is paused for now.
-                  </p>
-                </div>
-              )}
-
-              {buyError && (
-                <div className="p-3 rounded-2xl bg-rose-400/10 border border-rose-400/20 text-[11px] text-slate-600 dark:text-slate-300">
-                  <p className="leading-snug">{buyError}</p>
-                </div>
-              )}
-
-              <div className="space-y-3">
-                {groups.map((group) => (
-                  <div key={group.category}>
-                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-2">
-                      {group.category}
-                    </label>
-                    <div className="grid grid-cols-2 gap-2">
-                      {group.products.map((product) => {
-                        const isSelected = selectedProduct?.productId === product.productId
-                        const asset = brandAsset(product.keyword)
-                        return (
-                          <button
-                            key={product.productId}
-                            type="button"
-                            onClick={() => {
-                              setSelectedProductId(product.productId)
-                              setSelectedPackId(null)
-                            }}
-                            className={cn(
-                              'p-2.5 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-2',
-                              isSelected
-                                ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/30 ring-1 ring-emerald-500/30'
-                                : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                            )}
-                          >
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {recommendedProducts.map((p, idx) => {
+                      const asset = brandAsset(p.keyword)
+                      const minPrice = minPriceInr(p.packs)
+                      const isOos = minPrice === null
+                      const badgeLabel = DAILY_RECOMMEND_BADGES[idx % DAILY_RECOMMEND_BADGES.length]
+                      return (
+                        <button
+                          key={`rec-${p.productId}`}
+                          type="button"
+                          onClick={() => openProductModal(p)}
+                          className="group relative flex flex-col justify-between p-3 rounded-[22px] border border-[#f7a83b]/30 bg-gradient-to-br from-[#f7a83b]/[0.08] via-white to-white dark:from-[#f7a83b]/12 dark:via-[#111827] dark:to-[#111827] hover:border-[#f7a83b]/70 shadow-xs hover:shadow-md hover:shadow-amber-500/10 text-left transition-all duration-200 cursor-pointer hover:-translate-y-0.5 active:scale-[0.98]"
+                        >
+                          <div className="flex items-start justify-between gap-2 w-full">
                             {asset.logo ? (
-                              <img
-                                src={asset.logo}
-                                alt=""
-                                className="w-7 h-7 rounded-lg object-contain shrink-0 bg-white"
-                              />
+                              <div className="w-9 h-9 rounded-xl bg-white p-1.5 border border-slate-100 shadow-xs shrink-0 flex items-center justify-center group-hover:scale-105 transition-transform">
+                                <img
+                                  src={asset.logo}
+                                  alt=""
+                                  className="w-full h-full object-contain"
+                                />
+                              </div>
                             ) : (
                               <span
-                                className="w-7 h-7 rounded-lg shrink-0 flex items-center justify-center text-xs font-black text-white"
+                                className="w-9 h-9 rounded-xl text-white text-xs font-extrabold grid place-items-center shrink-0 shadow-xs group-hover:scale-105 transition-transform"
                                 style={{ backgroundColor: asset.colour }}
                               >
-                                {product.name.charAt(0).toUpperCase()}
+                                {p.name.slice(0, 1).toUpperCase()}
                               </span>
                             )}
-                            <span className="text-xs font-black text-slate-900 dark:text-white truncate">
+                            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-[#f7a83b]/15 text-[#b45309] dark:text-[#ffd166] border border-[#f7a83b]/25 whitespace-nowrap">
+                              {badgeLabel}
+                            </span>
+                          </div>
+
+                          <p className="mt-2.5 text-[12px] font-extrabold text-slate-900 dark:text-white leading-tight line-clamp-2 min-h-[30px]">
+                            {p.name}
+                          </p>
+
+                          <div className="mt-2 pt-2 border-t border-[#f7a83b]/15 flex items-center justify-between gap-1 w-full">
+                            {minPrice ? (
+                              <span className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400">
+                                Min ₹{formatInrCompact(minPrice)}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-bold text-rose-500">
+                                Out of stock
+                              </span>
+                            )}
+                            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#f7a83b]/15 text-[10px] font-black text-[#b45309] dark:text-[#ffd166] group-hover:bg-[#f7a83b] group-hover:text-slate-950 transition-colors">
+                              {isOos ? 'View' : 'Get'}
+                              <ArrowRight className="w-2.5 h-2.5" />
+                            </span>
+                          </div>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+
+            {/* Search Bar */}
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search Amazon, Flipkart, Swiggy, Steam..."
+                className="w-full pl-10 pr-9 py-2.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/90 dark:border-slate-800 text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#f7a83b]/45 shadow-xs"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Category Filter Chips */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              <button
+                type="button"
+                onClick={() => setSelectedCategory('ALL')}
+                className={cn(
+                  'px-3.5 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap shrink-0 transition-all cursor-pointer border',
+                  selectedCategory === 'ALL'
+                    ? 'bg-gradient-to-r from-slate-900 to-slate-800 dark:from-[#ffd166] dark:to-[#f7a83b] text-white dark:text-slate-950 border-transparent shadow-sm'
+                    : 'bg-white dark:bg-[#111827] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-[#f7a83b]/40',
+                )}
+              >
+                All
+              </button>
+              {groups.map((group) => (
+                <button
+                  key={group.category}
+                  type="button"
+                  onClick={() => setSelectedCategory(group.category)}
+                  className={cn(
+                    'px-3.5 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap shrink-0 transition-all cursor-pointer border',
+                    selectedCategory === group.category
+                      ? 'bg-gradient-to-r from-slate-900 to-slate-800 dark:from-[#ffd166] dark:to-[#f7a83b] text-white dark:text-slate-950 border-transparent shadow-sm'
+                      : 'bg-white dark:bg-[#111827] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-[#f7a83b]/40',
+                  )}
+                >
+                  <span>{group.category}</span>
+                </button>
+              ))}
+            </div>
+
+            {/* Available Brands Grid */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between text-xs px-0.5">
+                <span className="font-black text-slate-900 dark:text-slate-100">
+                  Available Brands ({filteredProducts.length})
+                </span>
+                <span className="text-[11px] font-semibold text-slate-400">
+                  Zero network fee
+                </span>
+              </div>
+
+              {filteredProducts.length === 0 ? (
+                <div className="p-8 rounded-3xl bg-white dark:bg-[#111827] border border-dashed border-slate-200 dark:border-slate-800 text-center space-y-1.5">
+                  <Search className="w-6 h-6 mx-auto text-slate-400" />
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                    No matching gift card brands found
+                  </p>
+                  <p className="text-[11px] text-slate-400">Try clearing the filter or searching another brand.</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  {filteredProducts.map((product, idx) => {
+                    const asset = brandAsset(product.keyword)
+                    const minPrice = minPriceInr(product.packs)
+                    const tagText = idx === 0 ? 'Popular' : idx === 1 ? 'Fast' : 'Instant'
+                    return (
+                      <button
+                        key={product.productId}
+                        type="button"
+                        onClick={() => openProductModal(product)}
+                        className="rounded-3xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111827] hover:border-[#f7a83b]/70 shadow-xs hover:shadow-lg hover:shadow-amber-500/10 text-left transition-all duration-200 cursor-pointer overflow-hidden flex flex-col justify-between group hover:-translate-y-0.5 active:scale-[0.98]"
+                      >
+                        <div
+                          className="p-3 pb-2.5 flex items-center justify-between gap-1.5 border-b border-slate-100/90 dark:border-white/5"
+                          style={{ backgroundColor: `${asset.colour}18` }}
+                        >
+                          {asset.logo ? (
+                            <div className="w-11 h-11 rounded-2xl bg-white shadow-sm ring-1 ring-black/5 flex items-center justify-center p-1.5 shrink-0 group-hover:scale-105 transition-transform">
+                              <img src={asset.logo} alt="" className="w-full h-full object-contain" />
+                            </div>
+                          ) : (
+                            <span
+                              className="w-11 h-11 rounded-2xl shrink-0 flex items-center justify-center text-sm font-black text-white shadow-sm group-hover:scale-105 transition-transform"
+                              style={{ backgroundColor: asset.colour }}
+                            >
+                              {product.name.charAt(0).toUpperCase()}
+                            </span>
+                          )}
+                          <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-white/90 dark:bg-slate-900/85 text-amber-800 dark:text-[#f7a83b] border border-[#f7a83b]/30 flex items-center gap-0.5 shrink-0 shadow-2xs">
+                            <Sparkles className="w-2.5 h-2.5" />
+                            {tagText}
+                          </span>
+                        </div>
+
+                        <div className="p-3 pt-2.5 space-y-2.5 flex-1 flex flex-col justify-between">
+                          <div className="space-y-1 min-w-0">
+                            <span className="text-[13px] font-black text-slate-900 dark:text-white line-clamp-2 leading-tight block">
                               {product.name}
+                            </span>
+                            <span className="inline-block text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400">
+                              {minPrice ? `Starts ₹${formatInrCompact(minPrice)}` : 'Out of stock'}
+                            </span>
+                          </div>
+
+                          <div className="w-full py-1.5 px-2.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 transition-all bg-gradient-to-r from-[#f7a83b]/15 to-amber-500/10 dark:from-slate-800 dark:to-slate-800/90 border border-[#f7a83b]/25 text-amber-900 dark:text-[#ffd166] group-hover:from-[#ffd166] group-hover:to-[#f7a83b] group-hover:text-slate-950 group-hover:border-transparent">
+                            <span>Get Voucher</span>
+                            <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+                          </div>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Purchase & Voucher Code Popup Modal */}
+      {isModalOpen && selectedProduct && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/75 backdrop-blur-sm animate-in fade-in duration-150"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !buy.isPending) closeModal()
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={selectedProduct.name}
+            className="w-full sm:max-w-md bg-white dark:bg-[#111827] text-slate-900 dark:text-white rounded-t-[30px] sm:rounded-[30px] border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200"
+          >
+            {/* Modal Header */}
+            <div
+              className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0"
+              style={selectedAsset ? { backgroundColor: `${selectedAsset.colour}12` } : undefined}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                {selectedAsset?.logo ? (
+                  <div className="w-11 h-11 rounded-2xl bg-white shadow-sm border border-slate-100 flex items-center justify-center p-1.5 shrink-0">
+                    <img src={selectedAsset.logo} alt="" className="w-full h-full object-contain" />
+                  </div>
+                ) : (
+                  <span
+                    className="w-11 h-11 rounded-2xl shrink-0 flex items-center justify-center text-base font-black text-white shadow-sm"
+                    style={{ backgroundColor: selectedAsset?.colour ?? '#f7a83b' }}
+                  >
+                    {selectedProduct.name.charAt(0).toUpperCase()}
+                  </span>
+                )}
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white truncate">
+                    {selectedProduct.name}
+                  </h3>
+                  <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    {step === 'success'
+                      ? 'Instant Voucher Delivery'
+                      : step === 'confirm'
+                        ? 'Confirm Updated Price'
+                        : 'Select voucher amount & pay in USDT'}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={closeModal}
+                disabled={buy.isPending}
+                aria-label="Close modal"
+                className="w-8 h-8 rounded-full bg-white/80 dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-40"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-4 sm:p-5 overflow-y-auto space-y-4">
+              {step === 'success' ? (
+                <div className="text-center space-y-4 py-1">
+                  {currentOrder?.status === 'FAILED' ? (
+                    <>
+                      <div className="w-16 h-16 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto ring-8 ring-rose-500/10">
+                        <AlertTriangle className="w-8 h-8" />
+                      </div>
+                      <h4 className="text-base font-black text-slate-900 dark:text-white">
+                        That purchase could not be completed
+                      </h4>
+                      <p className="text-xs text-slate-500">
+                        Nothing is owed — any locked funds are returned automatically.
+                      </p>
+                      <Button
+                        onClick={closeModal}
+                        className="w-full py-3 rounded-2xl font-black bg-emerald-600 hover:bg-emerald-500 text-white"
+                      >
+                        Done
+                      </Button>
+                    </>
+                  ) : currentOrder?.status === 'MANUAL_REVIEW' ? (
+                    <>
+                      <div className="w-16 h-16 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto ring-8 ring-amber-500/10">
+                        <AlertTriangle className="w-8 h-8" />
+                      </div>
+                      <h4 className="text-base font-black text-slate-900 dark:text-white">
+                        Your purchase is under review
+                      </h4>
+                      <p className="text-xs text-slate-500">Check My Vouchers shortly for an update.</p>
+                      <Button
+                        onClick={closeModal}
+                        className="w-full py-3 rounded-2xl font-black bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950"
+                      >
+                        Done
+                      </Button>
+                    </>
+                  ) : currentOrder?.status !== 'COMPLETED' ? (
+                    <div className="py-6 space-y-3">
+                      <Loader2 className="w-8 h-8 mx-auto animate-spin text-amber-500" />
+                      <p className="text-xs text-slate-500 font-semibold">Finalising your gift card…</p>
+                    </div>
+                  ) : code.isError ? (
+                    <>
+                      <div className="w-16 h-16 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto ring-8 ring-emerald-500/10">
+                        <CheckCircle2 className="w-8 h-8" />
+                      </div>
+                      <p className="text-xs text-slate-500">
+                        Your gift card is ready, but the code could not be loaded just now.
+                      </p>
+                      <Button
+                        onClick={closeModal}
+                        className="w-full py-3 rounded-2xl font-black bg-emerald-600 hover:bg-emerald-500 text-white"
+                      >
+                        Done
+                      </Button>
+                    </>
+                  ) : code.data ? (
+                    <>
+                      <div className="w-16 h-16 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto ring-8 ring-emerald-500/10">
+                        <CheckCircle2 className="w-8 h-8" />
+                      </div>
+
+                      <div>
+                        <span className="text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full">
+                          Voucher Generated Instantly
+                        </span>
+                        <h4 className="text-lg font-black text-slate-900 dark:text-white mt-1">
+                          {currentOrder.productName} {currentOrder.packLabel}
+                        </h4>
+                        <p className="text-xs text-slate-500 font-mono">
+                          Paid: ₹{grp2(currentOrder.priceInr)} ({dp2(currentOrder.usdtAmount)} USDT)
+                        </p>
+                      </div>
+
+                      <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2 text-left">
+                        <span className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider block">
+                          Your Digital Code{code.data.pin ? ' / PIN' : ''}
+                        </span>
+                        <div className="flex items-center justify-between gap-2 bg-white dark:bg-slate-900 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                          <span className="font-mono text-sm font-black text-slate-900 dark:text-white tracking-wider break-all">
+                            {code.data.code}
+                            {code.data.pin ? ` · ${code.data.pin}` : ''}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleCopy}
+                            className="px-2.5 py-1.5 rounded-lg bg-emerald-500 text-white hover:bg-emerald-600 transition-colors cursor-pointer flex items-center gap-1 text-xs font-bold shrink-0"
+                          >
+                            {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                            <span>{copied ? 'Copied' : 'Copy'}</span>
+                          </button>
+                        </div>
+                        <p className="text-[10px] text-slate-500 pt-0.5">
+                          Redeem on {currentOrder.productName}&apos;s app or website at checkout.
+                        </p>
+                      </div>
+
+                      <Button
+                        onClick={closeModal}
+                        className="w-full py-3 rounded-2xl font-black bg-emerald-600 hover:bg-emerald-500 text-white"
+                      >
+                        Done &amp; Save Voucher
+                      </Button>
+                    </>
+                  ) : (
+                    <div className="py-6 space-y-3">
+                      <Loader2 className="w-8 h-8 mx-auto animate-spin text-amber-500" />
+                      <p className="text-xs text-slate-500 font-semibold">Fetching your code securely…</p>
+                    </div>
+                  )}
+                </div>
+              ) : step === 'confirm' && quote ? (
+                <div className="space-y-4">
+                  <div>
+                    <h4 className="text-sm font-black text-slate-900 dark:text-white">
+                      Confirm your purchase
+                    </h4>
+                    <p className="text-xs text-slate-500">
+                      {selectedProduct.name} — {selectedPack?.label}
+                    </p>
+                  </div>
+
+                  {priceNotice && (
+                    <div className="p-3 rounded-2xl bg-amber-400/10 border border-amber-400/25 flex items-start gap-2.5 text-[11px] text-slate-700 dark:text-slate-300">
+                      <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                      <p className="leading-snug">{priceNotice}</p>
+                    </div>
+                  )}
+
+                  <div className="p-4 rounded-2xl bg-[#111827] text-white border border-slate-800 flex items-center justify-between gap-2 text-xs">
+                    <div>
+                      <span className="text-slate-400 block text-[10px] font-bold uppercase tracking-wider">
+                        Total USDT to Deduct
+                      </span>
+                      <span className="text-lg font-black text-[#ffd166] font-mono">
+                        {dp2(quote.usdt)} USDT
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">
+                        Voucher Value
+                      </span>
+                      <span className="text-base font-black text-white font-mono">
+                        ₹{grp2(quote.priceInr)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <p className="text-[11px] text-slate-500 flex items-start gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                    <span>Once revealed, a gift card code cannot be returned or refunded.</span>
+                  </p>
+
+                  <Button
+                    onClick={handleConfirmTap}
+                    disabled={buy.isPending}
+                    className="w-full py-3.5 rounded-2xl font-black bg-gradient-to-r from-[#ffd166] via-[#f7a83b] to-[#f59e26] hover:opacity-95 text-slate-950 shadow-lg shadow-amber-500/25 text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    {buy.isPending ? (
+                      <span>Processing…</span>
+                    ) : (
+                      <>
+                        <span>Confirm &amp; Pay</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </>
+                    )}
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {reachability === 'OK' && selectedPack && !rateAvailable && (
+                    <div className="p-3 rounded-2xl bg-amber-400/10 border border-amber-400/20 flex items-start gap-2.5 text-[11px] text-slate-600 dark:text-slate-300">
+                      <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                      <p className="leading-snug">
+                        Live pricing is temporarily unavailable, so buying is paused for now.
+                      </p>
+                    </div>
+                  )}
+
+                  {buyError && (
+                    <div className="p-3 rounded-2xl bg-rose-400/10 border border-rose-400/20 text-[11px] text-rose-600 dark:text-rose-300 font-medium">
+                      <p className="leading-snug">{buyError}</p>
+                    </div>
+                  )}
+
+                  {/* Quick Amount Entry (matches available live denominations) */}
+                  {inStockPacks.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label
+                          htmlFor="voucher-amount-input"
+                          className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400"
+                        >
+                          Enter or Pick Amount (INR)
+                        </label>
+                        <span className="text-[10px] font-bold text-amber-700 dark:text-[#f7a83b]">
+                          {inStockPacks.length} Available
+                        </span>
+                      </div>
+                      <div className="relative">
+                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-black text-slate-400">
+                          ₹
+                        </span>
+                        <input
+                          id="voucher-amount-input"
+                          type="text"
+                          inputMode="numeric"
+                          value={amountInput}
+                          onChange={(e) => handleAmountInputChange(e.target.value)}
+                          placeholder={selectedPack ? `e.g. ${formatInrCompact(selectedPack.faceValueInr)}` : 'Type denomination'}
+                          className="w-full pl-8 pr-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-mono font-black text-slate-900 dark:text-white placeholder:text-slate-400 placeholder:font-sans placeholder:font-medium focus:outline-none focus:ring-2 focus:ring-[#f7a83b]/45"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Available Denomination Chips */}
+                  <div className="space-y-2">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
+                      Choose Denomination
+                    </span>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {inStockPacks.map((pack) => {
+                        const active = selectedPack?.packId === pack.packId
+                        return (
+                          <button
+                            key={pack.packId}
+                            type="button"
+                            onClick={() => {
+                              setSelectedPackId(pack.packId)
+                              setAmountInput(formatInrCompact(pack.faceValueInr))
+                            }}
+                            className={cn(
+                              'py-2.5 px-2.5 rounded-2xl border text-center transition-all cursor-pointer',
+                              active
+                                ? 'border-[#f59e26] bg-gradient-to-r from-[#ffd166] via-[#f7a83b] to-[#f59e26] text-slate-950 font-black shadow-md shadow-amber-500/20'
+                                : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/70 text-slate-800 dark:text-slate-200 hover:border-[#f7a83b]/50 font-bold text-xs',
+                            )}
+                          >
+                            <span className="text-xs font-black block truncate">{pack.label}</span>
+                            <span
+                              className={cn(
+                                'text-[10px] font-mono block mt-0.5',
+                                active ? 'text-slate-900 font-bold' : 'text-slate-500 dark:text-slate-400',
+                              )}
+                            >
+                              ₹{grp2(pack.priceInr)}
                             </span>
                           </button>
                         )
                       })}
+                      {inStockPacks.length === 0 && (
+                        <p className="text-[11px] text-slate-500 col-span-full py-2">
+                          No packs are currently in stock for this brand.
+                        </p>
+                      )}
                     </div>
                   </div>
-                ))}
-              </div>
 
-              {selectedProduct && (
-                <div>
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-2">
-                    Choose a pack
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    {inStockPacks.map((pack) => (
-                      <button
-                        key={pack.packId}
-                        type="button"
-                        onClick={() => setSelectedPackId(pack.packId)}
-                        className={cn(
-                          'py-2 px-2 rounded-xl border text-center transition-all cursor-pointer',
-                          selectedPack?.packId === pack.packId
-                            ? 'border-[#f7a83b] bg-[#f7a83b] text-slate-950 font-black shadow-xs'
-                            : 'border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-100 font-bold text-xs'
-                        )}
-                      >
-                        <span className="text-xs font-bold block truncate">{pack.label}</span>
-                        <span className="text-[10px] font-mono block">₹{pack.priceInr}</span>
-                      </button>
-                    ))}
-                    {inStockPacks.length === 0 && (
-                      <p className="text-[11px] text-slate-500 col-span-2">
-                        No packs are currently in stock for this brand.
-                      </p>
+                  {/* Compact USDT & INR Summary */}
+                  {selectedPack && (
+                    <div className="p-3.5 rounded-2xl bg-[#111827] text-white border border-slate-800 flex items-center justify-between gap-2 text-xs shadow-sm">
+                      <div>
+                        <span className="text-slate-400 block text-[10px] font-bold uppercase tracking-wider">
+                          Total USDT to Deduct
+                        </span>
+                        <span className="text-base sm:text-lg font-black text-[#ffd166] font-mono mt-0.5 block">
+                          {selectedPack.usdtAmount ? `${dp2(selectedPack.usdtAmount)} USDT` : '—'}
+                        </span>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">
+                          Voucher Value
+                        </span>
+                        <span className="text-sm sm:text-base font-black text-white font-mono mt-0.5 block">
+                          ₹{grp2(selectedPack.priceInr)}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  <p className="text-[11px] text-slate-500 flex items-start gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                    <span>Once revealed, a gift card code cannot be returned or refunded.</span>
+                  </p>
+
+                  <Button
+                    onClick={handleBuyTap}
+                    disabled={!canBuy || buy.isPending}
+                    className="w-full py-3.5 rounded-2xl font-black bg-gradient-to-r from-[#ffd166] via-[#f7a83b] to-[#f59e26] hover:opacity-95 text-slate-950 shadow-lg shadow-amber-500/25 text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    {buy.isPending ? (
+                      <span>Processing…</span>
+                    ) : (
+                      <>
+                        <span>Buy {selectedProduct.name}</span>
+                        <ArrowRight className="w-4 h-4 stroke-[2.5]" />
+                      </>
                     )}
-                  </div>
+                  </Button>
                 </div>
               )}
-
-              {selectedPack && (
-                <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs">
-                  <div>
-                    <span className="text-slate-500 dark:text-slate-400 block text-[10px]">
-                      Total USDT to Deduct
-                    </span>
-                    <span className="text-base font-extrabold text-[#f7a83b] dark:text-[#f7a83b] font-mono">
-                      {selectedPack.usdtAmount ? `${selectedPack.usdtAmount} USDT` : '—'}
-                    </span>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-[10px] text-slate-400 block">Voucher Value</span>
-                    <span className="text-sm font-bold text-slate-900 dark:text-white font-mono">
-                      ₹{selectedPack.priceInr}
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              <p className="text-[11px] text-slate-500 flex items-start gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                <span>Once revealed, a gift card code cannot be returned or refunded.</span>
-              </p>
-
-              <Button
-                onClick={handleBuyTap}
-                disabled={!canBuy || buy.isPending}
-                className="w-full py-3 rounded-2xl font-black bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 shadow-md shadow-amber-400/20 text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                {buy.isPending ? (
-                  <span>Processing…</span>
-                ) : (
-                  <>
-                    <span>Buy {selectedProduct?.name ?? 'Voucher'}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </>
-                )}
-              </Button>
-            </>
-          )}
+            </div>
+          </div>
         </div>
       )}
     </div>

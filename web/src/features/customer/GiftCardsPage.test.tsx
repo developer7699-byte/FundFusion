@@ -151,18 +151,21 @@ it('shows no cashback badge anywhere', async () => {
 })
 
 it('offers only packs that are in stock', async () => {
+  const user = userEvent.setup()
   mockFetchCatalogue.mockResolvedValue(catalogue())
   mount()
 
+  await user.click(await screen.findByText('Flipkart'))
   await screen.findByText(FLIPKART_PACK_IN_STOCK.label)
   expect(screen.queryByText(FLIPKART_PACK_OUT_OF_STOCK.label)).toBeNull()
 })
 
 it('disables buying and shows one line when the provider is in GRACE', async () => {
+  const user = userEvent.setup()
   mockFetchCatalogue.mockResolvedValue(catalogue({ reachability: 'GRACE' }))
   mount()
 
-  await screen.findByText('Flipkart')
+  await user.click(await screen.findByText('Flipkart'))
   expect(screen.getByText(/paused while we reconnect/i)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /buy/i })).toBeDisabled()
 })
@@ -177,14 +180,17 @@ it('shows nothing to buy when the provider is UNREACHABLE', async () => {
 })
 
 it('shows the real USDT figure the catalogue priced, with no arithmetic needed to get it', async () => {
+  const user = userEvent.setup()
   mockFetchCatalogue.mockResolvedValue(catalogue())
   mount()
 
+  await user.click(await screen.findByText('Flipkart'))
   await screen.findByText(FLIPKART_PACK_IN_STOCK.label)
-  expect(screen.getByText(`${FLIPKART_PACK_IN_STOCK.usdtAmount} USDT`)).toBeInTheDocument()
+  expect(screen.getByText('5.50 USDT')).toBeInTheDocument()
 })
 
 it('disables buying with one line when the catalogue priced no USDT figure (rate feed down)', async () => {
+  const user = userEvent.setup()
   mockFetchCatalogue.mockResolvedValue(
     catalogue({
       products: [
@@ -202,6 +208,7 @@ it('disables buying with one line when the catalogue priced no USDT figure (rate
   )
   mount()
 
+  await user.click(await screen.findByText('Flipkart'))
   await screen.findByText(FLIPKART_PACK_IN_STOCK.label)
   expect(screen.getByText(/live pricing is temporarily unavailable/i)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /buy/i })).toBeDisabled()
@@ -215,6 +222,7 @@ it('submits the exact price and USDT figures the catalogue showed on the first t
 
   mount()
 
+  await user.click(await screen.findByText('Flipkart'))
   await screen.findByText(FLIPKART_PACK_IN_STOCK.label)
   await user.click(screen.getByRole('button', { name: /buy flipkart/i }))
 
@@ -245,6 +253,7 @@ it('shows the price-changed screen and buys at the new price on the second tap',
 
   mount()
 
+  await user.click(await screen.findByText('Flipkart'))
   await screen.findByText(FLIPKART_PACK_IN_STOCK.label)
   await user.click(screen.getByRole('button', { name: /buy flipkart/i }))
 
@@ -283,6 +292,7 @@ it('shows the code once on success, with a copy button', async () => {
 
   mount()
 
+  await user.click(await screen.findByText('Flipkart'))
   await screen.findByText(FLIPKART_PACK_IN_STOCK.label)
   await user.click(screen.getByRole('button', { name: /buy flipkart/i }))
 
@@ -295,9 +305,11 @@ it('shows the code once on success, with a copy button', async () => {
 })
 
 it('warns that a revealed code cannot be returned, before the pay button', async () => {
+  const user = userEvent.setup()
   mockFetchCatalogue.mockResolvedValue(catalogue())
   mount()
 
+  await user.click(await screen.findByText('Flipkart'))
   await screen.findByText(FLIPKART_PACK_IN_STOCK.label)
   expect(screen.getByText(/cannot be (returned|refunded)/i)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /buy flipkart/i })).toBeInTheDocument()
@@ -327,12 +339,13 @@ it('takes the USDT figure from a refreshed catalogue when the rupee leg refuses 
 
   mount()
 
+  await user.click(await screen.findByText('Flipkart'))
   await screen.findByText(FLIPKART_PACK_IN_STOCK.label)
   await user.click(screen.getByRole('button', { name: /buy flipkart/i }))
 
   await screen.findByText(/price changed/i)
-  expect(screen.getByText('5.533333333333333333 USDT')).toBeInTheDocument()
-  expect(screen.queryByText(`${FLIPKART_PACK_IN_STOCK.usdtAmount} USDT`)).toBeNull()
+  expect(screen.getByText('5.53 USDT')).toBeInTheDocument()
+  expect(screen.queryByText('5.50 USDT')).toBeNull()
 
   await user.click(screen.getByRole('button', { name: /confirm & pay/i }))
 
@@ -346,4 +359,89 @@ it('takes the USDT figure from a refreshed catalogue when the rupee leg refuses 
     },
     expect.any(String),
   )
+})
+
+it('renders 4 daily-rotating Top Recommended Vouchers when more than 4 brands exist', async () => {
+  const eightBrands = Array.from({ length: 8 }, (_, idx) => ({
+    productId: 100 + idx,
+    name: `Daily Brand ${idx + 1}`,
+    keyword: `brand_${idx + 1}`,
+    category: idx % 2 === 0 ? 'Shopping' : 'Gaming',
+    requiresUid: false,
+    uidLabel: null,
+    packs: [
+      {
+        packId: 2000 + idx,
+        label: 'One Hundred',
+        faceValueInr: '100.00',
+        priceInr: '99.00',
+        usdtAmount: '1.100000000000000000',
+        inStock: true,
+      },
+    ],
+  }))
+
+  mockFetchCatalogue.mockResolvedValue(catalogue({ products: eightBrands }))
+  mockFetchMyVouchers.mockResolvedValue([])
+
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    vi.setSystemTime(new Date(2026, 11, 13, 12, 0, 0))
+    mount()
+
+    const dayOneSection = await screen.findByTestId('daily-recommended-vouchers')
+    const dayOneNames = Array.from(dayOneSection.querySelectorAll('button p')).map(
+      (el) => el.textContent,
+    )
+    expect(dayOneNames).toHaveLength(4)
+
+    cleanup()
+
+    vi.setSystemTime(new Date(2026, 11, 14, 12, 0, 0))
+    mount()
+
+    const dayTwoSection = await screen.findByTestId('daily-recommended-vouchers')
+    const dayTwoNames = Array.from(dayTwoSection.querySelectorAll('button p')).map(
+      (el) => el.textContent,
+    )
+    expect(dayTwoNames).toHaveLength(4)
+    expect(dayTwoNames).not.toEqual(dayOneNames)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('renders server-provided recommendedProductIds from the catalogue API', async () => {
+  const sixBrands = Array.from({ length: 6 }, (_, idx) => ({
+    productId: 500 + idx,
+    name: `API Brand ${idx + 1}`,
+    keyword: `api_brand_${idx + 1}`,
+    category: 'Shopping',
+    requiresUid: false,
+    uidLabel: null,
+    packs: [
+      {
+        packId: 6000 + idx,
+        label: 'One Hundred',
+        faceValueInr: '100.00',
+        priceInr: '99.00',
+        usdtAmount: '1.100000000000000000',
+        inStock: true,
+      },
+    ],
+  }))
+
+  mockFetchCatalogue.mockResolvedValue(
+    catalogue({
+      products: sixBrands,
+      recommendedProductIds: [505, 503, 501, 500],
+    }),
+  )
+  mockFetchMyVouchers.mockResolvedValue([])
+
+  mount()
+
+  const section = await screen.findByTestId('daily-recommended-vouchers')
+  const names = Array.from(section.querySelectorAll('button p')).map((el) => el.textContent)
+  expect(names).toEqual(['API Brand 6', 'API Brand 4', 'API Brand 2', 'API Brand 1'])
 })

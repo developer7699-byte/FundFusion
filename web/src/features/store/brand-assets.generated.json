@@ -1,78 +1,274 @@
 {
   "flipkart": {
     "logo": "/brands/flipkart.svg",
-    "colour": "#8B5CF6"
+    "colour": "#2874F0"
+  },
+  "flipkart-gift-cards": {
+    "logo": "/brands/flipkart.svg",
+    "colour": "#2874F0"
   },
   "zomato": {
     "logo": "/brands/zomato.svg",
-    "colour": "#F59E0B"
+    "colour": "#E23744"
+  },
+  "zomato-gift-cards": {
+    "logo": "/brands/zomato.svg",
+    "colour": "#E23744"
   },
   "google-play": {
     "logo": "/brands/google-play.svg",
-    "colour": "#64748B"
+    "colour": "#01875F"
+  },
+  "google-play-gift-card": {
+    "logo": "/brands/google-play.svg",
+    "colour": "#01875F"
   },
   "myntra": {
     "logo": "/brands/myntra.svg",
-    "colour": "#14B8A6"
+    "colour": "#FF3F6C"
+  },
+  "myntra-gift-cards": {
+    "logo": "/brands/myntra.svg",
+    "colour": "#FF3F6C"
   },
   "blinkit": {
     "logo": "/brands/blinkit.svg",
-    "colour": "#F97316"
+    "colour": "#F8CB46"
+  },
+  "blinkit-gift-cards": {
+    "logo": "/brands/blinkit.svg",
+    "colour": "#F8CB46"
   },
   "dominos": {
     "logo": "/brands/dominos.svg",
-    "colour": "#8B5CF6"
+    "colour": "#006491"
+  },
+  "dominos-gift-cards": {
+    "logo": "/brands/dominos.svg",
+    "colour": "#006491"
   },
   "pizza-hut": {
     "logo": "/brands/pizza-hut.svg",
-    "colour": "#F59E0B"
+    "colour": "#EE3124"
+  },
+  "pizza-hut-gift-cards": {
+    "logo": "/brands/pizza-hut.svg",
+    "colour": "#EE3124"
   },
   "amazon-fresh": {
     "logo": "/brands/amazon-fresh.svg",
-    "colour": "#F43F5E"
+    "colour": "#6BA539"
+  },
+  "amazon-fresh-gift-cards": {
+    "logo": "/brands/amazon-fresh.svg",
+    "colour": "#6BA539"
   },
   "steam-wallet": {
     "logo": "/brands/steam-wallet.svg",
-    "colour": "#F59E0B"
+    "colour": "#171A21"
+  },
+  "steam-wallet-gift-card": {
+    "logo": "/brands/steam-wallet.svg",
+    "colour": "#171A21"
   },
   "jio-hotstar": {
     "logo": "/brands/jio-hotstar.svg",
-    "colour": "#EC4899"
+    "colour": "#136878"
+  },
+  "jiohotstar-subscription": {
+    "logo": "/brands/jio-hotstar.svg",
+    "colour": "#136878"
   },
   "reliance-jio-mart": {
     "logo": "/brands/reliance-jio-mart.svg",
-    "colour": "#F97316"
+    "colour": "#0078AD"
+  },
+  "reliance-jio-mart-gift-cards": {
+    "logo": "/brands/reliance-jio-mart.svg",
+    "colour": "#0078AD"
   },
   "swiggy": {
-    "logo": null,
-    "colour": "#F59E0B"
+    "logo": "/brands/swiggy.svg",
+    "colour": "#FC8019"
+  },
+  "swiggy-money-gift-voucher": {
+    "logo": "/brands/swiggy.svg",
+    "colour": "#FC8019"
   },
   "bigbasket": {
-    "logo": null,
-    "colour": "#F59E0B"
+    "logo": "/brands/bigbasket.svg",
+    "colour": "#689F38"
+  },
+  "bigbasket-gift-cards": {
+    "logo": "/brands/bigbasket.svg",
+    "colour": "#689F38"
   },
   "razer-gold": {
-    "logo": null,
-    "colour": "#3B82F6"
+    "logo": "/brands/razer-gold.svg",
+    "colour": "#44D62C"
+  },
+  "razer-gold-gift-cards": {
+    "logo": "/brands/razer-gold.svg",
+    "colour": "#44D62C"
   },
   "bgmi": {
-    "logo": null,
-    "colour": "#8B5CF6"
+    "logo": "/brands/bgmi.svg",
+    "colour": "#F59E0B"
+  },
+  "bgmi-uc-purchase": {
+    "logo": "/brands/bgmi.svg",
+    "colour": "#F59E0B"
   },
   "free-fire": {
-    "logo": null,
+    "logo": "/brands/free-fire.svg",
+    "colour": "#F97316"
+  },
+  "free-fire-diamonds": {
+    "logo": "/brands/free-fire.svg",
     "colour": "#F97316"
   },
   "pvr": {
-    "logo": null,
-    "colour": "#EC4899"
+    "logo": "/brands/pvr.svg",
+    "colour": "#CEA465"
+  },
+  "pvr-gift-cards": {
+    "logo": "/brands/pvr.svg",
+    "colour": "#CEA465"
   },
   "ott-play": {
-    "logo": null,
-    "colour": "#F59E0B"
+    "logo": "/brands/ott-play.svg",
+    "colour": "#03F87E"
+  },
+  "ottplay-gift-cards": {
+    "logo": "/brands/ott-play.svg",
+    "colour": "#03F87E"
   },
   "mamaearth": {
-    "logo": null,
-    "colour": "#06B6D4"
+    "logo": "/brands/mamaearth.svg",
+    "colour": "#82C341"
+  },
+  "mamaearth-gift-cards": {
+    "logo": "/brands/mamaearth.svg",
+    "colour": "#82C341"
+  },
+  "playstation": {
+    "logo": "/brands/playstation.svg",
+    "colour": "#003791"
+  },
+  "playstation-gift-cards": {
+    "logo": "/brands/playstation.svg",
+    "colour": "#003791"
+  },
+  "xbox": {
+    "logo": "/brands/xbox.svg",
+    "colour": "#107C10"
+  },
+  "xbox-game-pass": {
+    "logo": "/brands/xbox.svg",
+    "colour": "#107C10"
+  },
+  "roblox": {
+    "logo": "/brands/roblox.svg",
+    "colour": "#111827"
+  },
+  "roblox-gift-cards": {
+    "logo": "/brands/roblox.svg",
+    "colour": "#111827"
+  },
+  "pokemon-go": {
+    "logo": "/brands/pokemon-go.svg",
+    "colour": "#EE1515"
+  },
+  "pokemon-go-pokecoins": {
+    "logo": "/brands/pokemon-go.svg",
+    "colour": "#EE1515"
+  },
+  "kfc": {
+    "logo": "/brands/kfc.svg",
+    "colour": "#E4002B"
+  },
+  "kfc-gift-cards": {
+    "logo": "/brands/kfc.svg",
+    "colour": "#E4002B"
+  },
+  "uber": {
+    "logo": "/brands/uber.svg",
+    "colour": "#111827"
+  },
+  "uber-gift-cards": {
+    "logo": "/brands/uber.svg",
+    "colour": "#111827"
+  },
+  "youtube": {
+    "logo": "/brands/youtube.svg",
+    "colour": "#FF0000"
+  },
+  "youtube-premium": {
+    "logo": "/brands/youtube.svg",
+    "colour": "#FF0000"
+  },
+  "spotify": {
+    "logo": "/brands/spotify.svg",
+    "colour": "#1DB954"
+  },
+  "spotify-premium": {
+    "logo": "/brands/spotify.svg",
+    "colour": "#1DB954"
+  },
+  "nykaa": {
+    "logo": "/brands/nykaa.svg",
+    "colour": "#FC2779"
+  },
+  "nykaa-gift-cards": {
+    "logo": "/brands/nykaa.svg",
+    "colour": "#FC2779"
+  },
+  "ajio": {
+    "logo": "/brands/ajio.svg",
+    "colour": "#2C4152"
+  },
+  "ajio-gift-cards": {
+    "logo": "/brands/ajio.svg",
+    "colour": "#2C4152"
+  },
+  "croma": {
+    "logo": "/brands/croma.svg",
+    "colour": "#00A99D"
+  },
+  "croma-gift-cards": {
+    "logo": "/brands/croma.svg",
+    "colour": "#00A99D"
+  },
+  "reliance-digital": {
+    "logo": "/brands/reliance-digital.svg",
+    "colour": "#E42529"
+  },
+  "reliance-digital-gift-cards": {
+    "logo": "/brands/reliance-digital.svg",
+    "colour": "#E42529"
+  },
+  "reliance-trends": {
+    "logo": "/brands/reliance-trends.svg",
+    "colour": "#E11D48"
+  },
+  "reliance-trends-gift-cards": {
+    "logo": "/brands/reliance-trends.svg",
+    "colour": "#E11D48"
+  },
+  "v-mart": {
+    "logo": "/brands/v-mart.svg",
+    "colour": "#ED1C24"
+  },
+  "v-mart-gift-cards": {
+    "logo": "/brands/v-mart.svg",
+    "colour": "#ED1C24"
+  },
+  "pantaloons": {
+    "logo": "/brands/pantaloons.svg",
+    "colour": "#00AA8A"
+  },
+  "pantaloons-gift-cards": {
+    "logo": "/brands/pantaloons.svg",
+    "colour": "#00AA8A"
   }
 }

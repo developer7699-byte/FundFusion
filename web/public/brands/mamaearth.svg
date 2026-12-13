@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="14" fill="#ffffff"/>
+  <circle cx="32" cy="30" r="19" fill="#00AFEF" fill-opacity=".15" stroke="#00AFEF" stroke-width="2.5"/>
+  <path d="M22 33c0-8 7-15 17-15 0 10-7 17-17 17v-2z" fill="#82C341"/>
+  <path d="M22 35c5-4 10-8 14-13" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+  <text x="32" y="56" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="800" font-size="8.5" fill="#403F3F">mamaearth</text>
+</svg>

@@ -36,6 +36,16 @@ export type Catalogue = {
   products: GiftCardProduct[]
   reachability: ProviderReachability
   isStale: boolean
+  recommendedProductIds?: number[]
+}
+
+/** Mirrors `StoreController.recommendations()` — `GET /v1/store/recommendations`. */
+export type StoreRecommendations = {
+  products: GiftCardProduct[]
+  productIds: number[]
+  reachability: ProviderReachability
+  isStale: boolean
+  refreshesAt: string
 }
 
 /** Mirrors `PublicGiftCardOrder` (api/src/store/purchase.service.ts). Money
@@ -119,6 +129,10 @@ function asPriceChanged(err: ApiError): PriceChangedError | null {
 
 export async function fetchCatalogue(): Promise<Catalogue> {
   return api<Catalogue>('/store/catalogue')
+}
+
+export async function fetchRecommendations(): Promise<StoreRecommendations> {
+  return api<StoreRecommendations>('/store/recommendations')
 }
 
 /** The `Idempotency-Key` is the caller's to own, the same way
