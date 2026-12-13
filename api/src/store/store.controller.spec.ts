@@ -832,5 +832,106 @@ describe('the store over http', () => {
       }
       expect(engine.calls).toHaveLength(0);
     });
+
+    /**
+     * Resolving a held top-up. The requirement that a COMPLETED resolution
+     * carry a code belongs to vouchers only: a top-up has no code to type, and
+     * demanding one would leave a held top-up unresolvable as delivered — the
+     * customer's money locked with no way out but a compensating journal.
+     */
+    describe('resolving a held top-up', () => {
+      let heldTopupId: string;
+      let heldTopupProviderOrderId: string;
+
+      beforeAll(async () => {
+        // MOCK_HELD_PACK_ID always lands in MANUAL_REVIEW. Written as a
+        // top-up by freezing a player ID onto it, which is exactly what
+        // distinguishes one at every later decision.
+        heldTopupId = await buy(
+          buyerId,
+          998,
+          '4900.00',
+          '50.515463917525773195',
+          'store-spec-held-topup',
+        );
+        const settlement = moduleFixture.get(StoreSettlementService);
+        await settlement.advance(heldTopupId);
+        await settlement.advance(heldTopupId);
+        await pool.query(
+          `UPDATE gift_card_order SET gaming_uid = $1 WHERE id = $2`,
+          ['1700000777', heldTopupId],
+        );
+        const r = await pool.query<{ provider_order_id: string }>(
+          `SELECT provider_order_id FROM gift_card_order WHERE id = $1`,
+          [heldTopupId],
+        );
+        heldTopupProviderOrderId = r.rows[0].provider_order_id;
+      }, 30000);
+
+      it('lists the player ID on the held queue, so an operator knows which account to check', async () => {
+        const res = await request(http)
+          .get('/v1/admin/store/held')
+          .set(authHeader(adminId))
+          .expect(200);
+
+        const rows = data<{ id: string; gamingUid: string | null }[]>(res);
+        expect(rows.find((r) => r.id === heldTopupId)?.gamingUid).toBe(
+          '1700000777',
+        );
+        expect(rows.find((r) => r.id === heldOrderId)?.gamingUid).toBeNull();
+      });
+
+      it('accepts a COMPLETED resolution with no code', async () => {
+        await request(http)
+          .post(`/v1/admin/store/orders/${heldTopupId}/resolve`)
+          .set(authHeader(adminId))
+          .send({
+            status: 'COMPLETED',
+            note: 'diamonds confirmed in the account',
+            reason: 'provider held it; delivery verified by hand',
+          })
+          .expect(201);
+
+        expect(engine.lastCall()).toMatchObject({
+          method: 'resolveOrder',
+          args: [heldTopupProviderOrderId, { status: 'COMPLETED' }],
+        });
+      });
+
+      it('carries the player ID into the audit row', async () => {
+        const res = await pool.query<{ new_value: { gamingUid?: string } }>(
+          `SELECT new_value FROM audit_log
+            WHERE action = 'STORE_ORDER_RESOLVE' AND entity_id = $1
+            ORDER BY created_at DESC LIMIT 1`,
+          [heldTopupId],
+        );
+        expect(res.rows[0].new_value.gamingUid).toBe('1700000777');
+      });
+
+      it('refuses a code sent for a top-up resolution', async () => {
+        await request(http)
+          .post(`/v1/admin/store/orders/${heldTopupId}/resolve`)
+          .set(authHeader(adminId))
+          .send({
+            status: 'COMPLETED',
+            code: 'THERE-IS-NO-CODE',
+            note: 'n',
+            reason: 'a top-up has nothing to type here',
+          })
+          .expect(400);
+      });
+
+      it('still refuses a COMPLETED resolution of a held voucher with no code', async () => {
+        await request(http)
+          .post(`/v1/admin/store/orders/${heldOrderId}/resolve`)
+          .set(authHeader(adminId))
+          .send({
+            status: 'COMPLETED',
+            note: 'delivered by hand',
+            reason: 'resolving as delivered with nothing to deliver',
+          })
+          .expect(400);
+      });
+    });
   });
 });

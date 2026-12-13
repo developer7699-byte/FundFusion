@@ -25,19 +25,21 @@ async function errorsOn<T extends object>(
 }
 
 describe('ResolveHeldOrderDto', () => {
-  it('refuses a COMPLETED resolution with no code', async () => {
-    // Resolving as delivered with nothing to deliver debits the customer and
-    // seals nothing. The engine does NOT catch this for us:
+  it('accepts a COMPLETED resolution with no code, which the route decides on', async () => {
+    // Resolving a *voucher* as delivered with nothing to deliver debits the
+    // customer and seals nothing, and the engine does not catch it for us:
     // `resolve_manual_review` is `if code: order.encrypted_code = ...`
-    // (`order_engine.py:794`), so a missing code leaves the column null and
-    // the engine still fires its COMPLETED webhook.
+    // (`order_engine.py:794`). But a *top-up* has no code to type, so the
+    // requirement cannot be decided from the body alone — it is enforced in
+    // `StoreController.resolveHeldOrder`, where the row says which kind of
+    // order this is. Both cases are covered in `store.controller.spec.ts`.
     await expect(
       errorsOn(ResolveHeldOrderDto, {
         status: 'COMPLETED',
         note: 'delivered by hand',
         reason: 'delivered by hand',
       }),
-    ).resolves.toContain('code');
+    ).resolves.toEqual([]);
   });
 
   it('refuses a COMPLETED resolution whose code is blank', async () => {

@@ -144,21 +144,25 @@ export class ResolveHeldOrderDto extends EngineMutationDto {
   status!: 'COMPLETED' | 'FAILED';
 
   /**
-   * The card, for a resolution the admin is completing by hand. **Required
-   * when resolving as COMPLETED**, and enforced here rather than only on the
-   * screen.
+   * The card, for a resolution the admin is completing by hand.
    *
-   * An earlier version of this comment said the engine validated it for us.
-   * It does not: `resolve_manual_review` is
-   * `if code: order.encrypted_code = ...` (`order_engine.py:794`), so a
-   * resolution with no code leaves the column null, marks the order
+   * **Shape only here.** Whether a code is required depends on what kind of
+   * order this is, and validation has not read the row: a voucher resolved
+   * COMPLETED must carry one, a **game top-up has none to carry** — it was
+   * delivered into a player's account — and demanding one would leave a held
+   * top-up unresolvable as delivered, with the customer's USDT locked and no
+   * way out but a compensating journal. `StoreController.resolveHeldOrder`
+   * decides it, after loading the row.
+   *
+   * Why it is decided at all: the engine does not check. `resolve_manual_review`
+   * is `if code: order.encrypted_code = ...` (`order_engine.py:794`), so a
+   * voucher resolution with no code leaves the column null, marks the order
    * COMPLETED, and fires the webhook anyway. Our settlement would then debit
    * the customer, book the money as revenue, and seal `{code: null}` against
-   * an order that is terminal and so never revisited.
-   *
-   * The browser already refuses this (`AdminGiftCardsPage.tsx`), but a guard
-   * that lives only in the browser is not a guard — `curl`, a stale tab, or
-   * any regression on that screen reaches this route directly.
+   * an order that is terminal and so never revisited. The browser already
+   * refuses it (`AdminGiftCardsPage.tsx`), but a guard that lives only in the
+   * browser is not a guard — `curl`, a stale tab, or any regression on that
+   * screen reaches the route directly.
    */
   @ApiProperty({ required: false })
   // Trimmed before it is validated AND before it is forwarded: the engine
@@ -167,7 +171,7 @@ export class ResolveHeldOrderDto extends EngineMutationDto {
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
   )
-  @ValidateIf((o: ResolveHeldOrderDto) => o.status === 'COMPLETED')
+  @IsOptional()
   @IsString()
   @IsNotEmpty()
   @MaxLength(200)

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   ConflictException,
   Controller,
@@ -361,10 +362,31 @@ export class StoreController {
       );
     }
 
+    // The code requirement, decided here because only this far down is it
+    // known which kind of order is being resolved. `ResolveHeldOrderDto`
+    // validates the shape of a code; it cannot tell a voucher from a top-up.
+    const isTopup = row.gamingUid !== null;
+    if (dto.status === 'COMPLETED' && !isTopup && !dto.code) {
+      throw new BadRequestException(
+        'Resolving a gift card as delivered needs the code you delivered. The engine stores a code only if one is sent, so without it this order would settle with nothing to reveal.',
+      );
+    }
+    if (isTopup && dto.code) {
+      // Not merely useless: it would be encrypted and stored against an order
+      // whose delivery was a credit to a game account, and the reveal route
+      // would then have a secret to hand over for a product that has none.
+      throw new BadRequestException(
+        `This is a game top-up, delivered to ${row.gamingUid}. There is no code to enter for it.`,
+      );
+    }
+
     await this.auditEngineAction(user, 'STORE_ORDER_RESOLVE', dto.reason, {
       entity: 'gift_card_order',
       entityId: row.id,
-      newValue: { status: dto.status, note: dto.note },
+      // The account a top-up went to, on the record beside who resolved it
+      // and why — an operator's judgement about a delivery is only auditable
+      // if the thing delivered to is named.
+      newValue: { status: dto.status, note: dto.note, gamingUid: row.gamingUid },
     });
 
     // The id the engine issued, not ours: `external_order_id` is what it
