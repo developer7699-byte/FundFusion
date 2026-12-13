@@ -19,7 +19,7 @@ function formatAuditValue(val: unknown): string {
 
 export function AdminAudit() {
   const q = useQuery({ queryKey: ['admin', 'audit'], queryFn: fetchAdminAudit })
-  const auditLogs = q.data ?? []
+  const auditLogs = Array.isArray(q.data) ? q.data : []
   const [searchQuery, setSearchQuery] = useState('')
   const [filterAction, setFilterAction] = useState<string>('ALL')
   const [toastMessage, setToastMessage] = useState<string | null>(null)
@@ -31,29 +31,32 @@ export function AdminAudit() {
 
   const filteredLogs = useMemo(() => {
     return auditLogs.filter((log) => {
+      const action = log.action ?? ''
+      const entity = log.entity ?? ''
+      const entityId = log.entityId ?? ''
       if (filterAction !== 'ALL') {
-        if (filterAction === 'DISPUTES' && !log.action.includes('DISPUTE')) return false
+        if (filterAction === 'DISPUTES' && !action.includes('DISPUTE')) return false
         if (
           filterAction === 'CAPABILITIES' &&
-          !log.action.includes('CAPABILITY') &&
-          !log.entity.toLowerCase().includes('capability')
+          !action.includes('CAPABILITY') &&
+          !entity.toLowerCase().includes('capability')
         )
           return false
         if (
           filterAction === 'SETTINGS' &&
-          !log.action.includes('SETTING') &&
-          !log.entity.toLowerCase().includes('setting')
+          !action.includes('SETTING') &&
+          !entity.toLowerCase().includes('setting')
         )
           return false
-        if (filterAction === 'MERCHANTS' && !log.action.includes('MERCHANT')) return false
+        if (filterAction === 'MERCHANTS' && !action.includes('MERCHANT')) return false
       }
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase()
         return (
           (log.actorId ?? '').toLowerCase().includes(query) ||
-          log.action.toLowerCase().includes(query) ||
-          log.entity.toLowerCase().includes(query) ||
-          log.entityId.toLowerCase().includes(query) ||
+          action.toLowerCase().includes(query) ||
+          entity.toLowerCase().includes(query) ||
+          entityId.toLowerCase().includes(query) ||
           (log.reason ?? '').toLowerCase().includes(query) ||
           (log.ipAddress ?? '').toLowerCase().includes(query)
         )
@@ -89,17 +92,18 @@ export function AdminAudit() {
     showToast(`Exported ${filteredLogs.length} audit trail records to CSV`)
   }
 
-  const getActionColor = (action: string) => {
-    if (action.includes('SUSPEND') || action.includes('REJECT') || action.includes('DENY')) {
+  const getActionColor = (action: string | null | undefined) => {
+    const safe = action ?? ''
+    if (safe.includes('SUSPEND') || safe.includes('REJECT') || safe.includes('DENY')) {
       return 'bg-rose-500/10 text-rose-500 border-rose-500/25'
     }
-    if (action.includes('APPROV') || action.includes('GRANT') || action.includes('RELEASE') || action.includes('RESOLVED')) {
+    if (safe.includes('APPROV') || safe.includes('GRANT') || safe.includes('RELEASE') || safe.includes('RESOLVED')) {
       return 'bg-emerald-500/10 text-emerald-500 border-emerald-500/25'
     }
-    if (action.includes('DISPUTE')) {
+    if (safe.includes('DISPUTE')) {
       return 'bg-amber-500/10 text-amber-500 border-amber-500/25'
     }
-    if (action.includes('SETTING')) {
+    if (safe.includes('SETTING')) {
       return 'bg-indigo-500/10 text-indigo-400 border-indigo-500/25'
     }
     return 'bg-sky-500/10 text-sky-500 border-sky-500/25'
@@ -194,10 +198,10 @@ export function AdminAudit() {
                     <div className="space-y-2 flex-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className={cn('rounded-full px-2.5 py-0.5 text-[11px] font-mono font-bold border', getActionColor(log.action))}>
-                          {log.action}
+                          {log.action ?? '—'}
                         </span>
                         <span className="text-xs font-semibold text-nx-text">
-                          Entity: <span className="font-mono text-nx-mint">{log.entity}</span> ({log.entityId})
+                          Entity: <span className="font-mono text-nx-mint">{log.entity ?? '—'}</span> ({log.entityId ?? '—'})
                         </span>
                         <span className="text-xs text-nx-muted font-mono">by {log.actorId ?? 'system'}</span>
                       </div>
@@ -215,7 +219,7 @@ export function AdminAudit() {
                     <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1 text-xs text-nx-muted shrink-0">
                       <span className="inline-flex items-center gap-1">
                         <Clock className="h-3 w-3" />
-                        {new Date(log.createdAt).toLocaleString('en-IN')}
+                        {log.createdAt ? new Date(log.createdAt).toLocaleString('en-IN') : '—'}
                       </span>
                       <span className="font-mono text-[11px] bg-nx-surface px-2 py-0.5 rounded border border-nx-border">
                         {log.ipAddress ?? '—'}

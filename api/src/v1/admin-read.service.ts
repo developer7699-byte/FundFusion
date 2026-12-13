@@ -142,6 +142,52 @@ export class AdminReadService {
     const disputes = await this.db.execute<{ n: number }>(
       sql`SELECT count(*)::int AS n FROM dispute WHERE status IN ('OPEN','UNDER_REVIEW')`,
     );
+    const dailyTrend = await this.db.execute<{
+      date: string;
+      label: string;
+      volume_inr: string;
+      revenue_usdt: string;
+      orders_count: number;
+    }>(sql`
+      WITH days AS (
+        SELECT generate_series(
+          (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - 6,
+          (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date,
+          INTERVAL '1 day'
+        )::date AS d
+      ),
+      orders_daily AS (
+        SELECT
+          (o.created_at AT TIME ZONE 'Asia/Kolkata')::date AS d,
+          COALESCE(SUM(q.inr_amount), 0)::numeric(20,2) AS volume_inr,
+          COUNT(*)::int AS orders_count
+        FROM p2p_order o
+        INNER JOIN p2p_quote q ON q.id = o.quote_id
+        WHERE o.status::text <> 'EXPIRED'
+          AND (o.created_at AT TIME ZONE 'Asia/Kolkata')::date >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - 6
+        GROUP BY 1
+      ),
+      revenue_daily AS (
+        SELECT
+          (lt.created_at AT TIME ZONE 'Asia/Kolkata')::date AS d,
+          COALESCE(SUM(CASE WHEN le.direction = 'CREDIT' THEN le.amount ELSE -le.amount END), 0)::numeric(38,18) AS revenue_usdt
+        FROM ledger_entry le
+        INNER JOIN ledger_transaction lt ON lt.id = le.transaction_id
+        WHERE le.account_type = 'REVENUE'
+          AND (lt.created_at AT TIME ZONE 'Asia/Kolkata')::date >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - 6
+        GROUP BY 1
+      )
+      SELECT
+        to_char(days.d, 'YYYY-MM-DD') AS date,
+        to_char(days.d, 'DD Mon') AS label,
+        COALESCE(orders_daily.volume_inr, 0)::numeric(20,2)::text AS volume_inr,
+        COALESCE(revenue_daily.revenue_usdt, 0)::numeric(38,18)::text AS revenue_usdt,
+        COALESCE(orders_daily.orders_count, 0)::int AS orders_count
+      FROM days
+      LEFT JOIN orders_daily ON orders_daily.d = days.d
+      LEFT JOIN revenue_daily ON revenue_daily.d = days.d
+      ORDER BY days.d ASC
+    `);
 
     return {
       ordersByStatus: Object.fromEntries(
@@ -151,6 +197,13 @@ export class AdminReadService {
       bondedUsdt: bonded.rows[0].total,
       revenueUsdt: revenue.rows[0].total,
       openDisputes: Number(disputes.rows[0]?.n ?? 0),
+      dailyTrend: dailyTrend.rows.map((r) => ({
+        date: r.date,
+        label: r.label,
+        volumeInr: r.volume_inr,
+        revenueUsdt: r.revenue_usdt,
+        ordersCount: Number(r.orders_count ?? 0),
+      })),
     };
   }
 }

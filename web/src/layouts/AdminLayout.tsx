@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { Component, useState, type ReactNode } from 'react'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
   LayoutDashboard,
@@ -39,9 +39,36 @@ type NavItem = {
   adminOnly?: boolean
 }
 
+class AdminRouteErrorBoundary extends Component<
+  { children: ReactNode },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null }
+
+  static getDerivedStateFromError(error: Error) {
+    return { error }
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="p-8 rounded-3xl bg-nx-card border border-rose-500/30 text-center space-y-3">
+          <AlertTriangle className="w-8 h-8 text-rose-500 mx-auto" />
+          <h2 className="text-sm font-black text-nx-text">This admin view hit a rendering error</h2>
+          <p className="text-xs text-nx-muted font-mono break-all max-w-lg mx-auto">
+            {this.state.error.message}
+          </p>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
+
 export function AdminLayout() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const { theme, toggle } = useTheme()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
@@ -467,8 +494,10 @@ export function AdminLayout() {
           </header>
 
           {/* Page Body */}
-          <main className="flex-1 p-3.5 sm:p-5 lg:p-7 max-w-[1360px] w-full mx-auto space-y-5">
-            <Outlet />
+          <main className="flex-1 min-w-0 p-3.5 sm:p-5 lg:p-7 max-w-[1360px] w-full mx-auto space-y-5">
+            <AdminRouteErrorBoundary key={pathname}>
+              <Outlet />
+            </AdminRouteErrorBoundary>
           </main>
         </div>
       </div>

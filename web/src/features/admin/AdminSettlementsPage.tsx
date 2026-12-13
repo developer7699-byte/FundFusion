@@ -117,7 +117,14 @@ export function AdminSettlements() {
               </tr>
             </thead>
             <tbody className="divide-y divide-nx-border font-medium">
-              {filteredSettlements.map((s) => (
+              {filteredSettlements.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="p-10 text-center text-nx-muted">
+                    No bank settlement requests match this filter.
+                  </td>
+                </tr>
+              ) : (
+                filteredSettlements.map((s) => (
                 <tr key={s.id} className="hover:bg-nx-surface/40 transition-colors">
                   <td className="py-3.5 pl-4 font-mono font-bold text-nx-text">
                     {s.id}
@@ -186,7 +193,8 @@ export function AdminSettlements() {
                     )}
                   </td>
                 </tr>
-              ))}
+              ))
+              )}
             </tbody>
           </table>
         </div>

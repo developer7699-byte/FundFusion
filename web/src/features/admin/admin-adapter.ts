@@ -4,12 +4,21 @@ import type { GiftCardOrder } from '../store/store-adapter'
 
 /** Money metrics PRD §13.3 asks for. Mirrors `AdminReadService.overview()`.
  *  Money fields are strings; render via dp2/grp2. */
+export type AdminDailyTrendPoint = {
+  date: string
+  label: string
+  volumeInr: string
+  revenueUsdt: string
+  ordersCount: number
+}
+
 export type AdminOverview = {
   ordersByStatus: Record<string, number>
   escrowLockedUsdt: string
   bondedUsdt: string
   revenueUsdt: string
   openDisputes: number
+  dailyTrend?: AdminDailyTrendPoint[]
 }
 
 /** Mirrors `AdminReadService.users()`. Dates arrive as ISO strings. */

@@ -12,6 +12,7 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import { useAdminStore } from '@/lib/admin-store'
 import { DemoBadge } from '@/components/ui/DemoBadge'
+import { Skeleton } from '@/components/ui/skeleton'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 import { cn } from '@/lib/utils'
 import { dp2 } from '../customer/wallet-adapter'
@@ -23,6 +24,7 @@ export function AdminWallets() {
   const isFinancialsView = pathname.includes('/financials')
 
   const { settings, addAuditLog } = useAdminStore()
+  const baseUsdtRate = Number.isFinite(settings?.baseUsdtRate) ? settings.baseUsdtRate : 90
   const overview = useQuery({ queryKey: ['admin', 'overview'], queryFn: fetchOverview })
   const live = overview.data
 
@@ -151,8 +153,8 @@ export function AdminWallets() {
                 </span>
               </div>
               <p className="text-xs text-nx-muted mt-0.5 font-mono">
-                Live Escrow Locked: {live ? `${dp2(live.escrowLockedUsdt)} USDT` : '—'} · Live Bond Pool:{' '}
-                {live ? `${dp2(live.bondedUsdt)} USDT` : '—'} · Status: {lastAuditTimestamp}
+                Live Escrow Locked: {live ? `${dp2(live.escrowLockedUsdt ?? '0')} USDT` : '—'} · Live Bond Pool:{' '}
+                {live ? `${dp2(live.bondedUsdt ?? '0')} USDT` : '—'} · Status: {lastAuditTimestamp}
               </p>
             </div>
           </div>
@@ -162,37 +164,49 @@ export function AdminWallets() {
         </div>
       </div>
 
-      {/* 4 KPI Cards (2 Live Ledger + 2 Demo Custody) */}
+      {/* 4 KPI Cards (3 Live Ledger + 1 Demo Custody) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-nx-border bg-nx-card p-5">
+        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 min-w-0">
           <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">Live Escrow Locked</p>
-          <p className="mt-2 text-2xl font-black font-mono text-amber-500">
-            {live ? `${dp2(live.escrowLockedUsdt)} USDT` : '—'}
-          </p>
+          {overview.isPending ? (
+            <Skeleton className="mt-2 h-8 w-32" />
+          ) : (
+            <p className="mt-2 text-xl sm:text-2xl font-black font-mono tabular-nums text-amber-500 break-words">
+              {live ? `${dp2(live.escrowLockedUsdt ?? '0')} USDT` : '—'}
+            </p>
+          )}
           <p className="mt-1 text-xs text-nx-muted">Authoritative `LOCKED` ledger</p>
         </div>
 
-        <div className="rounded-2xl border border-nx-border bg-nx-card p-5">
+        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 min-w-0">
           <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">Live Merchant Bond Pool</p>
-          <p className="mt-2 text-2xl font-black font-mono text-sky-500">
-            {live ? `${dp2(live.bondedUsdt)} USDT` : '—'}
-          </p>
+          {overview.isPending ? (
+            <Skeleton className="mt-2 h-8 w-32" />
+          ) : (
+            <p className="mt-2 text-xl sm:text-2xl font-black font-mono tabular-nums text-sky-500 break-words">
+              {live ? `${dp2(live.bondedUsdt ?? '0')} USDT` : '—'}
+            </p>
+          )}
           <p className="mt-1 text-xs text-nx-muted">Authoritative `BONDED` ledger</p>
         </div>
 
-        <div className="rounded-2xl border border-nx-border bg-nx-card p-5">
+        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 min-w-0">
           <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">Live Platform Revenue</p>
-          <p className="mt-2 text-2xl font-black font-mono text-nx-mint">
-            {live ? `${dp2(live.revenueUsdt)} USDT` : '—'}
-          </p>
+          {overview.isPending ? (
+            <Skeleton className="mt-2 h-8 w-32" />
+          ) : (
+            <p className="mt-2 text-xl sm:text-2xl font-black font-mono tabular-nums text-nx-mint break-words">
+              {live ? `${dp2(live.revenueUsdt ?? '0')} USDT` : '—'}
+            </p>
+          )}
           <p className="mt-1 text-xs text-nx-muted">Authoritative `REVENUE` ledger</p>
         </div>
 
-        <div className="rounded-2xl border border-nx-border bg-nx-card p-5">
+        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 min-w-0">
           <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted inline-flex items-center gap-1.5">
             Sample Vault Backing <DemoBadge />
           </p>
-          <p className="mt-2 text-2xl font-black font-mono text-nx-text">
+          <p className="mt-2 text-xl sm:text-2xl font-black font-mono tabular-nums text-nx-text break-words">
             ${totalVaultsUsdt.toLocaleString('en-US', { minimumFractionDigits: 2 })}
           </p>
           <p className="mt-1 text-xs text-nx-muted">Static preview values</p>
@@ -268,7 +282,7 @@ export function AdminWallets() {
                       {vault.balanceUsdt.toLocaleString('en-US', { minimumFractionDigits: 2 })} USDT
                     </p>
                     <p className="text-xs font-mono text-nx-muted">
-                      ≈ ₹{(vault.balanceUsdt * settings.baseUsdtRate).toLocaleString('en-IN')}
+                      ≈ ₹{(vault.balanceUsdt * baseUsdtRate).toLocaleString('en-IN')}
                     </p>
                   </div>
                   <button

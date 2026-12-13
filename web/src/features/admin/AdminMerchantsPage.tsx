@@ -98,38 +98,40 @@ export function AdminMerchants() {
       </div>
 
       {/* 4 Summary Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-        <div className="p-4 rounded-2xl bg-nx-card border border-nx-border space-y-1">
+      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div className="p-4 rounded-2xl bg-nx-card border border-nx-border space-y-1 min-w-0">
           <span className="text-sky-500 font-bold uppercase text-[10px] block">Live Total Bond Pool</span>
-          <p className="text-xl font-black text-sky-500 font-mono">
+          <p className="text-lg sm:text-xl font-black text-sky-500 font-mono tabular-nums break-words">
             {liveBonded ? `${dp2(liveBonded)} USDT` : '—'}
           </p>
           <span className="text-[10px] text-nx-muted font-mono">authoritative engine ledger</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-nx-card border border-nx-border space-y-1">
+        <div className="p-4 rounded-2xl bg-nx-card border border-nx-border space-y-1 min-w-0">
           <span className="text-nx-muted font-bold uppercase text-[10px] inline-flex items-center gap-1.5">
             Demo Desk Liquidity <DemoBadge />
           </span>
-          <p className="text-xl font-black text-nx-text font-mono">{totalVault.toFixed(2)} USDT</p>
+          <p className="text-lg sm:text-xl font-black text-nx-text font-mono tabular-nums break-words">
+            {totalVault.toFixed(2)} USDT
+          </p>
           <span className="text-[10px] text-nx-muted font-mono">sample store data</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-nx-card border border-nx-border space-y-1">
+        <div className="p-4 rounded-2xl bg-nx-card border border-nx-border space-y-1 min-w-0">
           <span className="text-emerald-500 font-bold uppercase text-[10px] inline-flex items-center gap-1.5">
             Demo Volume <DemoBadge />
           </span>
-          <p className="text-xl font-black text-emerald-500 font-mono">
+          <p className="text-lg sm:text-xl font-black text-emerald-500 font-mono tabular-nums break-words">
             ₹{totalVolume.toLocaleString('en-IN')}
           </p>
           <span className="text-[10px] text-nx-muted">simulated OTC flow</span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-nx-card border border-nx-border space-y-1">
+        <div className="p-4 rounded-2xl bg-nx-card border border-nx-border space-y-1 min-w-0">
           <span className="text-amber-500 font-bold uppercase text-[10px] inline-flex items-center gap-1.5">
             Pending Applications <DemoBadge />
           </span>
-          <p className="text-xl font-black text-amber-500 font-mono">
+          <p className="text-lg sm:text-xl font-black text-amber-500 font-mono tabular-nums">
             {merchants.filter((m) => m.status === 'PENDING').length} Desks
           </p>
           <span className="text-[10px] text-nx-muted">sample directory queue</span>
@@ -153,7 +155,14 @@ export function AdminMerchants() {
               </tr>
             </thead>
             <tbody className="divide-y divide-nx-border font-medium">
-              {merchants.map((m) => (
+              {merchants.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="p-10 text-center text-nx-muted">
+                    No merchant desks in local preview store.
+                  </td>
+                </tr>
+              ) : (
+                merchants.map((m) => (
                 <tr key={m.id} className="hover:bg-nx-surface/40 transition-colors">
                   <td className="py-3.5 pl-4">
                     <div className="flex items-center gap-2.5">
@@ -237,7 +246,8 @@ export function AdminMerchants() {
                     )}
                   </td>
                 </tr>
-              ))}
+              ))
+              )}
             </tbody>
           </table>
         </div>

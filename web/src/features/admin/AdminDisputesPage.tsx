@@ -349,7 +349,7 @@ export function AdminDisputes() {
 
               {/* Ruling Actions */}
               {isActiveDispute(disp.status) && canResolve && (
-                <div className="flex flex-col sm:flex-row flex-wrap items-center justify-end gap-2 pt-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:flex xl:flex-wrap xl:items-center xl:justify-end gap-2 pt-1">
                   <button
                     type="button"
                     onClick={() => openRuling(disp, 'SPLIT')}

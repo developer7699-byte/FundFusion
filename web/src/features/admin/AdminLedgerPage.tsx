@@ -13,7 +13,7 @@ type AccountTypeFilter = 'ALL' | 'AVAILABLE' | 'LOCKED' | 'BONDED' | 'REVENUE' |
 export function AdminLedgerPage() {
   const { transactionId } = useParams()
   const q = useQuery({ queryKey: ['admin', 'ledger'], queryFn: fetchAdminLedger })
-  const entries = q.data ?? []
+  const entries = Array.isArray(q.data) ? q.data : []
 
   const [accountFilter, setAccountFilter] = useState<AccountTypeFilter>('ALL')
   const [directionFilter, setDirectionFilter] = useState<'ALL' | 'CREDIT' | 'DEBIT'>('ALL')
@@ -25,11 +25,11 @@ export function AdminLedgerPage() {
     if (searchQuery.trim()) {
       const term = searchQuery.toLowerCase().trim()
       return (
-        e.id.toLowerCase().includes(term) ||
-        e.transactionId.toLowerCase().includes(term) ||
-        e.accountId.toLowerCase().includes(term) ||
-        e.memo.toLowerCase().includes(term) ||
-        e.idempotency.toLowerCase().includes(term)
+        (e.id ?? '').toLowerCase().includes(term) ||
+        (e.transactionId ?? '').toLowerCase().includes(term) ||
+        (e.accountId ?? 'platform').toLowerCase().includes(term) ||
+        (e.memo ?? '').toLowerCase().includes(term) ||
+        (e.idempotency ?? '').toLowerCase().includes(term)
       )
     }
     return true
@@ -173,9 +173,11 @@ export function AdminLedgerPage() {
                   return (
                     <tr key={entry.id} className="hover:bg-nx-surface/40 transition-colors">
                       <td className="py-3.5 pl-4 font-mono">
-                        <span className="font-bold text-nx-text block">{entry.transactionId.slice(0, 12)}…</span>
+                        <span className="font-bold text-nx-text block">
+                          {entry.transactionId ? `${entry.transactionId.slice(0, 12)}…` : '—'}
+                        </span>
                         <span className="text-[10px] text-nx-muted">
-                          {new Date(entry.at).toLocaleString('en-IN')}
+                          {entry.at ? new Date(entry.at).toLocaleString('en-IN') : '—'}
                         </span>
                       </td>
                       <td className="py-3.5">
@@ -202,16 +204,16 @@ export function AdminLedgerPage() {
                       </td>
                       <td className="py-3.5 font-mono font-bold text-nx-text">
                         {isCredit ? '+' : '−'}
-                        {dp2(entry.amount)} {entry.assetSymbol}
+                        {dp2(entry.amount ?? '0')} {entry.assetSymbol}
                       </td>
                       <td className="py-3.5 font-mono text-[11px] text-nx-muted">
-                        {entry.accountId.slice(0, 12)}…
+                        {entry.accountId ? `${entry.accountId.slice(0, 12)}…` : 'PLATFORM'}
                       </td>
-                      <td className="py-3.5 text-nx-text max-w-[240px] truncate" title={entry.memo}>
+                      <td className="py-3.5 text-nx-text max-w-[240px] truncate" title={entry.memo ?? ''}>
                         {entry.memo || '—'}
                       </td>
                       <td className="py-3.5 pr-4 font-mono text-[10px] text-nx-muted">
-                        {entry.idempotency}
+                        {entry.idempotency || '—'}
                       </td>
                     </tr>
                   )
