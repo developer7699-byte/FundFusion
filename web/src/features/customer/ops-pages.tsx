@@ -1387,21 +1387,51 @@ export function NoticeCenter() {
 
   const filtered = notifications.filter((n) => filter === 'ALL' || n.type === filter)
 
+  const iconFor = (rawType: string) => {
+    switch (rawType) {
+      case 'GIFT_CARD':
+        return {
+          icon: Gift,
+          cls: 'bg-[#f7a83b]/15 text-[#b45309] dark:text-[#ffd166] border border-[#f7a83b]/30',
+        }
+      case 'DEPOSIT':
+        return {
+          icon: ArrowDownLeft,
+          cls: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20',
+        }
+      case 'DISPUTE':
+        return {
+          icon: AlertCircle,
+          cls: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20',
+        }
+      case 'SETTLEMENT':
+        return {
+          icon: ArrowLeftRight,
+          cls: 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20',
+        }
+      default:
+        return {
+          icon: ShieldCheck,
+          cls: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700',
+        }
+    }
+  }
+
   return (
-    <div className="space-y-4 max-w-lg mx-auto w-full pb-6">
+    <div className="space-y-4 max-w-lg mx-auto w-full pb-24">
       {/* Top Header */}
-      <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-        <div className="flex items-center gap-2.5">
+      <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
+        <div className="flex items-center gap-2.5 min-w-0">
           <BackButton fallback="/customer/dashboard" />
-          <div>
-            <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white truncate">
               Notifications
             </h1>
             <p className="text-[11px] text-slate-500 flex items-center gap-1.5">
-              <span>Live alerts & trade updates</span>
+              <span>Live alerts &amp; order updates</span>
               {unreadCount > 0 && (
-                <span className="inline-flex items-center px-1.5 py-0.2 rounded-full text-[9px] font-extrabold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
-                  {unreadCount} unread
+                <span className="inline-flex items-center px-1.5 py-0.2 rounded-full text-[9px] font-black bg-[#f7a83b]/20 text-[#b45309] dark:text-[#ffd166] border border-[#f7a83b]/35">
+                  {unreadCount} new
                 </span>
               )}
             </p>
@@ -1413,10 +1443,10 @@ export function NoticeCenter() {
           onClick={markAllAsRead}
           disabled={unreadCount === 0}
           className={cn(
-            'text-xs font-bold transition-all cursor-pointer',
+            'text-xs font-extrabold transition-all shrink-0',
             unreadCount > 0
-              ? 'text-emerald-600 dark:text-emerald-400 hover:underline active:scale-95'
-              : 'text-slate-400 dark:text-slate-500 cursor-default'
+              ? 'text-[#b45309] dark:text-[#f7a83b] hover:underline active:scale-95 cursor-pointer'
+              : 'text-slate-400 dark:text-slate-500 cursor-default opacity-75',
           )}
         >
           {unreadCount > 0 ? 'Mark all read' : 'All read ✓'}
@@ -1424,21 +1454,21 @@ export function NoticeCenter() {
       </div>
 
       {/* Filter Chips */}
-      <div className="flex gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-900/60">
+      <div className="flex gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-900/70 border border-slate-200/60 dark:border-slate-800">
         {[
-          { id: 'ALL', label: `All Alerts (${notifications.length})` },
-          { id: 'ORDERS', label: 'Orders & P2P' },
+          { id: 'ALL', label: `All (${notifications.length})` },
+          { id: 'ORDERS', label: 'Orders & Vouchers' },
           { id: 'SYSTEM', label: 'System & Security' },
         ].map((t) => (
           <button
             key={t.id}
             type="button"
-            onClick={() => setFilter(t.id as any)}
+            onClick={() => setFilter(t.id as 'ALL' | 'ORDERS' | 'SYSTEM')}
             className={cn(
-              'flex-1 py-1 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer truncate',
+              'flex-1 py-1.5 px-2.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer truncate',
               filter === t.id
-                ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs'
-                : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                ? 'bg-gradient-to-r from-slate-900 to-slate-800 dark:from-[#ffd166] dark:to-[#f7a83b] text-white dark:text-slate-950 shadow-xs'
+                : 'text-slate-500 hover:text-slate-900 dark:hover:text-white',
             )}
           >
             {t.label}
@@ -1447,41 +1477,86 @@ export function NoticeCenter() {
       </div>
 
       {/* Notices List */}
-      <div className="space-y-2">
-        {filtered.map((n) => (
-          <div
-            key={n.id}
-            onClick={() => {
-              if (n.unread) markAsRead(n.id)
-            }}
-            className={cn(
-              'p-3.5 rounded-2xl border transition-all shadow-2xs space-y-1.5 relative cursor-pointer active:scale-[0.99]',
-              n.unread
-                ? 'bg-emerald-50/50 dark:bg-emerald-950/25 border-emerald-500/30 hover:border-emerald-500/50'
-                : 'bg-white dark:bg-[#111827] border-slate-100 dark:border-slate-800 hover:border-slate-200 dark:hover:border-slate-700'
-            )}
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                {n.unread && <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />}
-                {n.title}
-              </span>
-              <div className="flex items-center gap-1.5">
-                {n.unread && (
-                  <span className="text-[9px] font-black text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.2 rounded-full">
-                    NEW
-                  </span>
-                )}
-                <span className="text-[10px] text-slate-400 font-mono">{n.time}</span>
+      <div className="space-y-2.5">
+        {filtered.map((n) => {
+          const meta = iconFor(n.rawType)
+          const Icon = meta.icon
+          return (
+            <div
+              key={n.id}
+              onClick={() => {
+                if (n.unread) markAsRead(n.id)
+              }}
+              className={cn(
+                'p-3.5 sm:p-4 rounded-3xl border transition-all space-y-2.5 relative',
+                n.unread
+                  ? 'bg-gradient-to-br from-[#fffaf0] via-white to-white dark:from-[#1f1a12] dark:via-[#111827] dark:to-[#111827] border-[#f7a83b]/50 shadow-xs cursor-pointer hover:border-[#f7a83b]'
+                  : 'bg-white dark:bg-[#111827] border-slate-100 dark:border-slate-800/80 opacity-85 hover:opacity-100',
+              )}
+            >
+              <div className="flex items-start gap-3">
+                <div className={cn('w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 mt-0.5', meta.cls)}>
+                  <Icon className="w-4 h-4" />
+                </div>
+
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      {n.unread && <span className="w-2 h-2 rounded-full bg-[#f7a83b] animate-pulse shrink-0" />}
+                      <h3
+                        className={cn(
+                          'text-xs sm:text-[13px] font-black leading-snug truncate',
+                          n.unread ? 'text-slate-900 dark:text-white' : 'text-slate-700 dark:text-slate-300',
+                        )}
+                      >
+                        {n.title}
+                      </h3>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {n.unread && (
+                        <span className="text-[9px] font-black text-slate-950 bg-[#f7a83b] px-1.5 py-0.5 rounded-full">
+                          NEW
+                        </span>
+                      )}
+                      <span className="text-[10px] text-slate-400 font-mono whitespace-nowrap">{n.time}</span>
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{n.body}</p>
+
+                  {n.actionTo && n.actionLabel && (
+                    <div className="pt-1">
+                      <Link
+                        to={n.actionTo}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          if (n.unread) markAsRead(n.id)
+                        }}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#ffd166] to-[#f7a83b] hover:brightness-105 text-slate-950 text-[11px] font-black shadow-2xs transition-all active:scale-95"
+                      >
+                        <span>{n.actionLabel}</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </Link>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
-            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{n.body}</p>
-          </div>
-        ))}
+          )
+        })}
 
         {filtered.length === 0 && (
-          <div className="p-8 text-center rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 text-slate-400 text-xs">
-            No notifications in this category
+          <div className="p-10 text-center rounded-3xl bg-white dark:bg-[#111827] border border-dashed border-slate-200 dark:border-slate-800 text-slate-400 space-y-2 shadow-xs">
+            <div className="w-11 h-11 rounded-2xl bg-[#f7a83b]/15 text-[#b45309] dark:text-[#ffd166] flex items-center justify-center mx-auto">
+              <CheckCircle2 className="w-5 h-5" />
+            </div>
+            <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+              All caught up!
+            </p>
+            <p className="text-[11px] text-slate-400">
+              No notifications in this category right now.
+            </p>
           </div>
         )}
       </div>

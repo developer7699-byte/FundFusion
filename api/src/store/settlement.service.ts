@@ -409,7 +409,7 @@ export class StoreSettlementService {
         userId: row.userId,
         type: 'GIFT_CARD',
         title: 'Your gift card is ready',
-        body: `Your ${row.productName} ${row.packLabel} gift card is ready. View it at /v1/store/orders/${row.id}/code.`,
+        body: `Your ${row.productName} ${row.packLabel} voucher is ready to reveal and redeem in My Vouchers.`,
         email: true,
       },
       tx,
