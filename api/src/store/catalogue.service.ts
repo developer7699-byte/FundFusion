@@ -101,6 +101,16 @@ export class CatalogueService {
 
     const reachability = this.reachability(now);
     const markupBps = await this.settings.integer('giftcard.markupBps');
+    /**
+     * Game top-ups are sold only while this is on, and while it is off they
+     * are not merely unbuyable but invisible — one switch for both, so a
+     * customer can never meet a tile the screen cannot complete (round
+     * `store-slice2-topups-r3` Q2). The purchase path refuses a `requiresUid`
+     * pack on the same setting, because pack ids are small sequential
+     * integers and a capability holder can post one this filter never served.
+     */
+    const topupsEnabled =
+      (await this.settings.integer('giftcard.topupsEnabled')) > 0;
     // One rate for the whole response: every pack in this render either
     // gets an indicative USDT figure or none of them do, which is what lets
     // the browser disable buying for the render as a whole rather than
@@ -110,7 +120,7 @@ export class CatalogueService {
       reachability === 'UNREACHABLE'
         ? []
         : (this.cached?.products ?? [])
-            .filter((p) => !p.requiresUid)
+            .filter((p) => topupsEnabled || !p.requiresUid)
             .map((p) => this.priced(p, markupBps, rate));
 
     // Two different facts, both folded into one flag the browser can act on:

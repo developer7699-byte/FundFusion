@@ -224,6 +224,14 @@ export const PLATFORM_SETTINGS = {
     description:
       "An override of last resort, and zero by default. THE FULFILMENT ENGINE OWNS THE GIFT CARD MARGIN: it computes each customer price from cost plus its own margin, global or per product, edited from the admin panel's engine controls. A non-zero figure here applies a second margin on top of that one and the two compound, which is why it is not where a price is normally set. Separate from rate.markupBps for the same reason — a gift card price already carries its margin, so P2P's rate markup on top would charge twice.",
   },
+  'giftcard.topupsEnabled': {
+    kind: 'INTEGER',
+    default: 0,
+    min: 0,
+    max: 1,
+    description:
+      "Whether game top-ups — the catalogue's `requires_uid` products, Free Fire diamonds and BGMI UC — are sold at all. Zero hides them from the catalogue entirely and refuses a purchase of one even by pack id, so it is impossible for a customer to meet a tile no screen can complete. Off by default because no real player ID has yet verified a top-up reaching COMPLETED (DEPENDENCIES.md §5.4.2), and the only proof is a real order: the provider has no endpoint that validates an ID, and a top-up sent to the wrong account cannot be refunded. One switch for visibility and buying together, by decision (round store-slice2-topups-r3 Q2).",
+  },
   'giftcard.priceToleranceBps': {
     kind: 'INTEGER',
     default: 50,
