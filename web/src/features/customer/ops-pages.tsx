@@ -9,6 +9,7 @@ import {
   Copy,
   Check,
   Eye,
+  EyeOff,
   Loader2,
   Receipt,
   ExternalLink,
@@ -861,10 +862,18 @@ function orderStatusBadge(status: GiftCardOrder['status']) {
 }
 
 function GiftHistoryCode({ order }: { order: GiftCardOrder }) {
-  const [copied, setCopied] = useState(false)
+  const [copiedField, setCopiedField] = useState<'all' | 'code' | 'pin' | null>(null)
+  const [isVisible, setIsVisible] = useState(true)
   const revealMut = useMutation({
     mutationFn: () => revealVoucher(order.id),
+    onSuccess: () => setIsVisible(true),
   })
+
+  function copyValue(text: string, field: 'all' | 'code' | 'pin') {
+    navigator.clipboard?.writeText(text)
+    setCopiedField(field)
+    setTimeout(() => setCopiedField(null), 2000)
+  }
 
   if (order.status === 'MANUAL_REVIEW') {
     return (
@@ -904,34 +913,93 @@ function GiftHistoryCode({ order }: { order: GiftCardOrder }) {
   }
 
   // COMPLETED
-  if (revealMut.data) {
+  if (revealMut.data && isVisible) {
     const code = revealMut.data
     return (
-      <div className="p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-500/25 flex items-center justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          {/* A provider may issue a code with no PIN at all, so neither the
-              separator nor the clipboard text may assume one — otherwise a
-              shopper copies the literal string "AMZN-1234 null". */}
-          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 block">
-            {code.pin ? 'Code / PIN:' : 'Code:'}
+      <div className="p-3.5 rounded-2xl bg-gradient-to-br from-emerald-50/90 via-white to-emerald-50/40 dark:from-emerald-950/30 dark:via-[#0f172a] dark:to-emerald-950/20 border border-emerald-500/30 space-y-2.5 shadow-2xs">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            Voucher Unlocked
           </span>
-          <span className="text-xs sm:text-sm font-mono font-black text-slate-900 dark:text-white break-all">
-            <span>{code.code}</span>
-            {code.pin ? <span> · {code.pin}</span> : null}
-          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setIsVisible(false)}
+              className="px-2.5 py-1 rounded-lg bg-white/90 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center gap-1 cursor-pointer transition-colors"
+            >
+              <EyeOff className="w-3 h-3" />
+              <span>Hide</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                copyValue(
+                  code.pin ? `Code: ${code.code}\nPIN: ${code.pin}` : code.code,
+                  'all',
+                )
+              }
+              className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold flex items-center gap-1 cursor-pointer shadow-2xs transition-colors"
+            >
+              {copiedField === 'all' ? (
+                <Check className="w-3 h-3" />
+              ) : (
+                <Copy className="w-3 h-3" />
+              )}
+              <span>{copiedField === 'all' ? 'Copied' : 'Copy'}</span>
+            </button>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            navigator.clipboard?.writeText(code.pin ? `${code.code} ${code.pin}` : code.code)
-            setCopied(true)
-            setTimeout(() => setCopied(false), 2000)
-          }}
-          className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-emerald-500/30 text-xs font-extrabold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 flex items-center gap-1.5 shrink-0 cursor-pointer shadow-2xs transition-colors"
-        >
-          {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-          <span>{copied ? 'Copied' : 'Copy'}</span>
-        </button>
+
+        {/* Separate Voucher Code card */}
+        <div className="p-2.5 sm:p-3 rounded-xl bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <span className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 block">
+              Voucher Code
+            </span>
+            <span className="text-xs sm:text-sm font-mono font-black text-slate-900 dark:text-white tracking-wider break-all block">
+              {code.code}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => copyValue(code.code, 'code')}
+            aria-label="Copy code"
+            className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-600 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-400 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+          >
+            {copiedField === 'code' ? (
+              <Check className="w-3.5 h-3.5 text-emerald-600" />
+            ) : (
+              <Copy className="w-3.5 h-3.5" />
+            )}
+          </button>
+        </div>
+
+        {/* Separate PIN card when issued */}
+        {code.pin ? (
+          <div className="p-2.5 sm:p-3 rounded-xl bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <span className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 block">
+                PIN
+              </span>
+              <span className="text-xs sm:text-sm font-mono font-black text-slate-900 dark:text-white tracking-[0.2em] break-all block">
+                {code.pin}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => copyValue(code.pin!, 'pin')}
+              aria-label="Copy PIN"
+              className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-slate-600 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-400 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+            >
+              {copiedField === 'pin' ? (
+                <Check className="w-3.5 h-3.5 text-emerald-600" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
+            </button>
+          </div>
+        ) : null}
       </div>
     )
   }
@@ -939,17 +1007,30 @@ function GiftHistoryCode({ order }: { order: GiftCardOrder }) {
   return (
     <div className="space-y-1.5">
       <div className="p-3 rounded-2xl bg-slate-50/90 dark:bg-slate-900/70 border border-dashed border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2 min-w-0">
-          <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-            Code hidden
-          </span>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-[#f7a83b]/15 text-[#b45309] dark:text-[#ffd166] flex items-center justify-center shrink-0">
+            <Lock className="w-3.5 h-3.5" />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 block">
+              Code hidden
+            </span>
+            <span className="text-[10px] font-mono tracking-widest text-slate-400 block">
+              •••• •••• ••••
+            </span>
+          </div>
         </div>
         <button
           type="button"
-          onClick={() => revealMut.mutate()}
+          onClick={() => {
+            if (revealMut.data) {
+              setIsVisible(true)
+            } else {
+              revealMut.mutate()
+            }
+          }}
           disabled={revealMut.isPending}
-          className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#ffd166] to-[#f7a83b] hover:brightness-105 text-slate-950 text-xs font-black flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50 shadow-xs transition-all active:scale-95"
+          className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#ffd166] to-[#f7a83b] hover:brightness-105 text-slate-950 text-xs font-black flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50 shadow-xs transition-all active:scale-95"
         >
           {revealMut.isPending ? (
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
