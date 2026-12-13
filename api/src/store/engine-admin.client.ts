@@ -31,6 +31,22 @@ export const ENGINE_ADMIN = Symbol('ENGINE_ADMIN');
  */
 const SYNC_TIMEOUT_MS = 300_000;
 
+/**
+ * The bound for a cookie import, which drives a browser for the same reason a
+ * sync does: `import_cookie_detailed` writes the storage_state and then opens
+ * Chromium against Rooter to confirm the session is really signed in
+ * (`check_account_session`, `rooter_client.py:674`). Measured at eleven
+ * seconds and over on this machine, so the ordinary ten-second bound aborted
+ * every time.
+ *
+ * Aborting here is worse than a slow request. The engine does not stop when we
+ * give up: it finishes the import and marks the account healthy, so the admin
+ * reads "the engine could not be reached", presses the button again, and is
+ * signing in an account that is already signed in. Shorter than the sync
+ * bound because this is one page load, not the whole catalogue.
+ */
+const IMPORT_TIMEOUT_MS = 120_000;
+
 export interface EngineAdminClientOptions {
   baseUrl: string;
   adminSecret: string;
@@ -196,6 +212,48 @@ export class EngineAdminClient {
 
   margin(): Promise<unknown> {
     return this.call('GET', '/api/v1/admin/margin');
+  }
+
+  /**
+   * Every Rooter account the engine holds, with its health, its notional
+   * budget and whether a session file is on disk
+   * (`admin_list_accounts`, `api_server.py:208`). Carries no credential: the
+   * engine's summary reports *whether* a session exists, never its contents.
+   */
+  accounts(): Promise<unknown> {
+    return this.call('GET', '/api/v1/admin/accounts');
+  }
+
+  /**
+   * Hands one Rooter account a fresh `user_auth` token or cookie JSON.
+   *
+   * The engine does more here than store the string: `import_cookie_detailed`
+   * builds a fresh storage_state, drives a live verification against Rooter,
+   * and only then flips the account healthy and clears its failure counter
+   * and cooldown (`account_manager.py:118`). That is why re-importing an
+   * unchanged token still revives an account the circuit breaker shut off —
+   * nothing else ever re-checks a session marked unhealthy.
+   *
+   * `cookieOrToken` is a live credential. It goes engine-ward and nowhere
+   * else: never logged, never echoed to a response, never written to the
+   * audit row.
+   *
+   * A success here is weaker than it reads. The engine's verification answered
+   * `logged_in: true, "Session Active!"` for the literal string
+   * `not-a-real-token-probe` (measured 2026-12-13), so it confirms the paste
+   * was accepted, not that Rooter honoured it. Callers must not present this
+   * as proof the account can buy — only a purchase proves that.
+   */
+  importAccountCookie(
+    accountId: number,
+    cookieOrToken: string,
+  ): Promise<unknown> {
+    return this.call(
+      'POST',
+      `/api/v1/admin/accounts/${encodeURIComponent(String(accountId))}/cookie`,
+      { cookie_or_token: cookieOrToken },
+      { timeoutMs: IMPORT_TIMEOUT_MS },
+    );
   }
 
   setMargin(body: SetMarginBody): Promise<unknown> {

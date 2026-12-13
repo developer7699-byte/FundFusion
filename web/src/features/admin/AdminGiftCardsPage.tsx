@@ -41,11 +41,13 @@ import { AdminModal } from './AdminModal'
 import {
   ackEngineAlert,
   engineErrorText,
+  fetchEngineAccounts,
   fetchEngineAlerts,
   fetchEngineHealth,
   fetchEngineStock,
   fetchHeldStoreOrders,
   fetchMargin,
+  importEngineAccountCookie,
   MARGIN_MAX,
   MARGIN_MIN,
   pauseEngine,
@@ -122,6 +124,71 @@ export function AdminGiftCards() {
     refetchInterval: 30_000,
   })
   const engine = engineQuery.data
+
+  const accountsQuery = useQuery({
+    queryKey: ['admin', 'store', 'engine', 'accounts'],
+    queryFn: fetchEngineAccounts,
+    // An account dies without anything on this page doing something: a Rooter
+    // session expires, or the circuit breaker trips mid-order. Same cadence as
+    // the health tile above, for the same reason.
+    refetchInterval: 30_000,
+  })
+  const engineAccounts = accountsQuery.data?.accounts ?? []
+
+  /**
+   * The pasted Rooter sign-in, per account.
+   *
+   * Held in component state and nowhere else — never localStorage, never a
+   * query cache — and cleared the moment the import succeeds. A live
+   * credential should outlive the keystroke that sent it by as little as
+   * possible.
+   */
+  const [accountTokens, setAccountTokens] = useState<Record<number, string>>({})
+  const [accountReason, setAccountReason] = useState('')
+  const [accountError, setAccountError] = useState<string | null>(null)
+  const [importingAccountId, setImportingAccountId] = useState<number | null>(null)
+
+  const cookieMutation = useMutation({
+    mutationFn: (vars: { accountId: number; cookieOrToken: string }) =>
+      importEngineAccountCookie({
+        accountId: vars.accountId,
+        cookieOrToken: vars.cookieOrToken,
+        reason: accountReason.trim(),
+      }),
+    onSuccess: async (_data, vars) => {
+      setAccountTokens((prev) => ({ ...prev, [vars.accountId]: '' }))
+      setAccountReason('')
+      setImportingAccountId(null)
+      showToast(
+        `Account #${vars.accountId} signed in. Its failure count and cooldown are cleared.`,
+      )
+      // Both the per-account rows and the "X of Y healthy" tile move on an
+      // import, and they come from two different queries.
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'store', 'engine'] })
+    },
+    onError: (err: unknown) => {
+      setImportingAccountId(null)
+      setAccountError(engineErrorText(err))
+    },
+  })
+
+  /** A reason first, same as every other engine mutation on this panel: our
+   *  API writes the audit row before it forwards anything. The token itself
+   *  never reaches that row — only that an import happened, and by whom. */
+  function importAccountCookie(accountId: number): void {
+    setAccountError(null)
+    const token = (accountTokens[accountId] ?? '').trim()
+    if (!accountReason.trim()) {
+      setAccountError('Signing an account in needs a reason — it goes on the audit trail.')
+      return
+    }
+    if (!token) {
+      setAccountError('Paste the user_auth token or the exported cookie JSON first.')
+      return
+    }
+    setImportingAccountId(accountId)
+    cookieMutation.mutate({ accountId, cookieOrToken: token })
+  }
 
   /** Typed before a pause, and carried into the audit row our API writes. */
   const [pauseReason, setPauseReason] = useState('')
@@ -932,6 +999,161 @@ export function AdminGiftCards() {
                       : `Engine v${engine.version}`}
                   </span>
                 </div>
+              </div>
+
+              {/* ---------------------------------------------------------
+                  Rooter accounts. Signing one in used to mean a terminal and
+                  the engine's admin secret in somebody's shell history; the
+                  secret now stays on our server and the panel does it.
+
+                  An import is also the only repair for an account the circuit
+                  breaker shut off: the engine re-verifies the session live and
+                  clears the failure count and cooldown. Nothing else ever
+                  re-checks a session marked unhealthy, which is why an
+                  unchanged token is still worth re-importing.
+                  --------------------------------------------------------- */}
+              <div className="rounded-2xl border border-nx-border bg-nx-surface p-6 space-y-4">
+                <div>
+                  <h2 className="text-base font-semibold text-nx-text">
+                    Rooter accounts
+                  </h2>
+                  <p className="text-xs text-nx-muted mt-0.5">
+                    Paste a <code className="text-nx-text">user_auth</code> token or
+                    an exported cookie JSON to sign an account back in. The engine
+                    opens a real browser against Rooter to check it, so this takes
+                    a few seconds to a minute.
+                  </p>
+                  {/* The engine's check reports "Session Active" for a string
+                      that is plainly not a token, so a green result here is not
+                      proof. Saying so is the honest thing: an admin who trusts
+                      it leaves a dead account marked healthy, and the orders
+                      allocated to it fail one by one. */}
+                  <p className="text-xs text-amber-400/90 mt-1.5">
+                    A success here means the engine accepted the paste, not that
+                    Rooter accepted it. Confirm with a small test purchase before
+                    relying on the account.
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="engine-account-reason"
+                    className="text-xs font-semibold text-nx-muted uppercase tracking-wider"
+                  >
+                    Reason
+                  </label>
+                  <input
+                    id="engine-account-reason"
+                    type="text"
+                    value={accountReason}
+                    onChange={(e) => {
+                      setAccountReason(e.target.value)
+                      setAccountError(null)
+                    }}
+                    placeholder="Why this account is being signed in"
+                    className="w-full rounded-xl border border-nx-border bg-nx-base px-3.5 py-2 text-sm text-nx-text focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+
+                {accountError && (
+                  <p className="text-xs font-semibold text-rose-400">{accountError}</p>
+                )}
+
+                {accountsQuery.isError ? (
+                  <p className="text-xs text-nx-muted">
+                    {engineErrorText(accountsQuery.error)}
+                  </p>
+                ) : engineAccounts.length === 0 ? (
+                  <p className="text-xs text-nx-muted">
+                    Reading the engine&rsquo;s accounts&hellip;
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {engineAccounts.map((acc) => {
+                      const busy =
+                        importingAccountId === acc.id && cookieMutation.isPending
+                      return (
+                        <div
+                          key={acc.id}
+                          className="rounded-xl border border-nx-border bg-nx-base p-4 space-y-3"
+                        >
+                          <div className="flex items-start justify-between gap-3 flex-wrap">
+                            <div className="flex items-center gap-2.5">
+                              <span
+                                className={cn(
+                                  'h-2 w-2 rounded-full shrink-0',
+                                  acc.is_healthy ? 'bg-emerald-400' : 'bg-rose-400',
+                                )}
+                              />
+                              <div>
+                                <p className="text-sm font-semibold text-nx-text">
+                                  Account #{acc.id}
+                                  {acc.is_busy && (
+                                    <span className="ml-2 text-[10px] font-bold uppercase tracking-wider text-amber-400">
+                                      on an order
+                                    </span>
+                                  )}
+                                  {acc.is_in_cooldown && (
+                                    <span className="ml-2 text-[10px] font-bold uppercase tracking-wider text-amber-400">
+                                      cooling down
+                                    </span>
+                                  )}
+                                  {!acc.is_active && (
+                                    <span className="ml-2 text-[10px] font-bold uppercase tracking-wider text-nx-muted">
+                                      disabled
+                                    </span>
+                                  )}
+                                </p>
+                                <p className="text-xs text-nx-muted">
+                                  {acc.health_note || 'No note recorded.'}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="text-right">
+                              <p className="text-xs text-nx-muted">
+                                {acc.has_session_file
+                                  ? 'Session on disk'
+                                  : 'No session — never signed in'}
+                              </p>
+                              {/* The engine cannot read the real Rooter wallet, so
+                                  this is a figure somebody typed. Saying so costs
+                                  one line and stops it being read as money. */}
+                              <p className="text-xs text-nx-muted">
+                                Notional budget &#8377;{grp2(dp2(String(acc.available_balance)))}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex gap-2 flex-wrap sm:flex-nowrap">
+                            <input
+                              type="password"
+                              autoComplete="off"
+                              value={accountTokens[acc.id] ?? ''}
+                              onChange={(e) => {
+                                setAccountTokens((prev) => ({
+                                  ...prev,
+                                  [acc.id]: e.target.value,
+                                }))
+                                setAccountError(null)
+                              }}
+                              placeholder="Paste user_auth token or cookie JSON"
+                              aria-label={`Rooter sign-in for account ${acc.id}`}
+                              className="min-w-0 flex-1 rounded-xl border border-nx-border bg-nx-surface px-3.5 py-2 text-sm text-nx-text focus:border-emerald-500 focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => importAccountCookie(acc.id)}
+                              disabled={busy}
+                              className="shrink-0 rounded-xl bg-emerald-500 px-4 py-2 text-sm font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50"
+                            >
+                              {busy ? 'Checking…' : 'Sign in'}
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
 
               {/* ---------------------------------------------------------
