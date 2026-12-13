@@ -1,7 +1,10 @@
 import type { Product } from './fulfilment.port';
 import { selectRecommendedProductIds } from './recommendations';
 
-function makeProducts(count: number, opts: { outOfStockIds?: number[] } = {}): Product[] {
+function makeProducts(
+  count: number,
+  opts: { outOfStockIds?: number[] } = {},
+): Product[] {
   const oos = new Set(opts.outOfStockIds ?? []);
   return Array.from({ length: count }, (_, idx) => {
     const productId = idx + 1;

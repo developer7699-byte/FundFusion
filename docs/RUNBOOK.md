@@ -175,6 +175,48 @@ A 403 from the engine is our credential, not its refusal: `ROOTER_WEBSITE_SECRET
 is wrong, and every order waits, unrefunded, until it is fixed. That is
 deliberate — refunding on a rotated key would cancel purchases nobody declined.
 
+### A game top-up is held for review
+
+A top-up is delivered **into a player's game account**, and that cannot be
+undone. The engine therefore holds anything it cannot confirm rather than
+calling it failed: payment clicked, final confirmation unclear, auto-retry
+disabled. The order sits in the panel's held queue with the customer's USDT
+**LOCKED**, and the player ID it was sent to is on the row.
+
+Three outcomes reach us, and only the middle one needs a person:
+
+- `FAILED / INVALID_UID` — the ID does not exist. Checked **before** the Pay
+  click (`rooter_client.py:1432`), so nothing was spent at the provider and
+  nothing was delivered. The customer is refunded automatically.
+- `MANUAL_REVIEW` — ambiguous. This section.
+- `COMPLETED` with no code — normal for a top-up. The delivery *was* the
+  credit, so there is nothing to reveal; `delivery_type: DIRECT_TOPUP`.
+
+What to do, in order:
+
+1. **Read the player ID off the held row** and check the engine's own view:
+   `GET /api/v1/admin/orders?limit=20` with the admin secret, or the Rooter
+   order id on the row.
+2. **Establish whether the currency landed.** The provider's shop shows the
+   order; the player's account shows the balance. Until one of those says
+   yes or no, do not resolve.
+3. **Resolve from the panel.** `COMPLETED` recognises the money as revenue
+   and takes the customer's locked USDT; `FAILED` refunds it in full. There
+   is no third option and no undo — a wrong choice is reversible only by a
+   hand-written compensating journal (PRD §5.1).
+
+A top-up resolution takes **no code** — the route refuses one, because there
+is nothing to seal and nothing to reveal. A voucher resolution still requires
+one. Both rules live in `StoreController.resolveHeldOrder`, which can tell
+the two apart by the player ID on the row; `ResolveHeldOrderDto` cannot, and
+no longer tries.
+
+**Do not turn on `STRICT_TOPUP_MANUAL_REVIEW`** without a reason to. It does
+not mean "hold the uncertain ones" — ambiguity already holds, unconditionally.
+It means *every* top-up waits for an admin, verified ones included
+(`rooter_client.py:1940`), which is the kind of queue people learn to click
+through.
+
 ### A gift card order reads COMPLETED at the engine but holds no code
 
 The engine can report an order COMPLETED and carry no voucher code with it.

@@ -114,11 +114,15 @@ export class StoreController {
    * and offering it would hand the customer back the mistake they already
    * made.
    */
-  private async withLastPlayerIds<T extends { productId: number; requiresUid: boolean }>(
+  private async withLastPlayerIds<
+    T extends { productId: number; requiresUid: boolean },
+  >(
     userId: string,
     products: T[],
   ): Promise<(T & { lastGamingUid: string | null })[]> {
-    const wanted = products.filter((p) => p.requiresUid).map((p) => p.productId);
+    const wanted = products
+      .filter((p) => p.requiresUid)
+      .map((p) => p.productId);
     const lastByProduct = new Map<number, string>();
 
     if (wanted.length > 0) {
@@ -386,7 +390,11 @@ export class StoreController {
       // The account a top-up went to, on the record beside who resolved it
       // and why — an operator's judgement about a delivery is only auditable
       // if the thing delivered to is named.
-      newValue: { status: dto.status, note: dto.note, gamingUid: row.gamingUid },
+      newValue: {
+        status: dto.status,
+        note: dto.note,
+        gamingUid: row.gamingUid,
+      },
     });
 
     // The id the engine issued, not ours: `external_order_id` is what it

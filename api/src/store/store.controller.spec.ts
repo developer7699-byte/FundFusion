@@ -388,7 +388,6 @@ describe('the store over http', () => {
     );
   });
 
-
   /**
    * A game top-up read back. The delivery was a credit to a player's account,
    * so there is no code to reveal and the ID is what the screen shows in its
@@ -440,7 +439,9 @@ describe('the store over http', () => {
       expect(orders.find((o) => o.id === topupOrderId)?.gamingUid).toBe(
         TOPUP_UID,
       );
-      expect(orders.find((o) => o.id === completedOrderId)?.gamingUid).toBeNull();
+      expect(
+        orders.find((o) => o.id === completedOrderId)?.gamingUid,
+      ).toBeNull();
     });
 
     it('answers 409 on the reveal route, naming the account it went to', async () => {
@@ -454,15 +455,20 @@ describe('the store over http', () => {
       expect((res.body as { message: string }).message).toContain(TOPUP_UID);
     });
 
+    /** The shape these tests read off a catalogue response. */
+    type CatalogueProduct = {
+      productId: number;
+      requiresUid: boolean;
+      lastGamingUid: string | null;
+    };
+
     it('offers the ID back on the catalogue, for that product only', async () => {
       const res = await request(http)
         .get('/v1/store/catalogue')
         .set(authHeader(buyerId))
         .expect(200);
 
-      const products = data<
-        { productId: number; requiresUid: boolean; lastGamingUid: string | null }[]
-      >(res).products;
+      const { products } = data<{ products: CatalogueProduct[] }>(res);
       expect(products.find((p) => p.productId === 3)?.lastGamingUid).toBe(
         TOPUP_UID,
       );
@@ -476,9 +482,7 @@ describe('the store over http', () => {
         .set(authHeader(strangerId))
         .expect(200);
 
-      const products = data<
-        { productId: number; lastGamingUid: string | null }[]
-      >(res).products;
+      const { products } = data<{ products: CatalogueProduct[] }>(res);
       expect(products.find((p) => p.productId === 3)?.lastGamingUid).toBeNull();
     });
 
@@ -502,9 +506,7 @@ describe('the store over http', () => {
         .set(authHeader(buyerId))
         .expect(200);
 
-      const products = data<
-        { productId: number; lastGamingUid: string | null }[]
-      >(res).products;
+      const { products } = data<{ products: CatalogueProduct[] }>(res);
       expect(products.find((p) => p.productId === 3)?.lastGamingUid).toBe(
         TOPUP_UID,
       );

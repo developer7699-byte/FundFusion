@@ -40,10 +40,7 @@ export function selectRecommendedProductIds(
   const poolById = new Map(pool.map((p) => [p.productId, p]));
   const trending = [...popularity]
     .filter((entry) => entry.orderCount > 0 && poolById.has(entry.productId))
-    .sort(
-      (a, b) =>
-        b.orderCount - a.orderCount || a.productId - b.productId,
-    );
+    .sort((a, b) => b.orderCount - a.orderCount || a.productId - b.productId);
 
   const picked: number[] = [];
   const pickedSet = new Set<number>();

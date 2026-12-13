@@ -42,6 +42,7 @@ const PACK: PackForOrder = {
   keyword: 'flipkart',
   costInr: '849.56',
   requiresUid: false,
+  uidLabel: null,
 };
 
 /**

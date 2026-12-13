@@ -2,6 +2,81 @@
 
 All notable project changes are recorded here.
 
+## [0.5.0] — 2026-12-13
+
+Game top-ups — store slice 2. The same purchase path carries a player ID, and
+settles an order that has no code to seal, because a top-up is delivered into
+a player's game account rather than handed back as a voucher. Phase 2; gift
+cards and top-ups were never a v1 goal (PRD §3). Design:
+[`docs/superpowers/specs/2026-12-13-game-topups-design.md`](docs/superpowers/specs/2026-12-13-game-topups-design.md);
+rounds `store-slice2-topups-r1..r4-2026-12-13`.
+
+### Added
+
+- `gift_card_order.gaming_uid` — the player ID a top-up was delivered to,
+  frozen at purchase, plain text by decision (it identifies a game account; it
+  cannot be spent). **Null means a voucher**, and that null is what settlement,
+  the reveal route and the held-order resolve all read to decide whether this
+  order owes a code. Nothing re-derives it from the catalogue, which is
+  re-synced every half hour.
+- `giftcard.topupsEnabled` (INTEGER, 0 or 1, default **0**) — one switch for
+  visibility and buying together. At 0 the catalogue hides `requires_uid`
+  products *and* the purchase route refuses one by pack id, so no tile can
+  appear that no screen can complete. Off until a real player ID has verified
+  a real top-up (`DEPENDENCIES.md` §5.4.2).
+- Three refusals on the purchase path, each with a machine-readable code
+  beside its message, in the same shape as `PRICE_CHANGED`: `TOPUPS_DISABLED`,
+  `UID_REQUIRED` (naming the game's own label — "Free Fire Player UID", "BGMI
+  Character ID") and `UID_NOT_ACCEPTED` for an ID sent against a voucher.
+- `lastGamingUid` on each `requires_uid` product in the catalogue — the ID this
+  customer last used for that game, from their own **completed** orders only,
+  merged per request and never into the process-wide catalogue cache. An ID
+  that came back `INVALID_UID` is a known-bad value and is not offered back.
+- The player ID field and the confirm-twice step on the customer gift card
+  screen, labelled from the catalogue's own `uid_label`. The first tap shows
+  the ID back on its own with one line — a top-up sent to the wrong ID cannot
+  be refunded — and paying is the second tap. Nothing else on that screen
+  changed.
+- `api/scripts/rooter-e2e.sh` takes an optional player id, buys a top-up with
+  it, and asserts the order completes carrying that ID with no code and that
+  the reveal route answers 409.
+
+### Fixed
+
+- A delivered top-up would have **held forever with the customer's money
+  locked.** The guard added earlier today refuses to settle a `COMPLETED`
+  order with no voucher code — correct for a voucher, fatal for a top-up,
+  which the engine completes with `delivery_type: DIRECT_TOPUP` and
+  `code: None` (`rooter_client.py:1941`). The refusal now applies only to
+  orders that owe a code, decided from the frozen row. A top-up seals nothing:
+  all four `secret_*` columns stay null rather than holding a ciphertext that
+  decrypts to `{"code":null}`.
+- A held **top-up** could not be resolved as delivered at all: `ResolveHeldOrderDto`
+  required a code for any `COMPLETED` resolution, and a top-up has none to
+  type. The requirement moved to `StoreController.resolveHeldOrder`, which has
+  loaded the row and can tell a voucher from a top-up; a code sent for a
+  top-up is now refused rather than sealed. The audit row carries the player
+  ID, so an operator's judgement about a delivery names what was delivered to.
+- `GET /v1/store/orders/:id/code` answered "that gift card has not finished
+  settling yet" for a top-up — a lie about an order that had finished. It now
+  answers 409 naming the account the top-up went to.
+- `MockFulfilmentAdapter` handed back a voucher code for *every* completed
+  order, including its `requires_uid` product. With `ROOTER_BASE_URL` unset —
+  every developer by default — that made settlement's codeless path
+  unreachable in local runs.
+
+### Operations
+
+- `STRICT_TOPUP_MANUAL_REVIEW` stays **false**. It does not hold only the
+  uncertain top-ups: ambiguity already holds unconditionally, and turning it
+  on makes *every* top-up wait for an admin (`rooter_client.py:1940`). Round 4
+  reversed round 1 Q1 on this, which was answered on a wrong description of
+  the switch — see `docs/decisions/grilling.md`.
+- `RUNBOOK.md` §3 gains "A game top-up is held for review": the three outcomes,
+  how to establish whether the currency landed, and the rule that resolving
+  `COMPLETED` recognises the money while `FAILED` refunds it, with no undo
+  but a compensating journal.
+
 ## [0.4.0] — 2026-12-13
 
 The gift card fulfilment engine comes in-house. It was a third party's

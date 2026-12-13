@@ -1,10 +1,6 @@
 import { type ClassConstructor, plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import {
-  BuyGiftCardDto,
-  ResolveHeldOrderDto,
-  SetMarginDto,
-} from './store.dto';
+import { BuyGiftCardDto, ResolveHeldOrderDto, SetMarginDto } from './store.dto';
 
 /**
  * The validation rules the `ValidationPipe` applies to the engine proxy's

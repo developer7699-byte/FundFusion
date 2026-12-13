@@ -85,6 +85,7 @@ const SAMPLE_PACK_FOR_ORDER: PackForOrder = {
   keyword: 'google-play',
   costInr: '487.50',
   requiresUid: false,
+  uidLabel: null,
 };
 
 /**
