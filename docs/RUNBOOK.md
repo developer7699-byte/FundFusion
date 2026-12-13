@@ -175,6 +175,52 @@ A 403 from the engine is our credential, not its refusal: `ROOTER_WEBSITE_SECRET
 is wrong, and every order waits, unrefunded, until it is fixed. That is
 deliberate — refunding on a rotated key would cancel purchases nobody declined.
 
+### Every gift card order parks, or the catalogue will not sync
+
+The engine's Rooter account session has expired. A session is a cookie jar on
+a volume, and `shop.rooter.gg` does not tell you politely when it stops
+accepting one — it serves an error page or a 500.
+
+Read the **Fulfilment Engine** tab first: `accounts_healthy` is the number
+that matters. Zero healthy accounts means no account can buy and every order
+parks at `QUEUED_PAUSED` with the customer's USDT **locked**, not refunded.
+
+Known trap, fixed on 2026-12-13 and worth knowing anyway: the engine used to
+report an expired session as *healthy*, because it read a `user_auth`
+localStorage key that survives expiry without checking the response status.
+Catalogue sync then reused the bad session and every read came back HTTP 500.
+It now refuses a 4xx/5xx or an error page, never falls back to an unhealthy
+session file, and retries the catalogue unauthenticated — public catalogue
+pages load fine without cookies, so **a stale catalogue with healthy accounts
+is a different incident from a stale catalogue with none.**
+
+What to do:
+
+1. **Catalogue stale, accounts healthy?** Sync one product from the panel's
+   Catalogue section and read the engine alerts tab for what it said. A single
+   product sync takes seconds; a full sync drives Chromium across every
+   product page for minutes.
+2. **Accounts unhealthy?** The session must be re-established from a fresh
+   login. There is **no screen for this yet** — by decision, not by omission
+   (round `rooter-selfhost-r1` Q5): the import takes a credential that can
+   spend real money on the provider's shop, and it gets its own design pass.
+   Until then it is a direct call against the engine by whoever runs the
+   server.
+3. **Do not refund the parked orders.** They are queued, not failed. Pausing
+   and resuming fulfilment from the panel is how they move once an account is
+   healthy again; refunding one the engine later delivers pays twice.
+
+### A product disabled itself
+
+The engine auto-pauses a product after repeated UI drift — the provider
+changed their page and the scraper stopped trusting what it read. It shows in
+the panel's stock report under **Paused by the engine**, with the reason.
+
+**Enabling the product again is what clears the auto-pause.** There is no
+separate control, and an admin looking for one will not find it. Sync that
+product first and confirm the packs come back with sane prices; a product
+re-enabled while the drift is real will auto-pause again.
+
 ### A dispute cannot be resolved
 
 `POST admin/disputes/:id/resolve` is SUPER_ADMIN only, needs an
@@ -212,12 +258,18 @@ These are **not** code tasks. Nothing merges them away.
 
 1. **Seven clean reconciliation days on staging** (PRD §15.7). Starts when
    staging is deployed with `JOBS_ENABLED=true`, not before.
-2. **Provider key rotation.** Both the Rooter key and the A1Topup token
-   arrived through a chat window and are compromised. Rooter must not be
+2. **Provider credential rotation.** Narrowed on 2026-12-13 when the engine
+   came in-house: the Rooter *website* key is our own environment variable now,
+   ours to generate. What is still a gate is the **Rooter shop account
+   sessions** the engine drives a browser with, and the A1Topup token — both
+   arrived through a chat window and are compromised. The engine must not be
    switched to `DRY_RUN=false`, and A1Topup must not be pointed at its live
-   base URL, until both are rotated into the hosting secret manager and the
-   server IP is whitelisted. See
-   [`decisions/2026-12-05-phase-2-store-and-recharge.md`](decisions/2026-12-05-phase-2-store-and-recharge.md).
+   base URL, until the account sessions are re-established from a fresh login,
+   the A1Topup token is in the hosting secret manager, and the server IP is
+   whitelisted. See
+   [`decisions/2026-12-05-phase-2-store-and-recharge.md`](decisions/2026-12-05-phase-2-store-and-recharge.md),
+   [`decisions/2026-12-13-the-engine-comes-in-house.md`](decisions/2026-12-13-the-engine-comes-in-house.md)
+   and `DEPENDENCIES.md` §5.4.4.
 3. **`OTP_STATIC_DEV` must be absent in production.** The API refuses to boot
    with it set under `NODE_ENV=production`, so this gate enforces itself.
 4. **A restore drill** (PRD §13.2). An untested backup is a belief, not a
@@ -238,6 +290,11 @@ Named here so nobody goes looking for it at 3 a.m.
 - **No admin balance-correction route**, deliberately. A correction is a
   compensating journal, and the screen for it is demo-flagged until that
   route exists.
+- **No screen for importing a Rooter account session.** Deliberate (round
+  `rooter-selfhost-r1` Q5): it takes a credential that can spend real money on
+  the provider's shop. Until it gets its own design pass, that import is a
+  direct call against the engine by whoever runs the server — which is also
+  the one recovery task that currently needs a shell.
 
 ---
 

@@ -516,3 +516,53 @@ needs, rather than a button that collects a 403 and reads as a broken system.
 vitest treats a value returned from `beforeEach` as a cleanup hook — so the
 mocked `api()` was being called with no arguments after every test. It was
 invisible while the mock resolved and failed two tests the moment it rejected.
+
+## Round 14 — The fulfilment engine comes in-house (`rooter-selfhost-r1-2026-12-13`)
+
+Asked when the Rooter engine stopped being a third party's deployment and
+became ours, sitting beside FundFusion on disk. Six of seven answered on the
+recommendation; Q3 went the other way.
+
+| Question | Chosen answer | Comment |
+|---|---|---|
+| Q1 Where the engine lives, and what deploys it | **Vendor it into the monorepo as a second service** | — |
+| Q2 Two margins now exist and they compound | **Rooter owns the margin; `giftcard.markupBps` goes to zero** | — |
+| Q3 The engine can push a signed webhook carrying the code | **The webhook is the primary path; polling is the slow safety net** | *"webhook primary, polling kept as the slow safety net"* — **against the recommendation** |
+| Q4 How much admin surface lands in our panel | **The operable minimum plus the operational half, stopping at the credential line** | — |
+| Q5 Pasting a Rooter login into our panel | **It goes in our panel, SUPER_ADMIN, typed reason, forwarded and forgotten** | — |
+| Q6 Whether the engine shares our PostgreSQL | **It keeps its own store on its own volume; only HTTP crosses** | *"Go with the plan which is better with this system based on performance and CPU load."* |
+| Q7 Where this work sits against the build order | **A slice of its own, before slice 2** | — |
+
+## How the answers shaped the work
+
+Q1 and Q7 together set the shape: one repository, one CI pipeline proving both
+halves against each other, and this work landing *before* game top-ups rather
+than folded into them. That ordering earned itself immediately — the adapter
+was posting a create-order body the engine answers **422** to, which slice 2's
+whole verification story (one real UID order reaching `COMPLETED`) would have
+been blocked on.
+
+Q3 is the one decision taken against the recommendation, and it is the one
+that cost the most care. The recommendation was to let the webhook do nothing
+but trigger an immediate poll, so that exactly one code path could ever write
+a voucher code and a terminal state. Choosing the webhook as the primary path
+means two paths that must both be perfect about replay, ordering and
+idempotency. What makes it hold: the signature is verified in a guard over the
+request's **raw bytes**, the timestamp is refused outside 300 seconds in either
+direction, and both paths converge on one function that will not re-settle a
+terminal order. A callback for an order we hold no row for answers 200 and does
+nothing, and the poll sweep stays on because the one failure it covers — a
+signing secret that does not match — is silent on both sides.
+
+Q2 and Q5 are both about keeping a number or a secret on the right side of a
+wire that is now internal. The margin moved wholly to the engine because its
+per-product override is a control our settings table does not have, and
+proxying the write through our API gets the audit row anyway. Q5 settled that
+cookie import *will* reach the panel but, with Q4, not in this slice: the split
+at the credential line let the read-mostly operational half ship now and left
+the one control that can spend real money on `shop.rooter.gg` for its own
+design pass.
+
+Q6 was answered on performance grounds and lands where the port already drew
+the boundary. It also keeps a process whose job is to drive a headless browser
+against a third-party website out of the ledger's blast radius.

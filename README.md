@@ -73,6 +73,19 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest
 .venv/bin/python -m pytest tests -q
 ```
 
+One real purchase, end to end, against the vendored engine — sign up, read the
+catalogue, buy a pack, wait for the signed callback, reveal the code:
+
+```bash
+api/scripts/rooter-e2e.sh [product-keyword]
+```
+
+It spends nothing while the engine is on `DRY_RUN=true`, and it needs one
+logged-in Rooter account or every order parks at `QUEUED_PAUSED`. An admin
+operates the engine from our own panel — the gift card screen's **Fulfilment
+Engine** and **Engine Alerts** tabs — never by calling it directly; its admin
+secret stays server-side.
+
 Swagger: `http://localhost:3001/api/docs`
 
 ## Layout

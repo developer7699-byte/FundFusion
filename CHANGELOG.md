@@ -2,6 +2,77 @@
 
 All notable project changes are recorded here.
 
+## [0.4.0] — 2026-12-13
+
+The gift card fulfilment engine comes in-house. It was a third party's
+deployment reached over HTTP; it is now a second service in this repository,
+deployed with it. Phase 2 — gift cards were never a v1 goal (PRD §3). Decision:
+[`docs/decisions/2026-12-13-the-engine-comes-in-house.md`](docs/decisions/2026-12-13-the-engine-comes-in-house.md);
+round `rooter-selfhost-r1-2026-12-13`.
+
+### Added
+
+- `engine/` — the fulfilment engine vendored from its own repository: Python
+  3.12, FastAPI, SQLAlchemy and a headless Chromium that buys from the
+  provider's shop. Its own CI job, its own compose service on port 8001, its
+  own store on its own volume. **No shared database with the ledger** — the
+  only thing crossing between them is HTTP, through the `FulfilmentProvider`
+  port that already existed.
+- A second settlement entry point: `POST /api/internal/fulfillment/order-callback`,
+  guarded by HMAC-SHA256 over `timestamp.rawBody` against
+  `ROOTER_WEBHOOK_SECRET`, with a 300-second replay window compared as an
+  absolute difference. `settleFrom` applies the engine's view instead of
+  polling for it, so an order settles in about a second rather than up to
+  sixty. Both paths converge on one function that refuses to re-settle a
+  terminal order; a callback for an order we hold no row for answers 200 and
+  does nothing.
+- An admin proxy for the engine's operational endpoints — held-order resolve,
+  pause and resume, alerts and acknowledge, catalogue sync, stock report,
+  per-product enable, margin — each behind `SUPER_ADMIN`, each writing its
+  audit row **before** the request is forwarded. The engine's admin secret
+  never leaves the server.
+- The admin gift card screen gained the engine's live state (mode, healthy
+  accounts, catalogue freshness, fulfilment paused), a working resolve on the
+  held queue, an engine alerts tab, and the catalogue and margin controls.
+- `api/scripts/rooter-e2e.sh` — one real purchase end to end against the
+  vendored engine, on `DRY_RUN=true`, using only curl, jq and node.
+- `gift_card_order.product_keyword`: the engine answers 422 on a create
+  without it.
+
+### Changed
+
+- **The engine owns the gift card margin**, global and per product.
+  `giftcard.markupBps` now defaults to **zero** so the two cannot compound. A
+  deployment that set that key non-zero before this release has two margins
+  and must be set back by hand — a default is not a migration.
+- The adapter speaks the engine's real schema. Two of the nine wire-shape
+  assumptions recorded for slice 1 were wrong: the create-order body field
+  names, and the status strings, which include `QUEUED_PAUSED` and `ALLOCATED`
+  and are not 1:1 with our own state names.
+- A provider **refusal** refunds the customer; a provider **fault** retries on
+  the next sweep. `401`, `403`, `408` and `429` are faults, not refusals — a
+  rotated website secret must not refund every in-flight order.
+- The admin screen's copy is two tiers, not three (decision
+  `2026-12-10-own-inventory-enters-the-store.md` rule 12). The merchant-forward
+  tab is labelled a demo rather than "Tier 3".
+
+### Fixed
+
+- The engine reported an **expired** Rooter session as healthy: it read a
+  `user_auth` key that survives expiry without checking the HTTP status or
+  whether the page was an error page. Catalogue sync then reused the bad
+  session and every read returned HTTP 500. A session check now fails on a
+  4xx/5xx or an error page, the sync never falls back to an unhealthy session,
+  and it retries unauthenticated — public catalogue pages load fine without
+  cookies.
+
+### Security
+
+- Rule 23 is superseded: we hold the engine's admin secret. It stays
+  server-side, reachable only through our own guarded proxy. A Rooter
+  **account** credential — the cookie/token import that can spend real money —
+  is deliberately **not** in this release and gets its own design pass.
+
 ## [0.3.2] — 2026-11-22
 
 Payment methods and the INR payee instruction (PRD §6.3/§6.4) — the first of

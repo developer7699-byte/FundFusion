@@ -46,7 +46,16 @@ returned `404 Application not found` for an entire session.
 | 20 | **Stock sells earliest-expiry-first**, and nothing within 30 days of expiry sells. Cards without an expiry sort last. |
 | 21 | **A dead code is replaced from stock**; if nothing matches, a compensating journal refunds at the rate frozen on the original order. There are no returns for a change of mind. |
 | 22 | **The provider's endpoint and API key leave the admin screen** and become environment configuration, extending the existing rule that secrets are not settings. |
-| 23 | **We never hold the provider's admin secret.** A `MANUAL_REVIEW` queue is read-only on our side: we show it, notify, and poll. The client resolves on their own Rooter control plane. This keeps rule 11's credential boundary intact at the cost of our admin not being able to finish the job in our own panel. |
+| 23 | ~~**We never hold the provider's admin secret.**~~ **SUPERSEDED 2026-12-13** — see below. |
+
+> **Rules 22 and 23 were written while the fulfilment engine was a third
+> party's deployment. It is ours as of 2026-12-13**
+> ([`2026-12-13-the-engine-comes-in-house.md`](2026-12-13-the-engine-comes-in-house.md)).
+> Rule 22 stands and is now enforced. **Rule 23 does not**: we hold the
+> engine's admin secret, it stays server-side behind our own `SUPER_ADMIN`
+> proxy, and a held order resolves in our own panel. Read as written, rule 23
+> would have an operator leave a customer's money locked while waiting for a
+> second control plane that no longer exists.
 
 ## Build order
 
