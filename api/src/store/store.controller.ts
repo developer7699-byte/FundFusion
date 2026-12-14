@@ -38,15 +38,16 @@ import { DRIZZLE } from '../ledger/account.service';
 import { V1AuthGuard } from '../v1/v1-auth.guard';
 import { AuditService } from '../audit/audit.service';
 import { BrandRegistryService } from './brand-registry.service';
-import { CatalogueService } from './catalogue.service';
 import { ENGINE_ADMIN, type EngineAdminClient } from './engine-admin.client';
 import { publicGiftCardOrder, PurchaseService } from './purchase.service';
 import {
   nextIstMidnightIso,
   selectRecommendedProductIds,
   type ProductPopularity,
+  type RankableProduct,
 } from './recommendations';
 import { SecretBox } from './secret-box';
+import { StorefrontService } from './storefront.service';
 import {
   AckAlertDto,
   BuyGiftCardDto,
@@ -89,7 +90,7 @@ type Db = NodePgDatabase<typeof schema>;
 export class StoreController {
   constructor(
     @Inject(DRIZZLE) private readonly db: Db,
-    private readonly catalogue: CatalogueService,
+    private readonly storefront: StorefrontService,
     private readonly purchases: PurchaseService,
     private readonly secretBox: SecretBox,
     private readonly audit: AuditService,
@@ -100,11 +101,18 @@ export class StoreController {
 
   @Get('v1/store/catalogue')
   async browse(@CurrentUser() user: AuthUser) {
-    const { products, reachability, isStale } = await this.catalogue.browse();
+    const { products, reachability, isStale } =
+      await this.storefront.browse();
+    // Vault-only brands carry no catalogue product id, so they cannot be
+    // ranked against provider order history. They stay in `products` and
+    // render as tiles; they are simply never spotlighted.
+    const rankable = products.filter(
+      (p): p is RankableProduct => p.productId !== null,
+    );
     const recommendedProductIds =
-      reachability === 'UNREACHABLE' || products.length === 0
+      reachability === 'UNREACHABLE' || rankable.length === 0
         ? []
-        : selectRecommendedProductIds(products, await this.recentPopularity());
+        : selectRecommendedProductIds(rankable, await this.recentPopularity());
     return ok({
       products: await this.withLastPlayerIds(user.sub, products),
       reachability,
@@ -128,14 +136,17 @@ export class StoreController {
    * made.
    */
   private async withLastPlayerIds<
-    T extends { productId: number; requiresUid: boolean },
+    T extends { productId: number | null; requiresUid: boolean },
   >(
     userId: string,
     products: T[],
   ): Promise<(T & { lastGamingUid: string | null })[]> {
+    // A vault-only brand carries no product id, and never carries
+    // `requiresUid` either — the vault is vouchers only, permanently — so
+    // the null case drops out here rather than being handled downstream.
     const wanted = products
-      .filter((p) => p.requiresUid)
-      .map((p) => p.productId);
+      .filter((p) => p.requiresUid && p.productId !== null)
+      .map((p) => p.productId as number);
     const lastByProduct = new Map<number, string>();
 
     if (wanted.length > 0) {
@@ -168,7 +179,8 @@ export class StoreController {
 
     return products.map((p) => ({
       ...p,
-      lastGamingUid: lastByProduct.get(p.productId) ?? null,
+      lastGamingUid:
+        p.productId === null ? null : (lastByProduct.get(p.productId) ?? null),
     }));
   }
 
@@ -178,11 +190,17 @@ export class StoreController {
    */
   @Get('v1/store/recommendations')
   async recommendations() {
-    const { products, reachability, isStale } = await this.catalogue.browse();
+    const { products, reachability, isStale } =
+      await this.storefront.browse();
+    // Same filter as `browse` above, and for the same reason: a vault-only
+    // brand has no catalogue product id to rank or to look back up.
+    const rankable = products.filter(
+      (p): p is RankableProduct => p.productId !== null,
+    );
     const productIds =
-      reachability === 'UNREACHABLE' || products.length === 0
+      reachability === 'UNREACHABLE' || rankable.length === 0
         ? []
-        : selectRecommendedProductIds(products, await this.recentPopularity(), {
+        : selectRecommendedProductIds(rankable, await this.recentPopularity(), {
             minCatalogueSizeForSpotlight: 1,
           });
     const byId = new Map(products.map((p) => [p.productId, p]));

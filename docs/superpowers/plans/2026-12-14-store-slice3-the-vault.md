@@ -429,6 +429,13 @@ it('lets the loser claim the next card rather than blocking on the winner', ...)
 
 ## Task 8: The vault sale, and the two-tier router
 
+> **Ordering corrected 2026-12-15: build Task 9 before this task.** Task 8's
+> Interfaces block consumes `CatalogueService.packForOption`, and Task 9 is
+> what builds it. Task 9 in turn consumes only `VaultService.stockFor`, which
+> Task 7 already shipped — so 9 → 8 resolves cleanly and 8 → 9 does not. Doing
+> 8 first would mean writing a throwaway option resolver and then deleting it.
+> Nothing in either task's content changes; only the order.
+
 **Files:**
 - Modify: `api/src/store/fulfilment.port.ts`, `api/src/store/purchase.service.ts`, `api/src/store/purchase.service.spec.ts`, `api/src/store/store.dto.ts`, `api/src/store/store.dto.spec.ts`, `api/src/store/store.controller.ts`, `api/src/store/store.controller.spec.ts`
 - Create: `api/src/store/vault-sale.spec.ts` (the journal, real PostgreSQL)
@@ -485,6 +492,18 @@ it('addresses an option the provider does not carry at all', ...)
 ---
 
 ## Task 9: One tile per brand, the union of denominations
+
+> **Built 2026-12-15, with one deviation from the plan below.** The merge does
+> **not** live in `CatalogueService`. Putting it there is a dependency cycle
+> (`VaultService` already consumes `CatalogueService`) and, worse, a real bug:
+> `VaultService` reads `catalogue.browse()` for the *provider's* price when
+> pricing a new batch under rule 17, so a merged `browse()` would have the
+> vault pricing its own stock against a figure its own stock had already
+> moved. `CatalogueService.browse()` therefore stays the provider's view and
+> the merge lives in a new `StorefrontService`, which depends on the vault
+> through `VAULT_STOCK_READER`. `packForOption` also returns `OptionForOrder`
+> — both sources side by side — rather than `PackForOrder`, because the
+> router's job is to choose between them. Everything else below is as planned.
 
 **Files:**
 - Create: `api/src/store/vault.port.ts`

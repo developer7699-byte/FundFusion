@@ -34,6 +34,7 @@ import { CatalogueService } from './catalogue.service';
 import { CODE_FINGERPRINT, CodeFingerprint } from './code-fingerprint';
 import { SecretBox, type SealedSecret } from './secret-box';
 import { assertNotAboveProvider, defaultSellPriceInr } from './vault-pricing';
+import type { VaultOption } from './vault.port';
 
 /** One millisecond day, for converting `giftcard.expiryFloorDays` into a cutoff instant. */
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -136,21 +137,6 @@ export interface ClaimedCard {
   secret: SealedSecret;
 }
 
-/**
- * One tile's worth of our own stock for a brand and denomination — Task 9's
- * `VaultStockReader` shape (`api/src/store/vault.port.ts`, created there).
- * `priceInr` is the cheapest eligible card's price, never the average: a
- * customer is never quoted more than the lowest price actually sitting in
- * the vault for this denomination. `available` counts only what `claim`
- * could actually serve right now — the same `AVAILABLE` and expiry-floor
- * predicate, so a tile never advertises stock the claim query would refuse.
- */
-export interface VaultOption {
-  brandSlug: string;
-  faceValueInr: string;
-  priceInr: string;
-  available: number;
-}
 
 /**
  * One row joined to its brand — the shape every read path below this point
@@ -691,6 +677,10 @@ export class VaultService {
     const rows = await this.db
       .select({
         brandSlug: schema.storeBrand.slug,
+        // A brand the provider never carried has no catalogue product to
+        // borrow a name or a category from, so both travel with the stock.
+        brandName: schema.storeBrand.name,
+        category: schema.storeBrand.category,
         faceValueInr: schema.vaultCard.faceValueInr,
         priceInr: sql<string>`min(${schema.vaultCard.priceInr})::numeric(20,2)::text`,
         available: sql<number>`count(*)::int`,
@@ -709,10 +699,17 @@ export class VaultService {
           ),
         ),
       )
-      .groupBy(schema.storeBrand.slug, schema.vaultCard.faceValueInr);
+      .groupBy(
+        schema.storeBrand.slug,
+        schema.storeBrand.name,
+        schema.storeBrand.category,
+        schema.vaultCard.faceValueInr,
+      );
 
     return rows.map((row) => ({
       brandSlug: row.brandSlug,
+      brandName: row.brandName,
+      category: row.category,
       faceValueInr: row.faceValueInr,
       priceInr: row.priceInr,
       available: row.available,

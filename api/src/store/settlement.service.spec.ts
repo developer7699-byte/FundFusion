@@ -31,7 +31,7 @@ import { StoreSettlementService } from './settlement.service';
  * and the REVENUE leg is the subtraction of those two — never a third
  * division — landing on 0.081495685522531160.
  */
-const PACK: PackForOrder = {
+const PACK = {
   packId: 1,
   label: '₹900',
   faceValueInr: '900.00',
@@ -50,7 +50,7 @@ const PACK: PackForOrder = {
  * task: the provider delivers it into a player's account, so a COMPLETED
  * order carries no code at all.
  */
-const TOPUP_PACK: PackForOrder = {
+const TOPUP_PACK = {
   packId: 5,
   label: '80 Diamonds',
   faceValueInr: '80.00',

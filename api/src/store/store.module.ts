@@ -27,7 +27,9 @@ import { RooterAdapter } from './rooter.adapter';
 import { SecretBox } from './secret-box';
 import { StoreSettlementService } from './settlement.service';
 import { StoreController } from './store.controller';
+import { StorefrontService } from './storefront.service';
 import { VaultService } from './vault.service';
+import { VAULT_STOCK_READER } from './vault.port';
 
 /**
  * Selected by environment, never by build (2026-12-05 rule 2): a demo and a
@@ -125,6 +127,21 @@ function makeEngineAdminClient(): EngineAdminClient | null {
         settings: PlatformSettingsService,
       ) => new CatalogueService(provider, rates, settings),
       inject: [FULFILMENT_PROVIDER, RateService, PlatformSettingsService],
+    },
+    {
+      // The storefront is the merge, and it depends on the vault through
+      // `VAULT_STOCK_READER` rather than on `VaultService` directly. That
+      // indirection is what keeps the dependency acyclic: `VaultService`
+      // consumes `CatalogueService`, so a catalogue that knew about the
+      // vault would close the loop. See vault.port.ts.
+      provide: VAULT_STOCK_READER,
+      useExisting: VaultService,
+    },
+    {
+      provide: StorefrontService,
+      useFactory: (catalogue: CatalogueService, vault: VaultService) =>
+        new StorefrontService(catalogue, vault),
+      inject: [CatalogueService, VaultService],
     },
     {
       // Store slice 3 (the vault): one row per brand, synced from the same

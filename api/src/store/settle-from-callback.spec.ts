@@ -23,7 +23,7 @@ import { SecretBox } from './secret-box';
 import { StoreSettlementService } from './settlement.service';
 
 /** The same pack and figures `settlement.service.spec.ts` pins. */
-const PACK: PackForOrder = {
+const PACK = {
   packId: 1,
   label: '₹900',
   faceValueInr: '900.00',

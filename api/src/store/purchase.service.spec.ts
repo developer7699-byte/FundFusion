@@ -33,7 +33,7 @@ import { PurchaseService } from './purchase.service';
  * 849.56 / 104.30 truncates to 8.145349952061361457 — the EXTERNAL leg.
  * The REVENUE leg is the subtraction of those two, never a third division.
  */
-const PACK: PackForOrder = {
+const PACK = {
   packId: 1,
   label: '₹900',
   faceValueInr: '900.00',
@@ -52,7 +52,7 @@ const PACK: PackForOrder = {
  * sequential integers, so the purchase path is reachable with one by anybody
  * who can guess — which is the point of the gate the tests below pin.
  */
-const UID_PACK: PackForOrder = {
+const UID_PACK = {
   packId: 5,
   label: '₹100',
   faceValueInr: '100.00',
@@ -208,7 +208,10 @@ async function fund(amount: string) {
 function base(over: Partial<Parameters<PurchaseService['buy']>[0]> = {}) {
   return {
     userId,
-    packId: PACK.packId,
+    // `Pack.packId` went nullable for vault-only denominations (Task 9).
+    // This fixture is a provider pack and always carries one; Task 8
+    // replaces this field with `optionId` outright.
+    packId: PACK.packId!,
     shownPriceInr: PACK.priceInr,
     shownUsdt: USDT_AMOUNT,
     idempotencyKey: 'k1',

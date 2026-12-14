@@ -202,7 +202,12 @@ export class CatalogueService {
    * fallback rate, is what lets `browse()` serve a render with no USDT
    * figure at all rather than a wrong one.
    */
-  private async indicativeRate(): Promise<Decimal | null> {
+  /**
+   * Public because `StorefrontService` recomputes every pack's USDT figure
+   * off the merged price and must use the same rate this service used, so a
+   * render cannot show two packs priced at two different instants.
+   */
+  async indicativeRate(): Promise<Decimal | null> {
     try {
       const mid = inr(await this.rates.indicative());
       return mid.gt(0) ? mid : null;
