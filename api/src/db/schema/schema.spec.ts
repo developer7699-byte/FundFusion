@@ -294,9 +294,10 @@ describe('payment methods', () => {
 
 /**
  * Store slice 3 (the vault). `vault_card` is our own stock, tried before the
- * provider on every purchase (docs/.superpowers/sdd/2026-12-14-store-
- * slice3-the-vault). The brand registry (`store_brand`) is what a card
- * belongs to; the card itself is never stock without a sealed code.
+ * provider on every purchase
+ * (docs/decisions/2026-12-10-own-inventory-enters-the-store.md, rules
+ * 12-23). The brand registry (`store_brand`) is what a card belongs to; the
+ * card itself is never stock without a sealed code.
  */
 describe('the vault', () => {
   it('has a unique index on the vault card fingerprint', async () => {
@@ -349,7 +350,9 @@ describe('the vault', () => {
     }
   });
 
-  it('refuses a second card with the same fingerprint', async () => {
+  it('declares the fingerprint index as UNIQUE, not merely an index', async () => {
+    // Metadata only, by house convention: an actual insert-based duplicate
+    // rejection is Task 5's loadBatch coverage, not this file's.
     const res = await client.query(
       `SELECT indexdef FROM pg_indexes
         WHERE tablename = 'vault_card'
