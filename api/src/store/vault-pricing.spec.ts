@@ -24,12 +24,8 @@ describe('assertNotAboveProvider (rule 17)', () => {
     expect(() => assertNotAboveProvider('900.00', '858.06')).toThrow(
       BadRequestException,
     );
-    expect(() => assertNotAboveProvider('900.00', '858.06')).toThrow(
-      /900\.00/,
-    );
-    expect(() => assertNotAboveProvider('900.00', '858.06')).toThrow(
-      /858\.06/,
-    );
+    expect(() => assertNotAboveProvider('900.00', '858.06')).toThrow(/900\.00/);
+    expect(() => assertNotAboveProvider('900.00', '858.06')).toThrow(/858\.06/);
   });
 
   it('refuses a zero or negative price', () => {

@@ -369,9 +369,9 @@ describe('the vault', () => {
           AND column_name IN ('pack_id', 'product_id')`,
     );
     const byName = new Map(
-      (
-        nullable.rows as { column_name: string; is_nullable: string }[]
-      ).map((r) => [r.column_name, r.is_nullable]),
+      (nullable.rows as { column_name: string; is_nullable: string }[]).map(
+        (r) => [r.column_name, r.is_nullable],
+      ),
     );
     expect(byName.get('pack_id')).toBe('YES');
     expect(byName.get('product_id')).toBe('YES');
