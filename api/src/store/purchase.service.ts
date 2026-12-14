@@ -9,6 +9,7 @@ import {
 import { eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../db/schema';
+import { isUniqueViolation } from '../db/pg-errors';
 import { AuditService } from '../audit/audit.service';
 import { CapabilityService } from '../capability/capability.service';
 import { AccountService, DRIZZLE } from '../ledger/account.service';
@@ -25,22 +26,6 @@ import { CatalogueService, usdtForInr } from './catalogue.service';
 type Db = NodePgDatabase<typeof schema>;
 
 export type GiftCardOrder = typeof schema.giftCardOrder.$inferSelect;
-
-/** Postgres unique-violation. A replayed idempotency key surfaces as this. */
-const UNIQUE_VIOLATION = '23505';
-
-/**
- * Drizzle wraps driver errors, so the SQLSTATE sits on `cause` rather than
- * on the error itself. Walk the chain rather than trusting the top shape.
- */
-function isUniqueViolation(err: unknown): boolean {
-  let cur: unknown = err;
-  for (let depth = 0; cur && depth < 5; depth++) {
-    if ((cur as { code?: string }).code === UNIQUE_VIOLATION) return true;
-    cur = (cur as { cause?: unknown }).cause;
-  }
-  return false;
-}
 
 /**
  * The machine-readable body of the two `ConflictException`s `buy()` raises

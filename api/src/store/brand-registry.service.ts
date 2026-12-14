@@ -38,7 +38,13 @@ function hashKeyword(keyword: string): number {
   return Math.abs(hash);
 }
 
-function brandColour(keyword: string): string {
+/**
+ * Exported for `vault.service.ts`'s loader (Task 5): a brand it creates for
+ * a slug the provider has never carried gets the same deterministic colour
+ * as one `syncFromCatalogue` would have given it, derived from the slug the
+ * same way, rather than a second formula that could drift from this one.
+ */
+export function brandColour(keyword: string): string {
   return PALETTE[hashKeyword(keyword) % PALETTE.length];
 }
 
@@ -157,6 +163,31 @@ export class BrandRegistryService {
     }
 
     return { created, updated };
+  }
+
+  /**
+   * A brand only the vault carries: the provider does not sell it at all, so
+   * there is no catalogue product id and `syncFromCatalogue` — which only
+   * ever iterates the provider's own catalogue — could never create this
+   * row. The loader (Task 5) calls this exactly once, the first time a
+   * batch names a slug this registry has never seen.
+   */
+  async createVaultOnly(
+    slug: string,
+    name: string,
+    category: string,
+  ): Promise<BrandRow> {
+    const [row] = await this.db
+      .insert(schema.storeBrand)
+      .values({
+        slug,
+        name,
+        category,
+        colour: brandColour(slug),
+        productId: null,
+      })
+      .returning();
+    return toBrandRow(row);
   }
 
   async setLowStockThreshold(

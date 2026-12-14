@@ -27,6 +27,7 @@ import { RooterAdapter } from './rooter.adapter';
 import { SecretBox } from './secret-box';
 import { StoreSettlementService } from './settlement.service';
 import { StoreController } from './store.controller';
+import { VaultService } from './vault.service';
 
 /**
  * Selected by environment, never by build (2026-12-05 rule 2): a demo and a
@@ -195,16 +196,49 @@ function makeEngineAdminClient(): EngineAdminClient | null {
         NotificationService,
       ],
     },
+    {
+      // Store slice 3 (the vault): loading stock in bulk (Task 5). Shares
+      // the same `BrandRegistryService`, `CatalogueService`, `SecretBox` and
+      // `CODE_FINGERPRINT` this module already wires rather than
+      // constructing a second copy of any of them.
+      provide: VaultService,
+      useFactory: (
+        db: DbService,
+        registry: BrandRegistryService,
+        catalogue: CatalogueService,
+        secretBox: SecretBox,
+        fingerprint: CodeFingerprint,
+        audit: AuditService,
+      ) =>
+        new VaultService(
+          db.db,
+          registry,
+          catalogue,
+          secretBox,
+          fingerprint,
+          audit,
+        ),
+      inject: [
+        DbService,
+        BrandRegistryService,
+        CatalogueService,
+        SecretBox,
+        CODE_FINGERPRINT,
+        AuditService,
+      ],
+    },
   ],
-  // `StoreSettlementService` is exported for Task 9's polling clock, and
-  // `BrandRegistryService` for Task 5's loader — both import this module
-  // rather than re-wiring the provider (and, for settlement, the secret box)
-  // a second time.
+  // `StoreSettlementService` is exported for Task 9's polling clock,
+  // `BrandRegistryService` for Task 5's loader, and `VaultService` for
+  // Task 6's HTTP surface — all three import this module rather than
+  // re-wiring the provider (and, for settlement, the secret box) a second
+  // time.
   exports: [
     CatalogueService,
     PurchaseService,
     StoreSettlementService,
     BrandRegistryService,
+    VaultService,
     ENGINE_ADMIN,
   ],
 })
