@@ -51,7 +51,16 @@ interface ParsedLine {
 type LineResult =
   { ok: true; value: ParsedLine } | { ok: false; reason: string };
 
-const PIN_PATTERN = /^[A-Za-z0-9]+$/;
+/**
+ * A length bound only — never a shape. Distributors issue PINs in varied
+ * formats, some with hyphens or other separators, and nothing in the brief,
+ * the schema (`pin` is plain `text`) or the PRD backs a narrower rule. A
+ * comma or a newline can never reach this value regardless: the 2-field
+ * split above and the batch's own line split both already consumed those.
+ * This bound exists only to catch an unreasonably long field that slipped
+ * past the 2-field check as something other than a pin.
+ */
+const MAX_PIN_LENGTH = 64;
 
 /**
  * Loading the vault's own voucher stock in bulk (docs/decisions/
@@ -102,9 +111,17 @@ export class VaultService {
     // All money, parsed and refused as a 400 before anything else runs —
     // `inr()` throws a bare RangeError on sub-paisa or malformed input,
     // which is not an HttpException, so left uncaught it would surface as a
-    // platform-fault 500 instead of the operator's own typo.
+    // platform-fault 500 instead of the operator's own typo. `priceInr`,
+    // when supplied, does not depend on the brand or the provider's price at
+    // all, so it is parsed here too rather than after `resolveBrand` has
+    // already had a chance to create a brand row for a batch that is about
+    // to be refused anyway.
     const faceValueInr = this.parseMoney(input.faceValueInr, 'face value');
     const costInr = this.parseMoney(input.costInr, 'cost');
+    const suppliedPriceInr =
+      input.priceInr !== undefined
+        ? this.parseMoney(input.priceInr, 'price')
+        : null;
     const expiresAt = this.parseExpiry(input.expiresAt);
 
     const brand = await this.resolveBrand(
@@ -120,14 +137,21 @@ export class VaultService {
     );
 
     const priceInr =
-      input.priceInr !== undefined
-        ? this.parseMoney(input.priceInr, 'price')
-        : inr(defaultSellPriceInr(providerPriceInr, inrString(faceValueInr)));
+      suppliedPriceInr ??
+      inr(defaultSellPriceInr(providerPriceInr, inrString(faceValueInr)));
 
     assertNotAboveProvider(inrString(priceInr), providerPriceInr);
 
     const batchId = randomUUID();
-    const lines = input.codes.split(/\r?\n/);
+    // A textarea paste commonly ends with a trailing newline, which splits
+    // into one extra empty line; dropped here so it is not reported as a
+    // spurious "blank code" rejection. A blank line anywhere else in the
+    // paste is still exactly that — a line the operator must account for.
+    const rawLines = input.codes.split(/\r?\n/);
+    const lines =
+      rawLines.length > 1 && rawLines[rawLines.length - 1] === ''
+        ? rawLines.slice(0, -1)
+        : rawLines;
     const rejected: { line: number; reason: string }[] = [];
     let loaded = 0;
 
@@ -220,11 +244,24 @@ export class VaultService {
       );
     }
 
-    return this.registry.createVaultOnly(
-      slug,
-      trimmedName,
-      category?.trim() || 'Uncategorised',
-    );
+    try {
+      return await this.registry.createVaultOnly(
+        slug,
+        trimmedName,
+        category?.trim() || 'Uncategorised',
+      );
+    } catch (err) {
+      // Two batches naming the same brand-new slug can both pass the
+      // `bySlug` read above before either insert commits. `store_brand`'s
+      // own unique index on `slug` arbitrates; the loser reads the winner's
+      // row back rather than letting a 500 escape from what is, for the
+      // caller, a harmless race rather than a fault.
+      if (isUniqueViolation(err)) {
+        const winner = await this.registry.bySlug(slug);
+        if (winner) return winner;
+      }
+      throw err;
+    }
   }
 
   /**
@@ -288,10 +325,15 @@ function parseLine(raw: string): LineResult {
     return { ok: false, reason: 'blank code' };
   }
 
+  // Validated the same way `code` is above: present-or-absent, and
+  // non-blank when present. No format rule — see `MAX_PIN_LENGTH`'s comment.
   const rawPin = fields[1]?.trim() ?? '';
   const pin = rawPin === '' ? null : rawPin;
-  if (pin !== null && !PIN_PATTERN.test(pin)) {
-    return { ok: false, reason: 'malformed pin: must be alphanumeric' };
+  if (pin !== null && pin.length > MAX_PIN_LENGTH) {
+    return {
+      ok: false,
+      reason: `malformed pin: longer than ${MAX_PIN_LENGTH} characters`,
+    };
   }
 
   return { ok: true, value: { code, pin } };

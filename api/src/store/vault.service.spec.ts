@@ -244,11 +244,16 @@ describe('loadBatch', () => {
 
   it('reports each rejected line by its line number and reason', async () => {
     await seedVaultOnlyBrand();
+    const tooLongPin = 'x'.repeat(65);
     const report = await vault.loadBatch(
       baseInput({
-        codes: ['GOOD1', ',bad', 'GOOD2,12 34', 'GOOD2,1234', 'A,B,C'].join(
-          '\n',
-        ),
+        codes: [
+          'GOOD1',
+          ',bad',
+          `GOOD2,${tooLongPin}`,
+          'GOOD2,1234',
+          'A,B,C',
+        ].join('\n'),
       }),
     );
 
@@ -257,6 +262,76 @@ describe('loadBatch', () => {
     expect(report.rejected[0]?.reason).toContain('blank code');
     expect(report.rejected[1]?.reason).toContain('malformed pin');
     expect(report.rejected[2]?.reason).toContain('more than 2 comma-separated');
+  });
+
+  it('accepts a pin with a hyphen or other separator — no shape rule, only a length bound', async () => {
+    await seedVaultOnlyBrand();
+    const report = await vault.loadBatch(
+      baseInput({ codes: 'HYPHENPIN,1234-5678-90' }),
+    );
+
+    expect(report.loaded).toBe(1);
+    expect(report.rejected).toEqual([]);
+
+    const [row] = await vaultCardRows();
+    const box = new SecretBox(SECRET_KEY);
+    const opened = JSON.parse(
+      box.open({
+        ciphertext: row.secret_ciphertext,
+        nonce: row.secret_nonce,
+        tag: row.secret_tag,
+        keyId: row.secret_key_id,
+      }),
+    ) as { code: string; pin: string | null };
+    expect(opened.pin).toBe('1234-5678-90');
+  });
+
+  it('ignores a single trailing newline rather than reporting a spurious blank line', async () => {
+    await seedVaultOnlyBrand();
+    const report = await vault.loadBatch(
+      baseInput({ codes: 'TRAIL1\nTRAIL2\n' }),
+    );
+
+    expect(report.loaded).toBe(2);
+    expect(report.rejected).toEqual([]);
+  });
+
+  it('resolves a race between two batches naming the same new brand', async () => {
+    const settled = await Promise.allSettled([
+      vault.loadBatch(
+        baseInput({
+          brandSlug: 'race-brand',
+          brandName: 'Race Brand',
+          codes: 'RACE1',
+        }),
+      ),
+      vault.loadBatch(
+        baseInput({
+          brandSlug: 'race-brand',
+          brandName: 'Race Brand',
+          codes: 'RACE2',
+        }),
+      ),
+    ]);
+
+    // Neither side of the race should surface as a 500 — the loser catches
+    // the unique violation on `store_brand.slug` and reads the winner's row
+    // back rather than failing.
+    for (const result of settled) {
+      expect(result.status).toBe('fulfilled');
+    }
+    const loadedCounts = settled.map((r) =>
+      r.status === 'fulfilled' ? r.value.loaded : -1,
+    );
+    expect(loadedCounts).toEqual([1, 1]);
+
+    const brandRows = await t.pool.query(
+      `SELECT * FROM store_brand WHERE slug = 'race-brand'`,
+    );
+    expect(brandRows.rows).toHaveLength(1);
+
+    const cardRows = await vaultCardRows();
+    expect(cardRows).toHaveLength(2);
   });
 
   it('defaults the sell price by rule 17 and echoes it', async () => {
@@ -389,5 +464,25 @@ describe('loadBatch', () => {
     await expect(
       vault.loadBatch(baseInput({ priceInr: '470.001' })),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  it('refuses a malformed priceInr before creating a brand new to the registry', async () => {
+    await expect(
+      vault.loadBatch(
+        baseInput({
+          brandSlug: 'never-created',
+          brandName: 'Never Created',
+          priceInr: '470.001',
+        }),
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    // The whole point: a batch refused for a bad priceInr must leave no
+    // trace at all, not even the brand row `resolveBrand` would otherwise
+    // have created on its way to the refusal.
+    const res = await t.pool.query(
+      `SELECT * FROM store_brand WHERE slug = 'never-created'`,
+    );
+    expect(res.rows).toHaveLength(0);
   });
 });
