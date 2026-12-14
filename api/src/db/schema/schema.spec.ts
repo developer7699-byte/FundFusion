@@ -291,3 +291,86 @@ describe('payment methods', () => {
     expect(cols.filter((c) => c.data_type === 'numeric')).toEqual([]);
   });
 });
+
+/**
+ * Store slice 3 (the vault). `vault_card` is our own stock, tried before the
+ * provider on every purchase (docs/.superpowers/sdd/2026-12-14-store-
+ * slice3-the-vault). The brand registry (`store_brand`) is what a card
+ * belongs to; the card itself is never stock without a sealed code.
+ */
+describe('the vault', () => {
+  it('has a unique index on the vault card fingerprint', async () => {
+    const res = await client.query(
+      `SELECT indexdef FROM pg_indexes
+        WHERE tablename = 'vault_card'
+          AND indexname = 'vault_card_fingerprint_key'`,
+    );
+    expect(res.rows).toHaveLength(1);
+    const def = (res.rows[0] as { indexdef: string }).indexdef;
+    expect(def).toMatch(/unique/i);
+    expect(def).toMatch(/fingerprint/);
+  });
+
+  it('lets a vault card have no expiry', async () => {
+    const nullable = await client.query(
+      `SELECT is_nullable FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'vault_card'
+          AND column_name = 'expires_at'`,
+    );
+    expect((nullable.rows[0] as { is_nullable: string }).is_nullable).toBe(
+      'YES',
+    );
+  });
+
+  it('refuses a vault card with no sealed code', async () => {
+    const cols = await columns('vault_card');
+    const secretCols = [
+      'secret_ciphertext',
+      'secret_nonce',
+      'secret_tag',
+      'secret_key_id',
+    ];
+    const names = cols
+      .filter((c) => secretCols.includes(c.column_name))
+      .map((c) => c.column_name);
+    expect(names.sort()).toEqual(secretCols.sort());
+
+    const nullable = await client.query(
+      `SELECT column_name, is_nullable FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'vault_card'
+          AND column_name = ANY($1)`,
+      [secretCols],
+    );
+    for (const row of nullable.rows as {
+      column_name: string;
+      is_nullable: string;
+    }[]) {
+      expect(row.is_nullable).toBe('NO');
+    }
+  });
+
+  it('refuses a second card with the same fingerprint', async () => {
+    const res = await client.query(
+      `SELECT indexdef FROM pg_indexes
+        WHERE tablename = 'vault_card'
+          AND indexname = 'vault_card_fingerprint_key'`,
+    );
+    const def = (res.rows[0] as { indexdef: string }).indexdef;
+    expect(def).toMatch(/CREATE UNIQUE INDEX/i);
+  });
+
+  it('accepts a gift card order with no pack id and no product id', async () => {
+    const nullable = await client.query(
+      `SELECT column_name, is_nullable FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'gift_card_order'
+          AND column_name IN ('pack_id', 'product_id')`,
+    );
+    const byName = new Map(
+      (
+        nullable.rows as { column_name: string; is_nullable: string }[]
+      ).map((r) => [r.column_name, r.is_nullable]),
+    );
+    expect(byName.get('pack_id')).toBe('YES');
+    expect(byName.get('product_id')).toBe('YES');
+  });
+});

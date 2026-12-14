@@ -146,7 +146,11 @@ export class StoreController {
           desc(schema.giftCardOrder.createdAt),
         );
       for (const row of rows) {
-        if (row.gamingUid) lastByProduct.set(row.productId, row.gamingUid);
+        // `inArray(..., wanted)` already excludes a null productId (SQL's
+        // three-valued `IN` never matches NULL), so every row here has one.
+        if (row.gamingUid && row.productId !== null) {
+          lastByProduct.set(row.productId, row.gamingUid);
+        }
       }
     }
 
@@ -194,13 +198,16 @@ export class StoreController {
         and(
           eq(schema.giftCardOrder.status, 'COMPLETED'),
           gte(schema.giftCardOrder.createdAt, thirtyDaysAgo),
+          // A vault-served order (store slice 3) has no catalogue product
+          // id, and popularity here ranks catalogue products only.
+          isNotNull(schema.giftCardOrder.productId),
         ),
       )
       .groupBy(schema.giftCardOrder.productId)
       .orderBy(desc(count()));
 
     return rows.map((row) => ({
-      productId: row.productId,
+      productId: row.productId as number,
       orderCount: Number(row.orderCount) || 0,
     }));
   }

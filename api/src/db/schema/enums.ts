@@ -159,3 +159,18 @@ export const giftCardOrderStatus = pgEnum('gift_card_order_status', [
   'FAILED',
   'MANUAL_REVIEW',
 ]);
+
+/**
+ * Store slice 3 (the vault). `AVAILABLE` is stock the claim can sell.
+ * `SOLD` is `soldOrderId`'s own order, settled. `VOIDED` is rule 19's soft
+ * delete for a card that never sold — a decryption fault, a loader fat-
+ * finger, a support complaint — kept, not removed. `EXPIRED` is a card the
+ * claim must never hand out past its own `expiresAt`; a sweep sets it, the
+ * claim's own query never needs to compute it inline.
+ */
+export const vaultCardStatus = pgEnum('vault_card_status', [
+  'AVAILABLE',
+  'SOLD',
+  'VOIDED',
+  'EXPIRED',
+]);

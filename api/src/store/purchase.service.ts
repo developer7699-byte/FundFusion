@@ -97,9 +97,11 @@ class JournalAlreadyPosted extends Error {}
 export interface PublicGiftCardOrder {
   id: string;
   source: string;
-  productId: number;
+  /** Null for an order the vault served — see `giftCardOrder.productId`. */
+  productId: number | null;
   productName: string;
-  packId: number;
+  /** Null for an order the vault served — see `giftCardOrder.packId`. */
+  packId: number | null;
   packLabel: string;
   faceValueInr: string;
   priceInr: string;

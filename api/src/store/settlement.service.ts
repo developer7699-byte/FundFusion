@@ -250,8 +250,12 @@ export class StoreSettlementService {
   ): Promise<{ row: GiftCardOrder; observed: ProviderOrder | null }> {
     let created: ProviderOrder;
     try {
+      // `packId` is nullable on the row for a vault-served order (store
+      // slice 3), but nothing routes one here yet — that split belongs to
+      // the router task this slice still owes. Every row `submit` sees
+      // today is PROVIDER-sourced and always carries a packId.
       created = await this.provider.createOrder({
-        packId: row.packId,
+        packId: row.packId!,
         productKeyword: row.productKeyword,
         // The cost frozen at purchase, never a figure re-read from the
         // catalogue: the engine checks it against its own current price and

@@ -7,7 +7,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { giftCardOrderStatus } from './enums';
+import { giftCardOrderStatus, vaultCardStatus } from './enums';
 import { user } from './identity';
 import { inr, usdt } from './money-columns';
 import { walletAccount } from './money';
@@ -52,7 +52,12 @@ export const giftCardOrder = pgTable(
      */
     providerOrderId: text('provider_order_id').unique(),
 
-    productId: integer('product_id').notNull(),
+    /**
+     * Null for an order the vault served (store slice 3): a brand the
+     * provider does not carry has no catalogue product id, and writing the
+     * vault brand's own id into this column would put two id spaces in one.
+     */
+    productId: integer('product_id'),
     productName: text('product_name').notNull(),
     /**
      * The provider's own product keyword, frozen at purchase. The create
@@ -61,7 +66,12 @@ export const giftCardOrder = pgTable(
      * would place the order against whatever the catalogue says by then.
      */
     productKeyword: text('product_keyword').notNull(),
-    packId: integer('pack_id').notNull(),
+    /**
+     * Null for an order the vault served: a denomination only the vault
+     * holds was never packaged by the provider, so there is no provider pack
+     * to point at.
+     */
+    packId: integer('pack_id'),
     /** Our own label, built from the face value. Never the provider's string. */
     packLabel: text('pack_label').notNull(),
 
@@ -140,5 +150,158 @@ export const giftCardOrder = pgTable(
     index('gift_card_order_user_id_created_at_idx').on(t.userId, t.createdAt),
     /** The poller's claim: everything not yet terminal, oldest first. */
     index('gift_card_order_status_created_at_idx').on(t.status, t.createdAt),
+  ],
+);
+
+/**
+ * Store slice 3 (the vault). The brand a vault card belongs to, decoupled
+ * from the provider's catalogue: `productId` links a brand the provider also
+ * carries, but a brand the vault stocks on its own — one the provider does
+ * not sell, or sells under a different name — has none. The registry, not
+ * the provider catalogue, is what the vault's own screens and the claim read
+ * by.
+ */
+export const storeBrand = pgTable(
+  'store_brand',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** The stable handle a URL or an admin screen addresses this brand by. */
+    slug: text('slug').notNull(),
+    name: text('name').notNull(),
+    category: text('category').notNull(),
+    /** The chip colour the storefront renders this brand with. */
+    colour: text('colour').notNull(),
+    /**
+     * The catalogue product this brand also exists as, where the provider
+     * carries it — null for a vault-only brand. See the matching note on
+     * `giftCardOrder.productId`.
+     */
+    productId: integer('product_id'),
+    /**
+     * Below this many `AVAILABLE` cards of a denomination, the vault is
+     * considered low and an operator should reload it. Five is a starting
+     * default, not a tuned figure.
+     */
+    lowStockThreshold: integer('low_stock_threshold').notNull().default(5),
+    /**
+     * When the low-stock notice last fired, so a sweep does not re-notify on
+     * every pass while stock stays low. Cleared back to null once stock rises
+     * back above `lowStockThreshold`, so the next dip notifies again instead
+     * of staying silent because of a notice that fired weeks ago.
+     */
+    lowStockNotifiedAt: timestamp('low_stock_notified_at', {
+      withTimezone: true,
+    }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [uniqueIndex('store_brand_slug_key').on(t.slug)],
+);
+
+/**
+ * Store slice 3 (the vault). Our own voucher stock, tried before the
+ * provider on every purchase — one row per physical code.
+ *
+ * The code itself never sits in a column in the clear. `secretCiphertext`,
+ * `secretNonce`, `secretTag` and `secretKeyId` are `SecretBox`'s AES-256-GCM
+ * sealing of it (the same scheme `giftCardOrder` uses at settlement), and
+ * all four are `notNull`: a row with no sealed code is not stock, so the
+ * table cannot hold one. `fingerprint` is `CodeFingerprint`'s keyed HMAC of
+ * the same code — stable across re-sealing, which is what lets
+ * `vault_card_fingerprint_key` catch a duplicate the ciphertext alone never
+ * could (GCM's fresh nonce makes two sealings of one code look unrelated).
+ *
+ * The FK runs only from here to `gift_card_order`, never the other way. The
+ * order carries no card column, so there is no circular reference for a
+ * migration to trip over — the card actually serving an order is found by
+ * querying `soldOrderId = :id AND status = 'SOLD'`, which is also why status
+ * is part of that predicate: a card pulled back out for a complaint and
+ * replaced keeps its `soldOrderId` and moves to `VOIDED` rather than losing
+ * the link.
+ */
+export const vaultCard = pgTable(
+  'vault_card',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    brandId: uuid('brand_id')
+      .notNull()
+      .references(() => storeBrand.id),
+
+    faceValueInr: inr('face_value_inr').notNull(),
+    priceInr: inr('price_inr').notNull(),
+    /**
+     * What we paid the distributor for this card. Metadata on the row, the
+     * same way `giftCardOrder.providerCostInr` is: it is never posted to the
+     * ledger — a vault card was paid for outside this platform, long before
+     * it sells — and it never appears on a read path a customer or the
+     * storefront can reach. Rule 18.
+     */
+    costInr: inr('cost_inr').notNull(),
+
+    secretCiphertext: text('secret_ciphertext').notNull(),
+    secretNonce: text('secret_nonce').notNull(),
+    secretTag: text('secret_tag').notNull(),
+    secretKeyId: text('secret_key_id').notNull(),
+    /** `CodeFingerprint.of()`'s keyed HMAC-SHA256, hex-encoded. */
+    fingerprint: text('fingerprint').notNull(),
+
+    /** Null for a card that never expires. */
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    status: vaultCardStatus('status').notNull().default('AVAILABLE'),
+    /** When this card's sealed code was last opened and shown to anyone. */
+    exposedAt: timestamp('exposed_at', { withTimezone: true }),
+
+    /**
+     * The order this card settled, once claimed and sold. Null until then,
+     * and never cleared afterwards — see the table comment on why this is
+     * the only FK between the two tables.
+     */
+    soldOrderId: uuid('sold_order_id').references(() => giftCardOrder.id),
+
+    /**
+     * Rule 19: a sold card is never removable and an unsold one is voided,
+     * not deleted — both keep the row in place. `voidedAt` and `voidReason`
+     * are that soft delete: set together, by an admin pulling a card for a
+     * decryption fault, a loader mistake or a support complaint, and never
+     * cleared back out.
+     */
+    voidedAt: timestamp('voided_at', { withTimezone: true }),
+    voidReason: text('void_reason'),
+
+    /**
+     * One id per bulk paste, shared by every card it produced — not a
+     * foreign key, just a correlation id the load report and support hand
+     * back later ("which paste put this card in the vault").
+     */
+    batchId: uuid('batch_id').notNull(),
+
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    /** The duplicate guard: two cards cannot load the same code. */
+    uniqueIndex('vault_card_fingerprint_key').on(t.fingerprint),
+    /**
+     * Rule 20: the claim sells earliest-expiry-first within a brand and
+     * denomination, among `AVAILABLE` cards, and a card with no expiry sorts
+     * last — this index exists to serve exactly that ordering, not a generic
+     * lookup.
+     */
+    index('vault_card_claim_idx').on(
+      t.brandId,
+      t.faceValueInr,
+      t.status,
+      t.expiresAt,
+    ),
+    /** The card serving an order: `soldOrderId = :id AND status = 'SOLD'`. */
+    index('vault_card_sold_order_idx').on(t.soldOrderId),
   ],
 );
