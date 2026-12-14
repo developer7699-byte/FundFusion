@@ -13,6 +13,7 @@ import { RateModule } from '../rates/rate.module';
 import { RateService } from '../rates/rate.service';
 import { PlatformSettingsService } from '../settings/platform-settings.service';
 import { SettingsModule } from '../settings/settings.module';
+import { BrandRegistryService } from './brand-registry.service';
 import { CatalogueService } from './catalogue.service';
 import { CODE_FINGERPRINT, CodeFingerprint } from './code-fingerprint';
 import { ENGINE_ADMIN, EngineAdminClient } from './engine-admin.client';
@@ -125,6 +126,15 @@ function makeEngineAdminClient(): EngineAdminClient | null {
       inject: [FULFILMENT_PROVIDER, RateService, PlatformSettingsService],
     },
     {
+      // Store slice 3 (the vault): one row per brand, synced from the same
+      // catalogue CatalogueService reads — see brand-registry.service.ts for
+      // why neither of them may delete from what they carry.
+      provide: BrandRegistryService,
+      useFactory: (db: DbService, provider: FulfilmentProvider) =>
+        new BrandRegistryService(db.db, provider),
+      inject: [DbService, FULFILMENT_PROVIDER],
+    },
+    {
       provide: PurchaseService,
       useFactory: (
         db: DbService,
@@ -186,13 +196,15 @@ function makeEngineAdminClient(): EngineAdminClient | null {
       ],
     },
   ],
-  // `StoreSettlementService` is exported for Task 9's polling clock, which
-  // imports this module rather than re-wiring the provider and secret box a
-  // second time.
+  // `StoreSettlementService` is exported for Task 9's polling clock, and
+  // `BrandRegistryService` for Task 5's loader — both import this module
+  // rather than re-wiring the provider (and, for settlement, the secret box)
+  // a second time.
   exports: [
     CatalogueService,
     PurchaseService,
     StoreSettlementService,
+    BrandRegistryService,
     ENGINE_ADMIN,
   ],
 })
