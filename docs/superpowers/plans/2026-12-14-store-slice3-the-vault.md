@@ -444,7 +444,16 @@ it('lets the loser claim the next card rather than blocking on the winner', ...)
 1. `claim(tx, brand, faceValue, now)` inside the purchase transaction. On a card:
    `postDebit(accountId, 'AVAILABLE', usdt, { idempotencyKey: 'giftcard:<key>', lines: [AVAILABLE DEBIT, platform REVENUE CREDIT] })`, mark the card `SOLD` with `soldOrderId`, insert the order `source: 'VAULT'`, `status: 'COMPLETED'`, the card's `secret_*` copied across, `providerCostInr` = the card's `costInr`, `productKeyword` = the brand slug, and `packId` / `productId` = the provider's where the brand has one, **null** otherwise (Task 2 made both nullable). Post the customer's "it is ready" notification **inside the same transaction**, as `NotificationService` requires.
 2. No card, and the brand has a provider pack: slice 1's path, unchanged.
-3. Neither: `ConflictException` — out of stock (rule 12; forwarding to a merchant desk stays a demo).
+3. Neither: `ConflictException` — out of stock.
+
+**Rule 12 changed on 2026-12-15 and this throw is now a seam, not an ending.**
+Tier 3 — broadcasting the order to merchant desks — replaces exactly this
+branch, in its own plan
+([`2026-12-15-giftcard-tier3-merchant-sourcing.md`](2026-12-15-giftcard-tier3-merchant-sourcing.md),
+design [`../specs/2026-12-15-giftcard-tier3-merchant-sourcing-design.md`](../specs/2026-12-15-giftcard-tier3-merchant-sourcing-design.md)).
+Build this task's branch as the plain refusal it is today: tier 3's Task 5
+replaces it once the two-tier router exists, and writing it twice is the one
+thing the ordering is chosen to avoid. Nothing else in this task changes.
 
 A vault sale enters **no** `LOCKED` state and writes **no** `EXTERNAL` leg, and nothing re-reads the catalogue after the claim. A top-up can never be served from the vault: `pack.requiresUid` routes straight past step 1 (rule 13).
 

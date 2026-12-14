@@ -2350,3 +2350,179 @@ round({
 answer('store-slice2-topups-r4-2026-12-13', {
   Q1: [0, ''],
 });
+
+round({
+  id: 'giftcard-tier3-merchants-r1-2026-12-15',
+  title: 'Tier 3 — when neither the vault nor Rooter has the card, send it to merchants',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'Why do you want this now — what does a good outcome look like to you?',
+      ctx: "This was written down as a deliberate non-goal on 2026-12-10 ('Tier 3, forwarding an order to an OTC merchant desk... Nobody asked for it'), and decision rule 12 says 'Two tiers, not three'. You are now asking for it, so the rule changes — but the reason you want it decides a hundred smaller things I would otherwise guess at. If the point is never losing a sale, speed matters most and the clocks should be short. If the point is selling brands we can never stock, coverage matters most and a longer wait is acceptable. If the point is giving your merchant desks something to earn on between P2P trades, the payout matters most. Pick the closest and please correct me in the comment — your own words are more useful here than my options.",
+      o: [
+        'Never lose a sale: a customer who wants to buy should not meet an out-of-stock wall',
+        'Coverage: sell brands the vault does not hold and Rooter does not carry, at all',
+        'Give the merchant desks a second way to earn, and use them as live inventory',
+        'Make the confirmed admin screen honest — it already draws tier 3 and today it is a lie',
+      ],
+      r: 0,
+      why: "I am guessing option 1 because 'it says unavailable or gift card not found' is how you described the thing you want to remove. But this is the one question where my recommendation is worth least — tell me in the comment.",
+    },
+    {
+      id: 'Q2',
+      t: 'All merchants race for it, or one desk gets handed it?',
+      ctx: "You said 'this should show to all the merchants and give it to them' — a broadcast, first one to take it wins. The confirmed admin mock draws something different: web/src/lib/admin-store.ts picks the first ACTIVE desk ('Auto-forwarded to Merchant Desk (Orbit Desk LLP)'), and the person who types the voucher code is an ADMIN in the admin panel's fulfil modal, not the merchant. The engine already has a real race and it is proven: p2p/assignment.service.ts broadcasts, accepts under FOR UPDATE, and concurrency.spec.ts shows five merchants racing and exactly one winner. Reusing that is cheap. The mock's single-desk version is cheaper still, but it puts one of your operators in the loop on every single out-of-stock order.",
+      o: [
+        'Broadcast to every eligible merchant, first to accept wins — reuse the P2P race',
+        'Auto-assign to one desk the way the mock draws it, and an admin fulfils from the admin panel',
+        'Broadcast to merchants, and keep an admin fulfil button as the backstop when nobody takes it',
+      ],
+      r: 0,
+      why: "Option 1 is what you described and the matching machinery already exists and is tested. Option 2 does not scale past a few orders a day and makes your staff the bottleneck. Option 3 sounds safest but the backstop is a second fulfilment path with its own journal and its own way to go wrong; if nobody takes the order, the honest answer is the refund you already asked for.",
+    },
+    {
+      id: 'Q3',
+      t: 'What does the merchant get paid for the card?',
+      ctx: "This is the money question and nothing in the system answers it today. A Rooter sale locks the customer's USDT (AVAILABLE to LOCKED) and splits it at delivery into EXTERNAL (what the provider is owed) plus REVENUE (our margin). A vault sale goes straight AVAILABLE to REVENUE because we already paid for that card months ago. Tier 3 is a third shape: the locked amount splits into the merchant's own AVAILABLE balance plus our REVENUE, and something has to decide where the line falls. The customer's price is already fixed by the time we get here — they agreed to it before we knew the card was out of stock.",
+      o: [
+        'A platform setting: the merchant receives the price the customer paid less a tier-3 commission in basis points, the rest is our REVENUE',
+        'The merchant names their price when accepting; the customer’s locked amount is the ceiling and whatever is left over is our margin',
+        'The merchant receives exactly what the customer paid; we earn nothing on tier 3 and carry it to keep the sale',
+      ],
+      r: 0,
+      why: "Option 1 is one number an admin can tune, one journal shape, and the customer's price never moves. Option 2 is a second auction bolted onto the first — it needs its own screens, it slows every accept down, and a desk that lowballs still wins by being fast. Option 3 makes the path we take for every out-of-stock brand the one path that earns nothing.",
+    },
+    {
+      id: 'Q4',
+      t: 'Does a merchant have to put money down to accept one of these?',
+      ctx: "In P2P a merchant bonds USDT when they accept, so walking away costs them something real — PRD 6.10's REFUND_WITH_PENALTY draws compensation straight from that bond. You described tier 3 without a penalty: miss the clock or cancel, the order cancels and the customer is refunded, full stop. That is clean for the customer, but it means accepting an order costs a merchant nothing, so one desk can accept everything in the queue, deliver none of it, and every one of those customers waits out the full clock before getting their money back. merchant-stats.service.ts already tracks per-desk behaviour, so a miss can at least be recorded either way.",
+      o: [
+        'Bond the payout on accept, like P2P. A miss refunds the customer in full and releases the bond untouched — the bond exists only to cap how many orders one desk can sit on',
+        'No bond. Accepting is free, a miss refunds the customer and is recorded against the desk’s stats',
+        'Bond, and a miss costs the desk a slice of it as compensation (PRD 6.10 REFUND_WITH_PENALTY)',
+      ],
+      r: 0,
+      why: "Option 1 gives the queue teeth without inventing a penalty policy you have not asked for: a desk can only hold as many orders as it can fund, which is the actual defence against hoarding. Option 2 is exactly what you said and is fine if your desks are few and known to you. Option 3 is a real policy decision about punishing your own merchants and should not be smuggled in with a feature.",
+    },
+    {
+      id: 'Q5',
+      t: 'Does the customer agree to wait, or does the wait just start?',
+      ctx: "Today an out-of-stock card is an instant refusal and nothing is charged — the customer taps buy, gets told no, and still has their money. Tier 3 replaces that with an open-ended wait on a stranger, with their USDT sitting in LOCKED the whole time. The 2026-12-10 design doc names this as the main reason tier 3 was deferred: 'it changes what a purchase is — from an instant delivery to a wait on a stranger.' That change is the part a customer notices, and it is the part that generates the support ticket.",
+      o: [
+        'Ask first: the screen says we do not have it, we can source it in about N minutes, Buy anyway or Cancel. Money locks only if they say yes',
+        'Just do it: the order goes to merchants automatically and the customer watches a Sourcing state on the order',
+        'Ask first, and let the customer choose how long they are willing to wait before it auto-cancels',
+      ],
+      r: 0,
+      why: "Option 1 keeps the customer's consent attached to the thing that actually changed. Option 2 is fewer taps and the first complaint is 'my money is gone and I have no code'. Option 3 hands the customer a dial nobody asked for, and a customer who picks two minutes just creates a cancelled order.",
+    },
+    {
+      id: 'Q6',
+      t: 'The merchant-side screens for this do not exist. Where do they go?',
+      ctx: "The confirmed merchant desk UI is P2P only. web/src/features/merchant/ has nine screens — feed, orders, wallet, earnings, payees, profile, notices — and not one of them mentions gift cards. There is no feed row for a gift card order and no surface for a merchant to paste a voucher code and PIN. AGENTS.md says the confirmed UI is the source of truth and a missing control is raised, never invented, so I am raising it rather than drawing it. The admin side does have a FORWARDED tab and a manual-fulfil modal already drawn in AdminGiftCardsPage.tsx, but both run on the client-side mock.",
+      o: [
+        'Add gift card orders to the existing merchant feed as a second kind of row, and put the paste-the-code step on the order detail screen the desk already uses',
+        'New dedicated merchant screens for gift card sourcing, designed to match the existing desk style, with a mockup for you to approve before anything is built',
+        'Admin-only for now: merchants are told out of band and an operator types the code into the FORWARDED modal that is already drawn',
+      ],
+      r: 0,
+      why: "Option 1 puts the work where the desks already look all day, which is the difference between an order being seen in two minutes and in two hours. It is also the smallest build. Option 2 is the right answer only if you want gift card sourcing to feel like a separate business from P2P. Option 3 contradicts Q2's broadcast. Whichever you pick, I will send you a sketch before it is built.",
+    },
+  ],
+});
+
+answer('giftcard-tier3-merchants-r1-2026-12-15', {
+  Q1: [0, 'if rooter does not finds it will broadcast the orders to the merchant, if any merchant picks under 3-4 min (admin configured) the meerchant need to get the user same gift card cand and provide the code/pin under 5 min it wasn\'t able to provide it the order will be cancelled and user money will be refunded.'],
+  Q2: [0, ''],
+  Q3: [0, 'will discuss the free and comission in later part you just focus on operation Free & commission is important thing and tricky so will do it later after all the workflow'],
+  Q4: [0, ''],
+  Q5: [0, ''],
+  Q6: [0, ''],
+});
+
+round({
+  id: 'giftcard-tier3-merchants-r2-2026-12-15',
+  title: 'Tier 3 — the holes round 1 left open',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'A merchant hands over a code that turns out to be dead. Then what?',
+      ctx: "Nobody can check a voucher code. The desk pastes it, we seal it, the customer gets it, and an hour later they say it is dead or already spent. For our own stock this is already planned — slice 3 Task 11 replaces a dead code from the vault. Tier 3 has no stock to replace from, and under your round 1 Q4 answer the merchant's bond is released the moment they deliver, so by the time the complaint arrives there is nothing of theirs left to reach. The disputes module already exists and already knows how to freeze money and put an admin in front of it, so the machinery is not the problem — the only question is whether the desk is still on the hook when the complaint lands.",
+      o: [
+        'Hold the bond for a complaint window after delivery (admin-set, 24h to start). A complaint inside the window opens a dispute against that bond; silence releases it automatically',
+        'Release the bond at delivery as round 1 said, and a dead code becomes an ordinary support ticket — we refund the customer from our own pocket or from vault stock',
+        'Leave it for later: ship the sourcing flow, and deal with dead codes in a round of its own once you have seen how often it happens',
+      ],
+      r: 0,
+      why: "Option 1 is the only one where the person who supplied the bad code is the person who pays for it, and it costs one extra timestamp plus a sweep that already runs. Option 2 is simpler but it means a desk that hands over dead codes loses nothing and we absorb every one. Option 3 is honest about uncertainty, but 'the customer has a dead code and the merchant has been paid' is not an edge case you discover later — it is the first fraud anyone tries.",
+    },
+    {
+      id: 'Q2',
+      t: 'Can the customer change their mind while they are waiting?',
+      ctx: "They agreed to wait up to about nine minutes and their USDT is sitting in LOCKED the whole time. At minute two they may well want out. But by minute two a desk may already have accepted, bonded, and physically gone to buy the card — cancelling on them then means they are holding a voucher they bought for a sale that no longer exists, and they will stop accepting these orders.",
+      o: [
+        'Only before a desk accepts. Once somebody is out buying the card, the customer waits for the clock',
+        'Any time until the code arrives. The desk carries the risk of a cancelled order',
+        'Never. Once they tapped Buy anyway, the two clocks are the only way out',
+      ],
+      r: 0,
+      why: "Option 1 splits the wait where the risk actually changes hands: before an accept nobody has spent anything, after it somebody has. Option 2 makes accepting an order a gamble and your desks will stop taking them. Option 3 is simplest to build and leaves a customer staring at a screen with no way out, which is the support ticket.",
+    },
+    {
+      id: 'Q3',
+      t: 'Which merchants see these orders?',
+      ctx: "The GIFT_CARD capability is granted to CUSTOMER only today; the 2026-12-10 design doc says desks get it 'when somebody asks, which costs one row.' Going out and buying a real Amazon voucher is a different business from swapping USDT for INR — it needs a float, a supplier and somebody at a keyboard during the five minutes. Not every desk will want it, and a desk that does not want it still has to scroll past the rows.",
+      o: [
+        'An admin grants it per desk. Only those desks see gift card rows in the feed',
+        'Every ACTIVE desk automatically. The feed is the filter — ignore what you cannot fill',
+        'Desks switch it on themselves from their own profile screen',
+      ],
+      r: 0,
+      why: "Option 1 means you choose who is trusted to source vouchers, which matters because this path hands a stranger's money to a desk on the strength of a code nobody can verify. It is also one row in a table you already have. Option 2 fills every desk's feed with work most of them cannot do. Option 3 is option 1 without you deciding who, which is the wrong default for a path with this much trust in it.",
+    },
+    {
+      id: 'Q4',
+      t: 'Do game top-ups go to merchants too, or vouchers only?',
+      ctx: "Decision rule 13 keeps top-ups out of the vault, and for a reason that does not carry over: a top-up is an action performed on a live game account, not a string that can be held in a table. A human merchant genuinely can perform one — log into the game, send the diamonds to the player ID. So the vault's impossibility is not tier 3's. What is true for tier 3 is that the desk would be handed the customer's player ID, and 'the diamonds arrived' is a claim nobody can check afterwards — worse than a voucher code, which at least either redeems or does not.",
+      o: [
+        'Vouchers only. A top-up Rooter cannot complete is refused exactly as it is today',
+        'Top-ups as well. The desk is given the player ID and marks it done when the diamonds are sent',
+      ],
+      r: 0,
+      why: "Option 1 keeps the feature to the thing you described, and keeps the unverifiable-delivery problem down to one kind. Option 2 doubles the surface and gives a stranger a customer's game account identifier for a delivery that leaves no evidence either way. If top-up sourcing is worth having, it is worth its own round after this one works.",
+    },
+    {
+      id: 'Q5',
+      t: 'Out-of-stock cards only, or brands we do not carry at all?',
+      ctx: "A finding, not a guess: purchase.service.ts:248 refuses an out-of-stock pack AFTER the price is already known, so an out-of-stock card still has a real price to lock the customer's money against. A brand the catalogue does not carry has no product, no pack, no price and no tile — there is nothing for a customer to tap in the first place. Covering those would mean a customer naming a brand and an amount, merchants quoting it, and the customer accepting a quote: a second auction, a second set of screens, and a price nobody has agreed in advance.",
+      o: [
+        'Out-of-stock only. The product exists and is priced; nobody has stock right now',
+        'Brands we do not carry too — the customer asks for anything and merchants quote a price',
+      ],
+      r: 0,
+      why: "Option 1 is the feature you described and it reuses the price the customer has already agreed to, which is what keeps the money rules simple. Option 2 is a genuinely different product — a request-for-quote marketplace — and it should not arrive disguised as a fallback tier.",
+    },
+    {
+      id: 'Q6',
+      t: 'What does the desk see about the customer?',
+      ctx: "The admin mock puts a buyerName on every forwarded row. In P2P a merchant must know who they are dealing with, because they are matching a bank transfer against a human being. Sourcing a voucher is not that: the desk buys a card and pastes a code, and the code reaches the customer through us. They never need to know who it is for.",
+      o: [
+        'Nothing identifying: brand, denomination, what they will be paid, and the clock',
+        'The customer’s display name, the way the admin mock draws it',
+      ],
+      r: 0,
+      why: "Option 1 is less data in front of a stranger for no loss of function, and it is the easier thing to defend later. The mock shows a name because it was drawn as an admin screen, where an operator does have a reason to see one.",
+    },
+  ],
+});
+
+answer('giftcard-tier3-merchants-r2-2026-12-15', {
+  Q1: [0, ''],
+  Q2: [2, ''],
+  Q3: [0, ''],
+  Q4: [0, ''],
+  Q5: [0, ''],
+  Q6: [0, 'for voucher they give code pin and exipy date if available'],
+});
