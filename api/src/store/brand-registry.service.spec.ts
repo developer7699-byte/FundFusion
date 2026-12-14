@@ -111,6 +111,7 @@ describe('syncFromCatalogue', () => {
       }),
     ];
     await registry.syncFromCatalogue();
+    const before = await registry.bySlug('google-play');
 
     provider.products = [
       product({
@@ -125,6 +126,35 @@ describe('syncFromCatalogue', () => {
     const brands = await registry.list();
     expect(brands).toHaveLength(1);
     expect(brands[0]?.name).toBe('Google Play eGift Card');
+
+    // `colour` is deliberately absent from the upsert's `set` clause — see
+    // the doc comment on `syncFromCatalogue`. A rename must not recolour a
+    // brand a customer already recognises by its chip.
+    const after = await registry.bySlug('google-play');
+    expect(after?.colour).toBe(before?.colour);
+  });
+
+  it('leaves a vault-only brand (no catalogue product at all) untouched by a sync', async () => {
+    // Seeded directly, the way the loader (Task 5) creates one: a brand the
+    // provider has never carried, so `syncFromCatalogue` — which only ever
+    // iterates the provider's own catalogue — has no product to match it
+    // against and must neither touch nor drop it.
+    await t.pool.query(
+      `INSERT INTO store_brand (slug, name, category, colour, product_id)
+       VALUES ('vault-only', 'Vault Only Brand', 'Vault', '#000000', NULL)`,
+    );
+
+    provider.products = [product({ productId: 1, keyword: 'google-play' })];
+    const result = await registry.syncFromCatalogue();
+
+    expect(result).toEqual({ created: 1, updated: 0 });
+    const vaultOnly = await registry.bySlug('vault-only');
+    expect(vaultOnly).toMatchObject({
+      name: 'Vault Only Brand',
+      category: 'Vault',
+      colour: '#000000',
+      productId: null,
+    });
   });
 
   it('never deletes a brand whose product the catalogue dropped', async () => {
