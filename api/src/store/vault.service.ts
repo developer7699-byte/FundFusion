@@ -1,5 +1,12 @@
 import { randomUUID } from 'crypto';
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { and, desc, eq, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../db/schema';
 import { isUniqueViolation } from '../db/pg-errors';
@@ -41,6 +48,80 @@ export interface LoadReport {
   loaded: number;
   priceInr: string;
   rejected: { line: number; reason: string }[];
+}
+
+/** Derived from the Drizzle enum rather than hand-copied — see enums.ts. */
+export type VaultCardStatus =
+  (typeof schema.vaultCardStatus.enumValues)[number];
+
+/**
+ * Task 6: the admin list, and what `voidCard` hands back. No cost, price or
+ * margin field exists on this type — Rule 18 by construction, the same way
+ * `publicGiftCardOrder` in `purchase.service.ts` lists the safe fields
+ * rather than deleting the unsafe one, so a column added later is excluded
+ * by default rather than leaked by default.
+ */
+export interface PublicVaultCard {
+  id: string;
+  brandSlug: string;
+  brandName: string;
+  faceValueInr: string;
+  /** First 4 characters, then dashes. Never the whole code — see `maskCode`. */
+  codeMasked: string;
+  hasPin: boolean;
+  expiresAt: string | null;
+  status: VaultCardStatus;
+  exposedAt: string | null;
+  soldOrderId: string | null;
+  createdAt: string;
+}
+
+/** Rule 18: attached only for a caller `hasRole`'d SUPER_ADMIN, never SUPPORT. */
+export interface VaultMoney {
+  costInr: string;
+  priceInr: string;
+  marginInr: string;
+}
+
+export interface VaultListFilter {
+  brandSlug?: string;
+  status?: VaultCardStatus;
+  /** Matched against the brand's name or slug, case-insensitively. */
+  q?: string;
+  /**
+   * Never read from the request by the caller of this service — see
+   * `StoreController.vaultList`'s own comment on why `withMoney` is derived
+   * from `hasRole`, not from a query string.
+   */
+  withMoney: boolean;
+}
+
+export interface VaultListResult {
+  cards: (PublicVaultCard & Partial<VaultMoney>)[];
+  /** Present only when `withMoney` was true. Figures are SQL `sum(...)`. */
+  totals?: VaultMoney;
+}
+
+/**
+ * One row joined to its brand — the shape every read path below this point
+ * starts from, whether it feeds the list, a void or a reveal.
+ */
+interface VaultCardWithBrand {
+  id: string;
+  brandSlug: string;
+  brandName: string;
+  faceValueInr: string;
+  priceInr: string;
+  costInr: string;
+  secretCiphertext: string;
+  secretNonce: string;
+  secretTag: string;
+  secretKeyId: string;
+  expiresAt: Date | null;
+  status: VaultCardStatus;
+  exposedAt: Date | null;
+  soldOrderId: string | null;
+  createdAt: Date;
 }
 
 interface ParsedLine {
@@ -222,6 +303,359 @@ export class VaultService {
   }
 
   /**
+   * The admin list (Task 6). `withMoney` decides whether cost, price and
+   * margin ride along per card and whether `totals` is computed at all —
+   * the caller (`StoreController`) derives it from `hasRole`, never from a
+   * client parameter, so this method trusts whatever it is handed.
+   *
+   * Hides `VOIDED` cards unless `status` explicitly asks for them: rule 19's
+   * soft delete keeps the row forever, but the admin list is not where a
+   * voided card's ghost reappears by default.
+   */
+  async list(filter: VaultListFilter): Promise<VaultListResult> {
+    const conditions = this.listConditions(filter);
+
+    const rows = await this.db
+      .select({
+        id: schema.vaultCard.id,
+        brandSlug: schema.storeBrand.slug,
+        brandName: schema.storeBrand.name,
+        faceValueInr: schema.vaultCard.faceValueInr,
+        priceInr: schema.vaultCard.priceInr,
+        costInr: schema.vaultCard.costInr,
+        secretCiphertext: schema.vaultCard.secretCiphertext,
+        secretNonce: schema.vaultCard.secretNonce,
+        secretTag: schema.vaultCard.secretTag,
+        secretKeyId: schema.vaultCard.secretKeyId,
+        expiresAt: schema.vaultCard.expiresAt,
+        status: schema.vaultCard.status,
+        exposedAt: schema.vaultCard.exposedAt,
+        soldOrderId: schema.vaultCard.soldOrderId,
+        createdAt: schema.vaultCard.createdAt,
+      })
+      .from(schema.vaultCard)
+      .innerJoin(
+        schema.storeBrand,
+        eq(schema.storeBrand.id, schema.vaultCard.brandId),
+      )
+      .where(and(...conditions))
+      .orderBy(desc(schema.vaultCard.createdAt));
+
+    const cards = rows.map((row) => {
+      const card: PublicVaultCard & Partial<VaultMoney> = this.toPublicCard(
+        row,
+        { slug: row.brandSlug, name: row.brandName },
+      );
+      if (filter.withMoney) {
+        card.costInr = row.costInr;
+        card.priceInr = row.priceInr;
+        card.marginInr = inrString(inr(row.priceInr).minus(inr(row.costInr)));
+      }
+      return card;
+    });
+
+    if (!filter.withMoney) {
+      return { cards };
+    }
+
+    // Summed by Postgres, as strings — never by adding up the per-row
+    // margins above in JavaScript (PRD §5.1). A filtered list's totals
+    // strip reflects exactly the rows the filter matched: the same `where`
+    // conditions as the list query above, just aggregated instead of
+    // listed.
+    const [totalsRow] = await this.db
+      .select({
+        costInr: sql<string>`coalesce(sum(${schema.vaultCard.costInr}), 0)::numeric(20,2)::text`,
+        priceInr: sql<string>`coalesce(sum(${schema.vaultCard.priceInr}), 0)::numeric(20,2)::text`,
+        marginInr: sql<string>`coalesce(sum(${schema.vaultCard.priceInr} - ${schema.vaultCard.costInr}), 0)::numeric(20,2)::text`,
+      })
+      .from(schema.vaultCard)
+      .innerJoin(
+        schema.storeBrand,
+        eq(schema.storeBrand.id, schema.vaultCard.brandId),
+      )
+      .where(and(...conditions));
+
+    return {
+      cards,
+      totals: {
+        costInr: totalsRow.costInr,
+        priceInr: totalsRow.priceInr,
+        marginInr: totalsRow.marginInr,
+      },
+    };
+  }
+
+  /**
+   * Rule 19's soft delete: a card that never sold is voided, not removed —
+   * the row stays exactly where it was, flipped to `VOIDED` with a reason
+   * and a timestamp. A `SOLD` card is refused outright: that row is a
+   * customer's purchase history, and no amount of admin tidying may touch
+   * it.
+   */
+  async voidCard(
+    id: string,
+    actorId: string,
+    reason: string,
+  ): Promise<PublicVaultCard> {
+    const trimmedActorId = actorId?.trim();
+    if (!trimmedActorId) {
+      throw new BadRequestException('Voiding a card needs an actorId.');
+    }
+    const trimmedReason = reason?.trim();
+    if (!trimmedReason) {
+      throw new BadRequestException('Voiding a card needs a reason.');
+    }
+
+    const existing = await this.findById(id);
+    if (!existing) {
+      throw new NotFoundException('That vault card does not exist.');
+    }
+    if (existing.status === 'SOLD') {
+      throw new ConflictException(
+        'A sold card is never voided (rule 19) — its row stays exactly as the sale left it.',
+      );
+    }
+
+    // `ne(status, 'SOLD')` rather than trusting the read above: nothing else
+    // mutates `vault_card.status` concurrently yet, but the claim this
+    // plan's Task 7 adds will, and the up-front check above is already
+    // stale by the time this statement runs. The database's own row, not a
+    // moment-old read, is what actually decides rule 19 here.
+    const [row] = await this.db
+      .update(schema.vaultCard)
+      .set({
+        status: 'VOIDED',
+        voidedAt: new Date(),
+        voidReason: trimmedReason,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(eq(schema.vaultCard.id, id), ne(schema.vaultCard.status, 'SOLD')),
+      )
+      .returning();
+
+    if (!row) {
+      throw new ConflictException(
+        'A sold card is never voided (rule 19) — its row stays exactly as the sale left it.',
+      );
+    }
+
+    // Written only once the update is confirmed to have actually happened —
+    // an audit row claiming a void that the race above refused would be a
+    // false record, worse than none at all.
+    await this.audit.record({
+      actorId: trimmedActorId,
+      action: 'VAULT_CARD_VOID',
+      entity: 'vault_card',
+      entityId: id,
+      reason: trimmedReason,
+    });
+
+    return this.toPublicCard(row, {
+      slug: existing.brandSlug,
+      name: existing.brandName,
+    });
+  }
+
+  /**
+   * Rule 16: `SUPER_ADMIN`, a typed reason, an audit row, and the card
+   * flagged `exposedAt` — but exposed is a flag, not a block. The honest
+   * reason to reveal is checking a code that was typed wrong, and
+   * quarantining the card for that would punish exactly the operator doing
+   * the right thing, so `status` is never touched here and the card stays
+   * sellable.
+   *
+   * Refuses a `SOLD` card: that code belongs to the customer who bought it
+   * now, and `GET v1/store/orders/:id/code` is its own owner-only route.
+   * Rule 19's soft-delete flag plays no part in that refusal either way —
+   * it is the row's own `status` that decides it.
+   */
+  async reveal(
+    id: string,
+    actorId: string,
+    reason: string,
+  ): Promise<{ code: string; pin: string | null }> {
+    const trimmedActorId = actorId?.trim();
+    if (!trimmedActorId) {
+      throw new BadRequestException('A reveal needs an actorId.');
+    }
+    const trimmedReason = reason?.trim();
+    if (!trimmedReason) {
+      throw new BadRequestException('A reveal needs a reason.');
+    }
+
+    const existing = await this.findById(id);
+    if (!existing) {
+      throw new NotFoundException('That vault card does not exist.');
+    }
+    if (existing.status === 'SOLD') {
+      throw new ConflictException(
+        "A sold card's code belongs to its customer now — reveal it " +
+          'through v1/store/orders/:id/code instead.',
+      );
+    }
+
+    // Same race guard as `voidCard`: the up-front check above is already
+    // stale by the time this statement runs, so the refusal is re-checked
+    // against the live row, not the read taken a moment ago.
+    const [row] = await this.db
+      .update(schema.vaultCard)
+      .set({ exposedAt: new Date(), updatedAt: new Date() })
+      .where(
+        and(eq(schema.vaultCard.id, id), ne(schema.vaultCard.status, 'SOLD')),
+      )
+      .returning();
+
+    if (!row) {
+      throw new ConflictException(
+        "A sold card's code belongs to its customer now — reveal it " +
+          'through v1/store/orders/:id/code instead.',
+      );
+    }
+
+    // Written only once the update is confirmed to have actually happened.
+    await this.audit.record({
+      actorId: trimmedActorId,
+      action: 'VAULT_CARD_REVEAL',
+      entity: 'vault_card',
+      entityId: id,
+      reason: trimmedReason,
+    });
+
+    const opened = JSON.parse(
+      this.secretBox.open({
+        ciphertext: existing.secretCiphertext,
+        nonce: existing.secretNonce,
+        tag: existing.secretTag,
+        keyId: existing.secretKeyId,
+      }),
+    ) as { code: string; pin: string | null };
+
+    return { code: opened.code, pin: opened.pin };
+  }
+
+  /** `list`'s and `voidCard`'s shared `where`, built once so the list's rows
+   * and its totals strip can never disagree about which cards they cover. */
+  private listConditions(
+    filter: VaultListFilter,
+  ): (SQL<unknown> | undefined)[] {
+    const conditions: (SQL<unknown> | undefined)[] = [];
+
+    if (filter.status) {
+      conditions.push(eq(schema.vaultCard.status, filter.status));
+    } else {
+      conditions.push(ne(schema.vaultCard.status, 'VOIDED'));
+    }
+
+    if (filter.brandSlug) {
+      conditions.push(eq(schema.storeBrand.slug, filter.brandSlug));
+    }
+
+    const q = filter.q?.trim();
+    if (q) {
+      conditions.push(
+        or(
+          ilike(schema.storeBrand.name, `%${q}%`),
+          ilike(schema.storeBrand.slug, `%${q}%`),
+        ),
+      );
+    }
+
+    return conditions;
+  }
+
+  /** One card, joined to its brand, by id — or null. */
+  private async findById(id: string): Promise<VaultCardWithBrand | null> {
+    const [row] = await this.db
+      .select({
+        id: schema.vaultCard.id,
+        brandSlug: schema.storeBrand.slug,
+        brandName: schema.storeBrand.name,
+        faceValueInr: schema.vaultCard.faceValueInr,
+        priceInr: schema.vaultCard.priceInr,
+        costInr: schema.vaultCard.costInr,
+        secretCiphertext: schema.vaultCard.secretCiphertext,
+        secretNonce: schema.vaultCard.secretNonce,
+        secretTag: schema.vaultCard.secretTag,
+        secretKeyId: schema.vaultCard.secretKeyId,
+        expiresAt: schema.vaultCard.expiresAt,
+        status: schema.vaultCard.status,
+        exposedAt: schema.vaultCard.exposedAt,
+        soldOrderId: schema.vaultCard.soldOrderId,
+        createdAt: schema.vaultCard.createdAt,
+      })
+      .from(schema.vaultCard)
+      .innerJoin(
+        schema.storeBrand,
+        eq(schema.storeBrand.id, schema.vaultCard.brandId),
+      )
+      .where(eq(schema.vaultCard.id, id))
+      .limit(1);
+
+    return row ?? null;
+  }
+
+  /**
+   * Opens the sealed secret to compute the list's own partial reveal and
+   * whether a pin exists — the one spot outside `reveal()` that calls
+   * `SecretBox.open`, and deliberately narrow: the decrypted code and pin
+   * returned from this live only inside this function's caller just long
+   * enough to be masked away, and never reach the response, a log line or
+   * an audit row (rule 15). `reveal()` is still the only path that hands
+   * the *whole* opened secret back to a caller.
+   */
+  private peekSecret(row: {
+    secretCiphertext: string;
+    secretNonce: string;
+    secretTag: string;
+    secretKeyId: string;
+  }): { codeMasked: string; hasPin: boolean } {
+    const opened = JSON.parse(
+      this.secretBox.open({
+        ciphertext: row.secretCiphertext,
+        nonce: row.secretNonce,
+        tag: row.secretTag,
+        keyId: row.secretKeyId,
+      }),
+    ) as { code: string; pin: string | null };
+
+    return { codeMasked: maskCode(opened.code), hasPin: opened.pin !== null };
+  }
+
+  private toPublicCard(
+    row: {
+      id: string;
+      faceValueInr: string;
+      secretCiphertext: string;
+      secretNonce: string;
+      secretTag: string;
+      secretKeyId: string;
+      expiresAt: Date | null;
+      status: VaultCardStatus;
+      exposedAt: Date | null;
+      soldOrderId: string | null;
+      createdAt: Date;
+    },
+    brand: { slug: string; name: string },
+  ): PublicVaultCard {
+    const { codeMasked, hasPin } = this.peekSecret(row);
+    return {
+      id: row.id,
+      brandSlug: brand.slug,
+      brandName: brand.name,
+      faceValueInr: row.faceValueInr,
+      codeMasked,
+      hasPin,
+      expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
+      status: row.status,
+      exposedAt: row.exposedAt ? row.exposedAt.toISOString() : null,
+      soldOrderId: row.soldOrderId,
+      createdAt: row.createdAt.toISOString(),
+    };
+  }
+
+  /**
    * An existing brand by slug, or — only when the caller supplied a name —
    * a brand new to this registry entirely, with `productId` left null.
    * Without this escape hatch a brand the provider does not sell could never
@@ -307,6 +741,20 @@ export class VaultService {
     }
     return date;
   }
+}
+
+/**
+ * The admin list's own partial reveal: the first 4 real characters, so an
+ * operator scanning the list can match a card to "it starts with AB12" in a
+ * support ticket without the whole bearer instrument ever reaching the
+ * response. At least 4 dashes always follow, even for a code no longer than
+ * its own preview, so a short code is never shown in full under the guise
+ * of a mask.
+ */
+function maskCode(code: string): string {
+  const visible = code.slice(0, 4);
+  const hiddenLength = Math.max(code.length - visible.length, 4);
+  return `${visible}${'-'.repeat(hiddenLength)}`;
 }
 
 /**

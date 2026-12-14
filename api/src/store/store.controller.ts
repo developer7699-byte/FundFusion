@@ -10,6 +10,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
   ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
@@ -28,12 +29,15 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { CurrentUser, type AuthUser } from '../auth/current-user';
 import { AdminGuard, RequiresAdmin } from '../auth/v1/admin.guard';
 import { MoneyGateGuard, RequiresMoneyGate } from '../auth/v1/money-gate.guard';
+import { hasRole } from '../auth/v1/roles';
+import { RequiresStaff, StaffGuard } from '../auth/v1/staff.guard';
 import { ok } from '../common/http';
 import { IdempotencyKey } from '../common/idempotency.decorator';
 import * as schema from '../db/schema';
 import { DRIZZLE } from '../ledger/account.service';
 import { V1AuthGuard } from '../v1/v1-auth.guard';
 import { AuditService } from '../audit/audit.service';
+import { BrandRegistryService } from './brand-registry.service';
 import { CatalogueService } from './catalogue.service';
 import { ENGINE_ADMIN, type EngineAdminClient } from './engine-admin.client';
 import { publicGiftCardOrder, PurchaseService } from './purchase.service';
@@ -47,12 +51,18 @@ import {
   AckAlertDto,
   BuyGiftCardDto,
   ImportAccountCookieDto,
+  LoadVaultBatchDto,
   PauseEngineDto,
   ResolveHeldOrderDto,
+  RevealVaultCardDto,
   SetMarginDto,
+  SetVaultBrandLowStockThresholdDto,
   SyncCatalogueDto,
   ToggleProductDto,
+  VoidVaultCardDto,
 } from './store.dto';
+import type { VaultCardStatus } from './vault.service';
+import { VaultService } from './vault.service';
 
 type Db = NodePgDatabase<typeof schema>;
 
@@ -84,6 +94,8 @@ export class StoreController {
     private readonly secretBox: SecretBox,
     private readonly audit: AuditService,
     @Inject(ENGINE_ADMIN) private readonly engine: EngineAdminClient | null,
+    private readonly vault: VaultService,
+    private readonly registry: BrandRegistryService,
   ) {}
 
   @Get('v1/store/catalogue')
@@ -325,6 +337,138 @@ export class StoreController {
         // Still no cost figure and no secret column.
         userId: row.userId,
       })),
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // Store slice 3: the vault (Task 6).
+  //
+  // The two reads sit behind `StaffGuard` + `@RequiresStaff()` — a SUPPORT
+  // account reads brands, stock, expiry and outcomes same as a SUPER_ADMIN
+  // does. Every mutation, reveal included, sits behind `AdminGuard` +
+  // `@RequiresAdmin()`: a reveal moves no money, but it hands over a bearer
+  // instrument, which puts it with the mutations rather than the reads.
+  // ---------------------------------------------------------------------
+
+  /**
+   * The admin list. `withMoney` is never a client parameter — neither a
+   * query string nor a body field may influence it, because a SUPPORT
+   * account appending `?withMoney=true` and reading what we paid a
+   * distributor is exactly the leak rule 18 exists to prevent. It is
+   * derived here, and only here, from the caller's own role.
+   */
+  @Get('v1/admin/store/vault')
+  @UseGuards(StaffGuard)
+  @RequiresStaff()
+  async vaultList(
+    @CurrentUser() user: AuthUser,
+    @Query('brandSlug') brandSlug?: string,
+    @Query('status') status?: string,
+    @Query('q') q?: string,
+  ) {
+    if (
+      status !== undefined &&
+      !(schema.vaultCardStatus.enumValues as readonly string[]).includes(status)
+    ) {
+      throw new BadRequestException(`"${status}" is not a vault card status.`);
+    }
+
+    const withMoney = await hasRole(this.db, user.sub, 'SUPER_ADMIN');
+    return ok(
+      await this.vault.list({
+        brandSlug,
+        status: status as VaultCardStatus | undefined,
+        q,
+        withMoney,
+      }),
+    );
+  }
+
+  /** Brands this registry knows, for the list's own filter — no money field. */
+  @Get('v1/admin/store/vault/brands')
+  @UseGuards(StaffGuard)
+  @RequiresStaff()
+  async vaultBrands() {
+    return ok(await this.registry.list());
+  }
+
+  /**
+   * Loads a batch of our own voucher stock. `LoadReport.rejected` — the
+   * per-line rejections with their line numbers and reasons — is the whole
+   * point of the report, so it rides straight through to the operator
+   * rather than being collapsed to a loaded count.
+   */
+  @Post('v1/admin/store/vault/batches')
+  @UseGuards(AdminGuard)
+  @RequiresAdmin()
+  async loadVaultBatch(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: LoadVaultBatchDto,
+  ) {
+    return ok(
+      await this.vault.loadBatch({
+        brandSlug: dto.brandSlug,
+        brandName: dto.brandName,
+        brandCategory: dto.brandCategory,
+        faceValueInr: dto.faceValueInr,
+        costInr: dto.costInr,
+        priceInr: dto.priceInr,
+        expiresAt: dto.expiresAt,
+        codes: dto.codes,
+        actorId: user.sub,
+      }),
+    );
+  }
+
+  /** Rule 19's soft delete. Refuses a `SOLD` card. */
+  @Post('v1/admin/store/vault/:id/void')
+  @UseGuards(AdminGuard)
+  @RequiresAdmin()
+  async voidVaultCard(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: VoidVaultCardDto,
+  ) {
+    return ok(await this.vault.voidCard(id, user.sub, dto.reason));
+  }
+
+  /**
+   * Rule 16: opens an unsold card's sealed code for an operator — typically
+   * to check one that was typed wrong on a support ticket. Flags the card
+   * exposed but never blocks its sale, and refuses a `SOLD` card outright:
+   * that code belongs to its buyer now, through their own
+   * `GET v1/store/orders/:id/code`.
+   */
+  @Post('v1/admin/store/vault/:id/reveal')
+  @UseGuards(AdminGuard)
+  @RequiresAdmin()
+  async revealVaultCard(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: RevealVaultCardDto,
+  ) {
+    return ok(await this.vault.reveal(id, user.sub, dto.reason));
+  }
+
+  /** Per-brand low-stock threshold (Task 10's housekeeping reads this). */
+  @Patch('v1/admin/store/vault/brands/:slug')
+  @UseGuards(AdminGuard)
+  @RequiresAdmin()
+  async setVaultBrandLowStockThreshold(
+    @CurrentUser() user: AuthUser,
+    @Param('slug') slug: string,
+    @Body() dto: SetVaultBrandLowStockThresholdDto,
+  ) {
+    await this.audit.record({
+      actorId: user.sub,
+      action: 'VAULT_BRAND_LOW_STOCK_THRESHOLD_SET',
+      entity: 'store_brand',
+      entityId: slug,
+      reason: dto.reason,
+      newValue: { lowStockThreshold: dto.lowStockThreshold },
+    });
+    return ok(
+      await this.registry.setLowStockThreshold(slug, dto.lowStockThreshold),
     );
   }
 

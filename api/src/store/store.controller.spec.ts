@@ -936,4 +936,122 @@ describe('the store over http', () => {
       });
     });
   });
+
+  /**
+   * Store slice 3 (the vault), Task 6. `withMoney` (rule 18) and the
+   * reveal/void/batch mutations (rule 16, rule 19) are what this guard
+   * split exists to prove — see `StoreController`'s own comment on why the
+   * vault's two reads sit behind `StaffGuard` and every mutation behind
+   * `AdminGuard`.
+   */
+  describe('the vault', () => {
+    const vaultBrandSlug = `vault-http-test-${Date.now()}`;
+    let supportId: string;
+    let vaultCardId: string;
+
+    beforeAll(async () => {
+      await pool.query(
+        `INSERT INTO role (name) VALUES ('SUPPORT') ON CONFLICT (name) DO NOTHING`,
+      );
+      supportId = await seedUser(`vaultsupport${Date.now()}@example.test`, {
+        verified: true,
+        mfa: false,
+      });
+      await pool.query(
+        `INSERT INTO user_role (user_id, role_id) SELECT $1, id FROM role WHERE name = 'SUPPORT'`,
+        [supportId],
+      );
+
+      const loaded = await request(http)
+        .post('/v1/admin/store/vault/batches')
+        .set(authHeader(adminId))
+        .send({
+          brandSlug: vaultBrandSlug,
+          brandName: 'Vault HTTP Test Brand',
+          brandCategory: 'Shopping',
+          faceValueInr: '500.00',
+          costInr: '433.21',
+          codes: 'VAULTHTTP1',
+        })
+        .expect(201);
+      expect(data<{ loaded: number }>(loaded).loaded).toBe(1);
+
+      const list = await request(http)
+        .get('/v1/admin/store/vault')
+        .query({ brandSlug: vaultBrandSlug })
+        .set(authHeader(adminId))
+        .expect(200);
+      vaultCardId = data<{ cards: { id: string }[] }>(list).cards[0].id;
+    }, 30000);
+
+    it('serves a SUPPORT caller the list with no money columns and no totals', async () => {
+      const res = await request(http)
+        .get('/v1/admin/store/vault')
+        .query({ brandSlug: vaultBrandSlug })
+        .set(authHeader(supportId))
+        .expect(200);
+
+      const body = data<{
+        cards: Record<string, unknown>[];
+        totals?: unknown;
+      }>(res);
+      expect(body.cards.length).toBeGreaterThan(0);
+      expect(body.totals).toBeUndefined();
+      for (const card of body.cards) {
+        expect(card).not.toHaveProperty('costInr');
+        expect(card).not.toHaveProperty('priceInr');
+        expect(card).not.toHaveProperty('marginInr');
+      }
+      expect(JSON.stringify(res.body)).not.toContain('433.21');
+    });
+
+    it('serves a SUPER_ADMIN caller the money columns', async () => {
+      const res = await request(http)
+        .get('/v1/admin/store/vault')
+        .query({ brandSlug: vaultBrandSlug })
+        .set(authHeader(adminId))
+        .expect(200);
+
+      const body = data<{
+        cards: { costInr?: string; priceInr?: string; marginInr?: string }[];
+        totals?: { costInr: string; priceInr: string; marginInr: string };
+      }>(res);
+      expect(body.totals).toBeDefined();
+      expect(body.cards[0].costInr).toBe('433.21');
+      expect(body.cards[0].priceInr).toBeDefined();
+      expect(body.cards[0].marginInr).toBeDefined();
+    });
+
+    it('refuses a customer the vault list', async () => {
+      await request(http)
+        .get('/v1/admin/store/vault')
+        .set(authHeader(buyerId))
+        .expect(403);
+    });
+
+    it('refuses a SUPPORT caller the reveal, the void and the batch load', async () => {
+      await request(http)
+        .post(`/v1/admin/store/vault/${vaultCardId}/reveal`)
+        .set(authHeader(supportId))
+        .send({ reason: 'trying anyway' })
+        .expect(403);
+
+      await request(http)
+        .post(`/v1/admin/store/vault/${vaultCardId}/void`)
+        .set(authHeader(supportId))
+        .send({ reason: 'trying anyway' })
+        .expect(403);
+
+      await request(http)
+        .post('/v1/admin/store/vault/batches')
+        .set(authHeader(supportId))
+        .send({
+          brandSlug: vaultBrandSlug,
+          faceValueInr: '500.00',
+          costInr: '400.00',
+          codes: 'SHOULDNOTLOAD1',
+        })
+        .expect(403);
+    });
+  });
 });

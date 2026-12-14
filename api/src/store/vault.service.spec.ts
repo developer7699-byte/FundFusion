@@ -1,4 +1,8 @@
-import { BadRequestException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { AuditService } from '../audit/audit.service';
 import { makeTestDb, seedUser, type TestDb } from '../ledger/test-db';
 import { MockRateProvider } from '../rates/rate.provider';
@@ -159,6 +163,41 @@ async function auditRows(entityId: string) {
   const res = await t.pool.query(
     `SELECT * FROM audit_log WHERE entity = 'vault_card_batch' AND entity_id = $1`,
     [entityId],
+  );
+  return res.rows as Array<{
+    actor_id: string;
+    reason: string;
+    new_value: unknown;
+  }>;
+}
+
+/** The id of the one card loaded under this code — found by its fingerprint
+ * rather than assuming row order, so it works inside a multi-line batch. */
+async function cardId(code: string): Promise<string> {
+  const fp = new CodeFingerprint(FINGERPRINT_KEY);
+  const res = await t.pool.query(
+    `SELECT id FROM vault_card WHERE fingerprint = $1`,
+    [fp.of(code)],
+  );
+  return (res.rows[0] as { id: string }).id;
+}
+
+async function cardRow(id: string) {
+  const res = await t.pool.query('SELECT * FROM vault_card WHERE id = $1', [
+    id,
+  ]);
+  return res.rows[0] as {
+    status: string;
+    exposed_at: Date | null;
+    voided_at: Date | null;
+    void_reason: string | null;
+  };
+}
+
+async function entityAuditRows(entityId: string, action: string) {
+  const res = await t.pool.query(
+    `SELECT * FROM audit_log WHERE entity = 'vault_card' AND entity_id = $1 AND action = $2`,
+    [entityId, action],
   );
   return res.rows as Array<{
     actor_id: string;
@@ -484,5 +523,227 @@ describe('loadBatch', () => {
       `SELECT * FROM store_brand WHERE slug = 'never-created'`,
     );
     expect(res.rows).toHaveLength(0);
+  });
+});
+
+describe('list', () => {
+  it('masks every code in the list', async () => {
+    await seedVaultOnlyBrand();
+    await vault.loadBatch(baseInput({ codes: 'MASKMASKMASK1' }));
+
+    const { cards } = await vault.list({ withMoney: false });
+
+    expect(cards).toHaveLength(1);
+    expect(cards[0].codeMasked).toMatch(/^MASK-+$/);
+    expect(cards[0].codeMasked).not.toBe('MASKMASKMASK1');
+    expect(JSON.stringify(cards)).not.toContain('MASKMASKMASK1');
+  });
+
+  // Review Focus #4: a SUPPORT caller must never see what we paid, what we
+  // sell for, or the margin between them.
+  it('omits cost, price and margin unless money is asked for', async () => {
+    await seedVaultOnlyBrand();
+    await vault.loadBatch(baseInput({ codes: 'MONEY1', costInr: '400.00' }));
+
+    const withoutMoney = await vault.list({ withMoney: false });
+    expect(withoutMoney.cards[0]).not.toHaveProperty('costInr');
+    expect(withoutMoney.cards[0]).not.toHaveProperty('priceInr');
+    expect(withoutMoney.cards[0]).not.toHaveProperty('marginInr');
+    expect(withoutMoney.totals).toBeUndefined();
+    expect(JSON.stringify(withoutMoney)).not.toContain('400.00');
+
+    const withMoney = await vault.list({ withMoney: true });
+    expect(withMoney.cards[0].costInr).toBe('400.00');
+    expect(withMoney.cards[0].priceInr).toBeDefined();
+    expect(withMoney.cards[0].marginInr).toBeDefined();
+    expect(withMoney.totals).toBeDefined();
+  });
+
+  it('sums the totals in SQL, as strings', async () => {
+    await seedVaultOnlyBrand();
+    await vault.loadBatch(
+      baseInput({
+        codes: 'SUM1\nSUM2',
+        costInr: '100.00',
+        priceInr: '150.00',
+      }),
+    );
+
+    const { totals } = await vault.list({ withMoney: true });
+
+    expect(totals).toEqual({
+      costInr: '200.00',
+      priceInr: '300.00',
+      marginInr: '100.00',
+    });
+  });
+
+  it('hides voided cards from the default list and keeps the row', async () => {
+    await seedVaultOnlyBrand();
+    await vault.loadBatch(baseInput({ codes: 'KEEP1\nGONE1' }));
+    const goneId = await cardId('GONE1');
+    await vault.voidCard(goneId, actorId, 'duplicate paste, pulled by hand');
+
+    const { cards } = await vault.list({ withMoney: false });
+    expect(cards.map((c) => c.id)).not.toContain(goneId);
+    expect(cards).toHaveLength(1);
+
+    const { cards: withVoided } = await vault.list({
+      withMoney: false,
+      status: 'VOIDED',
+    });
+    expect(withVoided.map((c) => c.id)).toContain(goneId);
+
+    // Rule 19: the row is never physically removed.
+    const row = await cardRow(goneId);
+    expect(row).toBeDefined();
+    expect(row.status).toBe('VOIDED');
+  });
+});
+
+describe('voidCard', () => {
+  it('voids an unsold card with a reason and an audit row', async () => {
+    await seedVaultOnlyBrand();
+    await vault.loadBatch(baseInput({ codes: 'VOID1' }));
+    const id = await cardId('VOID1');
+
+    const result = await vault.voidCard(
+      id,
+      actorId,
+      'loader fat-fingered this code',
+    );
+
+    expect(result.status).toBe('VOIDED');
+
+    const row = await cardRow(id);
+    expect(row.status).toBe('VOIDED');
+    expect(row.void_reason).toBe('loader fat-fingered this code');
+    expect(row.voided_at).not.toBeNull();
+
+    const rows = await entityAuditRows(id, 'VAULT_CARD_VOID');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].actor_id).toBe(actorId);
+    expect(rows[0].reason).toBe('loader fat-fingered this code');
+  });
+
+  it('refuses to void a sold card', async () => {
+    await seedVaultOnlyBrand();
+    await vault.loadBatch(baseInput({ codes: 'SOLD1' }));
+    const id = await cardId('SOLD1');
+    await t.pool.query(`UPDATE vault_card SET status = 'SOLD' WHERE id = $1`, [
+      id,
+    ]);
+
+    await expect(
+      vault.voidCard(id, actorId, 'attempted void of a sold card'),
+    ).rejects.toThrow(ConflictException);
+
+    const row = await cardRow(id);
+    expect(row.status).toBe('SOLD');
+    expect(row.voided_at).toBeNull();
+  });
+
+  it('refuses a blank reason without mutating the row', async () => {
+    await seedVaultOnlyBrand();
+    await vault.loadBatch(baseInput({ codes: 'BLANKVOID1' }));
+    const id = await cardId('BLANKVOID1');
+
+    await expect(vault.voidCard(id, actorId, '   ')).rejects.toThrow(
+      BadRequestException,
+    );
+
+    const row = await cardRow(id);
+    expect(row.status).toBe('AVAILABLE');
+  });
+
+  it('answers not found for a card that does not exist', async () => {
+    await expect(
+      vault.voidCard(
+        '00000000-0000-0000-0000-000000000000',
+        actorId,
+        'no such card',
+      ),
+    ).rejects.toThrow(NotFoundException);
+  });
+});
+
+describe('reveal', () => {
+  it('reveals an unsold code with a reason, an audit row, and the exposed flag', async () => {
+    await seedVaultOnlyBrand();
+    await vault.loadBatch(baseInput({ codes: 'REVEAL1,9999' }));
+    const id = await cardId('REVEAL1');
+
+    const opened = await vault.reveal(
+      id,
+      actorId,
+      'checking a code typed wrong on a support ticket',
+    );
+
+    expect(opened).toEqual({ code: 'REVEAL1', pin: '9999' });
+
+    const row = await cardRow(id);
+    expect(row.exposed_at).not.toBeNull();
+    // Rule 16: exposed is a flag, not a block.
+    expect(row.status).toBe('AVAILABLE');
+
+    const rows = await entityAuditRows(id, 'VAULT_CARD_REVEAL');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].actor_id).toBe(actorId);
+    const serialized = JSON.stringify(rows[0]);
+    expect(serialized).not.toContain('REVEAL1');
+    expect(serialized).not.toContain('9999');
+  });
+
+  it('refuses a reveal with a blank reason', async () => {
+    await seedVaultOnlyBrand();
+    await vault.loadBatch(baseInput({ codes: 'BLANKREVEAL1' }));
+    const id = await cardId('BLANKREVEAL1');
+
+    await expect(vault.reveal(id, actorId, '   ')).rejects.toThrow(
+      BadRequestException,
+    );
+
+    const row = await cardRow(id);
+    expect(row.exposed_at).toBeNull();
+  });
+
+  it('refuses to reveal a sold card', async () => {
+    await seedVaultOnlyBrand();
+    await vault.loadBatch(baseInput({ codes: 'SOLDREVEAL1' }));
+    const id = await cardId('SOLDREVEAL1');
+    await t.pool.query(`UPDATE vault_card SET status = 'SOLD' WHERE id = $1`, [
+      id,
+    ]);
+
+    await expect(vault.reveal(id, actorId, 'trying anyway')).rejects.toThrow(
+      ConflictException,
+    );
+
+    const row = await cardRow(id);
+    expect(row.exposed_at).toBeNull();
+  });
+
+  it('leaves an exposed card sellable', async () => {
+    await seedVaultOnlyBrand();
+    await vault.loadBatch(baseInput({ codes: 'SELLABLE1' }));
+    const id = await cardId('SELLABLE1');
+
+    await vault.reveal(id, actorId, 'typo check for a support ticket');
+
+    const row = await cardRow(id);
+    expect(row.status).toBe('AVAILABLE');
+
+    const { cards } = await vault.list({ withMoney: false });
+    expect(cards.find((c) => c.id === id)?.status).toBe('AVAILABLE');
+  });
+
+  it('answers not found for a card that does not exist', async () => {
+    await expect(
+      vault.reveal(
+        '00000000-0000-0000-0000-000000000000',
+        actorId,
+        'no such card',
+      ),
+    ).rejects.toThrow(NotFoundException);
   });
 });

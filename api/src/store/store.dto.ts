@@ -218,3 +218,86 @@ export class ResolveHeldOrderDto extends EngineMutationDto {
   @MaxLength(500)
   note!: string;
 }
+
+/**
+ * Store slice 3 (the vault), Task 6: loading a batch of our own voucher
+ * stock through the HTTP surface. Shape only — `VaultService.loadBatch`
+ * itself parses and refuses a malformed figure as a 400 (PRD §5.1: money
+ * crosses the boundary as a string, `@IsNumberString()` not `@IsNumber()`),
+ * and the fixed `reason` its own audit row carries is not a client
+ * parameter.
+ */
+export class LoadVaultBatchDto {
+  @ApiProperty({ example: 'own-stock' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  brandSlug!: string;
+
+  /** Only used when `brandSlug` names a brand this registry has never seen. */
+  @ApiProperty({ required: false, example: 'Own Stock Brand' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  brandName?: string;
+
+  @ApiProperty({ required: false, example: 'Shopping' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  brandCategory?: string;
+
+  @ApiProperty({ example: '500.00' })
+  @IsNumberString()
+  faceValueInr!: string;
+
+  @ApiProperty({ example: '470.00' })
+  @IsNumberString()
+  costInr!: string;
+
+  /** Omitted means rule 17's default. */
+  @ApiProperty({ required: false, example: '495.00' })
+  @IsOptional()
+  @IsNumberString()
+  priceInr?: string;
+
+  /**
+   * ISO date. Omitted or explicitly `null` is a card with no expiry —
+   * `@IsOptional()` already treats both the same way, skipping `@IsString()`
+   * for either, so no separate `@ValidateIf` is needed here.
+   */
+  @ApiProperty({ required: false, nullable: true, example: '2027-06-30' })
+  @IsOptional()
+  @IsString()
+  expiresAt?: string | null;
+
+  /** One `code,pin` per line, pasted straight from the distributor's sheet. */
+  @ApiProperty({ example: 'CODE1,1234\nCODE2' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(2_000_000)
+  codes!: string;
+}
+
+/**
+ * Store slice 3, Task 6: rule 19's soft delete. `VaultService.voidCard`
+ * refuses a `SOLD` card and writes the audit row this reason feeds.
+ */
+export class VoidVaultCardDto extends EngineMutationDto {}
+
+/**
+ * Store slice 3, Task 6: rule 16's privileged reveal. `VaultService.reveal`
+ * refuses a blank reason and a `SOLD` card, and never logs the opened code.
+ */
+export class RevealVaultCardDto extends EngineMutationDto {}
+
+/** Store slice 3, Task 6. Mirrors `BrandRegistryService.setLowStockThreshold`'s own bound. */
+export class SetVaultBrandLowStockThresholdDto extends EngineMutationDto {
+  @ApiProperty({ example: 5 })
+  @IsInt()
+  @Min(0)
+  @Max(10_000)
+  lowStockThreshold!: number;
+}
