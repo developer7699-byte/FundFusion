@@ -240,6 +240,20 @@ export const PLATFORM_SETTINGS = {
     description:
       'How far the USDT figure the customer was shown may drift from the figure computed at submit before the purchase is refused, in basis points. The rupee price must match exactly; the USDT figure cannot because the rate moves between screen rendering and the tap.',
   },
+  'giftcard.expiryFloorDays': {
+    kind: 'INTEGER',
+    default: 30,
+    min: 1,
+    max: 365,
+    description:
+      "Rule 20's floor: nothing within this many days of its expiry sells, " +
+      'checked by the claim query itself so a card crossing the floor ' +
+      'stops selling the instant it does, not only once a day when the ' +
+      'housekeeping job next runs. Stock that crosses the floor is marked, ' +
+      'not destroyed — it stays in the vault for an operator to void or ' +
+      'report on, the same soft-delete rule 19 already applies everywhere ' +
+      'else in the vault.',
+  },
   'reconciliation.dustToleranceUsdt': {
     kind: 'MONEY_USDT',
     default: '0.01',

@@ -6,19 +6,37 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, desc, eq, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  ilike,
+  isNull,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../db/schema';
 import { isUniqueViolation } from '../db/pg-errors';
 import { AuditService } from '../audit/audit.service';
 import { DRIZZLE } from '../ledger/account.service';
 import { Decimal, inr, inrString } from '../money/money';
+import {
+  fixedSettings,
+  type SettingsReader,
+} from '../settings/platform-settings';
 import type { BrandRow } from './brand-registry.service';
 import { BrandRegistryService } from './brand-registry.service';
 import { CatalogueService } from './catalogue.service';
 import { CODE_FINGERPRINT, CodeFingerprint } from './code-fingerprint';
-import { SecretBox } from './secret-box';
+import { SecretBox, type SealedSecret } from './secret-box';
 import { assertNotAboveProvider, defaultSellPriceInr } from './vault-pricing';
+
+/** One millisecond day, for converting `giftcard.expiryFloorDays` into a cutoff instant. */
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 type Db = NodePgDatabase<typeof schema>;
 
@@ -103,6 +121,38 @@ export interface VaultListResult {
 }
 
 /**
+ * Task 7's answer to `claim`: the card the caller's transaction now holds a
+ * row lock on, not yet marked `SOLD` — that belongs to whichever purchase
+ * flow (Task 8) knows the order id to stamp on it, inside the same
+ * transaction this call was handed. `secret` is copied onto the order
+ * exactly as sealed; nothing here ever calls `SecretBox.open` (rule 15).
+ */
+export interface ClaimedCard {
+  id: string;
+  brandId: string;
+  faceValueInr: string;
+  priceInr: string;
+  costInr: string;
+  secret: SealedSecret;
+}
+
+/**
+ * One tile's worth of our own stock for a brand and denomination — Task 9's
+ * `VaultStockReader` shape (`api/src/store/vault.port.ts`, created there).
+ * `priceInr` is the cheapest eligible card's price, never the average: a
+ * customer is never quoted more than the lowest price actually sitting in
+ * the vault for this denomination. `available` counts only what `claim`
+ * could actually serve right now — the same `AVAILABLE` and expiry-floor
+ * predicate, so a tile never advertises stock the claim query would refuse.
+ */
+export interface VaultOption {
+  brandSlug: string;
+  faceValueInr: string;
+  priceInr: string;
+  available: number;
+}
+
+/**
  * One row joined to its brand — the shape every read path below this point
  * starts from, whether it feeds the list, a void or a reveal.
  */
@@ -178,6 +228,7 @@ export class VaultService {
     private readonly secretBox: SecretBox,
     @Inject(CODE_FINGERPRINT) private readonly fingerprint: CodeFingerprint,
     private readonly audit: AuditService,
+    private readonly settings: SettingsReader = fixedSettings(),
   ) {}
 
   async loadBatch(input: LoadBatchInput): Promise<LoadReport> {
@@ -547,6 +598,134 @@ export class VaultService {
     ) as { code: string; pin: string | null };
 
     return { code: opened.code, pin: opened.pin };
+  }
+
+  /**
+   * Task 7: the claim. Rule 20 — earliest expiry first, a card with no
+   * expiry sorts last, and nothing inside `giftcard.expiryFloorDays` of its
+   * expiry is eligible at all. The floor is read and applied here, in the
+   * query itself, not only by the daily housekeeping job (Task 10): a card
+   * crosses the floor at any hour, and a claim that trusted a once-a-day
+   * sweep would sell a card inside the floor for up to 24 hours.
+   *
+   * One statement — `SELECT ... FOR UPDATE SKIP LOCKED` — and nothing else.
+   * It never writes `status`: that belongs to the caller's own transaction,
+   * once it knows the order id this card is settling (Task 8), because
+   * only the caller is in a position to do that atomically with the
+   * journal it posts. What this call guarantees instead is the one thing
+   * rule 19's uniqueness actually rests on — the row lock. `FOR UPDATE`
+   * takes an exclusive lock that a concurrent `claim` for the same brand
+   * and denomination cannot also take; `SKIP LOCKED` is what stops that
+   * concurrent caller from blocking on it, moving straight to the next
+   * eligible row instead, so a losing bidder is never made to wait for a
+   * winner it cannot see.
+   *
+   * Runs inside `tx`, the caller's own transaction — the same shape
+   * `NotificationService.post` and `PostingService.post` take theirs in.
+   * This method opens nothing of its own: the lock it takes is only ever
+   * as good as the transaction that holds it, and a `claim` that opened a
+   * second transaction would release that lock the moment it returned,
+   * which is exactly the window two buyers would race through.
+   */
+  async claim(
+    tx: Db,
+    brandId: string,
+    faceValueInr: string,
+    now: number,
+  ): Promise<ClaimedCard | null> {
+    const floorAt = await this.expiryFloorAt(now);
+
+    const result = await tx.execute<{
+      id: string;
+      brand_id: string;
+      face_value_inr: string;
+      price_inr: string;
+      cost_inr: string;
+      secret_ciphertext: string;
+      secret_nonce: string;
+      secret_tag: string;
+      secret_key_id: string;
+    }>(sql`
+      SELECT id, brand_id, face_value_inr, price_inr, cost_inr,
+             secret_ciphertext, secret_nonce, secret_tag, secret_key_id
+        FROM vault_card
+       WHERE brand_id = ${brandId}
+         AND face_value_inr = ${faceValueInr}
+         AND status = 'AVAILABLE'
+         AND (expires_at IS NULL OR expires_at > ${floorAt})
+       ORDER BY expires_at ASC NULLS LAST, created_at ASC
+       LIMIT 1
+         FOR UPDATE SKIP LOCKED
+    `);
+
+    const row = result.rows[0];
+    if (!row) return null;
+
+    return {
+      id: row.id,
+      brandId: row.brand_id,
+      faceValueInr: row.face_value_inr,
+      priceInr: row.price_inr,
+      costInr: row.cost_inr,
+      secret: {
+        ciphertext: row.secret_ciphertext,
+        nonce: row.secret_nonce,
+        tag: row.secret_tag,
+        keyId: row.secret_key_id,
+      },
+    };
+  }
+
+  /**
+   * Task 9's `VaultStockReader.stockFor` — one row per brand and
+   * denomination, counting exactly the cards `claim` could serve right now
+   * for it: `AVAILABLE` and outside the same expiry floor, never a card a
+   * tile would advertise and a claim would then refuse. `priceInr` is the
+   * cheapest eligible card for that denomination, so a merge against the
+   * provider's own price (Task 9) never compares against a figure this
+   * stock cannot actually sell at.
+   */
+  async stockFor(now: number): Promise<VaultOption[]> {
+    const floorAt = await this.expiryFloorAt(now);
+
+    const rows = await this.db
+      .select({
+        brandSlug: schema.storeBrand.slug,
+        faceValueInr: schema.vaultCard.faceValueInr,
+        priceInr: sql<string>`min(${schema.vaultCard.priceInr})::numeric(20,2)::text`,
+        available: sql<number>`count(*)::int`,
+      })
+      .from(schema.vaultCard)
+      .innerJoin(
+        schema.storeBrand,
+        eq(schema.storeBrand.id, schema.vaultCard.brandId),
+      )
+      .where(
+        and(
+          eq(schema.vaultCard.status, 'AVAILABLE'),
+          or(
+            isNull(schema.vaultCard.expiresAt),
+            gt(schema.vaultCard.expiresAt, floorAt),
+          ),
+        ),
+      )
+      .groupBy(schema.storeBrand.slug, schema.vaultCard.faceValueInr);
+
+    return rows.map((row) => ({
+      brandSlug: row.brandSlug,
+      faceValueInr: row.faceValueInr,
+      priceInr: row.priceInr,
+      available: row.available,
+    }));
+  }
+
+  /** `now + giftcard.expiryFloorDays`, as the `Date` both `claim` and
+   * `stockFor` compare `expires_at` against — read fresh every call, never
+   * cached, so an admin's mid-day edit to the setting takes effect on the
+   * very next claim rather than waiting for a restart. */
+  private async expiryFloorAt(now: number): Promise<Date> {
+    const floorDays = await this.settings.integer('giftcard.expiryFloorDays');
+    return new Date(now + floorDays * DAY_MS);
   }
 
   /** `list`'s and `voidCard`'s shared `where`, built once so the list's rows
