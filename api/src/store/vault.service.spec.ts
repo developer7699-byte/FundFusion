@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -204,6 +205,73 @@ async function entityAuditRows(entityId: string, action: string) {
     reason: string;
     new_value: unknown;
   }>;
+}
+
+/**
+ * Task 7's `claim` and `stockFor` tests need exact `status` and `expires_at`
+ * values — VOIDED, SOLD, EXPIRED, an arbitrary expiry — that `loadBatch` has
+ * no way to backdate or force. Inserted directly, with every NOT NULL column
+ * the schema requires filled with a throwaway value; `claim` only ever reads
+ * `id`, `brand_id`, `face_value_inr`, `price_inr`, `cost_inr` and the four
+ * `secret_*` columns, so nothing else here is ever asserted on.
+ */
+async function insertCard(opts: {
+  brandId: string;
+  faceValueInr?: string;
+  priceInr?: string;
+  costInr?: string;
+  status?: 'AVAILABLE' | 'SOLD' | 'VOIDED' | 'EXPIRED';
+  expiresAt?: Date | null;
+  exposedAt?: Date | null;
+}): Promise<string> {
+  const res = await t.pool.query(
+    `INSERT INTO vault_card (
+       brand_id, face_value_inr, price_inr, cost_inr,
+       secret_ciphertext, secret_nonce, secret_tag, secret_key_id,
+       fingerprint, code_masked, has_pin, status, expires_at, exposed_at,
+       batch_id
+     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+     RETURNING id`,
+    [
+      opts.brandId,
+      opts.faceValueInr ?? '500.00',
+      opts.priceInr ?? '480.00',
+      opts.costInr ?? '400.00',
+      `ct-${randomUUID()}`,
+      `nonce-${randomUUID()}`,
+      `tag-${randomUUID()}`,
+      'k1',
+      randomUUID(),
+      'MASK----',
+      false,
+      opts.status ?? 'AVAILABLE',
+      opts.expiresAt ?? null,
+      opts.exposedAt ?? null,
+      randomUUID(),
+    ],
+  );
+  return (res.rows[0] as { id: string }).id;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function daysFromNow(days: number): Date {
+  return new Date(Date.now() + days * DAY_MS);
+}
+
+/** A `VaultService` sharing this suite's registry/catalogue/audit but reading
+ * a different `giftcard.expiryFloorDays` — the only way to prove `claim`
+ * reads the setting rather than a hardcoded number. */
+function buildVaultWithFloor(expiryFloorDays: number): VaultService {
+  return new VaultService(
+    t.db,
+    registry,
+    catalogue,
+    new SecretBox(SECRET_KEY),
+    new CodeFingerprint(FINGERPRINT_KEY),
+    audit,
+    fixedSettings({ 'giftcard.expiryFloorDays': expiryFloorDays }),
+  );
 }
 
 describe('loadBatch', () => {
@@ -762,5 +830,145 @@ describe('reveal', () => {
         'no such card',
       ),
     ).rejects.toThrow(NotFoundException);
+  });
+});
+
+describe('claim', () => {
+  it('claims the earliest expiry first', async () => {
+    const brand = await seedVaultOnlyBrand();
+    await insertCard({ brandId: brand.id, expiresAt: daysFromNow(200) });
+    const earliest = await insertCard({
+      brandId: brand.id,
+      expiresAt: daysFromNow(50),
+    });
+    await insertCard({ brandId: brand.id, expiresAt: daysFromNow(100) });
+
+    const claimed = await vault.claim(t.db, brand.id, '500.00', Date.now());
+
+    expect(claimed?.id).toBe(earliest);
+  });
+
+  it('claims a card with no expiry only after every dated one', async () => {
+    const brand = await seedVaultOnlyBrand();
+    const dated = await insertCard({
+      brandId: brand.id,
+      expiresAt: daysFromNow(90),
+    });
+    const undated = await insertCard({ brandId: brand.id, expiresAt: null });
+
+    const first = await vault.claim(t.db, brand.id, '500.00', Date.now());
+    expect(first?.id).toBe(dated);
+
+    // `claim` never marks a row SOLD itself (Task 8's job) — simulated here
+    // by hand so the dated card stops being eligible and the undated one is
+    // the only candidate left.
+    await t.pool.query(`UPDATE vault_card SET status = 'SOLD' WHERE id = $1`, [
+      dated,
+    ]);
+
+    const second = await vault.claim(t.db, brand.id, '500.00', Date.now());
+    expect(second?.id).toBe(undated);
+  });
+
+  it('never claims a card inside the expiry floor', async () => {
+    const brand = await seedVaultOnlyBrand();
+    // Default floor is 30 days (giftcard.expiryFloorDays) — 5 days out sits
+    // well inside it.
+    await insertCard({ brandId: brand.id, expiresAt: daysFromNow(5) });
+
+    expect(await vault.claim(t.db, brand.id, '500.00', Date.now())).toBeNull();
+
+    // A card safely outside the floor is still claimed — the floor refuses
+    // the one card, not the whole brand/denomination.
+    const safe = await insertCard({
+      brandId: brand.id,
+      expiresAt: daysFromNow(60),
+    });
+    const claimed = await vault.claim(t.db, brand.id, '500.00', Date.now());
+    expect(claimed?.id).toBe(safe);
+  });
+
+  it('never claims a voided, sold or expired card', async () => {
+    const brand = await seedVaultOnlyBrand();
+    await insertCard({ brandId: brand.id, status: 'VOIDED' });
+    await insertCard({ brandId: brand.id, status: 'SOLD' });
+    await insertCard({ brandId: brand.id, status: 'EXPIRED' });
+
+    expect(await vault.claim(t.db, brand.id, '500.00', Date.now())).toBeNull();
+  });
+
+  it('claims an exposed card like any other', async () => {
+    const brand = await seedVaultOnlyBrand();
+    const exposed = await insertCard({
+      brandId: brand.id,
+      exposedAt: new Date(),
+      priceInr: '480.00',
+    });
+
+    const claimed = await vault.claim(t.db, brand.id, '500.00', Date.now());
+
+    expect(claimed?.id).toBe(exposed);
+    // PRD §5: money crosses the boundary as a string, never a float.
+    expect(claimed?.priceInr).toBe('480.00');
+  });
+
+  it('answers null when the brand has no stock at that face value', async () => {
+    const brand = await seedVaultOnlyBrand();
+    await insertCard({ brandId: brand.id, faceValueInr: '500.00' });
+
+    const claimed = await vault.claim(t.db, brand.id, '1000.00', Date.now());
+
+    expect(claimed).toBeNull();
+  });
+
+  it('reads the floor from giftcard.expiryFloorDays', async () => {
+    const brand = await seedVaultOnlyBrand();
+    await insertCard({ brandId: brand.id, expiresAt: daysFromNow(10) });
+
+    const tightFloor = buildVaultWithFloor(5);
+    expect(
+      await tightFloor.claim(t.db, brand.id, '500.00', Date.now()),
+    ).not.toBeNull();
+
+    const wideFloor = buildVaultWithFloor(60);
+    expect(
+      await wideFloor.claim(t.db, brand.id, '500.00', Date.now()),
+    ).toBeNull();
+  });
+});
+
+describe('stockFor', () => {
+  it('counts only claimable stock, priced at the cheapest eligible card', async () => {
+    const brand = await seedVaultOnlyBrand();
+    await insertCard({ brandId: brand.id, priceInr: '480.00' });
+    await insertCard({ brandId: brand.id, priceInr: '460.00' });
+    await insertCard({
+      brandId: brand.id,
+      priceInr: '1.00',
+      status: 'SOLD',
+    });
+
+    const options = await vault.stockFor(Date.now());
+    const option = options.find(
+      (o) => o.brandSlug === brand.slug && o.faceValueInr === '500.00',
+    );
+
+    expect(option?.available).toBe(2);
+    // The cheapest eligible card, never the average and never the SOLD
+    // card's price.
+    expect(option?.priceInr).toBe('460.00');
+  });
+
+  it('never advertises stock the expiry floor would refuse', async () => {
+    const brand = await seedVaultOnlyBrand();
+    await insertCard({ brandId: brand.id, expiresAt: daysFromNow(5) });
+
+    const options = await vault.stockFor(Date.now());
+
+    expect(
+      options.find(
+        (o) => o.brandSlug === brand.slug && o.faceValueInr === '500.00',
+      ),
+    ).toBeUndefined();
   });
 });
