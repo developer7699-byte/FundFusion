@@ -1053,5 +1053,61 @@ describe('the store over http', () => {
         })
         .expect(403);
     });
+
+    describe('the brand low-stock threshold', () => {
+      it('refuses a SUPPORT caller', async () => {
+        await request(http)
+          .patch(`/v1/admin/store/vault/brands/${vaultBrandSlug}`)
+          .set(authHeader(supportId))
+          .send({ lowStockThreshold: 7, reason: 'trying anyway' })
+          .expect(403);
+      });
+
+      it('lets a SUPER_ADMIN set it, with an audit row', async () => {
+        const res = await request(http)
+          .patch(`/v1/admin/store/vault/brands/${vaultBrandSlug}`)
+          .set(authHeader(adminId))
+          .send({
+            lowStockThreshold: 7,
+            reason: 'this brand moves faster than the default assumed',
+          })
+          .expect(200);
+
+        expect(data<{ lowStockThreshold: number }>(res).lowStockThreshold).toBe(
+          7,
+        );
+
+        const rows = await pool.query<{ reason: string }>(
+          `SELECT * FROM audit_log
+            WHERE action = 'VAULT_BRAND_LOW_STOCK_THRESHOLD_SET' AND entity_id = $1
+            ORDER BY created_at DESC LIMIT 1`,
+          [vaultBrandSlug],
+        );
+        expect(rows.rows).toHaveLength(1);
+        expect(rows.rows[0].reason).toBe(
+          'this brand moves faster than the default assumed',
+        );
+      });
+
+      // Pins the fix for the "false audit row" finding: a mutation that
+      // 404s for an unknown slug must leave no audit trail claiming it
+      // happened.
+      it('404s for an unknown slug and writes no audit row', async () => {
+        const unknownSlug = `${vaultBrandSlug}-does-not-exist`;
+
+        await request(http)
+          .patch(`/v1/admin/store/vault/brands/${unknownSlug}`)
+          .set(authHeader(adminId))
+          .send({ lowStockThreshold: 3, reason: 'should never land' })
+          .expect(404);
+
+        const rows = await pool.query(
+          `SELECT * FROM audit_log
+            WHERE action = 'VAULT_BRAND_LOW_STOCK_THRESHOLD_SET' AND entity_id = $1`,
+          [unknownSlug],
+        );
+        expect(rows.rows).toHaveLength(0);
+      });
+    });
   });
 });

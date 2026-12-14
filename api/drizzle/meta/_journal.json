@@ -169,6 +169,13 @@
       "when": 1797265001534,
       "tag": "0023_peaceful_fabian_cortez",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797271664704,
+      "tag": "0024_unique_rick_jones",
+      "breakpoints": true
     }
   ]
 }

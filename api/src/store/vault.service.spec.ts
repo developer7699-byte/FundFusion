@@ -539,6 +539,23 @@ describe('list', () => {
     expect(JSON.stringify(cards)).not.toContain('MASKMASKMASK1');
   });
 
+  // Minor 4: `parseLine` enforces no minimum code length, so a short code
+  // must never be disclosed in full behind decorative dashes.
+  it('never discloses a short code in full behind its own mask', async () => {
+    await seedVaultOnlyBrand();
+    await vault.loadBatch(baseInput({ codes: 'AB\nABCD' }));
+
+    const { cards } = await vault.list({ withMoney: false });
+
+    for (const card of cards) {
+      expect(card.codeMasked).not.toBe('AB');
+      expect(card.codeMasked).not.toBe('ABCD');
+      expect(card.codeMasked).toMatch(/-{4,}$/);
+    }
+    expect(JSON.stringify(cards)).not.toContain('"AB"');
+    expect(JSON.stringify(cards)).not.toContain('ABCD-');
+  });
+
   // Review Focus #4: a SUPPORT caller must never see what we paid, what we
   // sell for, or the margin between them.
   it('omits cost, price and margin unless money is asked for', async () => {

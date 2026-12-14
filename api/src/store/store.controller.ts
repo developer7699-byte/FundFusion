@@ -459,6 +459,15 @@ export class StoreController {
     @Param('slug') slug: string,
     @Body() dto: SetVaultBrandLowStockThresholdDto,
   ) {
+    // The mutation runs first — `setLowStockThreshold` 404s for an unknown
+    // slug, and an audit row written before that check would be a
+    // permanent, false record of a change that never happened. Audited
+    // only once the update is confirmed to have actually taken effect,
+    // same discipline as `VaultService.voidCard`/`reveal`.
+    const brand = await this.registry.setLowStockThreshold(
+      slug,
+      dto.lowStockThreshold,
+    );
     await this.audit.record({
       actorId: user.sub,
       action: 'VAULT_BRAND_LOW_STOCK_THRESHOLD_SET',
@@ -467,9 +476,7 @@ export class StoreController {
       reason: dto.reason,
       newValue: { lowStockThreshold: dto.lowStockThreshold },
     });
-    return ok(
-      await this.registry.setLowStockThreshold(slug, dto.lowStockThreshold),
-    );
+    return ok(brand);
   }
 
   // ---------------------------------------------------------------------

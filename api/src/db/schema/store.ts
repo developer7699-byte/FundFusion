@@ -1,4 +1,5 @@
 import {
+  boolean,
   index,
   integer,
   pgTable,
@@ -248,6 +249,20 @@ export const vaultCard = pgTable(
     secretKeyId: text('secret_key_id').notNull(),
     /** `CodeFingerprint.of()`'s keyed HMAC-SHA256, hex-encoded. */
     fingerprint: text('fingerprint').notNull(),
+
+    /**
+     * The admin list's own partial reveal (Task 6) — the first few real
+     * characters of the code, then dashes; see `maskCode` in
+     * `vault.service.ts` for the exact rule. Written once, by `loadBatch`,
+     * at the moment the plaintext is already in hand and about to be
+     * sealed. Stored rather than derived at read time so that `list()`
+     * never needs to call `SecretBox.open`: that stays the privileged
+     * `reveal()` path's alone (rule 15), and a list page no longer costs a
+     * decrypt per row.
+     */
+    codeMasked: text('code_masked').notNull(),
+    /** Same reasoning as `codeMasked`: written once by `loadBatch`, read by `list()`, never derived by decrypting. */
+    hasPin: boolean('has_pin').notNull(),
 
     /** Null for a card that never expires. */
     expiresAt: timestamp('expires_at', { withTimezone: true }),

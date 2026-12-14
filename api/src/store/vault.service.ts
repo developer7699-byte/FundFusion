@@ -66,7 +66,7 @@ export interface PublicVaultCard {
   brandSlug: string;
   brandName: string;
   faceValueInr: string;
-  /** First 4 characters, then dashes. Never the whole code — see `maskCode`. */
+  /** Up to the first 4 characters, then dashes. Never the whole code — see `maskCode`. */
   codeMasked: string;
   hasPin: boolean;
   expiresAt: string | null;
@@ -113,6 +113,8 @@ interface VaultCardWithBrand {
   faceValueInr: string;
   priceInr: string;
   costInr: string;
+  codeMasked: string;
+  hasPin: boolean;
   secretCiphertext: string;
   secretNonce: string;
   secretTag: string;
@@ -263,6 +265,12 @@ export class VaultService {
               secretTag: sealed.tag,
               secretKeyId: sealed.keyId,
               fingerprint: this.fingerprint.of(code),
+              // Written once, here, while the plaintext is already in hand
+              // and about to be sealed — never derived later by decrypting.
+              // `list()` reads these two columns and never calls
+              // `SecretBox.open`; that stays `reveal()`'s alone (rule 15).
+              codeMasked: maskCode(code),
+              hasPin: pin !== null,
               expiresAt,
               batchId,
             });
@@ -323,10 +331,8 @@ export class VaultService {
         faceValueInr: schema.vaultCard.faceValueInr,
         priceInr: schema.vaultCard.priceInr,
         costInr: schema.vaultCard.costInr,
-        secretCiphertext: schema.vaultCard.secretCiphertext,
-        secretNonce: schema.vaultCard.secretNonce,
-        secretTag: schema.vaultCard.secretTag,
-        secretKeyId: schema.vaultCard.secretKeyId,
+        codeMasked: schema.vaultCard.codeMasked,
+        hasPin: schema.vaultCard.hasPin,
         expiresAt: schema.vaultCard.expiresAt,
         status: schema.vaultCard.status,
         exposedAt: schema.vaultCard.exposedAt,
@@ -411,17 +417,22 @@ export class VaultService {
     if (!existing) {
       throw new NotFoundException('That vault card does not exist.');
     }
-    if (existing.status === 'SOLD') {
+    if (existing.status !== 'AVAILABLE') {
       throw new ConflictException(
-        'A sold card is never voided (rule 19) — its row stays exactly as the sale left it.',
+        existing.status === 'SOLD'
+          ? 'A sold card is never voided (rule 19) — its row stays exactly as the sale left it.'
+          : `Only an AVAILABLE card can be voided; this one is already ${existing.status}.`,
       );
     }
 
-    // `ne(status, 'SOLD')` rather than trusting the read above: nothing else
-    // mutates `vault_card.status` concurrently yet, but the claim this
+    // `eq(status, 'AVAILABLE')` rather than trusting the read above: nothing
+    // else mutates `vault_card.status` concurrently yet, but the claim this
     // plan's Task 7 adds will, and the up-front check above is already
     // stale by the time this statement runs. The database's own row, not a
-    // moment-old read, is what actually decides rule 19 here.
+    // moment-old read, is what actually decides this here. `AVAILABLE`
+    // specifically, not merely "not SOLD" — an already-`VOIDED` card must
+    // not be re-voidable, which would overwrite its original `voidedAt`/
+    // `voidReason` and write a second, misleading audit row.
     const [row] = await this.db
       .update(schema.vaultCard)
       .set({
@@ -431,13 +442,16 @@ export class VaultService {
         updatedAt: new Date(),
       })
       .where(
-        and(eq(schema.vaultCard.id, id), ne(schema.vaultCard.status, 'SOLD')),
+        and(
+          eq(schema.vaultCard.id, id),
+          eq(schema.vaultCard.status, 'AVAILABLE'),
+        ),
       )
       .returning();
 
     if (!row) {
       throw new ConflictException(
-        'A sold card is never voided (rule 19) — its row stays exactly as the sale left it.',
+        "This card's status changed before the void could be applied — reload and check it again.",
       );
     }
 
@@ -575,6 +589,11 @@ export class VaultService {
         faceValueInr: schema.vaultCard.faceValueInr,
         priceInr: schema.vaultCard.priceInr,
         costInr: schema.vaultCard.costInr,
+        codeMasked: schema.vaultCard.codeMasked,
+        hasPin: schema.vaultCard.hasPin,
+        // Still read here, not in `list()`: `reveal()` is the one caller of
+        // `findById` that needs them, to open the secret after its own
+        // guarded update succeeds.
         secretCiphertext: schema.vaultCard.secretCiphertext,
         secretNonce: schema.vaultCard.secretNonce,
         secretTag: schema.vaultCard.secretTag,
@@ -597,40 +616,19 @@ export class VaultService {
   }
 
   /**
-   * Opens the sealed secret to compute the list's own partial reveal and
-   * whether a pin exists — the one spot outside `reveal()` that calls
-   * `SecretBox.open`, and deliberately narrow: the decrypted code and pin
-   * returned from this live only inside this function's caller just long
-   * enough to be masked away, and never reach the response, a log line or
-   * an audit row (rule 15). `reveal()` is still the only path that hands
-   * the *whole* opened secret back to a caller.
+   * Reads the mask and the pin flag straight off the row — both written
+   * once by `loadBatch`, at the moment the plaintext was already in hand
+   * (see the insert in `loadBatch` and `maskCode` below). This never calls
+   * `SecretBox.open`: that stays `reveal()`'s alone (rule 15), so neither
+   * the admin list nor a void costs a decrypt, and nothing near this path
+   * can ever leak a code through a future log line or error.
    */
-  private peekSecret(row: {
-    secretCiphertext: string;
-    secretNonce: string;
-    secretTag: string;
-    secretKeyId: string;
-  }): { codeMasked: string; hasPin: boolean } {
-    const opened = JSON.parse(
-      this.secretBox.open({
-        ciphertext: row.secretCiphertext,
-        nonce: row.secretNonce,
-        tag: row.secretTag,
-        keyId: row.secretKeyId,
-      }),
-    ) as { code: string; pin: string | null };
-
-    return { codeMasked: maskCode(opened.code), hasPin: opened.pin !== null };
-  }
-
   private toPublicCard(
     row: {
       id: string;
       faceValueInr: string;
-      secretCiphertext: string;
-      secretNonce: string;
-      secretTag: string;
-      secretKeyId: string;
+      codeMasked: string;
+      hasPin: boolean;
       expiresAt: Date | null;
       status: VaultCardStatus;
       exposedAt: Date | null;
@@ -639,14 +637,13 @@ export class VaultService {
     },
     brand: { slug: string; name: string },
   ): PublicVaultCard {
-    const { codeMasked, hasPin } = this.peekSecret(row);
     return {
       id: row.id,
       brandSlug: brand.slug,
       brandName: brand.name,
       faceValueInr: row.faceValueInr,
-      codeMasked,
-      hasPin,
+      codeMasked: row.codeMasked,
+      hasPin: row.hasPin,
       expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
       status: row.status,
       exposedAt: row.exposedAt ? row.exposedAt.toISOString() : null,
@@ -744,15 +741,17 @@ export class VaultService {
 }
 
 /**
- * The admin list's own partial reveal: the first 4 real characters, so an
- * operator scanning the list can match a card to "it starts with AB12" in a
- * support ticket without the whole bearer instrument ever reaching the
- * response. At least 4 dashes always follow, even for a code no longer than
- * its own preview, so a short code is never shown in full under the guise
- * of a mask.
+ * The admin list's own partial reveal: up to the first 4 real characters,
+ * so an operator scanning the list can match a card to "it starts with
+ * AB12" in a support ticket without the whole bearer instrument ever
+ * reaching the response. Capped at half the code's own length — never 4
+ * flat — because `parseLine` enforces no minimum code length, and showing
+ * 4-of-4 characters behind decorative dashes would disclose a short code
+ * in full while calling itself a mask. At least 4 dashes always follow, so
+ * the mask is never shorter than, or equal to, the code it stands for.
  */
 function maskCode(code: string): string {
-  const visible = code.slice(0, 4);
+  const visible = code.slice(0, Math.min(4, Math.floor(code.length / 2)));
   const hiddenLength = Math.max(code.length - visible.length, 4);
   return `${visible}${'-'.repeat(hiddenLength)}`;
 }
