@@ -1,3 +1,9 @@
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import type * as schema from '../db/schema';
+import type { SealedSecret } from './secret-box';
+
+type Db = NodePgDatabase<typeof schema>;
+
 /**
  * The seam between our own stock and the storefront that renders it.
  *
@@ -16,6 +22,38 @@
 export const VAULT_STOCK_READER = Symbol('VAULT_STOCK_READER');
 
 /**
+ * One card, claimed and not yet sold. The sealed secret is copied onto the
+ * order as-is rather than re-sealed: re-sealing would mean opening the code
+ * in the purchase path, and the only code path allowed to open one is the
+ * privileged reveal (rule 15).
+ */
+export interface ClaimedCard {
+  id: string;
+  brandId: string;
+  faceValueInr: string;
+  priceInr: string;
+  costInr: string;
+  secret: SealedSecret;
+}
+
+/**
+ * The one method the purchase router needs from the vault.
+ *
+ * Narrower than `VaultService` on purpose: the router has no business with
+ * loading, voiding or revealing, and a test of the provider path should not
+ * have to build an encryption key and a brand registry to prove that our own
+ * stock was empty.
+ */
+export interface VaultClaimer {
+  claim(
+    tx: Db,
+    brandId: string,
+    faceValueInr: string,
+    now: number,
+  ): Promise<ClaimedCard | null>;
+}
+
+/**
  * One brand-and-denomination's worth of our own sellable stock.
  *
  * `brandName` and `category` travel with it because a brand the provider has
@@ -28,6 +66,14 @@ export const VAULT_STOCK_READER = Symbol('VAULT_STOCK_READER');
  * stock the claim would refuse.
  */
 export interface VaultOption {
+  /**
+   * The registry row's id, which is what `VaultService.claim` addresses a
+   * brand by. It travels with the stock so the purchase router can claim
+   * without a second lookup — and because an option with no vault stock has
+   * no brand id here, the router knows from the absence alone that there is
+   * nothing of ours to claim.
+   */
+  brandId: string;
   brandSlug: string;
   brandName: string;
   category: string;

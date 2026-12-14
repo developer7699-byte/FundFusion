@@ -19,12 +19,14 @@ import { RateService } from '../rates/rate.service';
 import { fixedSettings } from '../settings/platform-settings';
 import { V1Service } from '../v1/v1.service';
 import { CatalogueService } from './catalogue.service';
+import { StorefrontService } from './storefront.service';
 import type {
   Catalogue,
   FulfilmentProvider,
   PackForOrder,
   ProviderOrder,
 } from './fulfilment.port';
+import { NotificationService } from '../notifications/notification.service';
 import { PurchaseService } from './purchase.service';
 
 /**
@@ -99,6 +101,28 @@ class StubProvider implements FulfilmentProvider {
             },
           ],
         },
+        {
+          // Addressing by option id means a product must exist in the
+          // catalogue to be addressable at all — a bare pack id used to
+          // reach the provider without one. The top-up gate still lives in
+          // `buy`, so this product being listed here is not the same thing
+          // as it being on sale.
+          productId: UID_PACK.productId,
+          keyword: UID_PACK.keyword,
+          name: UID_PACK.productName,
+          category: 'Gaming',
+          requiresUid: true,
+          uidLabel: UID_PACK.uidLabel,
+          packs: [
+            {
+              packId: UID_PACK.packId,
+              label: UID_PACK.label,
+              faceValueInr: UID_PACK.faceValueInr,
+              priceInr: UID_PACK.priceInr,
+              inStock: UID_PACK.inStock,
+            },
+          ],
+        },
       ],
       isStale: false,
       syncedAt: new Date(),
@@ -129,6 +153,7 @@ let catalogue: CatalogueService;
 let rateProvider: MockRateProvider;
 let rates: RateService;
 let purchase: PurchaseService;
+let storefront: StorefrontService;
 let userId: string;
 let accountId: string;
 let strangerId: string;
@@ -148,14 +173,29 @@ function build(overrides: Record<string, string | number> = {}) {
   rateProvider.next(RATE);
   rates = new RateService(rateProvider, settings);
   catalogue = new CatalogueService(provider, rates, settings);
+  // Slice 1 and 2's behaviour is the *provider* path, so the vault is empty
+  // here and stays empty: `stockFor` answers nothing, which makes every
+  // option's `vaultBrandId` null, which is what tells the router there is
+  // nothing of ours to claim. `claim` therefore is never reached, and says
+  // so rather than returning a quiet null. `vault-sale.spec.ts` is where a
+  // stocked vault is exercised, against real PostgreSQL.
+  storefront = new StorefrontService(catalogue, {
+    stockFor: () => Promise.resolve([]),
+  });
   purchase = new PurchaseService(
     t.db,
-    catalogue,
+    storefront,
+    {
+      claim: () => {
+        throw new Error('the provider path must never reach the vault claim');
+      },
+    },
     rates,
     capabilities,
     posting,
     accounts,
     new AuditService(t.db),
+    new NotificationService(t.db),
     settings,
   );
 }
@@ -208,10 +248,7 @@ async function fund(amount: string) {
 function base(over: Partial<Parameters<PurchaseService['buy']>[0]> = {}) {
   return {
     userId,
-    // `Pack.packId` went nullable for vault-only denominations (Task 9).
-    // This fixture is a provider pack and always carries one; Task 8
-    // replaces this field with `optionId` outright.
-    packId: PACK.packId!,
+    optionId: `${PACK.keyword}:${PACK.faceValueInr}`,
     shownPriceInr: PACK.priceInr,
     shownUsdt: USDT_AMOUNT,
     idempotencyKey: 'k1',
@@ -500,7 +537,9 @@ describe('the gates', () => {
   });
 
   it('refuses a pack the provider does not sell', async () => {
-    await expect(purchase.buy(base({ packId: 4242 }))).rejects.toThrow();
+    await expect(
+      purchase.buy(base({ optionId: 'nobody:4242.00' })),
+    ).rejects.toThrow();
     await expect(countOrders()).resolves.toBe(0);
   });
 
@@ -511,7 +550,7 @@ describe('the gates', () => {
     await expect(
       purchase.buy(
         base({
-          packId: UID_PACK.packId,
+          optionId: `${UID_PACK.keyword}:${UID_PACK.faceValueInr}`,
           shownPriceInr: UID_PACK.priceInr,
           shownUsdt: '0.949185043144774688',
           idempotencyKey: 'uid-pack',
@@ -538,7 +577,7 @@ describe('the gates', () => {
 
     function topup(over: Partial<Parameters<PurchaseService['buy']>[0]> = {}) {
       return base({
-        packId: UID_PACK.packId,
+        optionId: `${UID_PACK.keyword}:${UID_PACK.faceValueInr}`,
         shownPriceInr: UID_PACK.priceInr,
         shownUsdt: '0.949185043144774688',
         idempotencyKey: 'topup-1',
@@ -550,7 +589,7 @@ describe('the gates', () => {
     it('refuses a top-up with no player ID, naming the game’s own label', async () => {
       await expect(
         purchase.buy(topup({ gamingUid: undefined })),
-      ).rejects.toThrow(UID_PACK.uidLabel!);
+      ).rejects.toThrow(UID_PACK.uidLabel);
 
       await expect(countOrders()).resolves.toBe(0);
       await expect(balances.balances(accountId)).resolves.toMatchObject({
@@ -562,7 +601,7 @@ describe('the gates', () => {
       // Trimmed to nothing is nothing. Frozen as blank it would reach the
       // engine, which answers 422, after the customer's USDT was locked.
       await expect(purchase.buy(topup({ gamingUid: '   ' }))).rejects.toThrow(
-        UID_PACK.uidLabel!,
+        UID_PACK.uidLabel,
       );
 
       await expect(countOrders()).resolves.toBe(0);

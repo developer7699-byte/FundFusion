@@ -134,6 +134,26 @@ export class CatalogueService {
     return { products, reachability, isStale, servedAt: new Date(now) };
   }
 
+  /**
+   * The cached product carrying this keyword, or null.
+   *
+   * **Identity, not display.** Unlike `browse`, this applies neither the
+   * `giftcard.topupsEnabled` filter nor the reachability gate: an option id
+   * has to be resolvable to the pack it names even when the screen would not
+   * show that product right now, because the purchase path repeats the
+   * top-up gate itself and must be able to say *which* product it is
+   * refusing. A price is never served from here — only an id, which is the
+   * one thing about a catalogue entry that does not go stale. The live
+   * `packForOrder` call is still what confirms a price.
+   */
+  async productByKeyword(
+    keyword: string,
+    now: number = Date.now(),
+  ): Promise<Product | null> {
+    await this.ensureFresh(now);
+    return this.cached?.products.find((p) => p.keyword === keyword) ?? null;
+  }
+
   async packForOrder(
     packId: number,
     now: number = Date.now(),

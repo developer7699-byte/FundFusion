@@ -26,9 +26,19 @@ import {
  * price moved under the customer.
  */
 export class BuyGiftCardDto {
-  @ApiProperty({ example: 1 })
-  @IsInt()
-  packId!: number;
+  /**
+   * `<brandSlug>:<faceValueInr>`. Validated for shape only — whether any
+   * source actually holds this option is `PurchaseService.buy`'s question,
+   * and a DTO that tried to answer it would be reading the catalogue and
+   * the vault from a validation pipe.
+   */
+  @ApiProperty({ example: 'amazon:500.00' })
+  @IsString()
+  @Matches(/^[^:\s]+:\d+(\.\d{1,2})?$/, {
+    message:
+      'optionId must be "<brandSlug>:<faceValueInr>", for example "amazon:500.00".',
+  })
+  optionId!: string;
 
   @ApiProperty({ example: '495.00' })
   @IsNumberString()

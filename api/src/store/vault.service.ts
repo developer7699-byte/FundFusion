@@ -32,9 +32,10 @@ import type { BrandRow } from './brand-registry.service';
 import { BrandRegistryService } from './brand-registry.service';
 import { CatalogueService } from './catalogue.service';
 import { CODE_FINGERPRINT, CodeFingerprint } from './code-fingerprint';
-import { SecretBox, type SealedSecret } from './secret-box';
+import { SecretBox } from './secret-box';
 import { assertNotAboveProvider, defaultSellPriceInr } from './vault-pricing';
-import type { VaultOption } from './vault.port';
+export type { ClaimedCard } from './vault.port';
+import type { ClaimedCard, VaultOption } from './vault.port';
 
 /** One millisecond day, for converting `giftcard.expiryFloorDays` into a cutoff instant. */
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -128,15 +129,6 @@ export interface VaultListResult {
  * transaction this call was handed. `secret` is copied onto the order
  * exactly as sealed; nothing here ever calls `SecretBox.open` (rule 15).
  */
-export interface ClaimedCard {
-  id: string;
-  brandId: string;
-  faceValueInr: string;
-  priceInr: string;
-  costInr: string;
-  secret: SealedSecret;
-}
-
 
 /**
  * One row joined to its brand — the shape every read path below this point
@@ -676,6 +668,7 @@ export class VaultService {
 
     const rows = await this.db
       .select({
+        brandId: schema.storeBrand.id,
         brandSlug: schema.storeBrand.slug,
         // A brand the provider never carried has no catalogue product to
         // borrow a name or a category from, so both travel with the stock.
@@ -700,6 +693,7 @@ export class VaultService {
         ),
       )
       .groupBy(
+        schema.storeBrand.id,
         schema.storeBrand.slug,
         schema.storeBrand.name,
         schema.storeBrand.category,
@@ -707,6 +701,7 @@ export class VaultService {
       );
 
     return rows.map((row) => ({
+      brandId: row.brandId,
       brandSlug: row.brandSlug,
       brandName: row.brandName,
       category: row.category,

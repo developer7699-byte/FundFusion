@@ -116,7 +116,7 @@ describe('the store over http', () => {
    * leans on is the same HTTP surface being tested, not a service bypass. */
   async function buy(
     userId: string,
-    packId: number,
+    optionId: string,
     shownPriceInr: string,
     shownUsdt: string,
     idempotencyKey: string,
@@ -125,7 +125,7 @@ describe('the store over http', () => {
       .post('/v1/store/orders')
       .set(authHeader(userId))
       .set('Idempotency-Key', idempotencyKey)
-      .send({ packId, shownPriceInr, shownUsdt })
+      .send({ optionId, shownPriceInr, shownUsdt })
       .expect(201);
     return data<{ id: string }>(res).id;
   }
@@ -227,12 +227,12 @@ describe('the store over http', () => {
       ],
     });
 
-    // packId 1 (Google Play ₹500, mock-fulfilment.adapter.ts): priceInr
+    // google-play:500.00 (mock-fulfilment.adapter.ts): priceInr
     // 495.00 with the default 0bps giftcard markup, 495.00 / 97.00 truncates
     // to 5.103092783505154639 USDT (payoutDown, 18 places).
     completedOrderId = await buy(
       buyerId,
-      1,
+      'google-play:500.00',
       '495.00',
       '5.103092783505154639',
       'store-spec-complete',
@@ -240,16 +240,16 @@ describe('the store over http', () => {
     const settlement = moduleFixture.get(StoreSettlementService);
     // The first advance only submits the order to the provider (a real
     // create call always answers PENDING); the second reads back what the
-    // mock decided — COMPLETED, for an ordinary packId.
+    // mock decided — COMPLETED, for an ordinary option.
     await settlement.advance(completedOrderId);
     await settlement.advance(completedOrderId);
 
-    // MOCK_HELD_PACK_ID (998, mock-fulfilment.adapter.ts): always lands in
+    // mock-terminal:5000.00 (MOCK_HELD_PACK_ID, mock-fulfilment.adapter.ts): always lands in
     // MANUAL_REVIEW on its second advance. priceInr 4900.00 / 97.00 truncates
     // to 50.515463917525773195 USDT.
     heldOrderId = await buy(
       buyerId,
-      998,
+      'mock-terminal:5000.00',
       '4900.00',
       '50.515463917525773195',
       'store-spec-held',
@@ -323,7 +323,11 @@ describe('the store over http', () => {
     await request(http)
       .post('/v1/store/orders')
       .set(authHeader(buyerId))
-      .send({ packId: 1, shownPriceInr: '495.00', shownUsdt: '5.1' })
+      .send({
+        optionId: 'google-play:500.00',
+        shownPriceInr: '495.00',
+        shownUsdt: '5.1',
+      })
       .expect(400);
   });
 
@@ -395,10 +399,10 @@ describe('the store over http', () => {
    * purchase, because retyping it is where the unrecoverable mistake happens.
    */
   describe('a game top-up', () => {
-    // packId 5 (Free Fire Diamonds ₹100, mock-fulfilment.adapter.ts):
+    // free-fire:100.00 (Free Fire Diamonds, mock-fulfilment.adapter.ts):
     // priceInr 99.00 at the default 0bps markup, 99.00 / 97.00 truncates to
     // 1.020618556701030927 USDT.
-    const TOPUP_PACK_ID = 5;
+    const TOPUP_OPTION_ID = 'free-fire:100.00';
     const TOPUP_PRICE = '99.00';
     const TOPUP_USDT = '1.020618556701030927';
     const TOPUP_UID = '1700000001';
@@ -416,7 +420,7 @@ describe('the store over http', () => {
         .set(authHeader(buyerId))
         .set('Idempotency-Key', 'store-spec-topup')
         .send({
-          packId: TOPUP_PACK_ID,
+          optionId: TOPUP_OPTION_ID,
           shownPriceInr: TOPUP_PRICE,
           shownUsdt: TOPUP_USDT,
           gamingUid: TOPUP_UID,
@@ -846,12 +850,12 @@ describe('the store over http', () => {
       let heldTopupProviderOrderId: string;
 
       beforeAll(async () => {
-        // MOCK_HELD_PACK_ID always lands in MANUAL_REVIEW. Written as a
+        // mock-terminal:5000.00 always lands in MANUAL_REVIEW. Written as a
         // top-up by freezing a player ID onto it, which is exactly what
         // distinguishes one at every later decision.
         heldTopupId = await buy(
           buyerId,
-          998,
+          'mock-terminal:5000.00',
           '4900.00',
           '50.515463917525773195',
           'store-spec-held-topup',

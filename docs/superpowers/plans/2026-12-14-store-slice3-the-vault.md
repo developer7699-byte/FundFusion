@@ -429,6 +429,20 @@ it('lets the loser claim the next card rather than blocking on the winner', ...)
 
 ## Task 8: The vault sale, and the two-tier router
 
+> **Built 2026-12-15. Three things the plan did not foresee, all forced by
+> option-id addressing:** (1) `CatalogueService.productByKeyword` had to be
+> added — resolving an option id through `browse()` applies the
+> `giftcard.topupsEnabled` filter, which turned the precise `TOPUPS_DISABLED`
+> refusal into a 503; identity resolution must not be subject to a display
+> filter. (2) `PurchaseService` depends on a narrow `VaultClaimer` port rather
+> than on `VaultService`, so a provider-path test does not have to build an
+> encryption key and a brand registry to prove our own stock was empty.
+> (3) The mock adapter's reserved back-door packs (`998`, `999`) were
+> deliberately absent from the catalogue, so they had no option id at all;
+> they now hang off a `mock-terminal` product of their own instead of
+> borrowing Amazon's and Free Fire's identity, which also removes a
+> brand-plus-face-value collision with Free Fire's real ₹100.
+>
 > **Ordering corrected 2026-12-15: build Task 9 before this task.** Task 8's
 > Interfaces block consumes `CatalogueService.packForOption`, and Task 9 is
 > what builds it. Task 9 in turn consumes only `VaultService.stockFor`, which

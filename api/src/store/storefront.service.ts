@@ -27,6 +27,12 @@ import {
  */
 export interface OptionForOrder {
   optionId: string;
+  /**
+   * The vault brand this option would be claimed from, or null when we hold
+   * no stock of it at all. Null is the router's own signal that there is
+   * nothing of ours to try — it never has to ask the vault to find out.
+   */
+  vaultBrandId: string | null;
   brandSlug: string;
   faceValueInr: string;
   /** The customer price, already capped the same way `browse` capped it. */
@@ -113,11 +119,12 @@ export class StorefrontService {
     );
 
     // The cached catalogue is used only to turn an option into a pack id —
-    // identity, which does not go stale the way a price does. The pack
-    // itself is then fetched live.
-    const cached = (await this.catalogue.browse(now)).products.find(
-      (p) => p.keyword === brandSlug,
-    );
+    // identity, which does not go stale the way a price does. Read through
+    // `productByKeyword` rather than `browse` deliberately: `browse` hides
+    // top-ups while `giftcard.topupsEnabled` is off, and an option the
+    // purchase path must refuse by name is an option it first has to be
+    // able to resolve. The pack itself is then fetched live.
+    const cached = await this.catalogue.productByKeyword(brandSlug, now);
     const cachedPack = cached?.packs.find((p) => inr(p.faceValueInr).eq(face));
     const provider =
       cachedPack?.packId == null
@@ -131,6 +138,7 @@ export class StorefrontService {
 
     return {
       optionId: optionIdFor(brandSlug, inrString(face)),
+      vaultBrandId: stock?.brandId ?? null,
       brandSlug,
       faceValueInr: inrString(face),
       priceInr,

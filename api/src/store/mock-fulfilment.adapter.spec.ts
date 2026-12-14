@@ -11,10 +11,17 @@ describe('MockFulfilmentAdapter', () => {
     adapter = new MockFulfilmentAdapter();
   });
 
-  it('serves a frozen catalogue of four products across four categories', async () => {
+  it('serves a frozen catalogue of four real products, plus the reserved one', async () => {
     const c = await adapter.catalogue();
-    expect(c.products).toHaveLength(4);
-    expect(new Set(c.products.map((p) => p.category)).size).toBe(4);
+
+    // Four sellable brands across four categories, and a fifth product that
+    // exists only so a demo or a test can reach a terminal state on purpose.
+    // It is listed rather than hidden because a purchase is addressed by
+    // brand and face value, and an unlisted pack has no address.
+    expect(c.products).toHaveLength(5);
+    const real = c.products.filter((p) => p.keyword !== 'mock-terminal');
+    expect(real).toHaveLength(4);
+    expect(new Set(real.map((p) => p.category)).size).toBe(4);
   });
 
   it('exposes no cost field on any pack', async () => {
@@ -45,8 +52,8 @@ describe('MockFulfilmentAdapter', () => {
     // engine's create call addresses a product by keyword and nothing else.
     const held = await adapter.packForOrder(MOCK_HELD_PACK_ID);
     const failed = await adapter.packForOrder(MOCK_FAIL_PACK_ID);
-    expect(held!.keyword).toBe('amazon-pay');
-    expect(failed!.keyword).toBe('free-fire');
+    expect(held!.keyword).toBe('mock-terminal');
+    expect(failed!.keyword).toBe('mock-terminal');
   });
 
   it('drives an order PENDING then COMPLETED with a code and pin', async () => {
@@ -66,7 +73,7 @@ describe('MockFulfilmentAdapter', () => {
   it('returns MANUAL_REVIEW for the pack reserved to that outcome', async () => {
     const created = await adapter.createOrder({
       packId: MOCK_HELD_PACK_ID,
-      productKeyword: 'amazon-pay',
+      productKeyword: 'mock-terminal',
       amountInr: '4820.00',
       externalOrderId: 'e2',
       idempotencyKey: 'k2',
@@ -79,8 +86,8 @@ describe('MockFulfilmentAdapter', () => {
   it('returns FAILED with INVALID_UID for the pack reserved to that outcome', async () => {
     const created = await adapter.createOrder({
       packId: MOCK_FAIL_PACK_ID,
-      productKeyword: 'free-fire',
-      amountInr: '96.00',
+      productKeyword: 'mock-terminal',
+      amountInr: '960.00',
       externalOrderId: 'e3',
       idempotencyKey: 'k3',
     });

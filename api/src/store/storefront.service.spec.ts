@@ -85,6 +85,7 @@ const AMAZON: Product = {
 
 function vaultOption(over: Partial<VaultOption> = {}): VaultOption {
   return {
+    brandId: '00000000-0000-4000-8000-000000000001',
     brandSlug: 'amazon',
     brandName: 'Amazon Gift Card',
     category: 'Shopping',
@@ -113,7 +114,11 @@ beforeEach(() => {
     fixedSettings(),
   );
   storefront = new StorefrontService(
-    new CatalogueService(provider, rates, fixedSettings({ 'giftcard.markupBps': 0 })),
+    new CatalogueService(
+      provider,
+      rates,
+      fixedSettings({ 'giftcard.markupBps': 0 }),
+    ),
     vault,
   );
 });

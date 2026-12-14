@@ -85,7 +85,11 @@ describe('BuyGiftCardDto', () => {
    * validation cannot see — `PurchaseService.buy` enforces that, where the
    * pack has been read.
    */
-  const buy = { packId: 5, shownPriceInr: '99.00', shownUsdt: '0.94' };
+  const buy = {
+    optionId: 'free-fire:100.00',
+    shownPriceInr: '99.00',
+    shownUsdt: '0.94',
+  };
 
   it('accepts a buy with no gamingUid, which is every voucher', async () => {
     await expect(errorsOn(BuyGiftCardDto, buy)).resolves.toEqual([]);

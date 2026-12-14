@@ -11,6 +11,7 @@ import { MockRateProvider } from '../rates/rate.provider';
 import { RateService } from '../rates/rate.service';
 import { fixedSettings } from '../settings/platform-settings';
 import { CatalogueService } from './catalogue.service';
+import { StorefrontService } from './storefront.service';
 import type {
   Catalogue,
   FulfilmentProvider,
@@ -132,12 +133,21 @@ beforeEach(async () => {
   const catalogue = new CatalogueService(provider, rates, settings);
   purchase = new PurchaseService(
     t.db,
-    catalogue,
+    // An empty vault, so these suites keep exercising the provider path
+    // exactly as they did before the router existed. See the longer note in
+    // purchase.service.spec.ts.
+    new StorefrontService(catalogue, { stockFor: () => Promise.resolve([]) }),
+    {
+      claim: () => {
+        throw new Error('the provider path must never reach the vault claim');
+      },
+    },
     rates,
     capabilities,
     posting,
     accounts,
     new AuditService(t.db),
+    new NotificationService(t.db),
     settings,
   );
   settlement = new StoreSettlementService(
@@ -192,7 +202,7 @@ async function fund(amount: string) {
 async function submittedOrder(idempotencyKey = 'buy-1'): Promise<string> {
   const order = await purchase.buy({
     userId,
-    packId: PACK.packId,
+    optionId: `${PACK.keyword}:${PACK.faceValueInr}`,
     shownPriceInr: PACK.priceInr,
     shownUsdt: USDT_AMOUNT,
     idempotencyKey,

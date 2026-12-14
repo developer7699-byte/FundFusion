@@ -101,8 +101,7 @@ export class StoreController {
 
   @Get('v1/store/catalogue')
   async browse(@CurrentUser() user: AuthUser) {
-    const { products, reachability, isStale } =
-      await this.storefront.browse();
+    const { products, reachability, isStale } = await this.storefront.browse();
     // Vault-only brands carry no catalogue product id, so they cannot be
     // ranked against provider order history. They stay in `products` and
     // render as tiles; they are simply never spotlighted.
@@ -190,8 +189,7 @@ export class StoreController {
    */
   @Get('v1/store/recommendations')
   async recommendations() {
-    const { products, reachability, isStale } =
-      await this.storefront.browse();
+    const { products, reachability, isStale } = await this.storefront.browse();
     // Same filter as `browse` above, and for the same reason: a vault-only
     // brand has no catalogue product id to rank or to look back up.
     const rankable = products.filter(
@@ -253,7 +251,7 @@ export class StoreController {
     return ok(
       await this.purchases.buy({
         userId: user.sub,
-        packId: dto.packId,
+        optionId: dto.optionId,
         shownPriceInr: dto.shownPriceInr,
         shownUsdt: dto.shownUsdt,
         gamingUid: dto.gamingUid,

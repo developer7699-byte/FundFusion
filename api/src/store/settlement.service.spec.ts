@@ -11,6 +11,7 @@ import { MockRateProvider } from '../rates/rate.provider';
 import { RateService } from '../rates/rate.service';
 import { fixedSettings } from '../settings/platform-settings';
 import { CatalogueService } from './catalogue.service';
+import { StorefrontService } from './storefront.service';
 import type {
   Catalogue,
   CreateOrderRequest,
@@ -141,6 +142,26 @@ class StubProvider implements FulfilmentProvider {
             },
           ],
         },
+        {
+          // Listed because an option id addresses a product, where a bare
+          // pack id used to reach the provider without one. The top-up gate
+          // still lives in `buy`.
+          productId: TOPUP_PACK.productId,
+          keyword: TOPUP_PACK.keyword,
+          name: TOPUP_PACK.productName,
+          category: 'Gaming',
+          requiresUid: true,
+          uidLabel: TOPUP_PACK.uidLabel,
+          packs: [
+            {
+              packId: TOPUP_PACK.packId,
+              label: TOPUP_PACK.label,
+              faceValueInr: TOPUP_PACK.faceValueInr,
+              priceInr: TOPUP_PACK.priceInr,
+              inStock: TOPUP_PACK.inStock,
+            },
+          ],
+        },
       ],
       isStale: false,
       syncedAt: new Date(),
@@ -241,12 +262,21 @@ function build(
   catalogue = new CatalogueService(provider, rates, settings);
   purchase = new PurchaseService(
     t.db,
-    catalogue,
+    // An empty vault, so these suites keep exercising the provider path
+    // exactly as they did before the router existed. See the longer note in
+    // purchase.service.spec.ts.
+    new StorefrontService(catalogue, { stockFor: () => Promise.resolve([]) }),
+    {
+      claim: () => {
+        throw new Error('the provider path must never reach the vault claim');
+      },
+    },
     rates,
     capabilities,
     posting,
     accounts,
     new AuditService(t.db),
+    new NotificationService(t.db),
     settings,
   );
   settlement = new StoreSettlementService(
@@ -307,7 +337,7 @@ async function fund(amount: string) {
 async function buyOrder(idempotencyKey = BUY_KEY): Promise<string> {
   const order = await purchase.buy({
     userId,
-    packId: PACK.packId,
+    optionId: `${PACK.keyword}:${PACK.faceValueInr}`,
     shownPriceInr: PACK.priceInr,
     shownUsdt: USDT_AMOUNT,
     idempotencyKey,
@@ -319,7 +349,7 @@ async function buyOrder(idempotencyKey = BUY_KEY): Promise<string> {
 async function buyTopup(idempotencyKey = TOPUP_KEY): Promise<string> {
   const order = await purchase.buy({
     userId,
-    packId: TOPUP_PACK.packId,
+    optionId: `${TOPUP_PACK.keyword}:${TOPUP_PACK.faceValueInr}`,
     shownPriceInr: TOPUP_PACK.priceInr,
     shownUsdt: TOPUP_USDT,
     gamingUid: TOPUP_UID,
@@ -677,7 +707,7 @@ describe('pending()', () => {
     const a = await buyOrder(BUY_KEY);
     const b = await purchase.buy({
       userId,
-      packId: PACK.packId,
+      optionId: `${PACK.keyword}:${PACK.faceValueInr}`,
       shownPriceInr: PACK.priceInr,
       shownUsdt: USDT_AMOUNT,
       idempotencyKey: 'buy-2',
