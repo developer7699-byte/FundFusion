@@ -14,6 +14,7 @@ import { RateService } from '../rates/rate.service';
 import { PlatformSettingsService } from '../settings/platform-settings.service';
 import { SettingsModule } from '../settings/settings.module';
 import { CatalogueService } from './catalogue.service';
+import { CODE_FINGERPRINT, CodeFingerprint } from './code-fingerprint';
 import { ENGINE_ADMIN, EngineAdminClient } from './engine-admin.client';
 import {
   FULFILMENT_PROVIDER,
@@ -103,6 +104,16 @@ function makeEngineAdminClient(): EngineAdminClient | null {
       // missing or malformed — see secret-box.ts.
       provide: SecretBox,
       useFactory: () => new SecretBox(process.env.GIFTCARD_ENCRYPTION_KEYS),
+    },
+    {
+      // A second, separate secret from GIFTCARD_ENCRYPTION_KEYS above —
+      // same custody rule (environment only, never a settings table or an
+      // admin screen), different key, so compromising one never also
+      // compromises the other. `CodeFingerprint` fails closed at
+      // construction the same way `SecretBox` does — see code-fingerprint.ts.
+      provide: CODE_FINGERPRINT,
+      useFactory: () =>
+        new CodeFingerprint(process.env.GIFTCARD_FINGERPRINT_KEY),
     },
     {
       provide: CatalogueService,
