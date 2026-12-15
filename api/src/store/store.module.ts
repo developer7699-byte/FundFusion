@@ -270,6 +270,7 @@ function makeEngineAdminClient(): EngineAdminClient | null {
         fingerprint: CodeFingerprint,
         audit: AuditService,
         settings: PlatformSettingsService,
+        notifications: NotificationService,
       ) =>
         new VaultService(
           db.db,
@@ -279,6 +280,7 @@ function makeEngineAdminClient(): EngineAdminClient | null {
           fingerprint,
           audit,
           settings,
+          notifications,
         ),
       inject: [
         DbService,
@@ -288,6 +290,7 @@ function makeEngineAdminClient(): EngineAdminClient | null {
         CODE_FINGERPRINT,
         AuditService,
         PlatformSettingsService,
+        NotificationService,
       ],
     },
   ],

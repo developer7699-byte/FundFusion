@@ -25,6 +25,11 @@ export interface JobTargets {
    * (PRD §6.9).
    */
   sweepGiftCardSourcing(): Promise<void>;
+  /**
+   * The vault's daily tidy: mark stock that has gone past selling, and warn
+   * a SUPER_ADMIN before a brand runs out. Marks, never destroys (rule 19).
+   */
+  vaultHousekeeping(): Promise<void>;
 }
 
 export interface JobsConfig {
@@ -80,6 +85,17 @@ export class JobsService {
     return this.run('giftcard-sourcing', () =>
       this.targets.sweepGiftCardSourcing(),
     );
+  }
+
+  /**
+   * Nobody is waiting on this. The claim query applies the expiry floor
+   * itself, so a card crossing it stops selling the same instant — this run
+   * only brings the stored status and the stock counts into line with what
+   * the claim would already do.
+   */
+  @Cron(CronExpression.EVERY_DAY_AT_2AM)
+  vaultHousekeeping(): Promise<void> {
+    return this.run('vault', () => this.targets.vaultHousekeeping());
   }
 
   /** Sweeping is housekeeping, not a user-facing clock. */

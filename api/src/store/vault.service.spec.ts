@@ -972,3 +972,137 @@ describe('stockFor', () => {
     ).toBeUndefined();
   });
 });
+
+describe('housekeep', () => {
+  /** A `VaultService` that records what it would have told an admin. */
+  function buildVaultWithNotices(): {
+    vault: VaultService;
+    notices: Array<{ userId: string; body: string }>;
+  } {
+    const notices: Array<{ userId: string; body: string }> = [];
+    const vault = new VaultService(
+      t.db,
+      registry,
+      catalogue,
+      new SecretBox(SECRET_KEY),
+      new CodeFingerprint(FINGERPRINT_KEY),
+      audit,
+      fixedSettings(),
+      {
+        post: (n) => {
+          notices.push({ userId: n.userId, body: n.body });
+          return Promise.resolve();
+        },
+      },
+    );
+    return { vault, notices };
+  }
+
+  async function seedSuperAdmin(email: string): Promise<string> {
+    const userId = await seedUser(t.pool, email);
+    await t.pool.query(
+      `INSERT INTO role (name) VALUES ('SUPER_ADMIN') ON CONFLICT (name) DO NOTHING`,
+    );
+    await t.pool.query(
+      `INSERT INTO user_role (user_id, role_id)
+       SELECT $1, id FROM role WHERE name = 'SUPER_ADMIN'`,
+      [userId],
+    );
+    return userId;
+  }
+
+  it('marks a card past the expiry floor EXPIRED and keeps the row', async () => {
+    const brand = await seedVaultOnlyBrand();
+    const doomed = await insertCard({
+      brandId: brand.id,
+      expiresAt: daysFromNow(5),
+    });
+
+    const result = await vault.housekeep(Date.now());
+
+    expect(result.expired).toBe(1);
+    // Rule 19: marked, never destroyed. An operator may still be able to
+    // return it to the distributor.
+    expect((await cardRow(doomed)).status).toBe('EXPIRED');
+  });
+
+  it('leaves a card with no expiry alone', async () => {
+    const brand = await seedVaultOnlyBrand();
+    const forever = await insertCard({ brandId: brand.id, expiresAt: null });
+
+    await vault.housekeep(Date.now());
+
+    expect((await cardRow(forever)).status).toBe('AVAILABLE');
+  });
+
+  it('notifies every SUPER_ADMIN once when a brand runs low', async () => {
+    const one = await seedSuperAdmin('admin1@example.test');
+    const two = await seedSuperAdmin('admin2@example.test');
+    const brand = await seedVaultOnlyBrand();
+    await insertCard({ brandId: brand.id, expiresAt: daysFromNow(200) });
+
+    const { vault: v, notices } = buildVaultWithNotices();
+    const result = await v.housekeep(Date.now());
+
+    expect(result.lowStockNotified).toBe(1);
+    // There is no role broadcast in the notification table, so one row each.
+    expect(notices.map((n) => n.userId).sort()).toEqual([one, two].sort());
+  });
+
+  it('does not say it again on the next run', async () => {
+    await seedSuperAdmin('admin1@example.test');
+    const brand = await seedVaultOnlyBrand();
+    await insertCard({ brandId: brand.id, expiresAt: daysFromNow(200) });
+
+    const { vault: v, notices } = buildVaultWithNotices();
+    await v.housekeep(Date.now());
+    await v.housekeep(Date.now());
+
+    // A warning that repeats every morning for a month is a warning nobody
+    // reads.
+    expect(notices).toHaveLength(1);
+  });
+
+  it('warns again after the brand is restocked and falls back', async () => {
+    await seedSuperAdmin('admin1@example.test');
+    const brand = await seedVaultOnlyBrand();
+    await insertCard({ brandId: brand.id, expiresAt: daysFromNow(200) });
+
+    const { vault: v, notices } = buildVaultWithNotices();
+    await v.housekeep(Date.now());
+
+    // Restocked well above the default threshold of 5.
+    for (let i = 0; i < 8; i++) {
+      await insertCard({ brandId: brand.id, expiresAt: daysFromNow(200) });
+    }
+    await v.housekeep(Date.now());
+    expect(notices).toHaveLength(1);
+
+    // And sold back down again.
+    await t.pool.query(
+      `UPDATE vault_card SET status = 'SOLD' WHERE brand_id = $1`,
+      [brand.id],
+    );
+    await v.housekeep(Date.now());
+
+    expect(notices).toHaveLength(2);
+  });
+
+  it('counts only stock the claim could actually serve', async () => {
+    await seedSuperAdmin('admin1@example.test');
+    const brand = await seedVaultOnlyBrand();
+    // Nine cards, but none of them sellable: a count that included these
+    // would stay quiet while the brand was in fact empty.
+    for (const status of ['VOIDED', 'SOLD', 'EXPIRED'] as const) {
+      for (let i = 0; i < 3; i++) {
+        await insertCard({ brandId: brand.id, status });
+      }
+    }
+
+    const { vault: v, notices } = buildVaultWithNotices();
+    await v.housekeep(Date.now());
+
+    expect(notices).toHaveLength(1);
+    expect(notices[0].body).toMatch(/down to 0 sellable/);
+  });
+});

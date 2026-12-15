@@ -10,6 +10,7 @@ import { TimeoutService } from '../p2p/timeout.service';
 import { StoreModule } from '../store/store.module';
 import { errorName, StoreSettlementService } from '../store/settlement.service';
 import { SourcingService } from '../store/sourcing.service';
+import { VaultService } from '../store/vault.service';
 import { JobsService, type JobTargets } from './jobs.service';
 
 const log = new Logger('JobsModule');
@@ -82,6 +83,7 @@ export async function sweepStoreOrders(
         otp: EmailOtpService,
         settlement: StoreSettlementService,
         sourcing: SourcingService,
+        vault: VaultService,
       ) => {
         const targets: JobTargets = {
           // The order clocks need no chain, and they are the ones that
@@ -93,6 +95,9 @@ export async function sweepStoreOrders(
           // window, a delivered code whose complaint window has passed.
           sweepGiftCardSourcing: async () => {
             await sourcing.sweep(Date.now());
+          },
+          vaultHousekeeping: async () => {
+            await vault.housekeep();
           },
           scanDeposits: async () => {
             if (chain?.watcher) await chain.watcher.scanOnce();
@@ -126,6 +131,7 @@ export async function sweepStoreOrders(
         EmailOtpService,
         StoreSettlementService,
         SourcingService,
+        VaultService,
       ],
     },
   ],

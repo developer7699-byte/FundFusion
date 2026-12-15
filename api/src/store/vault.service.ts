@@ -12,7 +12,9 @@ import {
   eq,
   gt,
   ilike,
+  isNotNull,
   isNull,
+  lte,
   ne,
   or,
   sql,
@@ -36,6 +38,24 @@ import { SecretBox } from './secret-box';
 import { assertNotAboveProvider, defaultSellPriceInr } from './vault-pricing';
 export type { ClaimedCard } from './vault.port';
 import type { ClaimedCard, VaultOption } from './vault.port';
+
+/**
+ * The one method `housekeep` needs from `NotificationService`, narrowed so
+ * the vault does not depend on the whole of it.
+ */
+export interface NotificationPoster {
+  post(input: {
+    userId: string;
+    type: 'GIFT_CARD';
+    title: string;
+    body: string;
+  }): Promise<void>;
+}
+
+/** The default: a vault wired without a notifier simply does not warn. */
+const silentNotifications: NotificationPoster = {
+  post: () => Promise.resolve(),
+};
 
 /** One millisecond day, for converting `giftcard.expiryFloorDays` into a cutoff instant. */
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -207,6 +227,13 @@ export class VaultService {
     @Inject(CODE_FINGERPRINT) private readonly fingerprint: CodeFingerprint,
     private readonly audit: AuditService,
     private readonly settings: SettingsReader = fixedSettings(),
+    /**
+     * Only the daily housekeeping run uses this — it is the one thing the
+     * vault does that has to tell somebody. Defaulted so that the suites
+     * built around loading, claiming and revealing need not construct a
+     * notification service to exercise paths that never notify.
+     */
+    private readonly notifications: NotificationPoster = silentNotifications,
   ) {}
 
   async loadBatch(input: LoadBatchInput): Promise<LoadReport> {
@@ -709,6 +736,128 @@ export class VaultService {
       priceInr: row.priceInr,
       available: row.available,
     }));
+  }
+
+  /**
+   * The daily sweep: mark what has gone past selling, and say so before a
+   * brand runs out.
+   *
+   * **Marked, never destroyed.** An expired card keeps its row and its
+   * sealed code, because an operator may still be able to return it to the
+   * distributor and because rule 19 applies to every card in the vault, not
+   * only the ones somebody chose to void. The claim query already refuses
+   * these independently — the floor lives in the query as well as here, so
+   * a card crossing it at noon stops selling at noon rather than at the
+   * next 2am run. This sweep exists so that the *admin screens* and the
+   * stock counts agree with what the claim would actually do.
+   */
+  async housekeep(
+    now: number = Date.now(),
+  ): Promise<{ expired: number; lowStockNotified: number }> {
+    const floorAt = await this.expiryFloorAt(now);
+
+    const expired = await this.db
+      .update(schema.vaultCard)
+      .set({ status: 'EXPIRED', updatedAt: new Date(now) })
+      .where(
+        and(
+          eq(schema.vaultCard.status, 'AVAILABLE'),
+          isNotNull(schema.vaultCard.expiresAt),
+          lte(schema.vaultCard.expiresAt, floorAt),
+        ),
+      )
+      .returning({ id: schema.vaultCard.id });
+
+    return {
+      expired: expired.length,
+      lowStockNotified: await this.warnOnLowStock(now, floorAt),
+    };
+  }
+
+  /**
+   * One notification per `SUPER_ADMIN` per brand that has fallen to or below
+   * its threshold — there is no role broadcast in the notification table, so
+   * the fan-out happens here.
+   *
+   * `lowStockNotifiedAt` is what stops a daily sweep from sending the same
+   * warning every morning for a month. It is cleared the moment stock rises
+   * back above the threshold, so the *next* dip warns again rather than
+   * staying silent because of a stamp set weeks ago.
+   */
+  private async warnOnLowStock(now: number, floorAt: Date): Promise<number> {
+    const brands = await this.db
+      .select({
+        id: schema.storeBrand.id,
+        name: schema.storeBrand.name,
+        threshold: schema.storeBrand.lowStockThreshold,
+        notifiedAt: schema.storeBrand.lowStockNotifiedAt,
+        // Exactly what `claim` could serve right now: the same AVAILABLE
+        // and expiry-floor predicate, so a warning can never disagree with
+        // what a customer would actually be able to buy.
+        sellable: sql<number>`count(${schema.vaultCard.id}) filter (
+          where ${schema.vaultCard.status} = 'AVAILABLE'
+            and (${schema.vaultCard.expiresAt} is null
+                 or ${schema.vaultCard.expiresAt} > ${floorAt})
+        )::int`,
+      })
+      .from(schema.storeBrand)
+      .leftJoin(
+        schema.vaultCard,
+        eq(schema.vaultCard.brandId, schema.storeBrand.id),
+      )
+      .groupBy(
+        schema.storeBrand.id,
+        schema.storeBrand.name,
+        schema.storeBrand.lowStockThreshold,
+        schema.storeBrand.lowStockNotifiedAt,
+      );
+
+    const admins = await this.superAdmins();
+    let notified = 0;
+
+    for (const brand of brands) {
+      const low = brand.sellable <= brand.threshold;
+
+      if (!low) {
+        // Back above the line: forget that we ever warned, so the next dip
+        // is heard.
+        if (brand.notifiedAt !== null) {
+          await this.db
+            .update(schema.storeBrand)
+            .set({ lowStockNotifiedAt: null, updatedAt: new Date(now) })
+            .where(eq(schema.storeBrand.id, brand.id));
+        }
+        continue;
+      }
+
+      if (brand.notifiedAt !== null) continue; // already said so
+
+      for (const adminId of admins) {
+        await this.notifications.post({
+          userId: adminId,
+          type: 'GIFT_CARD',
+          title: 'Vault stock is running low',
+          body: `${brand.name} is down to ${brand.sellable} sellable card(s), at or below its threshold of ${brand.threshold}. Load more before it sells out.`,
+        });
+      }
+      await this.db
+        .update(schema.storeBrand)
+        .set({ lowStockNotifiedAt: new Date(now), updatedAt: new Date(now) })
+        .where(eq(schema.storeBrand.id, brand.id));
+      notified += 1;
+    }
+
+    return notified;
+  }
+
+  /** There is no role broadcast in `notification`, so the fan-out is here. */
+  private async superAdmins(): Promise<string[]> {
+    const rows = await this.db
+      .select({ userId: schema.userRole.userId })
+      .from(schema.userRole)
+      .innerJoin(schema.role, eq(schema.role.id, schema.userRole.roleId))
+      .where(eq(schema.role.name, 'SUPER_ADMIN'));
+    return rows.map((r) => r.userId);
   }
 
   /** `now + giftcard.expiryFloorDays`, as the `Date` both `claim` and
