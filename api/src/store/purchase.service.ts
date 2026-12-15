@@ -23,7 +23,7 @@ import {
 } from '../settings/platform-settings';
 import { usdtForInr } from './catalogue.service';
 import { NotificationService } from '../notifications/notification.service';
-import { StorefrontService } from './storefront.service';
+import { StorefrontService, type OptionForOrder } from './storefront.service';
 import type { VaultClaimer } from './vault.port';
 
 type Db = NodePgDatabase<typeof schema>;
@@ -149,6 +149,13 @@ export interface BuyGiftCardInput {
    */
   gamingUid?: string;
   idempotencyKey: string;
+  /**
+   * Tier 3: the customer has seen `SOURCING_AVAILABLE` and said yes, go and
+   * find one. Absent means they have not been asked yet, which is why the
+   * offer is a refusal rather than an order — their money does not move
+   * until they agree to the wait (round `giftcard-tier3-merchants-r1` Q5).
+   */
+  sourcing?: boolean;
   now?: number;
 }
 
@@ -267,16 +274,6 @@ export class PurchaseService {
     const mayClaim = !option.requiresUid && option.vaultBrandId !== null;
     const providerCanServe = Boolean(option.provider?.inStock);
 
-    // Refused here, before the transaction and before any money, whenever
-    // neither source can serve it. This is the exact line tier 3 replaces
-    // with an offer to source the card from a merchant desk — see
-    // docs/superpowers/specs/2026-12-15-giftcard-tier3-merchant-sourcing-design.md.
-    if (!mayClaim && !providerCanServe) {
-      throw new ConflictException(
-        `${option.productName} ${option.label} is out of stock.`,
-      );
-    }
-
     // `StorefrontService` has already applied `giftcard.markupBps` and the
     // rule 17 cap — the same call `browse()` made, so this figure is by
     // construction the one the screen rendered. Applying either a second
@@ -298,6 +295,29 @@ export class PurchaseService {
     const rate = await this.referenceRate();
     const usdtAmount = this.usdtFor(priceInr, rate);
     await this.assertWithinTolerance(input.shownUsdt, usdtAmount, priceInr);
+
+    /**
+     * Tier 3's seam. Until 2026-12-15 this was simply
+     * `409 ... is out of stock`, thrown before the price was even read.
+     *
+     * It is decided here, after the price and the rate, for one reason: the
+     * offer the customer is shown carries real figures, and when they come
+     * back with `sourcing: true` the price they agreed to has already been
+     * echoed against the live one on this same path. An offer quoting a
+     * price nobody checked is an offer that refuses itself a moment later.
+     */
+    const sourcing =
+      !mayClaim && !providerCanServe
+        ? await this.sourcingDecision(option, input.sourcing === true)
+        : null;
+    if (sourcing === 'REFUSE') {
+      throw new ConflictException(
+        `${option.productName} ${option.label} is out of stock.`,
+      );
+    }
+    if (sourcing === 'OFFER') {
+      throw await this.sourcingOffer(option, priceInr, usdtAmount);
+    }
 
     const accountId = await this.accounts.ensureAccount(input.userId, 'USDT');
 
@@ -324,7 +344,12 @@ export class PurchaseService {
             )
           : null;
 
-        if (!card && !providerCanServe) {
+        // Tier 3 is only reached when the customer agreed to the wait and
+        // neither source could serve them — decided above, before the
+        // transaction opened.
+        const toSource = sourcing === 'SOURCE';
+
+        if (!card && !providerCanServe && !toSource) {
           // The vault had stock when it was read and lost the race while we
           // were deciding, and the provider cannot cover it. Thrown inside
           // the transaction so the rollback is what undoes it; nothing has
@@ -353,6 +378,10 @@ export class PurchaseService {
             // The memo is read by support and by the customer's activity
             // feed, so it names the card and never what it cost us.
             memo: `gift card ${option.productName} ${option.label}`,
+            // A vault sale is finished and books revenue; a provider order
+            // and a sourcing both lock and wait. The sourcing waits on a
+            // person rather than an engine, which changes who settles it,
+            // not what the money does meanwhile.
             lines: nonZero(
               card
                 ? [
@@ -381,13 +410,14 @@ export class PurchaseService {
           .values({
             userId: input.userId,
             accountId,
-            source: card ? 'VAULT' : 'PROVIDER',
+            source: card ? 'VAULT' : toSource ? 'MERCHANT' : 'PROVIDER',
             // Both stay the provider's where the brand has one, and null
             // for a brand only we carry — `giftCardOrder` made both
             // nullable for exactly this case.
             productId: option.provider?.productId ?? null,
             productName: option.productName,
-            productKeyword: card ? option.brandSlug : option.provider!.keyword,
+            productKeyword:
+              card || toSource ? option.brandSlug : option.provider!.keyword,
             packId: option.provider?.packId ?? null,
             packLabel: option.label,
             gamingUid: gamingUid ?? null,
@@ -395,14 +425,23 @@ export class PurchaseService {
             priceInr: inrString(priceInr),
             // What the card cost us: our own purchase price for a vault
             // card, the provider's for a provider card. Never a read path.
+            // Nothing has been bought yet on a sourcing, so there is no
+            // cost to record. What the desk is paid is decided when one
+            // accepts, and lives on the sourcing row.
             providerCostInr: inrString(
-              inr(card ? card.costInr : option.provider!.costInr),
+              inr(
+                card
+                  ? card.costInr
+                  : toSource
+                    ? '0.00'
+                    : option.provider!.costInr,
+              ),
             ),
             rateInr: inrString(rate),
             usdtAmount: usdtString(usdtAmount),
             // A vault sale is already delivered. Nothing polls it, nothing
             // settles it later, and no second journal is owed.
-            status: card ? 'COMPLETED' : 'PENDING',
+            status: card ? 'COMPLETED' : toSource ? 'SOURCING' : 'PENDING',
             secretCiphertext: card ? card.secret.ciphertext : null,
             secretNonce: card ? card.secret.nonce : null,
             secretTag: card ? card.secret.tag : null,
@@ -412,6 +451,20 @@ export class PurchaseService {
             updatedAt: new Date(now),
           })
           .returning();
+
+        if (toSource) {
+          // Written here, with the journal that locked the money it is
+          // about. A broadcast with no lock behind it would be an order
+          // desks could accept against nothing.
+          await tx.insert(schema.giftCardSourcing).values({
+            orderId: row.id,
+            acceptDeadlineAt: new Date(
+              now + (await this.acceptWindowSec()) * 1000,
+            ),
+            createdAt: new Date(now),
+            updatedAt: new Date(now),
+          });
+        }
 
         if (card) {
           // The card is marked sold here, by the only code in a position to
@@ -493,6 +546,68 @@ export class PurchaseService {
     });
 
     return publicGiftCardOrder(created);
+  }
+
+  /**
+   * What to do when neither our vault nor the provider can serve an option.
+   *
+   * `REFUSE` is the original wall and is still the answer whenever tier 3 is
+   * off, nobody is eligible to source, or the option is a game top-up (rule
+   * 13 — a top-up is an action on a live account, not a string a desk can go
+   * and buy). `OFFER` tells the customer we can go and find one and asks
+   * them first. `SOURCE` is them having said yes.
+   */
+  private async sourcingDecision(
+    option: OptionForOrder,
+    agreed: boolean,
+  ): Promise<'REFUSE' | 'OFFER' | 'SOURCE'> {
+    if (option.requiresUid) return 'REFUSE';
+    if ((await this.settings.integer('giftcard.tier3Enabled')) < 1) {
+      return 'REFUSE';
+    }
+    // Asked before promising. Locking a customer's money for a card no desk
+    // is even allowed to source is worse than refusing the sale outright.
+    if (!(await this.capabilities.anyoneHolds('GIFT_CARD_SOURCE'))) {
+      return 'REFUSE';
+    }
+    return agreed ? 'SOURCE' : 'OFFER';
+  }
+
+  /**
+   * The offer: a refusal that carries everything the screen needs to ask
+   * "shall we go and get it?" — and charges nothing.
+   *
+   * `etaSeconds` is both clocks added together, deliberately: it is the
+   * worst case, and it is the number the customer is actually agreeing to
+   * wait. Quoting only the accept window would understate it by the whole
+   * time the desk spends buying the card.
+   */
+  private async sourcingOffer(
+    option: OptionForOrder,
+    priceInr: Decimal,
+    usdtAmount: Decimal,
+  ): Promise<ConflictException> {
+    const etaSeconds =
+      (await this.acceptWindowSec()) +
+      (await this.settings.integer('giftcard.tier3DeliverWindowSec'));
+
+    return new ConflictException({
+      statusCode: 409,
+      error: 'Conflict',
+      code: 'SOURCING_AVAILABLE',
+      message:
+        `${option.productName} ${option.label} is out of stock, but we can try to source it for you ` +
+        `in about ${Math.ceil(etaSeconds / 60)} minutes. Nothing has been charged. ` +
+        `If nobody can supply it in time the order is cancelled and you are refunded in full.`,
+      optionId: option.optionId,
+      priceInr: inrString(priceInr),
+      usdtAmount: usdtString(usdtAmount),
+      etaSeconds,
+    });
+  }
+
+  private acceptWindowSec(): Promise<number> {
+    return this.settings.integer('giftcard.tier3AcceptWindowSec');
   }
 
   /**

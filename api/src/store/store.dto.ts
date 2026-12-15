@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
@@ -39,6 +39,16 @@ export class BuyGiftCardDto {
       'optionId must be "<brandSlug>:<faceValueInr>", for example "amazon:500.00".',
   })
   optionId!: string;
+
+  /**
+   * Tier 3: the customer saw `SOURCING_AVAILABLE` and agreed to wait while
+   * we ask merchant desks for this card. Absent is the ordinary purchase —
+   * their money does not move until they say yes.
+   */
+  @ApiPropertyOptional({ example: true })
+  @IsOptional()
+  @IsBoolean()
+  sourcing?: boolean;
 
   @ApiProperty({ example: '495.00' })
   @IsNumberString()

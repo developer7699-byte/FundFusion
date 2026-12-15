@@ -62,6 +62,38 @@ export class CapabilityService {
     return (await this.effective(userId, tx)).has(key);
   }
 
+  /**
+   * Whether anybody at all currently holds this capability.
+   *
+   * Tier 3 asks before it offers to source a card: promising a customer we
+   * will go and find one, locking their money for it, and then cancelling
+   * four minutes later because no desk was ever eligible is worse than the
+   * out-of-stock refusal it replaced.
+   *
+   * Only user-level ALLOW grants count, because that is the only way this
+   * capability is ever handed out — it is granted to no role by default, desk
+   * by desk by an admin. A DENY on one user does not make the question
+   * false for everyone, so no deny pass is needed here.
+   */
+  async anyoneHolds(key: CapabilityKey, tx?: Db): Promise<boolean> {
+    const db = tx ?? this.db;
+    const [row] = await db
+      .select({ userId: schema.userCapability.userId })
+      .from(schema.userCapability)
+      .where(
+        and(
+          eq(schema.userCapability.capability, key),
+          eq(schema.userCapability.effect, 'ALLOW'),
+          or(
+            isNull(schema.userCapability.expiresAt),
+            gt(schema.userCapability.expiresAt, sql`now()`),
+          ),
+        ),
+      )
+      .limit(1);
+    return Boolean(row);
+  }
+
   async grant(
     userId: string,
     key: CapabilityKey,

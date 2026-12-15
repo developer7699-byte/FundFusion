@@ -252,6 +252,7 @@ export class StoreController {
       await this.purchases.buy({
         userId: user.sub,
         optionId: dto.optionId,
+        sourcing: dto.sourcing,
         shownPriceInr: dto.shownPriceInr,
         shownUsdt: dto.shownUsdt,
         gamingUid: dto.gamingUid,
