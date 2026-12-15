@@ -8,7 +8,11 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { giftCardOrderStatus, vaultCardStatus } from './enums';
+import {
+  giftCardOrderStatus,
+  giftCardSourcingStatus,
+  vaultCardStatus,
+} from './enums';
 import { user } from './identity';
 import { inr, usdt } from './money-columns';
 import { walletAccount } from './money';
@@ -318,5 +322,101 @@ export const vaultCard = pgTable(
     ),
     /** The card serving an order: `soldOrderId = :id AND status = 'SOLD'`. */
     index('vault_card_sold_order_idx').on(t.soldOrderId),
+  ],
+);
+
+/**
+ * Tier 3 (docs/superpowers/specs/2026-12-15-giftcard-tier3-merchant-sourcing-
+ * design.md). One row per order we asked merchant desks to source for us,
+ * because neither our own vault nor the provider had the card.
+ *
+ * **Written at broadcast, not at accept**, which is the opposite of
+ * `merchantAssignment` in P2P and is deliberate. All three of tier 3's clocks
+ * live on this row, so the sweep that walks them is one query over one table
+ * rather than a join against orders in a particular state. It also means the
+ * race has something to lock: a desk wins by moving `merchantUserId` off
+ * null under `FOR UPDATE`, so the uniqueness rests on a column that already
+ * exists rather than on inserting into a second table and hoping two inserts
+ * collide.
+ *
+ * The row is not the money, the same as every other table in this file. The
+ * customer's funds are in `LOCKED` from the purchase journal and the desk's
+ * bond is in `BONDED` from the accept journal; `payoutUsdt` and `bondUsdt`
+ * are frozen records of what those journals moved, never a balance anything
+ * reads back.
+ */
+export const giftCardSourcing = pgTable(
+  'gift_card_sourcing',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** Unique: an order is sourced once. A second attempt is a second order. */
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => giftCardOrder.id),
+
+    /**
+     * Null until a desk wins it, and **the race's own lock**: the winning
+     * `UPDATE` carries `WHERE merchant_user_id IS NULL`, so exactly one desk
+     * can ever move it off null no matter how many arrive at once.
+     */
+    merchantUserId: uuid('merchant_user_id').references(() => user.id),
+    merchantAccountId: uuid('merchant_account_id').references(
+      () => walletAccount.id,
+    ),
+
+    /**
+     * What the desk is paid on delivery, and what it bonds to accept.
+     *
+     * The two are the same figure by design (round
+     * `giftcard-tier3-merchants-r1` Q4): the bond exists to cap how many
+     * orders one desk can sit on, so it is sized at what that desk stands to
+     * gain. Both are frozen at accept — a commission changed mid-flight must
+     * never move a payout a desk already agreed to.
+     */
+    payoutUsdt: usdt('payout_usdt'),
+    bondUsdt: usdt('bond_usdt'),
+
+    status: giftCardSourcingStatus('status').notNull().default('BROADCAST'),
+
+    /** Every desk has until here to take it. Set at broadcast. */
+    acceptDeadlineAt: timestamp('accept_deadline_at', {
+      withTimezone: true,
+    }).notNull(),
+    /** The winner has until here to deliver a code. Set at accept. */
+    deliverDeadlineAt: timestamp('deliver_deadline_at', { withTimezone: true }),
+    /**
+     * Until here, the delivered code is still the desk's problem: a customer
+     * complaint inside this window freezes the bond for an admin, and
+     * silence past it releases it. Set at delivery — which is also why the
+     * delivery journal does not return the bond the way P2P's settlement
+     * does (round `-r2` Q1).
+     */
+    complaintWindowEndsAt: timestamp('complaint_window_ends_at', {
+      withTimezone: true,
+    }),
+
+    acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+    bondReleasedAt: timestamp('bond_released_at', { withTimezone: true }),
+    /** Which clock ran out, or that the desk gave it up. Support reads this. */
+    cancelReason: text('cancel_reason'),
+
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('gift_card_sourcing_order_key').on(t.orderId),
+    /**
+     * The feed and all three sweep passes read by status and then by one of
+     * the deadlines, so status leads the index. Nothing here serves a
+     * generic lookup.
+     */
+    index('gift_card_sourcing_status_idx').on(t.status, t.acceptDeadlineAt),
+    /** A desk's own orders, for its feed and its earnings. */
+    index('gift_card_sourcing_merchant_idx').on(t.merchantUserId, t.status),
   ],
 );

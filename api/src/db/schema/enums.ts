@@ -27,6 +27,14 @@ export const capabilityKey = pgEnum('capability_key', [
   'P2P_BUY',
   'P2P_SELL',
   'GIFT_CARD',
+  /**
+   * Tier 3: a merchant desk trusted to go and buy a voucher we are out of.
+   * Deliberately not `GIFT_CARD`, which is a customer's right to buy one —
+   * sourcing hands a stranger's money to a desk on the strength of a code
+   * nobody can verify, so it is granted desk by desk by an admin and to no
+   * role by default.
+   */
+  'GIFT_CARD_SOURCE',
   'UTILITY',
 ]);
 
@@ -151,6 +159,16 @@ export const paymentMethodType = pgEnum('payment_method_type', ['BANK', 'UPI']);
  * for. PENDING and PROCESSING are in flight; COMPLETED, FAILED and
  * MANUAL_REVIEW are where the settlement journal (or deliberately, in the
  * held case, no journal) lands.
+ *
+ * `SOURCING` and `CANCELLED` are the exception to that mirror, and they are
+ * an exception by construction rather than by oversight: tier 3 has no
+ * provider to mirror. `SOURCING` is an order broadcast to merchant desks and
+ * waiting — funds locked, nothing delivered. `CANCELLED` is where one of
+ * tier 3's two clocks ran out and the customer was refunded in full. It is
+ * deliberately not `FAILED`: a failure is the provider refusing an order we
+ * placed, and a support screen that cannot tell the two apart cannot answer
+ * "why did my purchase stop". See
+ * docs/superpowers/specs/2026-12-15-giftcard-tier3-merchant-sourcing-design.md.
  */
 export const giftCardOrderStatus = pgEnum('gift_card_order_status', [
   'PENDING',
@@ -158,6 +176,24 @@ export const giftCardOrderStatus = pgEnum('gift_card_order_status', [
   'COMPLETED',
   'FAILED',
   'MANUAL_REVIEW',
+  'SOURCING',
+  'CANCELLED',
+]);
+
+/**
+ * Tier 3's own lifecycle, on the sourcing row rather than the order.
+ *
+ * `BROADCAST` is open to every eligible desk and nobody has taken it;
+ * `ACCEPTED` is one desk's, bonded, with the delivery clock running;
+ * `DELIVERED` is a code handed over and paid for, with the bond still held
+ * through the complaint window; `CANCELLED` is either clock running out, or
+ * the desk giving the order up early.
+ */
+export const giftCardSourcingStatus = pgEnum('gift_card_sourcing_status', [
+  'BROADCAST',
+  'ACCEPTED',
+  'DELIVERED',
+  'CANCELLED',
 ]);
 
 /**

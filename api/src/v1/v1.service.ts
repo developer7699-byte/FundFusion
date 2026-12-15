@@ -71,6 +71,11 @@ export class V1Service {
       // through this seed, so it has to be listed here too or it vanishes
       // the moment a test resets. UTILITY is granted to nobody yet — no row.
       ['CUSTOMER', 'GIFT_CARD'],
+      // GIFT_CARD_SOURCE (tier 3) is granted to NO role, deliberately. A
+      // desk earns it one row at a time from an admin, because sourcing
+      // hands a customer's locked funds to that desk against a code nobody
+      // can verify — round `giftcard-tier3-merchants-r2` Q3. The absence
+      // here is the decision, not an omission.
       // SUPPORT reads everything and moves no money (PRD §9.2) — no grants.
     ];
     for (const [role, capability] of grants) {

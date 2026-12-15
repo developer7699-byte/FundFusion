@@ -176,6 +176,13 @@
       "when": 1797271664704,
       "tag": "0024_unique_rick_jones",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797297894634,
+      "tag": "0025_curvy_secret_warriors",
+      "breakpoints": true
     }
   ]
 }

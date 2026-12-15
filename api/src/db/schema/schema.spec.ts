@@ -124,14 +124,20 @@ describe('scope (PRD §3)', () => {
   /**
    * The gift card store re-entered scope as phase 2
    * (docs/decisions/2026-12-05-phase-2-store-and-recharge.md), so this guard
-   * no longer bans the word outright — it names the one table that decision
-   * authorises. Anything else matching is a table nobody agreed to.
+   * no longer bans the word outright — it names the tables those decisions
+   * authorise. Anything else matching is a table nobody agreed to.
+   *
+   * `gift_card_sourcing` is tier 3's, authorised on 2026-12-15 when the
+   * client asked for the merchant fallback and rule 12 of the 2026-12-10
+   * decision ("two tiers, not three") was changed. Adding a name here is
+   * supposed to be deliberate: if this list grows without a decision
+   * document behind the entry, the guard has stopped guarding.
    *
    * Utility recharge did NOT re-enter: the UTILITY capability exists and is
    * granted to nobody, and no table backs it. That half of the guard stands
    * exactly as PRD §3 left it.
    */
-  const PHASE_2_TABLES = ['gift_card_order'];
+  const PHASE_2_TABLES = ['gift_card_order', 'gift_card_sourcing'];
 
   it('has no gift card table beyond the one phase 2 authorises', async () => {
     const names = await tableNames();
@@ -360,6 +366,43 @@ describe('the vault', () => {
     );
     const def = (res.rows[0] as { indexdef: string }).indexdef;
     expect(def).toMatch(/CREATE UNIQUE INDEX/i);
+  });
+
+  it('sources an order once, enforced by the database', async () => {
+    // The uniqueness is what makes "one sourcing per order" true rather than
+    // merely intended: two broadcasts of one order would give two desks a
+    // claim on the same locked funds.
+    const res = await client.query(
+      `SELECT indexdef FROM pg_indexes
+        WHERE tablename = 'gift_card_sourcing'
+          AND indexname = 'gift_card_sourcing_order_key'`,
+    );
+    expect((res.rows[0] as { indexdef: string }).indexdef).toMatch(
+      /CREATE UNIQUE INDEX/i,
+    );
+  });
+
+  it('starts a sourcing with no merchant, which is the race’s own lock', async () => {
+    const nullable = await client.query(
+      `SELECT is_nullable FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'gift_card_sourcing'
+          AND column_name = 'merchant_user_id'`,
+    );
+    expect((nullable.rows[0] as { is_nullable: string }).is_nullable).toBe(
+      'YES',
+    );
+  });
+
+  it('carries the two states tier 3 added to a gift card order', async () => {
+    const res = await client.query(
+      `SELECT enumlabel FROM pg_enum e
+         JOIN pg_type t ON t.oid = e.enumtypid
+        WHERE t.typname = 'gift_card_order_status'`,
+    );
+    const labels = (res.rows as { enumlabel: string }[]).map(
+      (r) => r.enumlabel,
+    );
+    expect(labels).toEqual(expect.arrayContaining(['SOURCING', 'CANCELLED']));
   });
 
   it('accepts a gift card order with no pack id and no product id', async () => {
