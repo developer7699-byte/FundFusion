@@ -30,7 +30,8 @@
     "seed:accounts": "ts-node -P tsconfig.json scripts/seed-accounts.ts",
     "seed:merchant": "ts-node -P tsconfig.json scripts/seed-accept-merchant.ts",
     "disputes:exercise": "ts-node -P tsconfig.json scripts/m5-disputes.ts",
-    "fund:accounts": "ts-node -P tsconfig.json scripts/fund-accounts.ts"
+    "fund:accounts": "ts-node -P tsconfig.json scripts/fund-accounts.ts",
+    "totp": "ts-node -P tsconfig.json scripts/totp.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",
