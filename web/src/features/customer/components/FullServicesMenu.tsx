@@ -140,6 +140,7 @@ export function FullServicesMenu({
       items: [
         { id: 'profile', label: 'Profile', icon: User, to: '/customer/profile' },
         { id: 'payment-method', label: 'Payment Method', icon: Landmark, to: '/customer/profile' },
+        { id: 'orders', label: 'My Orders', icon: Clock, to: '/customer/orders' },
         { id: 'transactions', label: 'Transactions', icon: Clock, to: '/customer/transactions' },
         { id: 'security', label: 'Security', icon: ShieldCheck, to: '/customer/profile' },
         { id: 'settings', label: 'Settings', icon: Settings, to: '/customer/profile' },

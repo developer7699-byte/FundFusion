@@ -12,22 +12,37 @@ import { MobileSimulatorLayout } from './MobileSimulatorLayout'
  * tap of Back stranded the order with the customer's USDT locked until the
  * §6.9 timeout expired it.
  */
-function renderLayout(path = '/customer/dashboard') {
+function renderLayout(panelType: 'customer' | 'merchant', path: string) {
   render(
     <AppProviders>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route path="/customer/*" element={<MobileSimulatorLayout />} />
+          <Route
+            path={`/${panelType}/*`}
+            element={<MobileSimulatorLayout panelType={panelType} />}
+          />
         </Routes>
       </MemoryRouter>
     </AppProviders>,
   )
 }
 
-it('gives the customer a way into their orders', async () => {
-  renderLayout()
-
+async function destinations(): Promise<(string | null)[]> {
   const links = await screen.findAllByRole('link')
-  const destinations = links.map((a) => a.getAttribute('href'))
-  expect(destinations).toContain('/customer/orders')
+  return links.map((a) => a.getAttribute('href'))
+}
+
+it('gives the customer a way into their orders', async () => {
+  renderLayout('customer', '/customer/dashboard')
+  expect(await destinations()).toContain('/customer/orders')
+})
+
+/**
+ * Parity: whoever is looking at an order has to be able to find it again.
+ * The merchant side already had this; the customer side did not, and that
+ * asymmetry is what stranded an order mid-flow.
+ */
+it('gives the merchant a way into their orders', async () => {
+  renderLayout('merchant', '/merchant/dashboard')
+  expect(await destinations()).toContain('/merchant/orders')
 })
