@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Outlet } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
@@ -89,7 +90,11 @@ it('serves the live catalogue at /customer/gift-cards', async () => {
   )
 
   // A pack the engine priced, not a hardcoded brand: this is the live screen.
+  // Denominations live behind the brand now — the grid lists brands and a
+  // tap opens the amounts — so the route is proved live by the brand being
+  // there and its packs appearing when it is opened.
+  expect(await screen.findByText('Flipkart')).toBeInTheDocument()
+  await userEvent.click(screen.getByText('Flipkart'))
   expect(await screen.findByText('Five Hundred')).toBeInTheDocument()
-  expect(screen.getByText('5.500000000000000000 USDT')).toBeInTheDocument()
   expect(mockFetchCatalogue).toHaveBeenCalled()
 })

@@ -88,14 +88,21 @@ it('fetches and shows one code when its reveal is tapped', async () => {
 it('shows a held order as held, with no reveal control', async () => {
   mockFetchMyVouchers.mockResolvedValue([order({ id: 'ord-1', status: 'MANUAL_REVIEW' })])
   renderHistory()
-  await waitFor(() => expect(screen.getByText(/held/i)).toBeInTheDocument())
+  // The status chip renders in more than one place on this screen (and
+  // "held" also appears in the copy explaining it), so this asks whether
+  // the order reads as held at all rather than pinning where it says so.
+  await waitFor(() =>
+    expect(screen.getAllByText(/^Held for review$/i).length).toBeGreaterThan(0),
+  )
   expect(screen.queryByRole('button', { name: /reveal/i })).toBeNull()
 })
 
 it('shows a failed order as refunded, with no reveal control', async () => {
   mockFetchMyVouchers.mockResolvedValue([order({ id: 'ord-1', status: 'FAILED' })])
   renderHistory()
-  await waitFor(() => expect(screen.getByText(/refunded/i)).toBeInTheDocument())
+  await waitFor(() =>
+    expect(screen.getAllByText(/^Refunded$/).length).toBeGreaterThan(0),
+  )
   expect(screen.queryByRole('button', { name: /reveal/i })).toBeNull()
 })
 

@@ -10,6 +10,8 @@ vi.mock('@/lib/api', async () => {
 
 import { AdminGiftCards } from './AdminGiftCardsPage'
 import { api } from '@/lib/api'
+import { AuthContext, type AuthContextValue } from '@/lib/auth'
+import { MemoryRouter } from 'react-router-dom'
 
 const mockApi = vi.mocked(api)
 
@@ -44,6 +46,17 @@ function sentBody(call: Routed): Record<string, unknown> | undefined {
     : undefined
 }
 
+/** A signed-in SUPER_ADMIN, which is who this screen is for. */
+const ADMIN_AUTH = {
+  user: {
+    id: 'admin-1',
+    email: 'admin@example.test',
+    displayName: 'Admin',
+    roles: ['SUPER_ADMIN'],
+    status: 'ACTIVE',
+  },
+} as unknown as AuthContextValue
+
 const calls: Routed[] = []
 let resolveFails: (Error & { status?: number }) | null = null
 
@@ -58,9 +71,17 @@ function renderGiftCards(heldRows: unknown[] = []) {
     return {} as never
   })
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  // The page reads the signed-in role (to decide whether money columns are
+  // offered) and its own path (to pick the open tab), so it needs both an
+  // auth context and a router — neither of which it needed when this suite
+  // was written.
   return render(
     <QueryClientProvider client={qc}>
-      <AdminGiftCards />
+      <AuthContext.Provider value={ADMIN_AUTH}>
+        <MemoryRouter>
+          <AdminGiftCards />
+        </MemoryRouter>
+      </AuthContext.Provider>
     </QueryClientProvider>,
   )
 }

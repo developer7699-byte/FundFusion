@@ -10,6 +10,19 @@ vi.mock('@/lib/api', async () => {
 
 import { AdminGiftCards } from './AdminGiftCardsPage'
 import { api } from '@/lib/api'
+import { AuthContext, type AuthContextValue } from '@/lib/auth'
+import { MemoryRouter } from 'react-router-dom'
+/** A signed-in SUPER_ADMIN, which is who these screens are for. */
+const ADMIN_AUTH = {
+  user: {
+    id: 'admin-1',
+    email: 'admin@example.test',
+    displayName: 'Admin',
+    roles: ['SUPER_ADMIN'],
+    status: 'ACTIVE',
+  },
+} as unknown as AuthContextValue
+
 
 const mockApi = vi.mocked(api)
 
@@ -124,9 +137,16 @@ function renderOps(opts: Opts = {}): void {
     return { ok: true } as never
   })
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  // These screens read the signed-in role and their own path, so they need
+  // an auth context and a router. Neither was required when this suite was
+  // written.
   render(
     <QueryClientProvider client={qc}>
-      <AdminGiftCards />
+      <AuthContext.Provider value={ADMIN_AUTH}>
+        <MemoryRouter>
+          <AdminGiftCards />
+        </MemoryRouter>
+      </AuthContext.Provider>
     </QueryClientProvider>,
   )
 }

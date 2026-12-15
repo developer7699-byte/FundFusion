@@ -10,6 +10,19 @@ vi.mock('@/lib/api', async () => {
 
 import { AdminGiftCards } from './AdminGiftCardsPage'
 import { api } from '@/lib/api'
+import { AuthContext, type AuthContextValue } from '@/lib/auth'
+import { MemoryRouter } from 'react-router-dom'
+/** A signed-in SUPER_ADMIN, which is who these screens are for. */
+const ADMIN_AUTH = {
+  user: {
+    id: 'admin-1',
+    email: 'admin@example.test',
+    displayName: 'Admin',
+    roles: ['SUPER_ADMIN'],
+    status: 'ACTIVE',
+  },
+} as unknown as AuthContextValue
+
 
 const mockApi = vi.mocked(api)
 
@@ -52,9 +65,16 @@ function renderEngine(
     return { ok: true } as never
   })
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  // These screens read the signed-in role and their own path, so they need
+  // an auth context and a router. Neither was required when this suite was
+  // written.
   render(
     <QueryClientProvider client={qc}>
-      <AdminGiftCards />
+      <AuthContext.Provider value={ADMIN_AUTH}>
+        <MemoryRouter>
+          <AdminGiftCards />
+        </MemoryRouter>
+      </AuthContext.Provider>
     </QueryClientProvider>,
   )
   return { calls }
@@ -120,9 +140,11 @@ it('warns that a pause holds customer money before confirming', async () => {
   await waitFor(() => expect(screen.getByText(/DRY_RUN/)).toBeInTheDocument())
 
   await userEvent.type(
-    // The exact label: the engine tab also carries a reason for a catalogue
-    // change and one for a margin change, and this is the pause's own.
-    screen.getByLabelText('Reason'),
+    // Addressed by id rather than by label. The engine tab carries several
+    // reason fields now — a catalogue change, a margin change, and signing
+    // an account back in — so the label alone is ambiguous and this is the
+    // pause's own.
+    document.getElementById('engine-pause-reason')!,
     'provider price feed is wrong',
   )
   await userEvent.click(screen.getByRole('button', { name: /^pause/i }))

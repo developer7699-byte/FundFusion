@@ -33,6 +33,22 @@ beforeEach(() => {
   mockApi.mockResolvedValue({} as never)
 })
 
+
+/**
+ * The one-time code is six per-digit boxes now, not a single text field. Each
+ * exposes `aria-label="OTP code digit N"`, and typing into the first one
+ * advances through the rest — so this types the code the way a person does
+ * rather than asserting on markup that has already changed once.
+ */
+async function typeOtp(
+  u: ReturnType<typeof userEvent.setup>,
+  code: string,
+): Promise<void> {
+  const first = screen.getByLabelText('OTP code digit 1')
+  first.focus()
+  await u.paste(code)
+}
+
 it('login routes to the OTP step with mode login', async () => {
   const u = userEvent.setup()
   const { container } = wrap(<LoginPage />)
@@ -69,7 +85,7 @@ it('verify shows the engine error on a wrong code', async () => {
   })
   const u = userEvent.setup()
   const { container } = wrap(<VerifyOtpPage />)
-  await u.type(screen.getByPlaceholderText(/emailed code/i), '000000')
+  await typeOtp(u, '000000')
   fireEvent.submit(container.querySelector('form')!)
   const el = await screen.findByText('bad code')
   expect(el.className).toMatch(/rose|red/)
@@ -94,7 +110,7 @@ it('verify success navigates by role to the customer dashboard', async () => {
   })
   const u = userEvent.setup()
   const { container } = wrap(<VerifyOtpPage />)
-  await u.type(screen.getByPlaceholderText(/emailed code/i), '123456')
+  await typeOtp(u, '123456')
   fireEvent.submit(container.querySelector('form')!)
   await waitFor(() =>
     expect(navigateSpy).toHaveBeenCalledWith('/customer/dashboard'),
@@ -119,7 +135,7 @@ it('verify routes a non-enrolled user to /enrol', async () => {
   })
   const u = userEvent.setup()
   const { container } = wrap(<VerifyOtpPage />)
-  await u.type(screen.getByPlaceholderText(/emailed code/i), '123456')
+  await typeOtp(u, '123456')
   fireEvent.submit(container.querySelector('form')!)
   await waitFor(() => expect(navigateSpy).toHaveBeenCalledWith('/enrol'))
 })

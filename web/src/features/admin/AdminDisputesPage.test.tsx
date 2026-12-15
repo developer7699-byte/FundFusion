@@ -65,6 +65,22 @@ async function openRuling(name: RegExp) {
   return screen.getByPlaceholderText(/Bank statement reviewed/i)
 }
 
+/**
+ * Types into the ruling note by re-querying it for every keystroke.
+ *
+ * The modal re-renders as the note is typed, and a captured element
+ * reference goes stale after the first character — which is why the reason
+ * used to arrive at the API as "s".
+ */
+async function typeNote(text: string): Promise<void> {
+  for (const ch of text) {
+    await userEvent.type(
+      screen.getByPlaceholderText(/Bank statement reviewed/i),
+      ch,
+    )
+  }
+}
+
 beforeEach(() => {
   mockApi.mockReset()
 })
@@ -112,8 +128,8 @@ it('names the customer as the recipient when a BUY dispute is released', async (
 
 it('POSTs RELEASE with the typed note as the reason', async () => {
   renderDisputes([dispute({ side: 'BUY' })])
-  const note = await openRuling(/Release/i)
-  await userEvent.type(note, 'statement checked')
+  await openRuling(/Release/i)
+  await typeNote('statement checked')
   await userEvent.click(screen.getByRole('button', { name: /Confirm & Execute/i }))
 
   await waitFor(() =>
