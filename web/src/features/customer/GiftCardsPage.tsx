@@ -100,7 +100,7 @@ export function GiftCardsPage() {
   })
 
   const [selectedProductId, setSelectedProductId] = useState<number | null>(null)
-  const [selectedPackId, setSelectedPackId] = useState<number | null>(null)
+  const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [amountInput, setAmountInput] = useState('')
   /** The player ID, for a game top-up. Pre-filled with the last one this
@@ -120,17 +120,17 @@ export function GiftCardsPage() {
   // Idempotency key lifecycle: held per intent, rotated when pack changes or
   // purchase succeeds / rejects on PRICE_CHANGED.
   const keyRef = useRef<string>(newIdempotencyKey())
-  const keyPackRef = useRef<number | null>(null)
-  function keyFor(packId: number): string {
-    if (keyPackRef.current !== null && keyPackRef.current !== packId) {
+  const keyOptionRef = useRef<string | null>(null)
+  function keyFor(optionId: string): string {
+    if (keyOptionRef.current !== null && keyOptionRef.current !== optionId) {
       keyRef.current = newIdempotencyKey()
     }
-    keyPackRef.current = packId
+    keyOptionRef.current = optionId
     return keyRef.current
   }
   function rotateKey() {
     keyRef.current = newIdempotencyKey()
-    keyPackRef.current = null
+    keyOptionRef.current = null
   }
 
   const buy = useMutation({
@@ -177,15 +177,15 @@ export function GiftCardsPage() {
     products.find((p) => p.productId === selectedProductId) ?? products[0] ?? null
   const inStockPacks: GiftCardPack[] = selectedProduct?.packs.filter((p) => p.inStock) ?? []
   const selectedPack =
-    inStockPacks.find((p) => p.packId === selectedPackId) ?? inStockPacks[0] ?? null
+    inStockPacks.find((p) => p.optionId === selectedOptionId) ?? inStockPacks[0] ?? null
 
   useEffect(() => {
     if (!selectedProduct) return
     const packs = selectedProduct.packs.filter((p) => p.inStock)
-    if (packs.length > 0 && !packs.some((p) => p.packId === selectedPackId)) {
-      setSelectedPackId(packs[0].packId)
+    if (packs.length > 0 && !packs.some((p) => p.optionId === selectedOptionId)) {
+      setSelectedOptionId(packs[0].optionId)
     }
-  }, [selectedProduct, selectedPackId])
+  }, [selectedProduct, selectedOptionId])
 
   useEffect(() => {
     if (!isModalOpen) return
@@ -236,7 +236,7 @@ export function GiftCardsPage() {
   function openProductModal(product: GiftCardProduct) {
     setSelectedProductId(product.productId)
     const firstPack = product.packs.find((p) => p.inStock) ?? null
-    setSelectedPackId(firstPack?.packId ?? null)
+    setSelectedOptionId(firstPack?.optionId ?? null)
     setAmountInput('')
     // Offered back, not remembered by the browser: the server derives it from
     // this customer's own completed top-ups for this game.
@@ -278,12 +278,12 @@ export function GiftCardsPage() {
       )
     })
     if (match) {
-      setSelectedPackId(match.packId)
+      setSelectedOptionId(match.optionId)
     }
   }
 
   async function quoteAfterPriceChange(
-    packId: number,
+    optionId: string,
     err: PriceChangedError,
     shown: Quote,
   ): Promise<Quote> {
@@ -293,7 +293,10 @@ export function GiftCardsPage() {
 
     await qc.invalidateQueries({ queryKey: CATALOGUE_KEY })
     const fresh = qc.getQueryData<Catalogue>(CATALOGUE_KEY)
-    const pack = fresh?.products.flatMap((p) => p.packs).find((p) => p.packId === packId)
+    // The re-render after a vault denomination sold out between render and
+    // tap: the merged catalogue now prices this option from the provider,
+    // and the option id is what survives that change.
+    const pack = fresh?.products.flatMap((p) => p.packs).find((p) => p.optionId === optionId)
     if (pack?.usdtAmount) {
       return { priceInr: pack.priceInr, usdt: pack.usdtAmount }
     }
@@ -329,11 +332,11 @@ export function GiftCardsPage() {
     try {
       const result = await buy.mutateAsync({
         input: {
-          packId: pack.packId,
+          optionId: pack.optionId,
           shownPriceInr: pack.priceInr,
           shownUsdt,
         },
-        key: keyFor(pack.packId),
+        key: keyFor(pack.optionId),
       })
       rotateKey()
       setOrder(result)
@@ -342,7 +345,7 @@ export function GiftCardsPage() {
       if (err instanceof PriceChangedError) {
         rotateKey()
         setQuote(
-          await quoteAfterPriceChange(pack.packId, err, {
+          await quoteAfterPriceChange(pack.optionId, err, {
             priceInr: pack.priceInr,
             usdt: shownUsdt,
           }),
@@ -361,12 +364,12 @@ export function GiftCardsPage() {
     try {
       const result = await buy.mutateAsync({
         input: {
-          packId: pack.packId,
+          optionId: pack.optionId,
           shownPriceInr: quote.priceInr,
           shownUsdt: quote.usdt,
           ...(selectedProduct?.requiresUid ? { gamingUid: uidInput.trim() } : {}),
         },
-        key: keyFor(pack.packId),
+        key: keyFor(pack.optionId),
       })
       rotateKey()
       setOrder(result)
@@ -374,7 +377,7 @@ export function GiftCardsPage() {
     } catch (err) {
       if (err instanceof PriceChangedError) {
         rotateKey()
-        setQuote(await quoteAfterPriceChange(pack.packId, err, quote))
+        setQuote(await quoteAfterPriceChange(pack.optionId, err, quote))
         setPriceNotice(err.message)
       } else {
         setBuyError(err instanceof Error ? err.message : 'That purchase could not be completed.')
@@ -1112,13 +1115,13 @@ export function GiftCardsPage() {
                     </span>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {inStockPacks.map((pack) => {
-                        const active = selectedPack?.packId === pack.packId
+                        const active = selectedPack?.optionId === pack.optionId
                         return (
                           <button
-                            key={pack.packId}
+                            key={pack.optionId}
                             type="button"
                             onClick={() => {
-                              setSelectedPackId(pack.packId)
+                              setSelectedOptionId(pack.optionId)
                               setAmountInput(formatInrCompact(pack.faceValueInr))
                             }}
                             className={cn(

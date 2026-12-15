@@ -64,6 +64,7 @@ beforeEach(() => {
         packs: [
           {
             packId: 101,
+            optionId: 'flipkart:500.00',
             label: 'Five Hundred',
             faceValueInr: '500.00',
             priceInr: '495.00',
