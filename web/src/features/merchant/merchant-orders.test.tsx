@@ -275,3 +275,35 @@ it('hero shows release copy only when the merchant can actually release (BUY), n
     cleanup()
   }
 })
+
+// --- the paying merchant's sell-side UTR control (spec §7.2.1) ---
+
+it('offers the UTR form to the paying merchant on an accepted sell', async () => {
+  engine(order({ status: 'ACCEPTED', side: 'SELL', utr: null }))
+  detail()
+  expect(await screen.findByLabelText(/UTR reference/i)).toBeInTheDocument()
+  expect(screen.queryByText(/not available on this screen yet/i)).toBeNull()
+})
+
+it('submits the UTR the merchant types', async () => {
+  engine(order({ status: 'ACCEPTED', side: 'SELL', utr: null }))
+  detail()
+  await userEvent.type(await screen.findByLabelText(/UTR reference/i), '429104829104')
+  await userEvent.click(screen.getByRole('button', { name: /submit utr/i }))
+
+  await waitFor(() =>
+    expect(calls((p, i) => p === '/p2p/orders/o1/utr' && i?.method === 'POST')).toHaveLength(1),
+  )
+  const [, init] = calls((p) => p === '/p2p/orders/o1/utr')[0]
+  expect(JSON.parse(String((init as RequestInit).body))).toEqual({ utr: '429104829104' })
+})
+
+// A guard, not a proof: it passes before the control exists because no UTR form
+// exists anywhere. Its value is after — it pins the form to SUBMIT_UTR, so the
+// form cannot later leak onto the branch where the merchant is the receiver.
+it('offers no UTR form to the receiving merchant on a buy', async () => {
+  engine(order({ status: 'PAYMENT_SUBMITTED', side: 'BUY' }))
+  detail()
+  await screen.findByRole('button', { name: /verify bank receipt/i })
+  expect(screen.queryByLabelText(/UTR reference/i)).toBeNull()
+})
