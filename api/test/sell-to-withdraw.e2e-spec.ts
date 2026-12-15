@@ -38,8 +38,16 @@ describe('sell to withdraw (e2e)', () => {
   let http: App;
 
   const CODE = '246810';
-  /** Any checksummed address; it is never broadcast to. */
-  const METAMASK = '0x570ec515914CC54da8Ebc50c6AC69f0330727455';
+  /**
+   * Stands in for the customer's own external wallet. Deliberately the burn
+   * address and deliberately NOT `0x570ec515914CC54da8Ebc50c6AC69f0330727455`
+   * — that one appears as a generic placeholder in `wallet-v1.dto.ts:11` and
+   * in `wallet-v1.e2e-spec.ts:29`, and it is in fact this project's **gas
+   * wallet**. Nothing broadcasts in this spec, so either would pass; using the
+   * gas wallet as an example withdrawal destination is a trap for whoever
+   * copies it somewhere that does broadcast.
+   */
+  const METAMASK = '0x000000000000000000000000000000000000dEaD';
 
   let customer: Party;
   let merchant: Party;
