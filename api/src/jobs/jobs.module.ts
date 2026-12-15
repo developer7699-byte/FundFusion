@@ -117,6 +117,11 @@ export async function sweepStoreOrders(
           sweepDeposits: async () => {
             if (chain?.sweeps) await chain.sweeps.sweepOnce();
           },
+          // A process with no chain configured cannot broadcast, and an
+          // approved withdrawal simply waits for one that can.
+          sendPayouts: async () => {
+            if (chain?.payouts) await chain.payouts.sendApproved();
+          },
           // PRD §13.1. The service logs the drift itself; a process with no
           // chain has nothing to reconcile against and stays quiet.
           reconcile: async () => {

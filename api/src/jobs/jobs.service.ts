@@ -6,6 +6,11 @@ export interface JobTargets {
   scanDeposits(): Promise<void>;
   expireOrders(): Promise<void>;
   sweepDeposits(): Promise<void>;
+  /**
+   * PRD §8.2. Broadcasts every withdrawal already approved. Nothing else
+   * does: approval only reserves the money, and the payout is what moves it.
+   */
+  sendPayouts(): Promise<void>;
   /** PRD §13.1. Daily, because it reads every deposit address from the chain. */
   reconcile(): Promise<void>;
   /** PRD §10. Drains the email copies the money transactions queued. */
@@ -111,6 +116,16 @@ export class JobsService {
   @Cron(CronExpression.EVERY_5_MINUTES)
   sweepDeposits(): Promise<void> {
     return this.run('sweeps', () => this.targets.sweepDeposits());
+  }
+
+  /**
+   * PRD §8.2. The only thing that broadcasts an approved withdrawal, so a
+   * user-facing cadence rather than a housekeeping one: until this runs the
+   * money is debited, locked, and going nowhere.
+   */
+  @Interval(30_000)
+  sendPayouts(): Promise<void> {
+    return this.run('payouts', () => this.targets.sendPayouts());
   }
 
   /**
