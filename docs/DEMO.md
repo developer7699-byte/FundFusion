@@ -480,13 +480,18 @@ visible difference is timing: a vault sale returns `COMPLETED` immediately,
 a provider order sits at `PENDING` until the engine settles it, and a
 sourced one sits at `SOURCING` until a desk delivers.
 
-**The vault admin API is complete; its screens are not.** `GET
-/v1/admin/store/vault` is **`SUPPORT`-readable, without the money columns** —
-a support agent needs to see which card served which order to answer a
-ticket, and does not need to see what we paid for it (rule 18). A
-`SUPER_ADMIN` gets the same rows plus `costInr`, `priceInr`, the margin and a
-totals strip. The `INVENTORY` tab on `AdminGiftCardsPage.tsx` still runs on
-`admin-store.ts`'s client-side mock and has not been wired to any of it.
+**The vault is live on the admin screen.** `GET /v1/admin/store/vault` is
+**`SUPPORT`-readable, without the money columns** — a support agent needs to
+see which card served which order to answer a ticket, and does not need to
+see what we paid for it (rule 18). A `SUPER_ADMIN` gets the same rows plus
+`costInr`, `priceInr`, the margin and a totals strip. The `INVENTORY` tab on
+`AdminGiftCardsPage.tsx` reads all of it: the list is paged and filtered by
+the API (a sealed code is not in the browser to search, so the box searches
+brands), every figure on the screen is a server-computed string, the stock
+tile is the response's own `summary`, and loading, voiding, revealing and the
+low-stock threshold are the real routes. At `SUPPORT` the money columns, the
+totals strip and every mutation are simply absent — a complete screen, not a
+broken one.
 
 **The reveal is privileged and it leaves a mark.** `POST
 /v1/admin/store/vault/:id/reveal` requires a typed reason, writes an audit

@@ -1,8 +1,10 @@
 # The admin vault: the API contract
 
-**For the UI partner.** The in-house voucher stock behind the admin gift card
-screen's `INVENTORY` tab. Backend complete and tested; the tab still runs on
-`admin-store.ts`'s client-side mock.
+**Status: built.** The in-house voucher stock behind the admin gift card
+screen's `INVENTORY` tab. The tab reads these routes —
+`web/src/features/admin/AdminGiftCardsPage.tsx`, with the calls in
+`admin-adapter.ts` and the screen's behaviour pinned in
+`admin-vault.test.tsx`. This document stays as the contract they are held to.
 
 Design:
 [`docs/superpowers/specs/2026-12-10-gift-cards-and-the-vault-design.md`](superpowers/specs/2026-12-10-gift-cards-and-the-vault-design.md).
@@ -57,13 +59,24 @@ JavaScript number. They are decimal strings and they stay strings.
 
 ## The list
 
-`GET /v1/admin/store/vault?brandSlug=&status=&q=` — all three optional.
+`GET /v1/admin/store/vault?brandSlug=&status=&q=&limit=&offset=` — all
+optional.
 
 - `brandSlug` — exact, from the brands route below.
 - `status` — one of `AVAILABLE`, `SOLD`, `VOIDED`, `EXPIRED`. Anything else
   is a **400**. **Omitting it hides voided cards**; it does not show
   everything. To see voided stock you must ask for it.
-- `q` — matches brand name or slug.
+- `q` — matches brand name or slug. **Never a voucher code** — codes are
+  sealed, and no search can reach them. Say "search brand" on the box.
+- `limit` — default **50**, capped at **200**. Above the cap is capped, not
+  refused; anything that is not a whole number above zero is a **400**.
+- `offset` — default 0. Negative or fractional is a **400**.
+
+**The list is always paged, whether you ask or not.** Order is newest first,
+tie-broken by id — a whole pasted batch shares one `createdAt`, so without
+that tiebreaker paging would show you one card twice and another never.
+`summary.count` is how many rows your filter matched, so pages = ceil(count /
+limit).
 
 ```json
 { "data": {
@@ -82,11 +95,17 @@ JavaScript number. They are decimal strings and they stay strings.
 
     "costInr": "450.00", "priceInr": "480.00", "marginInr": "30.00"
   }],
+  "summary": { "count": 137, "faceValueInr": "68500.00" },
   "totals": { "costInr": "4500.00", "priceInr": "4800.00", "marginInr": "300.00" }
 } }
 ```
 
-The last two blocks are the SUPER_ADMIN-only ones.
+`totals` and the per-card money fields are the SUPER_ADMIN-only ones.
+**`summary` is not** — face value is on every card a SUPPORT agent already
+reads, so the stock tile ("N vouchers · face value ₹X") renders at either
+role. Both of its figures describe **every row the filter matched**, not the
+page you were handed, and both are summed by Postgres: `faceValueInr` is a
+decimal string like all the others and is never added up in the browser.
 
 **`exposedAt` deserves a visible marker.** It is set the moment anybody
 reveals that code and is never cleared. A card that is still `AVAILABLE` with
@@ -95,8 +114,14 @@ query does not check it, so nothing stops it being sold except an operator
 voiding it. Make it obvious in the row.
 
 `GET /v1/admin/store/vault/brands` — for the filter. Returns `id`, `slug`,
-`name`, `category`, `colour`, `productId` (null for a brand only we carry)
-and `lowStockThreshold`. No money field, at any role.
+`name`, `category`, `colour`, `productId` (null for a brand only we carry),
+`lowStockThreshold` and `sellable`. No money field, at any role.
+
+`sellable` is what a customer could buy of that brand **right now** —
+`AVAILABLE` and outside the expiry floor, the same predicate the purchase
+claim and the low-stock warning use, so the number beside a threshold control
+can never disagree with what the store would actually serve. It is a count,
+not money: render it as a plain integer.
 
 ---
 
@@ -210,10 +235,12 @@ the store would actually serve.
 
 ---
 
-## What to delete from the mock
+## What left the mock
 
-`admin-store.ts`'s `giftCardInventory` bindings and `deleteInventoryItem` go
-with this tab. **`FORWARDED` and `SIMULATOR` keep theirs untouched** — the
+`admin-store.ts`'s `addInventoryItem`, `deleteInventoryItem` and
+`availableInventoryCount` went with this tab. The `giftCardInventory` rows
+themselves stay for one reason only: the dispatch **SIMULATOR**'s tier-1 path
+still reads them. **`FORWARDED` and `SIMULATOR` are untouched** — the
 `FORWARDED` tab is superseded by tier 3's design and should be rebuilt from
 [`API-TIER3-MERCHANT-SOURCING.md`](API-TIER3-MERCHANT-SOURCING.md), not from
 this document.
@@ -222,7 +249,7 @@ this document.
 
 | status | when |
 |---|---|
-| 400 | a bad `status` filter, a blank reason, an unparseable rupee figure |
+| 400 | a bad `status` filter, a `limit`/`offset` that is not a whole number, a blank reason, an unparseable rupee figure |
 | 403 | a SUPPORT account attempting any mutation, or any reveal |
 | 409 | voiding a `SOLD` card |
 | 503 | the price could not be confirmed against the provider while loading |
