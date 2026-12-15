@@ -46,11 +46,13 @@ import {
   type ProductPopularity,
   type RankableProduct,
 } from './recommendations';
+import { SourcingService } from './sourcing.service';
 import { SecretBox } from './secret-box';
 import { StorefrontService } from './storefront.service';
 import {
   AckAlertDto,
   BuyGiftCardDto,
+  DeliverSourcedCardDto,
   ImportAccountCookieDto,
   LoadVaultBatchDto,
   PauseEngineDto,
@@ -91,6 +93,7 @@ export class StoreController {
   constructor(
     @Inject(DRIZZLE) private readonly db: Db,
     private readonly storefront: StorefrontService,
+    private readonly sourcing: SourcingService,
     private readonly purchases: PurchaseService,
     private readonly secretBox: SecretBox,
     private readonly audit: AuditService,
@@ -259,6 +262,79 @@ export class StoreController {
         idempotencyKey,
       }),
     );
+  }
+
+  /**
+   * Tier 3's merchant surface (docs/superpowers/specs/2026-12-15-giftcard-
+   * tier3-merchant-sourcing-design.md).
+   *
+   * Every one of these is gated on `GIFT_CARD_SOURCE`, which is granted desk
+   * by desk by an admin and to no role by default — the service checks it
+   * rather than a decorator, because the refusal has to name the desk's own
+   * approval rather than read as a missing login.
+   */
+  @Get('v1/merchant/giftcard/feed')
+  @UseGuards(MoneyGateGuard)
+  @RequiresMoneyGate()
+  async sourcingFeed(@CurrentUser() user: AuthUser) {
+    return ok(await this.sourcing.feed(user.sub, Date.now()));
+  }
+
+  @Post('v1/merchant/giftcard/:id/accept')
+  @UseGuards(MoneyGateGuard)
+  @RequiresMoneyGate()
+  async acceptSourcing(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @IdempotencyKey() idempotencyKey: string,
+  ) {
+    await this.sourcing.accept(id, user.sub, idempotencyKey, Date.now());
+    return ok({ accepted: id });
+  }
+
+  @Post('v1/merchant/giftcard/:id/deliver')
+  @UseGuards(MoneyGateGuard)
+  @RequiresMoneyGate()
+  async deliverSourcing(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: DeliverSourcedCardDto,
+    @IdempotencyKey() idempotencyKey: string,
+  ) {
+    await this.sourcing.deliver(
+      id,
+      user.sub,
+      {
+        code: dto.code,
+        pin: dto.pin ?? null,
+        expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
+      },
+      idempotencyKey,
+      Date.now(),
+    );
+    return ok({ delivered: id });
+  }
+
+  /** Giving an order up early, rather than burning the customer's clock. */
+  @Post('v1/merchant/giftcard/:id/cancel')
+  @UseGuards(MoneyGateGuard)
+  @RequiresMoneyGate()
+  async cancelSourcing(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    await this.sourcing.cancel(id, user.sub, Date.now());
+    return ok({ cancelled: id });
+  }
+
+  /**
+   * "This code does not work." Owner only, and only inside the complaint
+   * window — it moves the order into the `MANUAL_REVIEW` queue slice 1
+   * already built, and freezes the desk's bond for an admin.
+   */
+  @Post('v1/store/orders/:id/complaint')
+  @UseGuards(MoneyGateGuard)
+  @RequiresMoneyGate()
+  async complain(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    await this.sourcing.complain(id, user.sub, Date.now());
+    return ok({ underReview: id });
   }
 
   /** The caller's own orders, newest first. Never a code — see the class doc. */

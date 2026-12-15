@@ -27,6 +27,7 @@ import { RooterAdapter } from './rooter.adapter';
 import { SecretBox } from './secret-box';
 import { StoreSettlementService } from './settlement.service';
 import { StoreController } from './store.controller';
+import { SourcingService } from './sourcing.service';
 import { StorefrontService } from './storefront.service';
 import { VaultService } from './vault.service';
 import { VAULT_STOCK_READER } from './vault.port';
@@ -192,6 +193,42 @@ function makeEngineAdminClient(): EngineAdminClient | null {
       ],
     },
     {
+      provide: SourcingService,
+      useFactory: (
+        db: DbService,
+        posting: PostingService,
+        accounts: AccountService,
+        capabilities: CapabilityService,
+        secretBox: SecretBox,
+        fingerprint: CodeFingerprint,
+        audit: AuditService,
+        notifications: NotificationService,
+        settings: PlatformSettingsService,
+      ) =>
+        new SourcingService(
+          db.db,
+          posting,
+          accounts,
+          capabilities,
+          secretBox,
+          fingerprint,
+          audit,
+          notifications,
+          settings,
+        ),
+      inject: [
+        DbService,
+        PostingService,
+        AccountService,
+        CapabilityService,
+        SecretBox,
+        CODE_FINGERPRINT,
+        AuditService,
+        NotificationService,
+        PlatformSettingsService,
+      ],
+    },
+    {
       provide: StoreSettlementService,
       useFactory: (
         db: DbService,
@@ -265,6 +302,8 @@ function makeEngineAdminClient(): EngineAdminClient | null {
     StoreSettlementService,
     BrandRegistryService,
     VaultService,
+    // Exported for JobsModule, which walks tier 3's clocks.
+    SourcingService,
     ENGINE_ADMIN,
   ],
 })

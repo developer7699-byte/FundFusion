@@ -18,6 +18,13 @@ export interface JobTargets {
    * carries the settlement for every order the sweep reads, one at a time.
    */
   pollStoreOrders(): Promise<void>;
+  /**
+   * Tier 3's three clocks: an order nobody took, a desk that missed its
+   * delivery window, and a delivered code whose complaint window has passed.
+   * Only ever refunds or releases — a clock never advances money to anyone
+   * (PRD §6.9).
+   */
+  sweepGiftCardSourcing(): Promise<void>;
 }
 
 export interface JobsConfig {
@@ -61,6 +68,18 @@ export class JobsService {
   @Interval(30_000)
   expireOrders(): Promise<void> {
     return this.run('orders', () => this.targets.expireOrders());
+  }
+
+  /**
+   * Tier 3's windows are minutes and a customer is watching one of them, so
+   * this runs at the same cadence as the P2P clocks rather than the slower
+   * housekeeping ones.
+   */
+  @Interval(30_000)
+  sweepGiftCardSourcing(): Promise<void> {
+    return this.run('giftcard-sourcing', () =>
+      this.targets.sweepGiftCardSourcing(),
+    );
   }
 
   /** Sweeping is housekeeping, not a user-facing clock. */

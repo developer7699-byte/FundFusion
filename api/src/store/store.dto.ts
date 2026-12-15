@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
+  IsDateString,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -320,4 +321,43 @@ export class SetVaultBrandLowStockThresholdDto extends EngineMutationDto {
   @Min(0)
   @Max(10_000)
   lowStockThreshold!: number;
+}
+
+/**
+ * What a desk types when it has bought the card (round
+ * `giftcard-tier3-merchants-r2` Q6: "they give code pin and expiry date if
+ * available").
+ *
+ * The code is validated for presence and nothing else. Voucher code formats
+ * differ per brand and a guess would refuse real cards — the same decision
+ * `42eda2c` already took for the vault loader.
+ */
+export class DeliverSourcedCardDto {
+  @ApiProperty({ example: 'AMZN-4K2P-99XQ' })
+  @IsString()
+  @IsNotEmpty()
+  code!: string;
+
+  @ApiPropertyOptional({ example: '4821' })
+  @IsOptional()
+  @IsString()
+  pin?: string;
+
+  /** ISO date. Absent is a voucher that does not expire, or one whose expiry the desk was not given. */
+  @ApiPropertyOptional({ example: '2027-06-30' })
+  @IsOptional()
+  @IsDateString()
+  expiresAt?: string;
+}
+
+/** An admin deciding a complaint about a sourced code. */
+export class ResolveComplaintDto {
+  @ApiProperty({ example: 'REFUND', enum: ['REFUND', 'DISMISS'] })
+  @IsIn(['REFUND', 'DISMISS'])
+  outcome!: 'REFUND' | 'DISMISS';
+
+  @ApiProperty({ example: 'customer showed a zero balance on the voucher' })
+  @IsString()
+  @IsNotEmpty()
+  reason!: string;
 }
