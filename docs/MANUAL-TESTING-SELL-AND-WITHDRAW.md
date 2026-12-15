@@ -60,8 +60,10 @@ Two ways forward:
 
   ```sql
   -- Only after confirming every watched address holds 0 USDT.
-  UPDATE chain_cursor SET last_block = <finalized head - 10>
-   WHERE network_code = 'BSC_TESTNET';
+  -- `chain_cursor` keys on a network uuid, not a code, and the column is
+  -- `last_scanned_block`.
+  UPDATE chain_cursor SET last_scanned_block = <finalized head - 10>
+   WHERE network_id = (SELECT id FROM blockchain_network WHERE code = 'BSC_TESTNET');
   ```
 
 ### Lower the address cooldown for the pass
@@ -71,10 +73,13 @@ proves nothing `allowlist.service.spec.ts` does not already prove, so set it
 to zero for the pass — **through the admin route, not SQL**, because the route
 is bounded (`min: 0`) and audited:
 
+`reason` is required and non-empty (`ChangeSettingDto`), because the change is
+written to the append-only audit log.
+
 ```bash
-curl -X PUT $API/v1/admin/settings/withdrawal.addressCooldownHours \
+curl -X PUT http://localhost:3001/api/v1/admin/settings/withdrawal.addressCooldownHours \
   -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"value": 0}'
+  -d '{"value": 0, "reason": "testnet sell-and-withdraw pass"}'
 ```
 
 **Put it back to 24 at the end.** Left at 0, one of §8.4's three controls is
