@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 vi.mock('@/lib/api', async () => {
@@ -306,4 +306,37 @@ it('offers no UTR form to the receiving merchant on a buy', async () => {
   detail()
   await screen.findByRole('button', { name: /verify bank receipt/i })
   expect(screen.queryByLabelText(/UTR reference/i)).toBeNull()
+})
+
+// The component is REUSED across order ids: `/merchant/orders/:orderId` matches
+// the same route, so React reconciles the same instance and its state survives
+// the navigation. That is exactly why `keyFor(oid)` resets the idempotency key.
+// A half-typed reference surviving into another order would be recorded against
+// the wrong one, and a UTR is the evidence a dispute is decided on.
+it('clears a half-typed UTR when the merchant moves to another order', async () => {
+  const sell = (oid: string) =>
+    order({ orderId: oid, status: 'ACCEPTED', side: 'SELL', utr: null })
+  mockApi.mockImplementation(async (path: string) => {
+    if (path === '/p2p/orders/o1') return sell('o1') as never
+    if (path === '/p2p/orders/o2') return sell('o2') as never
+    return {} as never
+  })
+
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={['/merchant/orders/o1']}>
+        <Link to="/merchant/orders/o2">next order</Link>
+        <Routes>
+          <Route path="/merchant/orders/:orderId" element={<MerchantOrderDetail />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+
+  await userEvent.type(await screen.findByLabelText(/UTR reference/i), '429104829104')
+  await userEvent.click(screen.getByRole('link', { name: /next order/i }))
+
+  await waitFor(() => expect(screen.getByText(/#o2/)).toBeInTheDocument())
+  expect(await screen.findByLabelText(/UTR reference/i)).toHaveValue('')
 })

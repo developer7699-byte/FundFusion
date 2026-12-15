@@ -67,6 +67,15 @@ export function MerchantOrderDetail() {
     void qc.invalidateQueries({ queryKey: ['merchant-orders'] })
   }, [status, qc])
 
+  // This component survives a move between orders — `/merchant/orders/:orderId`
+  // matches one route, so React reuses the instance, which is why `keyFor(oid)`
+  // above has to reset the idempotency key. A half-typed reference must not
+  // travel either: a UTR recorded against the wrong order is false evidence in
+  // a dispute.
+  useEffect(() => {
+    setUtrInput('')
+  }, [id])
+
   const fail = (err: unknown) => setFormError(`Failed: ${err instanceof Error ? err.message : 'Request failed'}`)
 
   const confirmMut = useMutation({
