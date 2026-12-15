@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Controller,
   Get,
   Inject,
@@ -14,7 +13,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { CurrentUser, type AuthUser } from '../auth/current-user';
-import { ok } from '../common/http';
+import { ok, pageSize } from '../common/http';
 import * as schema from '../db/schema';
 import { DRIZZLE } from '../ledger/account.service';
 import { V1AuthGuard } from '../v1/v1-auth.guard';
@@ -46,7 +45,7 @@ export class NotificationController {
 
   @Get()
   async list(@CurrentUser() user: AuthUser, @Query('limit') limit?: string) {
-    const take = this.pageSize(limit);
+    const take = pageSize(limit, DEFAULT_LIMIT, MAX_LIMIT);
 
     const rows = await this.db
       .select({
@@ -111,14 +110,5 @@ export class NotificationController {
       .returning({ id: schema.notification.id });
 
     return ok({ marked: rows.length });
-  }
-
-  private pageSize(limit?: string): number {
-    if (limit === undefined) return DEFAULT_LIMIT;
-    const n = Number(limit);
-    if (!Number.isInteger(n) || n < 1) {
-      throw new BadRequestException('limit must be a positive whole number.');
-    }
-    return Math.min(n, MAX_LIMIT);
   }
 }

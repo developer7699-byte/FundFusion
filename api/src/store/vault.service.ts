@@ -57,6 +57,20 @@ const silentNotifications: NotificationPoster = {
   post: () => Promise.resolve(),
 };
 
+/**
+ * What the vault could actually sell right now, counted: `claim`'s own
+ * predicate, defined once. Both the low-stock warning and the admin brand
+ * list count with it, because a warning that disagreed with what a customer
+ * can buy would be worse than no warning at all.
+ */
+function sellableCount(floorAt: Date): SQL<number> {
+  return sql<number>`count(${schema.vaultCard.id}) filter (
+    where ${schema.vaultCard.status} = 'AVAILABLE'
+      and (${schema.vaultCard.expiresAt} is null
+           or ${schema.vaultCard.expiresAt} > ${floorAt})
+  )::int`;
+}
+
 /** One millisecond day, for converting `giftcard.expiryFloorDays` into a cutoff instant. */
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -126,6 +140,13 @@ export interface VaultMoney {
 export interface VaultListFilter {
   brandSlug?: string;
   status?: VaultCardStatus;
+  /**
+   * Page bounds. Omitted means every matching row, which is what the
+   * internal callers want and what an unbounded HTTP read must never be —
+   * `StoreController.vaultList` always supplies them.
+   */
+  limit?: number;
+  offset?: number;
   /** Matched against the brand's name or slug, case-insensitively. */
   q?: string;
   /**
@@ -138,9 +159,25 @@ export interface VaultListFilter {
 
 export interface VaultListResult {
   cards: (PublicVaultCard & Partial<VaultMoney>)[];
+  /**
+   * Every row the filter matched, not the page `cards` holds — the count
+   * pages the table and the sum fills the stock tile. Face value is on
+   * every card a SUPPORT agent can already read, so unlike `totals` this
+   * is not privileged; it is still money, so Postgres sums it and it
+   * crosses the boundary as a string.
+   */
+  summary: VaultSummary;
   /** Present only when `withMoney` was true. Figures are SQL `sum(...)`. */
   totals?: VaultMoney;
 }
+
+export interface VaultSummary {
+  count: number;
+  faceValueInr: string;
+}
+
+/** A registry brand with what the vault could actually sell of it right now. */
+export type BrandWithStock = BrandRow & { sellable: number };
 
 /**
  * Task 7's answer to `claim`: the card the caller's transaction now holds a
@@ -401,7 +438,13 @@ export class VaultService {
         eq(schema.storeBrand.id, schema.vaultCard.brandId),
       )
       .where(and(...conditions))
-      .orderBy(desc(schema.vaultCard.createdAt));
+      // `id` is the tiebreaker, not decoration: a whole pasted batch shares
+      // one `createdAt`, and without it Postgres is free to order those rows
+      // differently per query — an operator paging a batch would see one
+      // card twice and another not at all.
+      .orderBy(desc(schema.vaultCard.createdAt), desc(schema.vaultCard.id))
+      .limit(filter.limit ?? Number.MAX_SAFE_INTEGER)
+      .offset(filter.offset ?? 0);
 
     const cards = rows.map((row) => {
       const card: PublicVaultCard & Partial<VaultMoney> = this.toPublicCard(
@@ -416,17 +459,16 @@ export class VaultService {
       return card;
     });
 
-    if (!filter.withMoney) {
-      return { cards };
-    }
-
     // Summed by Postgres, as strings — never by adding up the per-row
-    // margins above in JavaScript (PRD §5.1). A filtered list's totals
-    // strip reflects exactly the rows the filter matched: the same `where`
-    // conditions as the list query above, just aggregated instead of
-    // listed.
-    const [totalsRow] = await this.db
+    // figures above in JavaScript (PRD §5.1). One aggregate over the same
+    // `where` conditions as the list query, so a filtered list's counts and
+    // totals describe exactly the rows the filter matched — and the rows it
+    // matched, not the page that was returned, which is what pages the
+    // table.
+    const [aggregate] = await this.db
       .select({
+        count: sql<number>`count(*)::int`,
+        faceValueInr: sql<string>`coalesce(sum(${schema.vaultCard.faceValueInr}), 0)::numeric(20,2)::text`,
         costInr: sql<string>`coalesce(sum(${schema.vaultCard.costInr}), 0)::numeric(20,2)::text`,
         priceInr: sql<string>`coalesce(sum(${schema.vaultCard.priceInr}), 0)::numeric(20,2)::text`,
         marginInr: sql<string>`coalesce(sum(${schema.vaultCard.priceInr} - ${schema.vaultCard.costInr}), 0)::numeric(20,2)::text`,
@@ -438,14 +480,69 @@ export class VaultService {
       )
       .where(and(...conditions));
 
+    const summary: VaultSummary = {
+      count: aggregate.count,
+      faceValueInr: aggregate.faceValueInr,
+    };
+
+    // Rule 18 is enforced at the attach, exactly as it is per row above:
+    // the money sums are computed for every caller and handed to none but
+    // a SUPER_ADMIN.
+    if (!filter.withMoney) {
+      return { cards, summary };
+    }
+
     return {
       cards,
+      summary,
       totals: {
-        costInr: totalsRow.costInr,
-        priceInr: totalsRow.priceInr,
-        marginInr: totalsRow.marginInr,
+        costInr: aggregate.costInr,
+        priceInr: aggregate.priceInr,
+        marginInr: aggregate.marginInr,
       },
     };
+  }
+
+  /**
+   * The registry, with the sellable count the low-stock threshold is
+   * compared against — so a screen offering to change that threshold can
+   * show what it is being compared to. "Sellable" is `claim`'s own
+   * predicate, read through the one query `warnOnLowStock` also uses.
+   */
+  async brandsWithStock(now: number = Date.now()): Promise<BrandWithStock[]> {
+    const floorAt = await this.expiryFloorAt(now);
+    const [brands, sellable] = await Promise.all([
+      this.registry.list(),
+      this.sellableCountsByBrand(floorAt),
+    ]);
+    return brands.map((brand) => ({
+      ...brand,
+      sellable: sellable.get(brand.id) ?? 0,
+    }));
+  }
+
+  /**
+   * Sellable stock per brand id: `AVAILABLE` and outside the expiry floor,
+   * the same predicate `claim` applies, so nothing built on this can
+   * promise a card the store would refuse to serve. A brand with no rows at
+   * all is absent from the map rather than zero — its callers default.
+   */
+  private async sellableCountsByBrand(
+    floorAt: Date,
+  ): Promise<Map<string, number>> {
+    const rows = await this.db
+      .select({
+        brandId: schema.storeBrand.id,
+        sellable: sql<number>`${sellableCount(floorAt)}`,
+      })
+      .from(schema.storeBrand)
+      .leftJoin(
+        schema.vaultCard,
+        eq(schema.vaultCard.brandId, schema.storeBrand.id),
+      )
+      .groupBy(schema.storeBrand.id);
+
+    return new Map(rows.map((row) => [row.brandId, row.sellable]));
   }
 
   /**
@@ -791,14 +888,7 @@ export class VaultService {
         name: schema.storeBrand.name,
         threshold: schema.storeBrand.lowStockThreshold,
         notifiedAt: schema.storeBrand.lowStockNotifiedAt,
-        // Exactly what `claim` could serve right now: the same AVAILABLE
-        // and expiry-floor predicate, so a warning can never disagree with
-        // what a customer would actually be able to buy.
-        sellable: sql<number>`count(${schema.vaultCard.id}) filter (
-          where ${schema.vaultCard.status} = 'AVAILABLE'
-            and (${schema.vaultCard.expiresAt} is null
-                 or ${schema.vaultCard.expiresAt} > ${floorAt})
-        )::int`,
+        sellable: sql<number>`${sellableCount(floorAt)}`,
       })
       .from(schema.storeBrand)
       .leftJoin(

@@ -31,7 +31,7 @@ import { AdminGuard, RequiresAdmin } from '../auth/v1/admin.guard';
 import { MoneyGateGuard, RequiresMoneyGate } from '../auth/v1/money-gate.guard';
 import { hasRole } from '../auth/v1/roles';
 import { RequiresStaff, StaffGuard } from '../auth/v1/staff.guard';
-import { ok } from '../common/http';
+import { ok, pageOffset, pageSize } from '../common/http';
 import { IdempotencyKey } from '../common/idempotency.decorator';
 import * as schema from '../db/schema';
 import { DRIZZLE } from '../ledger/account.service';
@@ -88,6 +88,14 @@ type Db = NodePgDatabase<typeof schema>;
  * columns — a bare `return row` anywhere here would serialise the cost book
  * straight into a response body.
  */
+/**
+ * The vault's page bounds. Loaded in whole distributor batches, so the table
+ * only grows — a default page keeps an operator's first read cheap, and the
+ * ceiling keeps a pasted `?limit=50000` from becoming one.
+ */
+const DEFAULT_VAULT_PAGE = 50;
+const MAX_VAULT_PAGE = 200;
+
 @ApiTags('store')
 @Controller()
 @UseGuards(V1AuthGuard)
@@ -480,6 +488,8 @@ export class StoreController {
     @Query('brandSlug') brandSlug?: string,
     @Query('status') status?: string,
     @Query('q') q?: string,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
   ) {
     if (
       status !== undefined &&
@@ -495,16 +505,26 @@ export class StoreController {
         status: status as VaultCardStatus | undefined,
         q,
         withMoney,
+        // Always bounded. The vault grows by whole distributor batches, so
+        // an unpaged read of it is a table scan that only gets slower; the
+        // `summary` the service returns counts what the page left behind.
+        limit: pageSize(limit, DEFAULT_VAULT_PAGE, MAX_VAULT_PAGE),
+        offset: pageOffset(offset),
       }),
     );
   }
 
-  /** Brands this registry knows, for the list's own filter — no money field. */
+  /**
+   * Brands this registry knows, for the list's own filter — no money field,
+   * and the sellable count each brand's low-stock threshold is compared
+   * against, so a screen offering to change that threshold can show what it
+   * is being measured against.
+   */
   @Get('v1/admin/store/vault/brands')
   @UseGuards(StaffGuard)
   @RequiresStaff()
   async vaultBrands() {
-    return ok(await this.registry.list());
+    return ok(await this.vault.brandsWithStock());
   }
 
   /**

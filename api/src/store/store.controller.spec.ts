@@ -1026,6 +1026,102 @@ describe('the store over http', () => {
       expect(body.cards[0].marginInr).toBeDefined();
     });
 
+    it('serves the summary to a SUPPORT caller, who still gets no totals', async () => {
+      const res = await request(http)
+        .get('/v1/admin/store/vault')
+        .query({ brandSlug: vaultBrandSlug })
+        .set(authHeader(supportId))
+        .expect(200);
+
+      const body = data<{
+        summary: { count: number; faceValueInr: string };
+        totals?: unknown;
+      }>(res);
+      expect(body.summary.count).toBeGreaterThan(0);
+      expect(body.summary.faceValueInr).toMatch(/^\d+\.\d{2}$/);
+      expect(body.totals).toBeUndefined();
+    });
+
+    it('pages the list, and counts the rows the page left behind', async () => {
+      // Its own brand: a page of 1 proves nothing against a brand that only
+      // ever had one card.
+      const pagedSlug = `${vaultBrandSlug}-paged`;
+      await request(http)
+        .post('/v1/admin/store/vault/batches')
+        .set(authHeader(adminId))
+        .send({
+          brandSlug: pagedSlug,
+          brandName: 'Vault Paging Test Brand',
+          brandCategory: 'Shopping',
+          faceValueInr: '500.00',
+          costInr: '400.00',
+          codes: 'VAULTPAGE1\nVAULTPAGE2\nVAULTPAGE3',
+        })
+        .expect(201);
+
+      const first = await request(http)
+        .get('/v1/admin/store/vault')
+        .query({ brandSlug: pagedSlug, limit: 2 })
+        .set(authHeader(adminId))
+        .expect(200);
+      const firstBody = data<{
+        cards: { id: string }[];
+        summary: { count: number; faceValueInr: string };
+      }>(first);
+      expect(firstBody.cards).toHaveLength(2);
+      expect(firstBody.summary).toEqual({
+        count: 3,
+        faceValueInr: '1500.00',
+      });
+
+      const second = await request(http)
+        .get('/v1/admin/store/vault')
+        .query({ brandSlug: pagedSlug, limit: 2, offset: 2 })
+        .set(authHeader(adminId))
+        .expect(200);
+      const secondBody = data<{ cards: { id: string }[] }>(second);
+      expect(secondBody.cards).toHaveLength(1);
+      expect(firstBody.cards.map((c) => c.id)).not.toContain(
+        secondBody.cards[0].id,
+      );
+    });
+
+    it('refuses a limit or an offset that is not a whole number', async () => {
+      await request(http)
+        .get('/v1/admin/store/vault')
+        .query({ limit: 'all' })
+        .set(authHeader(adminId))
+        .expect(400);
+
+      await request(http)
+        .get('/v1/admin/store/vault')
+        .query({ limit: 0 })
+        .set(authHeader(adminId))
+        .expect(400);
+
+      await request(http)
+        .get('/v1/admin/store/vault')
+        .query({ offset: -1 })
+        .set(authHeader(adminId))
+        .expect(400);
+    });
+
+    it('counts the sellable stock beside each brand, at either staff role', async () => {
+      for (const actor of [adminId, supportId]) {
+        const res = await request(http)
+          .get('/v1/admin/store/vault/brands')
+          .set(authHeader(actor))
+          .expect(200);
+
+        const brand = data<
+          { slug: string; sellable: number; lowStockThreshold: number }[]
+        >(res).find((b) => b.slug === vaultBrandSlug);
+        expect(brand?.sellable).toBe(1);
+        expect(brand?.lowStockThreshold).toBeDefined();
+        expect(JSON.stringify(res.body)).not.toContain('433.21');
+      }
+    });
+
     it('refuses a customer the vault list', async () => {
       await request(http)
         .get('/v1/admin/store/vault')

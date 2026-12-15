@@ -684,6 +684,57 @@ describe('list', () => {
     expect(row).toBeDefined();
     expect(row.status).toBe('VOIDED');
   });
+
+  // The vault is an unbounded table: 10k loaded codes must not all arrive in
+  // one response, and an operator paging through them must see every row
+  // exactly once even though a whole batch shares one `createdAt`.
+  it('pages the cards, and no row appears on two pages', async () => {
+    await seedVaultOnlyBrand();
+    await vault.loadBatch(
+      baseInput({ codes: 'PAGE1\nPAGE2\nPAGE3\nPAGE4\nPAGE5' }),
+    );
+
+    const pages = [
+      await vault.list({ withMoney: false, limit: 2 }),
+      await vault.list({ withMoney: false, limit: 2, offset: 2 }),
+      await vault.list({ withMoney: false, limit: 2, offset: 4 }),
+    ];
+
+    expect(pages.map((p) => p.cards.length)).toEqual([2, 2, 1]);
+    const ids = pages.flatMap((p) => p.cards.map((c) => c.id));
+    expect(new Set(ids).size).toBe(5);
+  });
+
+  it('counts every matching row, not the page it returned', async () => {
+    await seedVaultOnlyBrand();
+    await vault.loadBatch(baseInput({ codes: 'COUNT1\nCOUNT2\nCOUNT3' }));
+
+    const { summary } = await vault.list({ withMoney: false, limit: 1 });
+
+    expect(summary.count).toBe(3);
+  });
+
+  // The stock tile reads this. Face value is on every card a SUPPORT agent
+  // can already see, so unlike `totals` it is not privileged — but it is
+  // still money, so Postgres sums it and it arrives as a string.
+  it('sums the face value in SQL for a caller with no money access', async () => {
+    await seedVaultOnlyBrand();
+    await vault.loadBatch(baseInput({ codes: 'FACE1\nFACE2' }));
+
+    const { summary } = await vault.list({ withMoney: false });
+
+    expect(summary).toEqual({ count: 2, faceValueInr: '1000.00' });
+  });
+
+  it('summarises exactly the rows the filter matched', async () => {
+    await seedVaultOnlyBrand();
+    await vault.loadBatch(baseInput({ codes: 'LIVE1\nVOID1' }));
+    await vault.voidCard(await cardId('VOID1'), actorId, 'pulled by hand');
+
+    const { summary } = await vault.list({ withMoney: false });
+
+    expect(summary).toEqual({ count: 1, faceValueInr: '500.00' });
+  });
 });
 
 describe('voidCard', () => {
@@ -970,6 +1021,40 @@ describe('stockFor', () => {
         (o) => o.brandSlug === brand.slug && o.faceValueInr === '500.00',
       ),
     ).toBeUndefined();
+  });
+});
+
+describe('brandsWithStock', () => {
+  it('counts the sellable stock beside each brand', async () => {
+    const brand = await seedVaultOnlyBrand();
+    await insertCard({ brandId: brand.id });
+    await insertCard({ brandId: brand.id });
+    await insertCard({ brandId: brand.id, status: 'SOLD' });
+
+    const brands = await vault.brandsWithStock(Date.now());
+
+    const row = brands.find((b) => b.slug === brand.slug);
+    expect(row?.sellable).toBe(2);
+    expect(row?.lowStockThreshold).toBe(brand.lowStockThreshold);
+  });
+
+  // The same predicate `claim` and the low-stock warning use, so a
+  // threshold control can never disagree with what the store would serve.
+  it('counts no card the expiry floor would refuse', async () => {
+    const brand = await seedVaultOnlyBrand();
+    await insertCard({ brandId: brand.id, expiresAt: daysFromNow(5) });
+
+    const brands = await vault.brandsWithStock(Date.now());
+
+    expect(brands.find((b) => b.slug === brand.slug)?.sellable).toBe(0);
+  });
+
+  it('counts zero for a brand carrying no stock at all', async () => {
+    const brand = await seedVaultOnlyBrand();
+
+    const brands = await vault.brandsWithStock(Date.now());
+
+    expect(brands.find((b) => b.slug === brand.slug)?.sellable).toBe(0);
   });
 });
 
