@@ -313,6 +313,69 @@ separate control, and an admin looking for one will not find it. Sync that
 product first and confirm the packs come back with sane prices; a product
 re-enabled while the drift is real will auto-pause again.
 
+### A brand has run out of stock
+
+Two things can mean this, and the fix is different for each.
+
+**The vault is empty but the provider has it.** Nothing is wrong. The router
+tries our own stock first and falls through; the customer never knows. The
+daily 2 a.m. housekeeping run notifies every `SUPER_ADMIN` once per brand
+that has fallen to or below its `lowStockThreshold`, and goes quiet until
+stock rises back above it. If you are getting the same warning every morning,
+somebody is reloading to exactly the threshold — raise the threshold or load
+more.
+
+**Neither has it.** With `giftcard.tier3Enabled` at `0` (the default) the
+customer gets `409 ... is out of stock`, nothing is charged, and that is the
+end of it. With it at `1` they are offered merchant sourcing instead — see
+the next entry.
+
+Load stock with `POST /v1/admin/store/vault/batches`: one code per line,
+duplicates rejected by line with a reason, nothing partial. The rejected
+lines come back in the response — read them rather than re-pasting the whole
+batch, or you will trip the fingerprint index on every line that did load.
+
+### A customer reports a dead voucher code
+
+**Find out where the card came from first.** `gift_card_order.source` decides
+which of three paths you are on, and using the wrong one posts the wrong
+journal.
+
+- **`VAULT`** — our own stock. `POST /v1/admin/store/orders/:id/replace` with
+  a reason. It voids the dead card, claims the next matching one and copies it
+  onto the same order. **No money moves**: the customer already paid for what
+  they are finally getting. If we have no matching card left it refunds
+  instead, **at the rate frozen on the original order** — never today's — and
+  marks the order `FAILED` with `DEAD_CODE_NO_REPLACEMENT`. Both outcomes
+  write an audit row naming the dead card.
+- **`MERCHANT`** — tier 3, sourced by a desk. The replace route refuses it on
+  purpose. The customer has 24 hours from delivery (`giftcard.
+  tier3ComplaintWindowHours`) to raise it themselves through
+  `POST /v1/store/orders/:id/complaint`, which freezes that desk's bond. An
+  admin then decides: refund pays the customer out of the bond, dismiss
+  releases it. **Past the window there is no bond left to reach** — it was
+  released automatically — and this becomes an ordinary support decision
+  about whether the platform absorbs it.
+- **`PROVIDER`** — not ours. Raise it with the provider; we never held that
+  card and have no second one to give.
+
+### A voucher code was revealed by an admin
+
+`vault_card.exposed_at` is set the moment anybody opens a sealed code, and it
+is never cleared. On a support ticket it means exactly one thing: **that code
+has been outside the vault**, and whether it still has a balance is no longer
+something we can assert.
+
+A card with `exposed_at` set that is still `AVAILABLE` should not be sold.
+Void it with a reason rather than leaving it in stock — the claim query does
+not check `exposed_at`, deliberately (an exposed card is still a card, and
+slice 3 chose not to let a reveal silently destroy inventory), so nothing
+stops it being sold to a customer except somebody voiding it.
+
+Every reveal carries the admin's id and their typed reason in `audit_log`.
+If a customer says their code was already spent and `exposed_at` predates
+their purchase, that is the whole answer and it is in the audit row.
+
 ### A dispute cannot be resolved
 
 `POST admin/disputes/:id/resolve` is SUPER_ADMIN only, needs an

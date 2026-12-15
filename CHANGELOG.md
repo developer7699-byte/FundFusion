@@ -2,6 +2,91 @@
 
 All notable project changes are recorded here.
 
+## [0.6.0] — 2026-12-15
+
+The vault, and the third tier. Our own voucher stock is tried before the
+provider on every purchase, and when neither has the card the order can be
+broadcast to merchant desks instead of refused. Phase 2; gift cards were
+never a v1 goal (PRD §3). Designs:
+[`docs/superpowers/specs/2026-12-10-gift-cards-and-the-vault-design.md`](docs/superpowers/specs/2026-12-10-gift-cards-and-the-vault-design.md)
+and
+[`docs/superpowers/specs/2026-12-15-giftcard-tier3-merchant-sourcing-design.md`](docs/superpowers/specs/2026-12-15-giftcard-tier3-merchant-sourcing-design.md);
+rounds `giftcard-tier3-merchants-r1..r2-2026-12-15`.
+
+### Added
+
+- **`store_brand` and `vault_card`** — one row per brand, one row per physical
+  code. The code never sits in a column in the clear: `SecretBox`'s
+  AES-256-GCM sealing plus `CodeFingerprint`'s keyed HMAC, the latter unique,
+  so two cards cannot carry the same code even though GCM's fresh nonce makes
+  two sealings of one code look unrelated.
+- **`GIFTCARD_FINGERPRINT_KEY`** — a second secret, separate from
+  `GIFTCARD_ENCRYPTION_KEYS` so compromising one does not compromise the
+  other. Both fail closed at construction: without them the API does not
+  start, store or no store.
+- **The claim** — `FOR UPDATE SKIP LOCKED`, earliest expiry first, nothing
+  within `giftcard.expiryFloorDays` of expiring. The floor is in the query
+  itself, not only in the daily sweep: a card crosses it at any hour, and a
+  claim trusting a once-a-day job would sell inside the floor for up to 24
+  hours.
+- **One address for every option** — `optionId` (`<brandSlug>:<faceValueInr>`)
+  replaces `packId` on the purchase path. A provider pack id cannot address a
+  denomination only our vault holds, so `packId` and `product_id` are both
+  nullable now.
+- **`StorefrontService`** — the merge. One tile per brand, the union of both
+  sources' denominations, priced by whichever will serve it and capped at the
+  provider's. `CatalogueService.browse()` deliberately stays the *provider's*
+  view, because the vault reads it to price new stock under rule 17 — a merged
+  browse would have the vault pricing itself.
+- **A vault sale settles in one journal**: `AVAILABLE → REVENUE`, no `LOCKED`
+  leg and no `EXTERNAL` leg. Nothing is owed to anybody — that card was paid
+  for outside this platform, long before it sold.
+- **Tier 3, merchant sourcing** — `gift_card_sourcing`, the `SOURCING` and
+  `CANCELLED` order states, the `GIFT_CARD_SOURCE` capability, and five
+  settings. An out-of-stock card answers `409 SOURCING_AVAILABLE` and charges
+  nothing; the customer agrees to the wait before any money moves. One desk
+  wins the race by moving `merchant_user_id` off null under `FOR UPDATE`,
+  bonds what it will be paid, and has five minutes to deliver.
+- **Three clocks, all of which only ever refund** (PRD §6.9): four minutes to
+  be accepted, five to be delivered, and a 24-hour complaint window after
+  delivery during which the supplying desk's bond stays held.
+- **Replacing a dead voucher** (rule 21) — `POST
+  /v1/admin/store/orders/:id/replace`. Our own stock only: it voids the dead
+  card and hands over the next matching one with **no journal at all**, or
+  refunds at the rate frozen on the original order when nothing matches.
+- **Daily housekeeping** — marks stock past the expiry floor `EXPIRED` and
+  warns every `SUPER_ADMIN` once per brand that has run low, going quiet until
+  stock recovers.
+
+### Rules this slice enforces
+
+- **Rule 12 changed.** "Two tiers, not three" (2026-12-10) is superseded: the
+  client asked for the merchant fallback on 2026-12-15. The reason tier 3 was
+  deferred — that it turns an instant purchase into a wait on a stranger — is
+  answered rather than ignored, because the customer is shown the wait and
+  agrees to it before anything is charged.
+- **Rule 18 holds throughout: no distributor rupees in the ledger.** What we
+  paid for a vault card is a column on the row and nothing else. It never
+  reaches a read path, never appears in an audit row, and is never posted —
+  the ledger records what a customer paid and what we kept, not what we spent
+  months earlier buying stock.
+- **Rule 19: marked, never destroyed.** A sold card is not removable and an
+  unsold one is voided rather than deleted. The expiry sweep marks `EXPIRED`;
+  an operator may still be able to return that card.
+- **Rule 1 has no exception for a correction.** The replacement refund is a
+  compensating journal, never an edit to a balance.
+
+### Deferred, deliberately
+
+- **The tier 3 commission.** `giftcard.tier3CommissionBps` defaults to `0` by
+  client instruction — the operation first, the fee later. The split exists in
+  the settlement journal, so setting it is one number rather than a re-plumb.
+  At zero the desk receives the whole price and the platform books nothing.
+- **Tier 3 ships off.** `giftcard.tier3Enabled` is `0`, and the offer also
+  refuses while no desk holds `GIFT_CARD_SOURCE` (`DEPENDENCIES.md` §5.4.8).
+- **The admin vault screens are still on their client-side mock.** The API is
+  complete; the `INVENTORY` tab has not been wired to it.
+
 ## [0.5.0] — 2026-12-13
 
 Game top-ups — store slice 2. The same purchase path carries a player ID, and

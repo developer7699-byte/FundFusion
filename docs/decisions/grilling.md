@@ -741,3 +741,27 @@ capability grant per desk; vouchers only, so `requiresUid` routes past tier 3
 exactly as it routes past the vault; and tier 3 is reachable only where a price
 already exists, which is what lets the customer's agreed price stand unchanged
 through the whole wait.
+
+## Round `store-slice3-close-2026-12-15` — closing the slice
+
+| Question | Chosen answer | My comment |
+|---|---|---|
+| Q1 Admin vault screens: build or hand over | **Leave it. The UI partner builds them from a contract document** | One rule for all UI, as originally instructed |
+| Q2 The 51 pre-existing web test failures | **Fix them as part of slice 3, before this branch merges** | Against my recommendation to triage first — **their call** |
+
+## How the answers shaped the work
+
+**Q1 keeps the rule consistent.** Every screen in this slice is handed over as
+a written contract rather than built: `docs/API-TIER3-MERCHANT-SOURCING.md`
+for the merchant and customer tier 3 screens, and `docs/API-ADMIN-VAULT.md`
+for the admin vault tab. The one screen that *was* touched is the customer
+gift card page, and only because the `optionId` change broke it — that was a
+repair, not new UI.
+
+**Q2 goes further than I recommended, and that is the client's call.** I
+suggested triaging first because I do not know how many of the 51 are stale
+fixtures versus real regressions. They want them fixed inside this slice. The
+work is therefore: find out what each one is, fix it, and report anything that
+turns out to be a real defect rather than a stale test — a red suite cannot
+tell anybody when something actually breaks, which is the argument for doing
+it now rather than later.

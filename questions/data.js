@@ -2526,3 +2526,113 @@ answer('giftcard-tier3-merchants-r2-2026-12-15', {
   Q5: [0, ''],
   Q6: [0, 'for voucher they give code pin and exipy date if available'],
 });
+
+round({
+  id: 'mainnet-and-flow-coverage-r1-2026-12-15',
+  title: 'Mainnet, production readiness, and the sell + withdrawal gap',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'What does "test on mainnet" mean here — a rehearsal with your own money, or real customers?',
+      ctx: 'Two separate walls sit in front of mainnet. (1) Legal: PRD §17 and DEPENDENCIES §5.2.2 say FIU-IND registration is required before any mainnet operation, and FIU wants a live demo of KYC, transaction monitoring and blockchain analytics (~$10k/yr). None of that stack is built. Operating unregistered is a PMLA violation. (2) Code: api/src/chain/chain.config.ts throws on any chain id other than 97, on purpose, so reaching mainnet is a deliberate change with a decision behind it — not a pasted env value. A rehearsal you run against yourself, with no public signups and no third-party funds, is a different thing from operating a service, and only the second is the regulated activity.',
+      o: [
+        'Rehearsal now with my own money and no public users; customers on mainnet only after the FIU-IND work lands',
+        'Rehearsal only. I am not planning customer mainnet yet',
+        'Straight to real customers on mainnet',
+        'No mainnet yet. "Production ready" means a deployed staging on testnet, soaking for the seven clean reconciliation days (PRD §15.7)'
+      ],
+      r: 0,
+      why: 'A rehearsal proves the parts that only real mainnet can prove — real gas prices, real finality, the real USDT contract, a real payout — and it involves nobody else\'s money, so the FIU gate does not bite yet. Option 3 is also real work and has to happen anyway; option 0 does not skip it, it just does not wait for it.'
+    },
+    {
+      id: 'Q2',
+      t: 'Which custody seed does the mainnet rehearsal run on?',
+      ctx: 'DEPENDENCIES §2.5 leaves three questions explicitly to you and says they are answered before mainnet: who generates the HD master seed and holds it, where cold storage lives, and who has access if that person is unavailable. Today BSC_HD_SEED and BSC_GAS_WALLET_KEY sit in api/.env as plain text. That is correct for a throwaway testnet seed and wrong for anything holding real value.',
+      o: [
+        'A fresh throwaway mainnet seed for the rehearsal only, with a small float, and the real custody policy decided before any customer money',
+        'The real seed now: you generate it offline, you hold the only backup, it goes into the host secret manager, I never see it',
+        'Generate it on the server, straight into the secret manager',
+        'A third-party custodian from the start'
+      ],
+      r: 0,
+      why: 'A rehearsal seed that only ever holds a small float can be treated as disposable, so the rehearsal does not block on a key-holding policy that deserves its own unhurried decision. Option 1 is still needed, just not to run the first test.'
+    },
+    {
+      id: 'Q3',
+      t: 'The sell and withdrawal gap is narrower than "untested". Which shape of coverage do you want?',
+      ctx: 'What already exists: api/test/p2p.e2e-spec.ts:380 completes a full sell over HTTP against real PostgreSQL and asserts the settlement journal. withdrawal.service.spec.ts and payout.service.spec.ts cover the allowlist, the cooldown, the fresh OTP, the daily and weekly caps, the fee, review, idempotency, and a failed broadcast. chain:roundtrip ran a real deposit, sweep and withdrawal on BSC testnet on 2026-11-21. What is genuinely missing: (a) no successful withdrawal over HTTP at all — wallet-v1.e2e-spec.ts exercises only the five refusals of POST /v1/wallet/withdrawals; (b) no single test that walks sell, then balance, then withdraw as one customer journey; (c) neither flow has been driven through the real browser UI.',
+      o: [
+        'All three: the HTTP success path, one sell-to-withdraw journey spec, then a browser run of both',
+        'The two API-level specs only — HTTP success path and the journey',
+        'A browser run only. I want to watch it work in the UI',
+        'A mainnet roundtrip script with a small float, and nothing else'
+      ],
+      r: 0,
+      why: 'The HTTP success path is the real hole and is cheap. The journey spec is what catches a sell that settles into a balance the withdrawal path then refuses — a seam neither existing spec crosses. The browser run is the only one that tells you the screens agree with the API.'
+    },
+    {
+      id: 'Q4',
+      t: 'Where does production run? Nothing is configured for it today.',
+      ctx: 'There are no deployment artifacts in the repo. docker-compose.yml brings up local PostgreSQL and Redis only; there is no API Dockerfile and no host. PRD §12 requires managed PostgreSQL with point-in-time recovery, not self-hosted, and says no Kubernetes. DEPENDENCIES §5.1 recommends Neon (free plan includes 6h PITR) and explicitly not Supabase, whose PITR needs Pro plus a $100/mo add-on.',
+      o: [
+        'Railway for the API and web, Neon for PostgreSQL',
+        'Render for the API and web, Neon for PostgreSQL',
+        'Fly.io for the API and web, Neon for PostgreSQL',
+        'A VPS I already have'
+      ],
+      r: 0,
+      why: 'Railway is the least ceremony for a NestJS monolith plus a Redis add-on, and PRD §12 already names it first. The database choice matters far more than the host, and Neon is the same answer on all three.'
+    },
+    {
+      id: 'Q5',
+      t: 'How much real money funds the mainnet rehearsal?',
+      ctx: 'A rehearsal needs real BNB in the gas wallet to pay for sweeps and payouts, and real USDT to move through deposit, sweep, and withdrawal. Everything above the gas is recoverable — it ends the run back in an address you control. The gas is spent.',
+      o: [
+        'About $20 of USDT and about $5 of BNB',
+        'About $100 of USDT and about $10 of BNB',
+        'About $500, so the velocity caps and the review threshold are exercised at realistic sizes',
+        'You tell me what the test needs'
+      ],
+      r: 0,
+      why: 'The chain does not care about the size. $20 proves finality crediting, the two-transaction sweep, the gas top-up and a real payout exactly as $500 would. The caps and the review threshold are configuration and are already proven against real PostgreSQL in withdrawal.service.spec.ts.'
+    }
+  ]
+});
+
+round({
+  id: 'store-slice3-close-2026-12-15',
+  title: 'Slice 3 is built — two things left that are yours, not mine',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'The admin vault screens are still on the mock. Build them now, or leave them for the UI partner?',
+      ctx: "Everything behind the INVENTORY tab exists and is tested: list with money columns and a totals strip, batch paste with a per-line rejection report, void with a reason, and the privileged reveal. The tab itself (AdminGiftCardsPage.tsx) still runs on admin-store.ts's client-side mock, so an operator cannot actually load stock without curl. You told me to build API only and hand the UI over as docs, which is why I stopped — but the vault is unusable by a human until somebody wires it, and unlike the merchant screens this one is a tab that already exists and already draws the right layout.",
+      o: [
+        'Leave it. I will have the UI partner do it from a contract document like the tier 3 one',
+        'Wire it now — it is an existing tab with the right layout, and the vault is unusable by hand until it is done',
+        'Wire just enough to load stock and void a card; leave the reveal and the totals strip for the partner',
+      ],
+      r: 0,
+      why: "Option 1 is what you already told me, and I am not reopening it without asking. The reason it is worth asking at all: this is not a new screen, it is a tab whose layout is already confirmed and already drawn, so the work is wiring rather than design — the argument that applied to the merchant screens applies less here. If you would rather keep one rule for all UI, option 1 and I will write the contract document.",
+    },
+    {
+      id: 'Q2',
+      t: 'The web test suite has 51 failures that predate all of this work. What do you want done about it?',
+      ctx: "I measured it both ways: 51 failing tests and 356 lint warnings on the web side, identical before and after everything I changed today. My own changes added none — the customer gift card screen and its tests are green. But `npm run lint` and `npx vitest run` both exit non-zero in web/, which means neither can gate anything in CI right now, and a real regression would be invisible in that noise. Most of the failures are in admin screens (admin-giftcards-held, gift-history, gift-cards-route) rather than anything slice 3 touched.",
+      o: [
+        'Leave it for now, it is known and not urgent',
+        'Spend a session triaging it — find out how many are real regressions versus stale fixtures, and report before fixing anything',
+        'Fix it as part of slice 3, before this branch merges',
+      ],
+      r: 1,
+      why: "Option 2 first because I do not yet know what those 51 are. Some will be stale fixtures from the UI rebuild and cheap to delete or update; some may be real breakage nobody noticed. Committing to fix them (option 3) before knowing which is which is committing to unknown work inside this slice. Option 1 is defensible if you already know what they are — but while they are red, the web suite cannot tell you when something actually breaks.",
+    },
+  ],
+});
+
+answer('store-slice3-close-2026-12-15', {
+  Q1: [0, ''],
+  Q2: [2, ''],
+});
