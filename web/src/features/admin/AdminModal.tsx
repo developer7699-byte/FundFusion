@@ -29,6 +29,17 @@ export function AdminModal({
 }: AdminModalProps) {
   const panelRef = useRef<HTMLDivElement>(null)
   const previousFocusRef = useRef<HTMLElement | null>(null)
+  /**
+   * The handler, reachable from an effect that must not depend on it. A
+   * caller writes `onClose={() => setTarget(null)}` — a new function on every
+   * render — and with that in the dependency list the effect below re-ran on
+   * each one, pulling focus out of whatever field the operator was typing in
+   * and dropping every character after the first.
+   */
+  const onCloseRef = useRef(onClose)
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
 
   useEffect(() => {
     if (!open) return
@@ -38,7 +49,7 @@ export function AdminModal({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
-        onClose()
+        onCloseRef.current()
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -46,7 +57,8 @@ export function AdminModal({
       window.removeEventListener('keydown', onKeyDown)
       previousFocusRef.current?.focus?.()
     }
-  }, [open, onClose])
+    // Opening is what moves focus — never a re-render of the screen behind.
+  }, [open])
 
   if (!open) return null
 
