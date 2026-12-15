@@ -8,6 +8,13 @@ export type SessionUser = {
   status: string
   // Null until the authenticator is enrolled (PRD §9.1 money gate).
   mfaEnrolledAt?: string | null
+  /**
+   * Null until the email is verified — the other half of the §9.1 money
+   * gate. `GET /v1/me` has always returned it (it spreads the row); this
+   * type simply did not declare it, so a screen reading it did not compile
+   * even though the value was there at runtime.
+   */
+  emailVerifiedAt?: string | null
 }
 
 export type AuthContextValue = {

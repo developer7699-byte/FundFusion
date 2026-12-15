@@ -678,7 +678,10 @@ export function MobileSimulatorLayout({
             {/* Action Bar */}
             <div className="flex items-center gap-2 pt-1">
               <Button
-                variant="outline"
+                // `ghost` is this Button's bordered variant; there is no
+                // `outline`. The call site supplies its own border colours
+                // through className, so the rendered result is unchanged.
+                variant="ghost"
                 onClick={handleCopyLink}
                 className="flex-1 py-2 text-xs font-bold rounded-xl border-slate-200 dark:border-slate-700 flex items-center justify-center gap-1.5"
               >
