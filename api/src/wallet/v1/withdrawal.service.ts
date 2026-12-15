@@ -6,7 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, eq, gte, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, ne, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../../db/schema';
 import { AuditService } from '../../audit/audit.service';
@@ -157,6 +157,39 @@ export class WithdrawalService {
     });
 
     return created;
+  }
+
+  /**
+   * The review desk's work list (PRD §8.4). Oldest first: a withdrawal that
+   * has waited longest is the one a customer is most likely chasing.
+   *
+   * Carries the owner's email because a decision is about a person, not a
+   * row, and the desk should not have to join it by hand.
+   */
+  async queue(
+    statuses: readonly string[] = ['QUEUED'],
+  ): Promise<(Withdrawal & { email: string | null })[]> {
+    const rows = await this.db
+      .select({ withdrawal: schema.withdrawal, email: schema.user.email })
+      .from(schema.withdrawal)
+      .innerJoin(
+        schema.walletAccount,
+        eq(schema.walletAccount.id, schema.withdrawal.accountId),
+      )
+      .innerJoin(
+        schema.wallet,
+        eq(schema.wallet.id, schema.walletAccount.walletId),
+      )
+      .leftJoin(schema.user, eq(schema.user.id, schema.wallet.userId))
+      .where(
+        inArray(
+          schema.withdrawal.status,
+          statuses as (typeof schema.withdrawal.$inferSelect)['status'][],
+        ),
+      )
+      .orderBy(asc(schema.withdrawal.createdAt));
+
+    return rows.map((r) => ({ ...r.withdrawal, email: r.email }));
   }
 
   /** Clears a queued withdrawal for sending. The funds stay locked. */
