@@ -3,6 +3,11 @@ import { useQuery } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
 import { fetchAddress } from '@/features/customer/wallet-adapter'
 import {
+  useUsdtWithdrawal,
+  isCooling,
+  withdrawalStatusLabel,
+} from '@/features/customer/use-usdt-withdrawal'
+import {
   X,
   CheckCircle2,
   AlertCircle,
@@ -131,6 +136,212 @@ export function DepositLiquidityModal({
 /* =========================================================================
    2. WITHDRAW / BANK SETTLEMENT MODAL
    ========================================================================= */
+/**
+ * The merchant's on-chain withdrawal, against the real engine.
+ *
+ * This used to be `withdrawLiquidity()` on a local store: it decremented
+ * client state, wrote a ledger row reading COMPLETED, and told the merchant
+ * their USDT had been sent — with no request ever leaving the browser, on a
+ * network ("TRC20") this product does not run. A merchant's proceeds are real
+ * money, so the screen reports what the engine did and nothing else.
+ *
+ * The logic is `useUsdtWithdrawal`, shared with the customer's screen. Only
+ * the markup differs, because only the markup is different.
+ */
+function MerchantCryptoWithdraw({ onSuccess }: { onSuccess: (msg: string) => void }) {
+  const w = useUsdtWithdrawal()
+  const [adding, setAdding] = useState(false)
+
+  return (
+    <div className="space-y-3">
+      <div className="space-y-1.5">
+        <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
+          Destination (allowlisted)
+        </label>
+        {w.list.isLoading ? (
+          <p className="text-[11px] text-slate-500">Loading your addresses…</p>
+        ) : w.entries.length === 0 ? (
+          <p className="text-[11px] text-slate-500">
+            No saved addresses yet. Add one to withdraw to it.
+          </p>
+        ) : (
+          <div className="space-y-1.5" role="radiogroup" aria-label="Withdrawal address">
+            {w.entries.map((e) => {
+              const cooling = isCooling(e.usableFrom)
+              return (
+                <label
+                  key={e.id}
+                  className={cn(
+                    'p-2.5 rounded-xl border text-xs flex items-start gap-2',
+                    cooling
+                      ? 'border-slate-200 dark:border-slate-700 opacity-60 cursor-not-allowed'
+                      : w.selected === e.id
+                        ? 'border-[#f7a83b] bg-[#f7a83b]/10 cursor-pointer'
+                        : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 cursor-pointer',
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="merchant-withdraw-destination"
+                    className="mt-0.5"
+                    disabled={cooling}
+                    checked={w.selected === e.id}
+                    onChange={() => w.setSelected(e.id)}
+                  />
+                  <span className="min-w-0">
+                    {e.label && (
+                      <span className="block font-bold text-slate-900 dark:text-white">{e.label}</span>
+                    )}
+                    <span className="block break-all font-mono text-[10px] text-slate-600 dark:text-slate-300">
+                      {e.address}
+                    </span>
+                    {cooling && (
+                      <span className="block text-[10px] font-bold text-amber-600">
+                        Usable from {new Date(e.usableFrom).toLocaleString()}
+                      </span>
+                    )}
+                  </span>
+                </label>
+              )
+            })}
+          </div>
+        )}
+      </div>
+
+      {w.receipt && (
+        <div
+          role="status"
+          className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1"
+        >
+          <p className="font-black text-slate-900 dark:text-white text-xs">
+            {withdrawalStatusLabel(w.receipt.status)}
+          </p>
+          <p className="text-[10px] text-slate-500 font-mono break-all">
+            {w.receipt.amount} USDT · fee {w.receipt.fee} · {w.receipt.address}
+          </p>
+        </div>
+      )}
+
+      <form
+        className="space-y-3"
+        onSubmit={(ev) => {
+          ev.preventDefault()
+          w.submitWithdraw()
+          onSuccess('Withdrawal submitted.')
+        }}
+      >
+        <div className="space-y-1">
+          <label
+            htmlFor="merchant-withdraw-amount"
+            className="text-[11px] font-bold text-slate-600 dark:text-slate-400"
+          >
+            Withdrawal Amount (USDT)
+          </label>
+          <input
+            id="merchant-withdraw-amount"
+            type="text"
+            inputMode="decimal"
+            value={w.amount}
+            onChange={(e) => w.setAmount(e.target.value)}
+            placeholder="0.00"
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono font-bold text-xs text-slate-900 dark:text-white"
+          />
+        </div>
+
+        <div className="space-y-1">
+          <label
+            htmlFor="merchant-withdraw-code"
+            className="text-[11px] font-bold text-slate-600 dark:text-slate-400"
+          >
+            Code to authorize withdrawal
+          </label>
+          <input
+            id="merchant-withdraw-code"
+            type="text"
+            inputMode="numeric"
+            maxLength={6}
+            autoComplete="one-time-code"
+            value={w.wCode}
+            onChange={(e) => w.setWCode(e.target.value)}
+            placeholder="6-digit authenticator code"
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono font-bold text-xs tracking-widest text-slate-900 dark:text-white"
+          />
+        </div>
+
+        {w.withdraw.isError && (
+          <p className="text-[11px] font-bold text-rose-500">
+            {(w.withdraw.error as Error).message}
+          </p>
+        )}
+
+        <button
+          type="submit"
+          disabled={!w.canWithdraw}
+          className="w-full py-3 rounded-2xl bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-xs shadow-md shadow-amber-500/20 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+        >
+          {w.withdraw.isPending ? 'Submitting…' : 'Confirm USDT Withdrawal'}
+        </button>
+      </form>
+
+      {!adding ? (
+        <button
+          type="button"
+          onClick={() => setAdding(true)}
+          className="w-full text-center text-[11px] font-extrabold text-amber-700 dark:text-[#f7a83b] hover:underline cursor-pointer"
+        >
+          + Add address
+        </button>
+      ) : (
+        <form
+          className="space-y-2 pt-1 border-t border-slate-100 dark:border-slate-800"
+          onSubmit={(ev) => {
+            ev.preventDefault()
+            if (w.canSave) w.add.mutate()
+          }}
+        >
+          <input
+            type="text"
+            value={w.address}
+            onChange={(e) => w.setAddress(e.target.value)}
+            placeholder="0x… destination address"
+            aria-label="New withdrawal address"
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-[11px] text-slate-900 dark:text-white"
+          />
+          <input
+            type="text"
+            value={w.label}
+            onChange={(e) => w.setLabel(e.target.value)}
+            placeholder="Label (optional)"
+            aria-label="Label for the new address"
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] text-slate-900 dark:text-white"
+          />
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={6}
+            autoComplete="one-time-code"
+            value={w.code}
+            onChange={(e) => w.setCode(e.target.value.replace(/\D/g, ''))}
+            placeholder="6-digit authenticator code"
+            aria-label="Code to save the address"
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-[11px] tracking-widest text-slate-900 dark:text-white"
+          />
+          {w.add.isError && (
+            <p className="text-[11px] font-bold text-rose-500">{(w.add.error as Error).message}</p>
+          )}
+          <button
+            type="submit"
+            disabled={!w.canSave}
+            className="w-full py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold text-[11px] disabled:opacity-50 cursor-pointer"
+          >
+            {w.add.isPending ? 'Saving…' : 'Save address'}
+          </button>
+        </form>
+      )}
+    </div>
+  )
+}
+
 export function WithdrawPayoutModal({
   isOpen,
   onClose,
@@ -140,11 +351,9 @@ export function WithdrawPayoutModal({
   onClose: () => void
   onSuccess: (msg: string) => void
 }) {
-  const { availableUsdt, accounts, withdrawLiquidity, settleToBank } = useMerchantStore()
+  const { availableUsdt, accounts, settleToBank } = useMerchantStore()
   const [tab, setTab] = useState<'BANK' | 'CRYPTO'>('BANK')
   const [amount, setAmount] = useState('25000')
-  const [cryptoAmount, setCryptoAmount] = useState('500')
-  const [targetAddress, setTargetAddress] = useState('')
   const [selectedAccount, setSelectedAccount] = useState<string>(accounts[0]?.id || '')
 
   if (!isOpen) return null
@@ -159,18 +368,6 @@ export function WithdrawPayoutModal({
       onClose()
     } else {
       alert('Insufficient available liquidity to settle this amount.')
-    }
-  }
-
-  const handleWithdrawCrypto = () => {
-    const val = parseFloat(cryptoAmount)
-    if (!val || val <= 0 || !targetAddress) return
-    const ok = withdrawLiquidity(val, targetAddress)
-    if (ok) {
-      onSuccess(`Successfully withdrew ${val.toFixed(2)} USDT to ${targetAddress.slice(0, 6)}...!`)
-      onClose()
-    } else {
-      alert('Insufficient available USDT balance.')
     }
   }
 
@@ -279,37 +476,7 @@ export function WithdrawPayoutModal({
               </button>
             </div>
           ) : (
-            <div className="space-y-3">
-              <div className="space-y-1">
-                <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400">Recipient USDT Address</label>
-                <input
-                  type="text"
-                  value={targetAddress}
-                  onChange={(e) => setTargetAddress(e.target.value)}
-                  placeholder="T... or 0x..."
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[11px] font-bold text-slate-600 dark:text-slate-400">Withdraw Amount (USDT)</label>
-                <input
-                  type="number"
-                  value={cryptoAmount}
-                  onChange={(e) => setCryptoAmount(e.target.value)}
-                  placeholder="500"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono font-bold text-xs text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <button
-                type="button"
-                onClick={handleWithdrawCrypto}
-                className="w-full py-3 rounded-2xl bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-xs shadow-md shadow-amber-500/20 active:scale-95 transition-all cursor-pointer"
-              >
-                Confirm USDT Withdrawal
-              </button>
-            </div>
+            <MerchantCryptoWithdraw onSuccess={onSuccess} />
           )}
         </div>
       </div>
