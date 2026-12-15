@@ -57,6 +57,16 @@ function renderEngine(
   const calls: Routed[] = []
   mockApi.mockImplementation(async (path: string, init?: unknown) => {
     calls.push({ path, init: init as Routed['init'] })
+    // The vault reads fire on every tab — the stock tile above the tabs is
+    // served by them. Answered with an empty vault so this suite exercises
+    // the engine, not the vault. Guarded on the path being a string at all:
+    // this double is also reached once while React is tearing the tree down.
+    if (typeof path === 'string' && path.startsWith('/admin/store/vault/brands')) {
+      return [] as never
+    }
+    if (typeof path === 'string' && path.startsWith('/admin/store/vault')) {
+      return { cards: [], summary: { count: 0, faceValueInr: '0.00' } } as never
+    }
     if (path === '/admin/store/held') return [] as never
     if (path === '/admin/store/engine/health') {
       if (opts.healthFails) throw opts.healthFails
