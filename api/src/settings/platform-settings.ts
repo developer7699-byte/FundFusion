@@ -254,6 +254,67 @@ export const PLATFORM_SETTINGS = {
       'report on, the same soft-delete rule 19 already applies everywhere ' +
       'else in the vault.',
   },
+  'giftcard.tier3Enabled': {
+    kind: 'INTEGER',
+    default: 0,
+    min: 0,
+    max: 1,
+    description:
+      'Tier 3: when neither our own vault nor the provider has a card, offer ' +
+      'to source it from merchant desks instead of refusing the sale. Ships ' +
+      'OFF. Turning it on starts locking customer money against a promise ' +
+      'from a desk, so turn it on only once desks you trust hold ' +
+      'GIFT_CARD_SOURCE. Off, an out-of-stock card is refused exactly as it ' +
+      'always was and nothing is charged.',
+  },
+  'giftcard.tier3AcceptWindowSec': {
+    kind: 'INTEGER',
+    default: 240,
+    min: 30,
+    max: 1800,
+    description:
+      'How long every eligible desk has to take a sourcing order before it ' +
+      'is cancelled and the customer refunded in full. The customer is ' +
+      'watching a clock for this long plus the delivery window, and was ' +
+      'shown the total before agreeing, so raising it makes a promise ' +
+      'somebody already accepted longer.',
+  },
+  'giftcard.tier3DeliverWindowSec': {
+    kind: 'INTEGER',
+    default: 300,
+    min: 60,
+    max: 3600,
+    description:
+      'How long the desk that took an order has to go and buy the card and ' +
+      'hand over its code. Running out cancels the order, refunds the ' +
+      'customer in full and returns the desk its bond untouched — a missed ' +
+      'clock is not a penalty.',
+  },
+  'giftcard.tier3ComplaintWindowHours': {
+    kind: 'INTEGER',
+    default: 24,
+    min: 1,
+    max: 168,
+    description:
+      'How long after delivery a sourced code stays the supplying desk’s ' +
+      'problem. Their bond is held for this window; a customer complaint ' +
+      'inside it freezes the bond for an admin to decide, and silence past ' +
+      'it releases the bond automatically. Shorten this and a dead code ' +
+      'discovered late is paid for by the platform instead.',
+  },
+  'giftcard.tier3CommissionBps': {
+    kind: 'INTEGER',
+    default: 0,
+    min: 0,
+    max: 1000,
+    description:
+      'What the platform keeps from a tier 3 sale, in basis points; the ' +
+      'desk receives the rest. Deliberately ZERO until the client settles ' +
+      'the fee — at zero the desk receives the whole price the customer ' +
+      'paid and the platform books no revenue on tier 3 at all. The ' +
+      'settlement journal already splits on this, so setting it is one ' +
+      'number rather than a change to how the money moves.',
+  },
   'reconciliation.dustToleranceUsdt': {
     kind: 'MONEY_USDT',
     default: '0.01',

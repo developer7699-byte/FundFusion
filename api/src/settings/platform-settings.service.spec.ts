@@ -276,6 +276,49 @@ describe('gift card settings', () => {
   });
 });
 
+describe('tier 3 sourcing settings', () => {
+  it('ships the merchant fallback switched off', async () => {
+    // It locks customer money against a desk's promise, so it is off until
+    // somebody decides which desks are trusted to source.
+    await expect(settings.integer('giftcard.tier3Enabled')).resolves.toBe(0);
+  });
+
+  it('defaults the two clocks to the windows the client gave', async () => {
+    await expect(
+      settings.integer('giftcard.tier3AcceptWindowSec'),
+    ).resolves.toBe(240);
+    await expect(
+      settings.integer('giftcard.tier3DeliverWindowSec'),
+    ).resolves.toBe(300);
+  });
+
+  it('holds a delivered code against the desk for a day', async () => {
+    await expect(
+      settings.integer('giftcard.tier3ComplaintWindowHours'),
+    ).resolves.toBe(24);
+  });
+
+  it('takes no commission until the fee is decided', async () => {
+    // Zero is a decision, not a placeholder nobody set: the client deferred
+    // the fee and asked for the operation first, so the split exists and
+    // the desk currently receives the whole price.
+    await expect(settings.integer('giftcard.tier3CommissionBps')).resolves.toBe(
+      0,
+    );
+  });
+
+  it('refuses a switch value that is neither on nor off', async () => {
+    await expect(
+      settings.set('giftcard.tier3Enabled', 2, change('half on')),
+    ).rejects.toThrow(/between 0 and 1/i);
+  });
+
+  it('says the commission is deliberately zero, not forgotten', () => {
+    const { description } = PLATFORM_SETTINGS['giftcard.tier3CommissionBps'];
+    expect(description).toMatch(/zero/i);
+  });
+});
+
 /**
  * Secrets are not settings. A custody seed an admin screen can read is a seed
  * that leaks with an admin account.
