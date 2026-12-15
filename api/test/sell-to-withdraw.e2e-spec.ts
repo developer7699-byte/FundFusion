@@ -72,7 +72,9 @@ describe('sell to withdraw (e2e)', () => {
     }).compile();
     app = moduleFixture.createNestApplication();
     app.setGlobalPrefix('api');
-    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, transform: true }),
+    );
     await app.init();
     http = app.getHttpServer() as App;
 
@@ -195,7 +197,9 @@ describe('sell to withdraw (e2e)', () => {
   }
 
   async function available(party: Party): Promise<string> {
-    const res = await asUser(party, 'get', '/api/v1/wallet/summary').expect(200);
+    const res = await asUser(party, 'get', '/api/v1/wallet/summary').expect(
+      200,
+    );
     return data<{ balances: Record<string, string> }>(res).balances.AVAILABLE;
   }
 
@@ -259,7 +263,11 @@ describe('sell to withdraw (e2e)', () => {
 
     // ...and that balance is real money, not a number on a screen.
     await asUser(merchant, 'post', '/api/v1/wallet/allowlist')
-      .send({ address: METAMASK, code: await freshCode(merchant), label: 'metamask' })
+      .send({
+        address: METAMASK,
+        code: await freshCode(merchant),
+        label: 'metamask',
+      })
       .expect(201);
 
     // The 24-hour cooldown is proven in `allowlist.service.spec.ts`; waiting it

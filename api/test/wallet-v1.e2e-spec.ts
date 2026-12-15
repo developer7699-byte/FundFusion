@@ -323,8 +323,9 @@ describeChain('wallet v1 (e2e)', () => {
       .set('Authorization', `Bearer ${token}`)
       .expect(200);
 
-    const balances = data<{ balances: Record<string, string> }>(summary)
-      .balances;
+    const balances = data<{ balances: Record<string, string> }>(
+      summary,
+    ).balances;
     expect(balances.LOCKED).toBe('20.000000000000000000');
     expect(balances.AVAILABLE).toBe('30.000000000000000000');
   });
@@ -345,8 +346,9 @@ describeChain('wallet v1 (e2e)', () => {
       .set('Authorization', `Bearer ${token}`)
       .expect(200);
 
-    const balances = data<{ balances: Record<string, string> }>(summary)
-      .balances;
+    const balances = data<{ balances: Record<string, string> }>(
+      summary,
+    ).balances;
     expect(balances.LOCKED).toBe('20.000000000000000000');
     expect(balances.AVAILABLE).toBe('30.000000000000000000');
   });
