@@ -361,3 +361,11 @@ export class ResolveComplaintDto {
   @IsNotEmpty()
   reason!: string;
 }
+
+/** An admin replacing a dead voucher code from our own stock (rule 21). */
+export class ReplaceCardDto {
+  @ApiProperty({ example: 'customer reports the code was already redeemed' })
+  @IsString()
+  @IsNotEmpty()
+  reason!: string;
+}

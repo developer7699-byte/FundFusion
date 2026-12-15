@@ -46,6 +46,7 @@ import {
   type ProductPopularity,
   type RankableProduct,
 } from './recommendations';
+import { ReplacementService } from './replacement.service';
 import { SourcingService } from './sourcing.service';
 import { SecretBox } from './secret-box';
 import { StorefrontService } from './storefront.service';
@@ -53,6 +54,7 @@ import {
   AckAlertDto,
   BuyGiftCardDto,
   DeliverSourcedCardDto,
+  ReplaceCardDto,
   ImportAccountCookieDto,
   LoadVaultBatchDto,
   PauseEngineDto,
@@ -94,6 +96,7 @@ export class StoreController {
     @Inject(DRIZZLE) private readonly db: Db,
     private readonly storefront: StorefrontService,
     private readonly sourcing: SourcingService,
+    private readonly replacements: ReplacementService,
     private readonly purchases: PurchaseService,
     private readonly secretBox: SecretBox,
     private readonly audit: AuditService,
@@ -413,6 +416,25 @@ export class StoreController {
    * be impossible: the engine was a third party's deployment and we held no
    * admin secret for it. The engine is now ours.
    */
+  /**
+   * Rule 21: a customer says the code we sold them does not work.
+   *
+   * Replaces it from our own stock, or refunds at the rate frozen on the
+   * original order when we have nothing left to give. Our own stock only —
+   * a provider card is the provider's path and a merchant-sourced one is
+   * paid out of that desk's bond.
+   */
+  @Post('v1/admin/store/orders/:id/replace')
+  @UseGuards(AdminGuard)
+  @RequiresAdmin()
+  async replaceCard(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: ReplaceCardDto,
+  ) {
+    return ok(await this.replacements.replace(id, user.sub, dto.reason));
+  }
+
   @Get('v1/admin/store/held')
   @UseGuards(AdminGuard)
   @RequiresAdmin()

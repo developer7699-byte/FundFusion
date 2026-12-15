@@ -27,6 +27,7 @@ import { RooterAdapter } from './rooter.adapter';
 import { SecretBox } from './secret-box';
 import { StoreSettlementService } from './settlement.service';
 import { StoreController } from './store.controller';
+import { ReplacementService } from './replacement.service';
 import { SourcingService } from './sourcing.service';
 import { StorefrontService } from './storefront.service';
 import { VaultService } from './vault.service';
@@ -190,6 +191,23 @@ function makeEngineAdminClient(): EngineAdminClient | null {
         AuditService,
         NotificationService,
         PlatformSettingsService,
+      ],
+    },
+    {
+      provide: ReplacementService,
+      useFactory: (
+        db: DbService,
+        vault: VaultService,
+        posting: PostingService,
+        audit: AuditService,
+        notifications: NotificationService,
+      ) => new ReplacementService(db.db, vault, posting, audit, notifications),
+      inject: [
+        DbService,
+        VaultService,
+        PostingService,
+        AuditService,
+        NotificationService,
       ],
     },
     {
