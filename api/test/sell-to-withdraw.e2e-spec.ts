@@ -280,4 +280,47 @@ describe('sell to withdraw (e2e)', () => {
       data<{ balances: Record<string, string> }>(res).balances.LOCKED,
     ).toBe('97.000000000000000000');
   }, 60000);
+
+  /**
+   * Review Focus #1. A UTR is the evidence a dispute is decided on, so the
+   * route has to care *who* filed it: a desk that was never assigned the order
+   * must be refused, not recorded. `settlement.submitUtr` checks the payer
+   * before it checks the status (`settlement.service.ts:72`), which is the
+   * order that makes this a refusal rather than a state error.
+   */
+  it('refuses a UTR from a desk the order was not assigned to', async () => {
+    const other = await signUp('journeyother');
+    await becomeMerchant(other.userId, 'other-desk');
+    await fund(other, '1000');
+
+    const quote = data<{ id: string }>(
+      await asUser(customer, 'post', '/api/v1/p2p/quotes')
+        .send({ side: 'SELL', usdtAmount: '10' })
+        .expect(201),
+    );
+    const order = data<{ id: string }>(
+      await asUser(customer, 'post', '/api/v1/p2p/orders')
+        .set('Idempotency-Key', 'idor-order')
+        .send({ quoteId: quote.id })
+        .expect(201),
+    );
+    await asUser(merchant, 'post', `/api/v1/p2p/orders/${order.id}/accept`)
+      .set('Idempotency-Key', 'idor-accept')
+      .send({})
+      .expect(201);
+
+    await asUser(other, 'post', `/api/v1/p2p/orders/${order.id}/utr`)
+      .send({ utr: 'UTR-NOT-YOURS' })
+      .expect(403);
+
+    // Refused, and nothing recorded: the order is still waiting on its own
+    // desk to pay.
+    const detail = data<{ status: string; utr: string | null }>(
+      await asUser(merchant, 'get', `/api/v1/p2p/orders/${order.id}`).expect(
+        200,
+      ),
+    );
+    expect(detail.status).toBe('ACCEPTED');
+    expect(detail.utr ?? null).toBeNull();
+  }, 60000);
 });
