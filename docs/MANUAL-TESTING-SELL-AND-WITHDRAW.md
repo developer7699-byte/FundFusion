@@ -1,48 +1,75 @@
-# Sell and withdraw — the browser pass on BSC testnet
+# The sell and withdrawal pass — on BSC testnet, through the browser
 
-A customer sells USDT for rupees, a merchant pays them and records the
-reference, the settlement splits 97/3, and **both parties withdraw real test
-USDT to their own MetaMask wallet**. Driven entirely through the screens, not
-through a script.
+What to run, what it proves, and what a clean result looks like. This is the
+pass that answers "does a sell actually complete, and can the money leave?"
 
-[`MANUAL-TESTING-M3.md`](MANUAL-TESTING-M3.md) proves the wallet round-trip
-with no browser in it. This document is the other half: the same money, moved
-by people clicking.
+Design: [`superpowers/specs/2026-12-15-mainnet-rehearsal-and-flow-coverage-design.md`](superpowers/specs/2026-12-15-mainnet-rehearsal-and-flow-coverage-design.md) §7.3.
+Plan: [`superpowers/plans/2026-12-15-sell-and-withdraw-proof.md`](superpowers/plans/2026-12-15-sell-and-withdraw-proof.md).
 
-**This pass runs on testnet.** The mainnet confirmation is a separate record —
-it needs the mainnet guard in [`api/src/chain/chain.config.ts`](../api/src/chain/chain.config.ts)
-opened deliberately, which is its own plan.
+> **Status: not yet run.** Everything below is verified as far as it can be
+> without the operator's own wallet — the preconditions were probed against
+> live testnet on 2026-12-15 and are recorded as found. The browser pass itself
+> needs a MetaMask holding test USDT, so it waits on whoever owns that wallet.
 
-## Prerequisites
+## Why testnet and not mainnet
 
-| | |
-|---|---|
-| Docker | `npm run db:up` — Postgres on 5433, Redis on 6380 |
-| Migrations | `npm run db:migrate` |
-| `api/.env` | `BSC_RPC_HTTP_URL`, `BSC_RPC_WS_URL`, `BSC_HD_SEED`, `USDT_CONTRACT_ADDRESS` |
-| Both servers | `npm run dev:api` and `npm run dev:web`, in separate terminals |
-| Two browser profiles | The customer and the merchant are signed in at the same time |
-| A merchant desk | An `ACTIVE` `merchant_profile` with `sell_enabled`, bonded with enough USDT to cover 100 plus its buffer (PRD §6.5) |
-| The client's MetaMask | On BSC testnet, holding test USDT, and its address to hand |
+The withdrawal path does not care which chain it is on: the same
+`PayoutService`, the same allowlist, the same fresh-OTP requirement, the same
+journal. Only the RPC endpoint and the token contract differ. Testnet proves
+the whole money path for free; mainnet adds only that the chain-56
+configuration resolves, and real gas economics. See the design doc §1.1.
 
-Two preconditions fail **silently** if skipped:
+---
 
-1. **The hot wallet must hold the test USDT.** Payouts broadcast from the hot
-   wallet, never from a deposit address. A sweep only fires once a deposit
-   address crosses `wallet.sweepThresholdUsdt`
-   ([`platform-settings.ts:131`](../api/src/settings/platform-settings.ts)), so
-   either deposit above the threshold or lower the setting first. Skip this and
-   the withdrawal sits at `APPROVED` with nothing behind it to send.
-2. **The gas wallet needs tBNB.** It pays for every sweep and tops up the hot
-   wallet. Running dry halts sweeping while nothing errors (PRD §13.3).
+## Preconditions
 
-## Before the pass: drop the address cooldown
+Three of these fail **silently** — nothing errors, the screen just never
+moves. Check all four before starting.
 
-A freshly allowlisted address is unusable for 24 hours (PRD §8.4). Waiting it
-out proves nothing that
-[`allowlist.service.spec.ts`](../api/src/wallet/v1/allowlist.service.spec.ts)
-does not already prove, so set it to zero through the admin route — which is
-bounded (`min: 0`) and audited, as a direct `UPDATE` is not:
+| | Required | As found 2026-12-15 |
+|---|---|---|
+| Stand-in token is still a contract | non-empty `eth_getCode` | ✅ `0x15511d371397aBB0348d8a21E6010DEb3a41F6AB`, 1594 bytes |
+| Gas wallet holds tBNB | pays every sweep and tops up the hot wallet | ✅ `0x570ec5…7455` — 0.1673 BNB |
+| Hot wallet holds test USDT | **payouts broadcast from here, never from a deposit address** | ✅ `0x356545…317A` — 3,681 USDT |
+| Watcher cursor is near the finalized head | else a fresh deposit is not seen for a long time | ❌ **286,591 blocks behind** — see below |
+
+```bash
+# Addresses being watched, their balances, the cursor, and credited deposits
+node --env-file=.env scripts/chain-status.mjs    # from api/
+```
+
+The gas and hot wallets are **not** in that output — they are not
+`wallet_address` rows. Read them on BscScan at the two addresses above.
+
+### The cursor is the one that will bite
+
+`scanDeposits` runs every 5 seconds and reads at most 500 blocks per pass
+(`jobs.service.ts:67`, `chain.module.ts:133`). At 286,591 blocks behind, a
+deposit sent now is **~48 minutes** from being looked at. The deposit will
+credit eventually; it will simply look broken for most of an hour.
+
+Two ways forward:
+
+- **Let it catch up.** Start the API with `JOBS_ENABLED=true` and leave it for
+  about an hour before sending anything. Safe and unattended; costs the wait.
+- **Advance the cursor.** Faster, and safe *in this specific state* because
+  every watched deposit address currently holds **0 USDT on chain** — there is
+  no uncredited deposit sitting in the gap to skip past. Verify that is still
+  true with `chain-status.mjs` before doing it, because jumping the cursor over
+  a real deposit loses it permanently.
+
+  ```sql
+  -- Only after confirming every watched address holds 0 USDT.
+  UPDATE chain_cursor SET last_block = <finalized head - 10>
+   WHERE network_code = 'BSC_TESTNET';
+  ```
+
+### Lower the address cooldown for the pass
+
+PRD §8.4 makes a newly allowlisted address wait 24 hours. Waiting it out
+proves nothing `allowlist.service.spec.ts` does not already prove, so set it
+to zero for the pass — **through the admin route, not SQL**, because the route
+is bounded (`min: 0`) and audited:
 
 ```bash
 curl -X PUT $API/v1/admin/settings/withdrawal.addressCooldownHours \
@@ -50,79 +77,109 @@ curl -X PUT $API/v1/admin/settings/withdrawal.addressCooldownHours \
   -d '{"value": 0}'
 ```
 
-**Restore it to 24 when the pass is done.** Leaving it at 0 removes one of
-PRD §8.4's three controls. Confirm the restore in the audit log.
+**Put it back to 24 at the end.** Left at 0, one of §8.4's three controls is
+gone.
 
-## The pass
+---
 
-Record a transaction hash at every step that produces one.
+## Running it
 
-| # | Step | What a clean result looks like |
-|---|---|---|
-| 1 | Deposit test USDT from MetaMask to the customer's deposit address | The balance credits on finality and the UI leaves **Pending** |
-| 2 | Wait for the sweep | The deposit address reads 0; the hot wallet holds the balance |
-| 3 | Customer sells 100 USDT — quote, pick the payee bank method, confirm | An order in `PENDING`, with the rupee figure from the quote snapshot |
-| 4 | Merchant accepts it from the available-orders screen | `ACCEPTED`, assigned to that desk |
-| 5 | **Merchant submits the UTR** after paying the rupees | `PAYMENT_SUBMITTED`, the reference recorded |
-| 6 | Customer confirms receipt | `COMPLETED`, 97.00 USDT to the merchant, 3.00 to platform revenue |
-| 7 | **Customer withdraws to their MetaMask address** | Allowlist it, enter a fresh authenticator code; `APPROVED`, then a payout hash, then arrival in MetaMask |
-| 8 | **Merchant withdraws their settled proceeds the same way** | Same, drawn from what settlement delivered |
-| 9 | Reconcile | Ledger and chain agree, drift inside tolerance, 0 unbalanced journals |
+```bash
+npm run db:up
+npm run db:migrate
+JOBS_ENABLED=true npm run dev:api     # terminal 1 — watcher and sweeps running
+npm run dev:web                       # terminal 2
+```
 
-Step 5 is the step that had no screen until
-[`MerchantOrderDetailPage.tsx`](../web/src/features/merchant/MerchantOrderDetailPage.tsx)
-gained the UTR control alongside this document.
+Two browser profiles, so the customer and the merchant are signed in at once.
+Both need an enrolled authenticator — money does not move without one
+(PRD §9.1).
 
-Step 9 has no route and no standalone script: `ReconciliationService` is
-instantiated directly, by
-[`api/scripts/m3-roundtrip.ts`](../api/scripts/m3-roundtrip.ts). Run
-`npm run chain:roundtrip --workspace api` after the browser pass and record its
-step 8 — note that the script performs its own deposit, sweep and withdrawal
-first, so the ledger it reconciles includes that cycle as well as this one.
+### The pass
 
-## Recorded run — not yet run
+Record every transaction hash as you go.
 
-> **Nothing below has happened yet.** This table is the shape the record takes,
-> not a result. The pass needs a browser, a funded gas wallet, test USDT in the
-> hot wallet and the client's MetaMask address; it cannot be run from a test
-> suite. Fill this in during the pass and commit it with the hashes, and delete
-> this note when you do.
+1. **Deposit.** Send test USDT from MetaMask to the customer's deposit address.
+   The UI shows **Pending** until the finalized head passes it, then credits.
+2. **Sweep.** Confirm the deposit address drops to 0 and the hot wallet rises.
+   Two transactions — fund with BNB, then move the token (the BEP-20 gas trap,
+   PRD §8.3).
+3. **Sell.** Customer sells 100 USDT: quote, pick the payee bank method,
+   confirm. Order reads `AWAITING_MERCHANT`.
+4. **Accept.** Merchant takes it from the available-orders screen. Order reads
+   `ACCEPTED`, and 100 USDT of the merchant's balance moves Available →
+   Bonded.
+5. **Submit the UTR.** On the merchant's order detail screen, pay the rupees,
+   then type the reference into **UTR reference** and press **Submit UTR**.
+   Order reads `PAYMENT_SUBMITTED`.
+
+   *This is the control that did not exist before this branch — the screen used
+   to say "Paying and submitting the UTR is not available on this screen yet",
+   and a sell could not be completed in the browser at all.*
+6. **Confirm receipt.** Customer confirms the rupees landed. Order reads
+   `COMPLETED`. Check the split: **97.00 USDT** to the merchant, **3.00 USDT**
+   to platform revenue, and the merchant's 100 USDT bond released.
+7. **Customer withdraws to MetaMask.** Allowlist the MetaMask address, submit a
+   fresh authenticator code, withdraw. Record the payout hash and **confirm the
+   test USDT actually arrives in MetaMask** — the hash is not the proof, the
+   balance is.
+8. **Merchant withdraws their proceeds.** The same path, for the 97.00 they
+   earned in step 6. This is what makes the earnings real rather than a number
+   on a screen.
+9. **Reconcile.** Ledger USDT against on-chain custody across hot, cold and
+   unswept deposit addresses. Drift must be zero within tolerance, and
+   unbalanced journals must be zero (PRD §13.1).
+
+---
+
+## Recorded run
+
+> Not yet run. Fill this in as `MANUAL-TESTING-M3.md` does — a table of token,
+> addresses, every transaction hash, and the reconciliation result.
 
 | | |
 |---|---|
-| Date | |
-| Chain | BSC testnet (chain id 97) |
-| Token | |
-| Customer deposit address | |
-| Deposit | |
-| Sweep | |
-| Order id | |
-| UTR | |
-| Settlement | 97.00 USDT merchant / 3.00 USDT revenue — confirm |
-| Customer payout (to MetaMask) | |
-| Merchant payout (to MetaMask) | |
-| Reconciliation | ledger / on chain / drift / unbalanced journals |
-| Address cooldown | set to 0 for the pass, restored to 24 — confirm in the audit log |
-| Result | |
+| Date | — |
+| Token | — |
+| Customer deposit address | — |
+| Deposit tx | — |
+| Sweep txs | — |
+| Order id | — |
+| UTR | — |
+| Settlement: merchant / revenue | — |
+| Customer payout tx | — |
+| Merchant payout tx | — |
+| Reconciliation | — |
 
-## What this pass proves, and what it does not
+---
 
-It proves that the screens can carry a sell from quote to settled rupees and
-that the USDT a settlement delivers is withdrawable to a wallet the platform
-does not control. The ledger assertions behind it are
-[`sell-to-withdraw.e2e-spec.ts`](../api/test/sell-to-withdraw.e2e-spec.ts),
-which runs on every push and needs no chain.
+## What this proves, and what it does not
 
-It does **not** prove:
+**Proves:** HD derivation · crediting on finality · the two-transaction sweep
+and the gas trap · the sell state machine end to end *through the real screens*
+· the 97/3 split · the allowlist, the cooldown and the fresh-OTP requirement ·
+a real payout broadcast to an external wallet · the payout journal ·
+reconciliation against independent on-chain truth.
 
-- **Mainnet.** Testnet only. Three layers still hardcode chain id 97; opening
-  them is a separate plan with its own recorded confirmation.
-- **The fee boundary or the refusals.** A withdrawal whose fee pushes it past
-  the balance, a UTR from the wrong desk, a blank UTR, a second UTR over a
-  first — all covered by tests, none exercised by this pass.
-- **Scheduled reconciliation.** Step 9 is on demand. The scheduled job and its
-  drift alert are not in this pass.
-- **Platform revenue withdrawal.** The 3.00 USDT lands in a revenue account
-  with no admin withdraw grant and no route behind it.
-- **Load, or two merchants racing for the same order.** One desk, one order at
-  a time.
+**Does not prove:**
+
+- **Anything about mainnet.** Chain 56 is refused by `chain.config.ts:51` by
+  design, and testnet hardcoding runs through three layers (design doc §7.1).
+  The mainnet confirmation is a separate pass.
+- **The 24-hour cooldown**, which this pass sets to zero. Proven in
+  `allowlist.service.spec.ts`.
+- **Real gas economics.** Testnet BNB is free.
+- **Anything under load.** One order, one user each side.
+- **Platform revenue withdrawal**, which does not exist — the 3.00 USDT
+  accumulates in a `REVENUE` account with no route out (design doc §11).
+
+## What the automated suite already covers, so this pass need not
+
+- The sell settling over HTTP with its exact split — `p2p.e2e-spec.ts:380`.
+- A withdrawal succeeding over HTTP, and an idempotent replay —
+  `wallet-v1.e2e-spec.ts`.
+- **Settlement proceeds being withdrawable** — `sell-to-withdraw.e2e-spec.ts`,
+  the seam neither of the above crossed.
+- The merchant's UTR control — `merchant-orders.test.tsx`.
+- Who may submit a UTR, and that a blank one is refused —
+  `settlement.service.spec.ts:323,332`.
