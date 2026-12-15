@@ -40,3 +40,55 @@ export function inrFromProvider(value: unknown): string {
 
   return inrString(inr(decimal));
 }
+
+/**
+ * The same boundary check for a provider that sends money as a **string**.
+ *
+ * A1Topup does (`"amount": "10"`, `"debited": "9.90"`), where Rooter sends
+ * JSON numbers — so there is no float to round-trip and the first of
+ * `inrFromProvider`'s two checks has nothing to do. What remains is worth
+ * doing anyway: a string is only better than a float if somebody checks it
+ * parses, has no more precision than the column holds, and is not negative.
+ *
+ * Lives here rather than in the recharge module because this file is already
+ * the one place that knows how to take money from a third party and refuse
+ * it, and two copies of that judgement is one more than should exist.
+ */
+export function inrFromProviderString(
+  value: unknown,
+  provider = 'The provider',
+): string {
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new TypeError(
+      `${provider} sent a non-string INR amount: ${JSON.stringify(value)}.`,
+    );
+  }
+
+  let decimal: Decimal;
+  try {
+    decimal = new Decimal(value.trim());
+  } catch {
+    throw new TypeError(
+      `${provider} sent an INR amount that is not a number: ${JSON.stringify(value)}.`,
+    );
+  }
+
+  if (!decimal.isFinite()) {
+    throw new RangeError(`${provider} sent a non-finite INR amount.`);
+  }
+  if (decimal.isNegative()) {
+    // Not merely invalid — a negative cost would invert the revenue leg and
+    // credit the platform for money it never received.
+    throw new RangeError(
+      `${provider} sent a negative INR amount: ${decimal.toFixed()}.`,
+    );
+  }
+  if (decimal.decimalPlaces() > 2) {
+    throw new RangeError(
+      `${provider}'s INR amount ${decimal.toFixed()} does not round-trip ` +
+        `through NUMERIC(20,2): it carries more than 2 decimal places.`,
+    );
+  }
+
+  return inrString(inr(decimal));
+}

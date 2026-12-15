@@ -19,6 +19,15 @@ export interface JobTargets {
    */
   pollStoreOrders(): Promise<void>;
   /**
+   * The recharge equivalent of `pollStoreOrders`, and a harder requirement.
+   *
+   * A1Topup's callback carries no signature at all, so it is only ever a
+   * doorbell — this sweep calling `/status` is the sole authority on whether
+   * a recharge happened. Where `pollStoreOrders` is a safety net behind a
+   * signed webhook, this one is the settling path itself.
+   */
+  pollRechargeOrders(): Promise<void>;
+  /**
    * Tier 3's three clocks: an order nobody took, a desk that missed its
    * delivery window, and a delivered code whose complaint window has passed.
    * Only ever refunds or releases — a clock never advances money to anyone
@@ -141,6 +150,25 @@ export class JobsService {
   @Interval(60_000)
   pollStoreOrders(): Promise<void> {
     return this.run('store-orders', () => this.targets.pollStoreOrders());
+  }
+
+  /**
+   * Every thirty seconds, not sixty.
+   *
+   * `pollStoreOrders` can afford a minute because a signed callback settles
+   * the ordinary case within a second and the sweep only catches what the
+   * webhook missed. Recharge has no such callback — A1Topup's is unsigned and
+   * therefore believed about nothing — so this interval *is* how fast a
+   * customer learns their recharge landed, and their money sits in `LOCKED`
+   * until it does.
+   *
+   * Thirty seconds rather than fifteen because a pending recharge resolves in
+   * about a minute at the operator, so a faster clock would only mean more
+   * `/status` calls returning `Pending`.
+   */
+  @Interval(30_000)
+  pollRechargeOrders(): Promise<void> {
+    return this.run('recharge-orders', () => this.targets.pollRechargeOrders());
   }
 
   /**

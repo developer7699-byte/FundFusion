@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
+import { RechargeModule } from '../recharge/recharge.module';
 import { StoreModule } from '../store/store.module';
 import { InternalController } from './internal.controller';
+import { RechargeCallbackController } from './recharge-callback.controller';
 import {
   ROOTER_WEBHOOK_SECRET,
   WebhookSignatureGuard,
@@ -9,14 +11,19 @@ import {
 /**
  * The engine's callback surface.
  *
- * Imports `StoreModule` rather than re-wiring the settlement service: the
- * callback and the sweep must settle through one instance, built once, with
- * one provider and one secret box. Two wirings would be two answers to "what
- * does COMPLETED do to the money".
+ * Imports `StoreModule` and `RechargeModule` rather than re-wiring either
+ * settlement service: the callback and the sweep must settle through one
+ * instance, built once, with one provider and one secret box. Two wirings
+ * would be two answers to "what does COMPLETED do to the money".
+ *
+ * The two callbacks are different shapes and sit on different controllers.
+ * The engine's is a signed POST and `WebhookSignatureGuard` verifies it;
+ * A1Topup's is an unsigned GET that is believed about nothing — see
+ * `RechargeCallbackController`.
  */
 @Module({
-  imports: [StoreModule],
-  controllers: [InternalController],
+  imports: [StoreModule, RechargeModule],
+  controllers: [InternalController, RechargeCallbackController],
   providers: [
     WebhookSignatureGuard,
     {

@@ -210,3 +210,32 @@ export const vaultCardStatus = pgEnum('vault_card_status', [
   'VOIDED',
   'EXPIRED',
 ]);
+
+/**
+ * A recharge's lifecycle (docs/superpowers/specs/2026-12-15-mobile-recharge-
+ * a1topup-design.md).
+ *
+ * Deliberately the same five names `gift_card_order_status` opens with, so
+ * the two settlement services can be read against each other line by line.
+ * The provider's own vocabulary is only three words — `Success`, `Failure`,
+ * `Pending` — and the mapping is in `a1topup.adapter.ts`.
+ *
+ * `PENDING` is ours alone: the order exists, the money is locked and the
+ * provider has not been called yet. `PROCESSING` is the provider's
+ * `Pending` — it has the recharge and has not finished. The vendor's own
+ * instruction for that state is *do not resend*, which is why it is a
+ * status and not a retry.
+ *
+ * `MANUAL_REVIEW` is not reachable from any provider status. It is where a
+ * settlement refuses itself — a cost above what the customer paid, so the
+ * revenue leg would be negative — and the funds stay locked for a human.
+ * Tier 3's `SOURCING` and `CANCELLED` have no meaning here: nobody sources a
+ * recharge from a merchant desk.
+ */
+export const rechargeOrderStatus = pgEnum('recharge_order_status', [
+  'PENDING',
+  'PROCESSING',
+  'COMPLETED',
+  'FAILED',
+  'MANUAL_REVIEW',
+]);

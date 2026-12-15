@@ -11,6 +11,7 @@ function targets(over: Partial<JobTargets> = {}): JobTargets & {
     notifications: 0,
     otpPurge: 0,
     storeOrders: 0,
+    rechargeOrders: 0,
     giftcardSourcing: 0,
     vault: 0,
   };
@@ -26,6 +27,10 @@ function targets(over: Partial<JobTargets> = {}): JobTargets & {
     },
     purgeOtpChallenges: () => {
       calls.otpPurge++;
+      return Promise.resolve();
+    },
+    pollRechargeOrders: () => {
+      calls.rechargeOrders++;
       return Promise.resolve();
     },
     sweepGiftCardSourcing: () => {

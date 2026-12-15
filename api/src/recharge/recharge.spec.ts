@@ -1,0 +1,519 @@
+import { eq } from 'drizzle-orm';
+import { Decimal } from '../money/money';
+import * as schema from '../db/schema';
+import { AuditService } from '../audit/audit.service';
+import { CapabilityService } from '../capability/capability.service';
+import { AccountService } from '../ledger/account.service';
+import { BalanceService } from '../ledger/balance.service';
+import { PostingService } from '../ledger/posting.service';
+import { makeTestDb, seedUser, type TestDb } from '../ledger/test-db';
+import { NotificationService } from '../notifications/notification.service';
+import { MockRateProvider } from '../rates/rate.provider';
+import { RateService } from '../rates/rate.service';
+import { fixedSettings } from '../settings/platform-settings';
+import { MockRechargeAdapter } from './mock-recharge.adapter';
+import { RechargeSettlementService } from './recharge-settlement.service';
+import { RechargeService } from './recharge.service';
+import type { ProviderRecharge, RechargeProvider } from './recharge.port';
+import { RechargeFault, RechargeRejection } from './recharge.port';
+
+/**
+ * The money. Real Postgres throughout — PRD §5 rule 4: the behaviour under
+ * test is the database's row locking, and a mocked one proves nothing.
+ *
+ * The arithmetic is pinned to figures that can be checked by hand.
+ * ₹299 at ₹104.30/USDT truncates to 2.866730584851390220 USDT (`usdtAmount`).
+ * A 2% commission makes the vendor's `debited` ₹293.02, which at the same
+ * rate truncates to 2.809396932885905081 (`EXTERNAL`). `REVENUE` is the
+ * subtraction of those two — never a third division — landing on
+ * 0.057333651965485139. The three legs sum to zero exactly, which is the
+ * whole reason revenue is computed by subtraction.
+ */
+const RATE = '104.30';
+const AMOUNT = '299';
+const USDT_AMOUNT = '2.866730584851390220';
+const EXTERNAL_LEG = '2.809395973154362416';
+const REVENUE_LEG = '0.057334611697027804';
+
+/** Ends in 1, so the sandbox settles it Success immediately. */
+const NUMBER_OK = '9876543211';
+/** Ends in 8: Pending first, then Success. */
+const NUMBER_PENDING_OK = '9876543218';
+/** Ends in 9: Failure immediately. */
+const NUMBER_FAIL = '9876543219';
+
+let t: TestDb;
+let accounts: AccountService;
+let balances: BalanceService;
+let posting: PostingService;
+let capabilities: CapabilityService;
+let notifications: NotificationService;
+let rates: RateService;
+let provider: MockRechargeAdapter;
+let recharges: RechargeService;
+let settlement: RechargeSettlementService;
+let userId: string;
+let accountId: string;
+let clock: number;
+
+beforeAll(() => {
+  t = makeTestDb();
+  accounts = new AccountService(t.db);
+  balances = new BalanceService(t.db);
+  posting = new PostingService(t.db, accounts, balances);
+  capabilities = new CapabilityService(t.db);
+  notifications = new NotificationService(t.db);
+}, 30000);
+
+function build(p: RechargeProvider = provider) {
+  const settings = fixedSettings();
+  const rateProvider = new MockRateProvider();
+  rateProvider.next(RATE);
+  rates = new RateService(rateProvider, settings);
+  recharges = new RechargeService(
+    t.db,
+    rates,
+    capabilities,
+    posting,
+    accounts,
+    new AuditService(t.db),
+  );
+  settlement = new RechargeSettlementService(t.db, p, posting, notifications);
+}
+
+beforeEach(async () => {
+  await t.reset();
+  await t.pool.query(
+    `INSERT INTO asset (symbol, name, decimals, kind)
+     VALUES ('USDT', 'Tether USD', 18, 'CRYPTO')`,
+  );
+  clock = 1_000_000;
+  provider = new MockRechargeAdapter({
+    now: () => clock,
+    pendingResolvesAfterMs: 60_000,
+  });
+  build();
+
+  userId = await seedUser(t.pool, 'recharger@example.test');
+  accountId = await accounts.ensureAccount(userId, 'USDT');
+  await capabilities.grant(userId, 'UTILITY', {
+    actorId: null,
+    reason: 'customer onboarding',
+  });
+  await fund('100');
+});
+
+afterAll(async () => {
+  await t.close();
+});
+
+async function fund(amount: string) {
+  await posting.post({
+    idempotencyKey: `fund-${amount}`,
+    memo: 'opening balance',
+    lines: [
+      {
+        accountId,
+        accountType: 'AVAILABLE',
+        direction: 'CREDIT',
+        amount,
+        assetSymbol: 'USDT',
+      },
+      {
+        accountType: 'EXTERNAL',
+        direction: 'DEBIT',
+        amount,
+        assetSymbol: 'USDT',
+      },
+    ],
+  });
+}
+
+const buy = (over: Partial<Parameters<RechargeService['buy']>[0]> = {}) =>
+  recharges.buy({
+    userId,
+    operatorCode: 'A',
+    number: NUMBER_OK,
+    amountInr: AMOUNT,
+    shownUsdt: USDT_AMOUNT,
+    idempotencyKey: 'buy-1',
+    ...over,
+  });
+
+/**
+ * USDT is `NUMERIC(38,18)`, and `BalanceService` answers at that scale —
+ * `0.000000000000000000`, not `0` — once an account has any entries. Both
+ * sides are padded to it rather than trimmed, so an expectation never
+ * accidentally passes because two differently-written forms of the same
+ * figure happened to trim alike.
+ */
+const usdt18 = (v: string) => new Decimal(v).toFixed(18);
+const bucket = async (b: 'AVAILABLE' | 'LOCKED') =>
+  usdt18(await balances.balance(accountId, b));
+
+const rowFor = async (id: string) =>
+  (
+    await t.db
+      .select()
+      .from(schema.rechargeOrder)
+      .where(eq(schema.rechargeOrder.id, id))
+      .limit(1)
+  )[0];
+
+describe('buying a recharge', () => {
+  it('locks exactly what the screen quoted, and nothing reaches the provider yet', async () => {
+    const order = await buy();
+
+    expect(order.usdtAmount).toBe(USDT_AMOUNT);
+    expect(order.status).toBe('PENDING');
+    expect(await bucket('LOCKED')).toBe(usdt18(USDT_AMOUNT));
+    expect(await bucket('AVAILABLE')).toBe(usdt18('97.13326941514860978'));
+
+    // The purchase only posts the journal and writes the row. The clock is
+    // what drives an order to the vendor, so a crash between the two is
+    // always recoverable.
+    const row = await rowFor(order.id);
+    expect(row.submittedAt).toBeNull();
+    expect(row.providerTxId).toBeNull();
+  });
+
+  it('never puts the cost on a browser-facing shape', () => {
+    // 2026-12-05 rule 3. The row carries `providerCostInr` because the
+    // settlement journal cannot split LOCKED without it; no read path does.
+    return buy().then((order) => {
+      expect(order).not.toHaveProperty('providerCostInr');
+      expect(Object.keys(order)).not.toContain('providerCostInr');
+    });
+  });
+
+  it('returns the first order on a replayed Idempotency-Key, charging once', async () => {
+    const first = await buy();
+    const second = await buy();
+
+    expect(second.id).toBe(first.id);
+    expect(await bucket('LOCKED')).toBe(usdt18(USDT_AMOUNT));
+  });
+
+  it('refuses a replay from a different account rather than leaking it', async () => {
+    await buy();
+    const otherId = await seedUser(t.pool, 'other@example.test');
+    await accounts.ensureAccount(otherId, 'USDT');
+    await capabilities.grant(otherId, 'UTILITY', {
+      actorId: null,
+      reason: 'test',
+    });
+    await expect(buy({ userId: otherId })).rejects.toThrow(
+      /already been used for a different account/,
+    );
+  });
+
+  it('refuses without an Idempotency-Key, because a retry would recharge twice', async () => {
+    await expect(buy({ idempotencyKey: '  ' })).rejects.toThrow(
+      /Idempotency-Key/,
+    );
+  });
+
+  it('refuses an account without the UTILITY capability', async () => {
+    // A per-user DENY overrides the role grant — the mechanism a risk hold
+    // already uses, so recharge needs no machinery of its own (Q9).
+    await capabilities.deny(userId, 'UTILITY', {
+      actorId: null,
+      reason: 'risk hold',
+    });
+    await expect(buy()).rejects.toThrow(/UTILITY capability/);
+    expect(await bucket('LOCKED')).toBe(usdt18('0'));
+  });
+});
+
+describe('what is refused before any money moves', () => {
+  const unchanged = async () => {
+    expect(await bucket('LOCKED')).toBe(usdt18('0'));
+    expect(await bucket('AVAILABLE')).toBe(usdt18('100'));
+  };
+
+  it('refuses an operator this app does not sell', async () => {
+    // A real A1Topup electricity code. The vendor would take it.
+    await expect(buy({ operatorCode: 'BESCOM' })).rejects.toThrow(
+      /not an operator this app supports/,
+    );
+    await unchanged();
+  });
+
+  it('refuses a number that is not a mobile number', async () => {
+    await expect(buy({ number: '12345' })).rejects.toThrow(/Mobile number/);
+    await unchanged();
+  });
+
+  it('accepts a DTH card number that would fail the mobile rule', async () => {
+    // The five brands issue different shapes, so the DTH rule is loose where
+    // the mobile rule is strict.
+    const order = await buy({ operatorCode: 'TTV', number: '12345678901' });
+    expect(order.serviceType).toBe('DTH');
+  });
+
+  it('refuses a circle against a DTH operator rather than dropping it', async () => {
+    await expect(
+      buy({ operatorCode: 'TTV', number: '12345678901', circleCode: '5' }),
+    ).rejects.toThrow(/no telecom circle/);
+    await unchanged();
+  });
+
+  it('refuses anything under the vendor floor', async () => {
+    await expect(
+      buy({ amountInr: '9', shownUsdt: '0.0862896' }),
+    ).rejects.toThrow(/smallest recharge/);
+    await unchanged();
+  });
+
+  it('refuses paise, which no operator sells', async () => {
+    await expect(buy({ amountInr: '299.50' })).rejects.toThrow(/whole number/);
+    await unchanged();
+  });
+
+  it('refuses when the rate moved under the customer', async () => {
+    await expect(buy({ shownUsdt: '2.50' })).rejects.toThrow(/price moved/);
+    await unchanged();
+  });
+
+  it('accepts a USDT figure that drifted inside the tolerance band', async () => {
+    // The rate ticks between render and tap; an exact match would bounce
+    // nearly every real recharge.
+    const order = await buy({ shownUsdt: '2.866800000000000000' });
+    expect(order.usdtAmount).toBe(USDT_AMOUNT);
+  });
+});
+
+describe('settling', () => {
+  it('splits LOCKED into EXTERNAL and REVENUE, by subtraction', async () => {
+    const order = await buy();
+    const settled = await settlement.advance(order.id);
+
+    expect(settled.status).toBe('COMPLETED');
+    expect(await bucket('LOCKED')).toBe(usdt18('0'));
+
+    const legs = await t.db
+      .select()
+      .from(schema.ledgerEntry)
+      .innerJoin(
+        schema.ledgerTransaction,
+        eq(schema.ledgerTransaction.id, schema.ledgerEntry.transactionId),
+      )
+      .where(
+        eq(
+          schema.ledgerTransaction.idempotency,
+          `recharge-complete:${order.id}`,
+        ),
+      );
+
+    const byType = Object.fromEntries(
+      legs.map((l) => [l.ledger_entry.accountType, l.ledger_entry.amount]),
+    );
+    expect(byType.LOCKED).toBe(USDT_AMOUNT);
+    expect(byType.EXTERNAL).toBe(EXTERNAL_LEG);
+    expect(byType.REVENUE).toBe(REVENUE_LEG);
+
+    // The reason revenue is a subtraction and never a second division.
+    const sum = [EXTERNAL_LEG, REVENUE_LEG]
+      .map((n) => BigInt(n.replace('.', '')))
+      .reduce((a, b) => a + b, 0n);
+    expect(sum).toBe(BigInt(USDT_AMOUNT.replace('.', '')));
+  });
+
+  it('freezes the cost onto the row only once the vendor has said it', async () => {
+    const order = await buy();
+    expect((await rowFor(order.id)).providerCostInr).toBeNull();
+    await settlement.advance(order.id);
+    // 2% of ₹299 is ₹5.98, so `debited` is ₹293.02.
+    expect((await rowFor(order.id)).providerCostInr).toBe('293.02');
+  });
+
+  it('refunds the exact USDT that was debited, never a re-quote', async () => {
+    const order = await buy({ number: NUMBER_FAIL });
+    const settled = await settlement.advance(order.id);
+
+    expect(settled.status).toBe('FAILED');
+    expect(await bucket('LOCKED')).toBe(usdt18('0'));
+    expect(await bucket('AVAILABLE')).toBe(usdt18('100'));
+  });
+
+  it('holds the money LOCKED while the vendor says Pending', async () => {
+    // Rule 6. The vendor's own instruction for this state is "do not
+    // resend", and refunding a recharge that later succeeds pays twice.
+    const order = await buy({ number: NUMBER_PENDING_OK });
+    const held = await settlement.advance(order.id);
+
+    expect(held.status).toBe('PROCESSING');
+    expect(await bucket('LOCKED')).toBe(usdt18(USDT_AMOUNT));
+    expect(await bucket('AVAILABLE')).toBe(usdt18('97.13326941514860978'));
+
+    clock += 61_000;
+    const settled = await settlement.advance(order.id);
+    expect(settled.status).toBe('COMPLETED');
+    expect(await bucket('LOCKED')).toBe(usdt18('0'));
+  });
+
+  it('is terminal once terminal, even if the vendor contradicts itself', async () => {
+    const order = await buy();
+    await settlement.advance(order.id);
+    const again = await settlement.advance(order.id);
+    expect(again.status).toBe('COMPLETED');
+    // One journal, not two.
+    expect(await bucket('AVAILABLE')).toBe(usdt18('97.13326941514860978'));
+  });
+});
+
+describe('a recharge is not safely retryable', () => {
+  /**
+   * The failure this whole `submitted_at` column exists to prevent. A
+   * timeout leaves us not knowing whether the phone was credited, and the
+   * vendor refuses a repeated `orderid` — so a blind second `place` would
+   * come back a refusal and refund a customer whose recharge may have
+   * landed.
+   */
+  it('never places twice: after a timeout it reads the order back instead', async () => {
+    const calls = { place: 0, read: 0 };
+    const flaky: RechargeProvider = {
+      place: () => {
+        calls.place++;
+        return Promise.reject(new RechargeFault('timed out', 'UNREACHABLE'));
+      },
+      read: (): Promise<ProviderRecharge> => {
+        calls.read++;
+        return Promise.resolve({
+          providerTxId: '9000001',
+          state: 'SUCCESS',
+          operatorRef: 'OP1',
+          costInr: '293.02',
+        });
+      },
+      balanceInr: () => Promise.resolve('10000.00'),
+    };
+    build(flaky);
+
+    const order = await buy();
+
+    // First sweep: the call times out. Money stays exactly where it was.
+    const first = await settlement.advance(order.id);
+    expect(first.status).toBe('PENDING');
+    expect(await bucket('LOCKED')).toBe(usdt18(USDT_AMOUNT));
+    expect(calls).toEqual({ place: 1, read: 0 });
+
+    // `submitted_at` was committed before the call went out, so the next
+    // sweep reads rather than places.
+    expect((await rowFor(order.id)).submittedAt).not.toBeNull();
+
+    const second = await settlement.advance(order.id);
+    expect(second.status).toBe('COMPLETED');
+    expect(calls).toEqual({ place: 1, read: 1 });
+  });
+
+  it('refunds when the vendor refuses the request outright', async () => {
+    const refusing: RechargeProvider = {
+      place: () =>
+        Promise.reject(new RechargeRejection('rotated token', 'INVALID_TOKEN')),
+      read: () => Promise.reject(new Error('never called')),
+      balanceInr: () => Promise.resolve('0'),
+    };
+    build(refusing);
+
+    const order = await buy();
+    const settled = await settlement.advance(order.id);
+
+    expect(settled.status).toBe('FAILED');
+    expect(settled.errorCode).toBe('INVALID_TOKEN');
+    expect(await bucket('AVAILABLE')).toBe(usdt18('100'));
+  });
+
+  it('leaves the money locked when the fault is ours, not the recharge failing', async () => {
+    // `Low Balance` and `Invalid IP` arrive from the vendor as an ordinary
+    // Failure. Refunding on them would refund every in-flight recharge the
+    // moment our float ran dry.
+    const broke: RechargeProvider = {
+      place: () =>
+        Promise.reject(new RechargeFault('our float is empty', 'LOW_BALANCE')),
+      read: () => Promise.reject(new Error('never called')),
+      balanceInr: () => Promise.resolve('0'),
+    };
+    build(broke);
+
+    const order = await buy();
+    const settled = await settlement.advance(order.id);
+
+    expect(settled.status).toBe('PENDING');
+    expect(await bucket('LOCKED')).toBe(usdt18(USDT_AMOUNT));
+  });
+
+  it('will not post a journal it has no cost to split, and says so', async () => {
+    // A Success with no commission block. Inventing a cost would be a lie in
+    // the ledger; the money stays locked and the next sweep re-reads.
+    const costless: RechargeProvider = {
+      place: () =>
+        Promise.resolve({
+          providerTxId: '9000002',
+          state: 'SUCCESS' as const,
+          operatorRef: 'OP2',
+          costInr: null,
+        }),
+      read: () =>
+        Promise.resolve({
+          providerTxId: '9000002',
+          state: 'SUCCESS' as const,
+          operatorRef: 'OP2',
+          costInr: null,
+        }),
+      balanceInr: () => Promise.resolve('10000.00'),
+    };
+    build(costless);
+
+    const order = await buy();
+    const settled = await settlement.advance(order.id);
+
+    expect(settled.status).toBe('PROCESSING');
+    expect(await bucket('LOCKED')).toBe(usdt18(USDT_AMOUNT));
+  });
+
+  it('holds for a human when the cost exceeds what the customer paid', async () => {
+    // Impossible by construction on this provider — `debited` is the amount
+    // less a commission — so if it happens their arithmetic is wrong and no
+    // money should move until somebody looks.
+    const inverted: RechargeProvider = {
+      place: () =>
+        Promise.resolve({
+          providerTxId: '9000003',
+          state: 'SUCCESS' as const,
+          operatorRef: 'OP3',
+          costInr: '400.00',
+        }),
+      read: () => Promise.reject(new Error('never called')),
+      balanceInr: () => Promise.resolve('10000.00'),
+    };
+    build(inverted);
+
+    const order = await buy();
+    const settled = await settlement.advance(order.id);
+
+    expect(settled.status).toBe('MANUAL_REVIEW');
+    expect(await bucket('LOCKED')).toBe(usdt18(USDT_AMOUNT));
+  });
+});
+
+describe('the poller claim', () => {
+  it('lists everything not yet terminal, oldest first', async () => {
+    const a = await buy({ idempotencyKey: 'k-a' });
+    const b = await buy({ idempotencyKey: 'k-b', number: NUMBER_PENDING_OK });
+    await settlement.advance(a.id);
+
+    const pending = await settlement.pending(20);
+    expect(pending.map((r) => r.id)).toEqual([b.id]);
+  });
+});
+
+it('reports balances at the ledger column scale, which `bucket` normalises', async () => {
+  // Pinning the thing the helper above papers over, so the normalisation is
+  // a documented convenience rather than a hidden assumption.
+  await buy();
+  expect(await balances.balance(accountId, 'LOCKED')).toBe(USDT_AMOUNT);
+  expect(await balances.balance(accountId, 'AVAILABLE')).toMatch(
+    /^\d+\.\d{18}$/,
+  );
+});

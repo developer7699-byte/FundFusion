@@ -69,8 +69,13 @@ export class V1Service {
       // is granted to CUSTOMER only. The phase-2 migration also grants this
       // row directly, but e2e suites TRUNCATE role_capability and rebuild it
       // through this seed, so it has to be listed here too or it vanishes
-      // the moment a test resets. UTILITY is granted to nobody yet — no row.
+      // the moment a test resets.
       ['CUSTOMER', 'GIFT_CARD'],
+      // Recharge, round `recharge-a1topup-r2` Q9: CUSTOMER only. A merchant
+      // desk exists to provide liquidity, not to recharge phones, and nobody
+      // has asked for it. Per-user DENY in CapabilityService already covers a
+      // risk hold, so this needs no second mechanism either way.
+      ['CUSTOMER', 'UTILITY'],
       // GIFT_CARD_SOURCE (tier 3) is granted to NO role, deliberately. A
       // desk earns it one row at a time from an admin, because sourcing
       // hands a customer's locked funds to that desk against a code nobody
