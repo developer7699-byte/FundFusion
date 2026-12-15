@@ -18,6 +18,7 @@ const translations: Record<Language, Record<string, string>> = {
     'nav.leaderboard': 'Leaderboard',
     'nav.scan': 'Scan & Pay',
     'nav.transactions': 'Transactions',
+    'nav.orders': 'Orders',
     'nav.menu': 'Menu',
 
     // Top Header
@@ -183,6 +184,7 @@ const translations: Record<Language, Record<string, string>> = {
     'nav.leaderboard': 'लीडरबोर्ड',
     'nav.scan': 'स्कैन व पे',
     'nav.transactions': 'लेन-देन',
+    'nav.orders': 'ऑर्डर',
     'nav.menu': 'मेनू',
 
     // Top Header

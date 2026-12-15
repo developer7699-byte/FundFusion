@@ -44,10 +44,24 @@ export class TimeoutService {
       if (await this.expire(orderId)) result.expired.push(orderId);
     }
     for (const orderId of await this.unpaid(now)) {
-      if (await this.escalate(orderId)) result.disputed.push(orderId);
+      if (
+        await this.escalate(
+          orderId,
+          'The payer did not submit a payment reference inside the window (PRD §6.9). Escalated automatically; nobody raised this.',
+        )
+      ) {
+        result.disputed.push(orderId);
+      }
     }
     for (const orderId of await this.unconfirmedReceipt(now)) {
-      if (await this.escalate(orderId)) result.disputed.push(orderId);
+      if (
+        await this.escalate(
+          orderId,
+          'A payment reference was submitted and the rupee receiver did not confirm inside the window (PRD §6.9). Escalated automatically; nobody raised this.',
+        )
+      ) {
+        result.disputed.push(orderId);
+      }
     }
 
     return result;
@@ -211,8 +225,20 @@ export class TimeoutService {
     });
   }
 
-  /** Hand it to a human. Nothing moves, in either direction. */
-  private async escalate(orderId: string): Promise<boolean> {
+  /**
+   * Hand it to a human. Nothing moves, in either direction.
+   *
+   * The dispute row is not decoration: the arbitration queue reads
+   * `FROM dispute` and `resolve` takes a dispute id, so a status change on its
+   * own escalates the order to nobody — escrow held correctly and for ever,
+   * with no route out of the product. Both go in one transaction, because an
+   * order that is DISPUTED with no dispute is exactly the state this exists to
+   * prevent.
+   *
+   * `openedBy` is null by design. Nobody raised this; the clock did, and
+   * attributing it to a party would misrepresent who complained.
+   */
+  private async escalate(orderId: string, reason: string): Promise<boolean> {
     return this.db.transaction(async (tx) => {
       const [order] = await tx
         .select()
@@ -227,6 +253,14 @@ export class TimeoutService {
         .update(schema.p2pOrder)
         .set({ status: 'DISPUTED', updatedAt: new Date() })
         .where(eq(schema.p2pOrder.id, orderId));
+
+      // One dispute per order is a unique constraint. A party who raised one
+      // first keeps it — theirs carries their own words, which an admin needs
+      // more than this generated line.
+      await tx
+        .insert(schema.dispute)
+        .values({ orderId, status: 'OPEN', reason, openedBy: null })
+        .onConflictDoNothing();
 
       return true;
     });

@@ -268,6 +268,91 @@ describeChain('wallet v1 (e2e)', () => {
     expect(JSON.stringify(res.body)).toMatch(/[Ii]nsufficient/);
   });
 
+  /**
+   * An opening balance, posted as a balanced journal — PRD §5 rule 1 forbids
+   * writing a balance column, in a test as anywhere else.
+   */
+  async function fundSelf(amount: string) {
+    // The wallet account is created on first use, and reading a balance is a
+    // first use. Nothing else in this helper would create it, and running a
+    // single case with `-t` skips the reads above that otherwise would.
+    await request(http)
+      .get('/api/v1/wallet/summary')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+
+    const account = await pool.query(
+      `SELECT wa.id FROM wallet_account wa
+         JOIN wallet w ON w.id = wa.wallet_id
+        WHERE w.user_id = $1`,
+      [userId],
+    );
+    const accountId = (account.rows[0] as { id: string }).id;
+    const tx = await pool.query(
+      `INSERT INTO ledger_transaction (reference, memo, idempotency, fingerprint)
+       VALUES (gen_random_uuid()::text, 'opening balance', $1, $1) RETURNING id`,
+      [`fund-wallet-${amount}`],
+    );
+    await pool.query(
+      `INSERT INTO ledger_entry (transaction_id, account_id, account_type, direction, amount, asset_symbol)
+       VALUES ($1, $2, 'AVAILABLE', 'CREDIT', $3, 'USDT'),
+              ($1, NULL, 'EXTERNAL', 'DEBIT', $3, 'USDT')`,
+      [(tx.rows[0] as { id: string }).id, accountId, amount],
+    );
+  }
+
+  /**
+   * The gap this suite had: every withdrawal case above is a refusal, so
+   * nothing proved the route can succeed. 20 is under the 100 auto-approve
+   * default (PRD §8.4), so it approves without review.
+   */
+  it('completes a withdrawal and locks the funds against it', async () => {
+    await fundSelf('50');
+
+    const res = await request(http)
+      .post('/api/v1/wallet/withdrawals')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', 'w-success')
+      .send({ address: DESTINATION, amount: '20', code: await freshCode() })
+      .expect(201);
+
+    expect(data<{ status: string }>(res).status).toBe('APPROVED');
+
+    const summary = await request(http)
+      .get('/api/v1/wallet/summary')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+
+    const balances = data<{ balances: Record<string, string> }>(
+      summary,
+    ).balances;
+    expect(balances.LOCKED).toBe('20.000000000000000000');
+    expect(balances.AVAILABLE).toBe('30.000000000000000000');
+  });
+
+  /** PRD §5 rule 2: a replayed key is the same withdrawal, not a second one. */
+  it('returns the same withdrawal when the key is replayed', async () => {
+    const res = await request(http)
+      .post('/api/v1/wallet/withdrawals')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', 'w-success')
+      .send({ address: DESTINATION, amount: '20', code: await freshCode() })
+      .expect(201);
+
+    expect(data<{ status: string }>(res).status).toBe('APPROVED');
+
+    const summary = await request(http)
+      .get('/api/v1/wallet/summary')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+
+    const balances = data<{ balances: Record<string, string> }>(
+      summary,
+    ).balances;
+    expect(balances.LOCKED).toBe('20.000000000000000000');
+    expect(balances.AVAILABLE).toBe('30.000000000000000000');
+  });
+
   it('never exposes the custody seed through any wallet route', async () => {
     const res = await request(http)
       .get('/api/v1/wallet/address')
