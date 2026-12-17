@@ -17,8 +17,12 @@ import {
   Eye,
   EyeOff,
   Wallet,
+  RefreshCw,
 } from 'lucide-react'
+import { UsdtLogo } from '@/components/brand/UsdtLogo'
 import { cn } from '@/lib/utils'
+import { useBalanceRefresh } from '@/lib/useBalanceRefresh'
+import { AnimatedBalance } from '@/components/ui/AnimatedBalance'
 import { useLanguage } from '@/lib/language'
 import { dp2, grp2, fetchWallet } from '@/features/customer/wallet-adapter'
 import { fetchOrders, type OrderDetail } from '@/features/customer/orders-adapter'
@@ -38,6 +42,12 @@ export function MerchantHome() {
   const [isBalanceVisible, setIsBalanceVisible] = useState(true)
 
   const wallet = useQuery({ queryKey: ['wallet'], queryFn: fetchWallet })
+  const {
+    isRefreshing: isWalletRefreshing,
+    refreshTick: walletRefreshTick,
+    justRefreshed: walletJustRefreshed,
+    triggerRefresh: triggerWalletRefresh,
+  } = useBalanceRefresh(() => wallet.refetch(), wallet.isFetching)
   const feed = useQuery({
     queryKey: ['merchant-feed'],
     queryFn: fetchMerchantFeed,
@@ -127,32 +137,70 @@ export function MerchantHome() {
       </div>
 
       {/* 2. LIQUIDITY VAULT */}
-      <div className="w-full rounded-[28px] bg-white dark:bg-[#111827] border border-slate-100/90 dark:border-slate-800/80 p-4 sm:p-5 shadow-xs space-y-4">
-        <div className="space-y-1">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs">
-            <div className="flex items-center gap-2">
-              <span className="font-semibold">Desk Liquidity Vault</span>
+      <div className="w-full rounded-[28px] bg-white dark:bg-[#111827] border border-slate-100/90 dark:border-slate-800/80 p-4 sm:p-5 shadow-xs space-y-4 relative overflow-hidden">
+        {isWalletRefreshing && (
+          <div className="absolute inset-0 pointer-events-none bg-gradient-to-r from-transparent via-amber-200/35 dark:via-amber-300/15 to-transparent animate-shimmer-fast z-0" />
+        )}
+        <div className="space-y-1 relative z-10">
+          <div className="flex items-center justify-between gap-2 text-slate-500 dark:text-slate-400 text-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="font-semibold truncate">Desk Liquidity Vault</span>
               <button
                 type="button"
                 onClick={() => setIsBalanceVisible(!isBalanceVisible)}
-                className="p-0.5 rounded text-slate-400 hover:text-slate-600"
+                className="p-0.5 rounded text-slate-400 hover:text-slate-600 cursor-pointer shrink-0"
                 aria-label="Toggle balance visibility"
               >
                 {isBalanceVisible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
               </button>
+              {walletJustRefreshed && !isWalletRefreshing && (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 animate-balance-pop shrink-0">
+                  ✓ Updated
+                </span>
+              )}
             </div>
-            <span className="text-[10px] font-mono text-amber-800 dark:text-[#f7a83b] font-bold bg-[#f7a83b]/15 border border-[#f7a83b]/30 px-2.5 py-0.5 rounded-full">
-              Rate: ₹{snap?.usdtInrRate ? dp2(snap.usdtInrRate) : NA} / USDT
-            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="text-[10px] font-mono text-amber-800 dark:text-[#f7a83b] font-bold bg-[#f7a83b]/15 border border-[#f7a83b]/30 px-2 py-0.5 rounded-full">
+                ₹{snap?.usdtInrRate ? dp2(snap.usdtInrRate) : NA}
+              </span>
+              <button
+                type="button"
+                disabled={isWalletRefreshing}
+                onClick={() => void triggerWalletRefresh()}
+                aria-label="Refresh USDT balance"
+                title="Refresh USDT balance"
+                className="inline-flex items-center gap-1 text-[10px] font-black px-2.5 py-0.5 rounded-full bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 shadow-2xs active:scale-95 transition-all cursor-pointer disabled:opacity-80"
+              >
+                <UsdtLogo className="w-3.5 h-3.5" />
+                <span>{isWalletRefreshing ? 'Refreshing…' : 'Refresh'}</span>
+                <RefreshCw className={cn('w-3 h-3 stroke-[2.5]', isWalletRefreshing && 'animate-spin')} />
+              </button>
+            </div>
           </div>
 
-          <div className="flex items-baseline gap-2">
-            <span className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white font-mono">
-              {snap ? (isBalanceVisible ? `$${dp2(snap.wallet.totalUsdt)}` : '$••••••') : NA}
+          <div className="flex items-baseline gap-2 flex-wrap">
+            <span className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white font-mono tabular-nums">
+              {snap ? (
+                <AnimatedBalance
+                  value={isBalanceVisible ? `$${dp2(snap.wallet.totalUsdt)}` : '$••••••'}
+                  isRefreshing={isWalletRefreshing}
+                  refreshTick={walletRefreshTick}
+                  skeletonClassName="h-[1.2em] w-40"
+                  skeletonTone="neutral"
+                />
+              ) : (
+                NA
+              )}
             </span>
             {snap?.wallet.inrEstimate && isBalanceVisible ? (
               <span className="text-xs text-slate-400 font-medium font-mono">
-                (≈ ₹{grp2(snap.wallet.inrEstimate)})
+                <AnimatedBalance
+                  value={`(≈ ₹${grp2(snap.wallet.inrEstimate)})`}
+                  isRefreshing={isWalletRefreshing}
+                  refreshTick={walletRefreshTick}
+                  skeletonClassName="h-[1.2em] w-24"
+                  skeletonTone="neutral"
+                />
               </span>
             ) : null}
           </div>
@@ -169,7 +217,13 @@ export function MerchantHome() {
                 <span className="truncate">Available</span>
               </span>
               <span className="font-mono font-bold text-slate-900 dark:text-white text-xs block truncate">
-                {money(snap?.wallet.availableUsdt)}
+                <AnimatedBalance
+                  value={money(snap?.wallet.availableUsdt)}
+                  isRefreshing={isWalletRefreshing}
+                  refreshTick={walletRefreshTick}
+                  skeletonClassName="h-[1.2em] w-16"
+                  skeletonTone="neutral"
+                />
               </span>
             </div>
             <div className="p-2.5 rounded-2xl bg-amber-500/8 border border-amber-500/20 space-y-0.5 min-w-0">
@@ -178,7 +232,12 @@ export function MerchantHome() {
                 <span className="truncate">Escrow</span>
               </span>
               <span className="font-mono font-bold text-amber-800 dark:text-amber-300 text-xs block truncate">
-                {money(snap?.wallet.lockedUsdt)}
+                <AnimatedBalance
+                  value={money(snap?.wallet.lockedUsdt)}
+                  isRefreshing={isWalletRefreshing}
+                  refreshTick={walletRefreshTick}
+                  skeletonClassName="h-[1.2em] w-16"
+                />
               </span>
             </div>
             <div className="p-2.5 rounded-2xl bg-sky-500/8 border border-sky-500/20 space-y-0.5 min-w-0">
@@ -187,7 +246,13 @@ export function MerchantHome() {
                 <span className="truncate">Bond</span>
               </span>
               <span className="font-mono font-bold text-sky-700 dark:text-sky-300 text-xs block truncate">
-                {money(snap?.wallet.bondedUsdt)}
+                <AnimatedBalance
+                  value={money(snap?.wallet.bondedUsdt)}
+                  isRefreshing={isWalletRefreshing}
+                  refreshTick={walletRefreshTick}
+                  skeletonClassName="h-[1.2em] w-16"
+                  skeletonTone="neutral"
+                />
               </span>
             </div>
           </div>

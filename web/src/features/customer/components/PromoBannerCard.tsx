@@ -7,10 +7,15 @@ import {
   Crown,
   Gamepad2,
   Gift,
+  Landmark,
   ShieldCheck,
+  Smartphone,
+  Tv,
+  Wifi,
   Zap,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { UsdtLogo } from '@/components/brand/UsdtLogo'
 
 export type PromoBannerType = 'gaming' | 'bills' | 'gifts' | 'p2p'
 
@@ -261,39 +266,100 @@ const BANNER_SLIDES: BannerSlide[] = [
   },
 ]
 
+const BRAND_LOGO_MAP: Record<string, string> = {
+  psn: '/brands/playstation.svg',
+  steam: '/brands/steam-wallet.svg',
+  xbox: '/brands/xbox.svg',
+  roblox: '/brands/roblox.svg',
+  flipkart: '/brands/flipkart.svg',
+  swiggy: '/brands/swiggy.svg',
+  gplay: '/brands/google-play.svg',
+  myntra: '/brands/myntra.svg',
+  zomato: '/brands/zomato.svg',
+}
+
 function MiniCardBadge({ id }: { id: string }) {
+  const brandLogo = BRAND_LOGO_MAP[id]
+  if (brandLogo) {
+    return (
+      <div className="w-5 h-5 min-[380px]:w-6 min-[380px]:h-6 rounded-lg bg-white shadow-xs p-0.5 mx-auto mb-1 flex items-center justify-center">
+        <img src={brandLogo} alt="" className="w-full h-full object-contain" />
+      </div>
+    )
+  }
+
   switch (id) {
-    case 'psn':
+    case 'amazon':
       return (
-        <svg viewBox="0 0 24 24" className="w-4 h-4 mx-auto mb-0.5 text-white fill-current">
-          <path d="M9.5 4v15.2l3 .8V7.2c0-.9.5-1.3 1.2-1 .8.3 1.1 1 1.1 2v5.2c2.1 1 3.7.2 3.7-2.6 0-2.7-1.1-4.1-3.9-5L9.5 4zM8.4 15.2l-4.9 1.7c-.9.3-1.4.8-1 1.5.5.6 1.6.7 2.8.3l3.1-1v-2.5zm7.2 1.2l-2 .7v2l4.8-1.6c1-.3 1.4-.9.9-1.5-.5-.6-1.9-.3-3.7.4z" />
-        </svg>
+        <div className="w-5 h-5 min-[380px]:w-6 min-[380px]:h-6 rounded-lg bg-white shadow-xs p-0.5 mx-auto mb-1 flex items-center justify-center">
+          <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none">
+            <path
+              d="M15.2 13.7c-.2.2-.5.2-.7 0-.9-.7-1.1-1.1-1.6-1.8-1.5 1.6-2.6 2-4.6 2-2.3 0-4.2-1.4-4.2-4.3 0-2.2 1.2-3.8 3-4.5 1.5-.7 3.7-.8 5.3-1V8c0-.7.1-1.6-.4-2.2-.4-.6-1.1-.8-1.7-.8-1.2 0-2.3.6-2.6 1.9-.1.3-.3.5-.6.5l-2.3-.3c-.2-.1-.5-.3-.4-.6C5 4.2 7.2 3.2 9.4 3.2c1.2 0 2.7.3 3.7 1.2 1.2 1.1 1.1 2.6 1.1 4.2v3.8c0 1.1.5 1.6.9 2.3.2.2.2.5 0 .7l-.9.3zm-2.8-4.7c0-1.2 0-2.2-.6-3.1-.5-.7-1.2-1-2-1-1.1 0-1.8.8-1.8 2 0 1.5 1.1 1.9 2.2 1.9.8 0 1.6-.1 2.2-.3v.5z"
+              fill="#111827"
+            />
+            <path
+              d="M4.2 16.5c2.5 1.8 6 2.8 9.2 2.8 2.6 0 5.3-.8 7.3-2.1.4-.2.7.2.4.5-2.1 1.9-5.2 3-8.3 3-3.5 0-7-1.3-9.2-3.5-.3-.3 0-.9.6-.7z"
+              fill="#FF9900"
+            />
+            <path
+              d="M19.8 16.1c-.4-.5-2.5-.2-3.4-.1-.3 0-.3-.2-.1-.4 1.7-1.2 4.4-.8 4.7-.5.3.4-.1 3.1-1.6 4.4-.2.2-.5.1-.4-.2.4-.9 1.1-2.8.8-3.2z"
+              fill="#FF9900"
+            />
+          </svg>
+        </div>
       )
-    case 'steam':
+    case 'usdt':
       return (
-        <svg viewBox="0 0 24 24" className="w-4 h-4 mx-auto mb-0.5 text-cyan-200" fill="none" stroke="currentColor" strokeWidth="2">
-          <circle cx="15" cy="8.5" r="3.5" />
-          <circle cx="8" cy="16" r="2.5" />
-          <path d="M12.5 11L9.5 14.2M3 13l3.5 1.8" strokeLinecap="round" />
-        </svg>
+        <div className="mx-auto mb-1 flex justify-center">
+          <UsdtLogo className="w-5 h-5 min-[380px]:w-6 min-[380px]:h-6 rounded-full ring-1 ring-white/40 shadow-xs" />
+        </div>
       )
-    case 'xbox':
+    case 'upi':
       return (
-        <svg viewBox="0 0 24 24" className="w-4 h-4 mx-auto mb-0.5 text-white" fill="none" stroke="currentColor" strokeWidth="2.1">
-          <circle cx="12" cy="12" r="8.5" />
-          <path d="M7.5 7.5c3 2.5 6 6.5 9 9.5M16.5 7.5c-3 2.5-6 6.5-9 9.5" strokeLinecap="round" />
-        </svg>
+        <span className="inline-flex items-center justify-center px-1.5 h-5 min-[380px]:h-6 rounded-lg bg-white text-[8.5px] font-black tracking-tight text-indigo-900 mx-auto mb-1 shadow-xs">
+          UPI
+        </span>
       )
-    case 'roblox':
+    case 'escrow':
       return (
-        <svg viewBox="0 0 24 24" className="w-4 h-4 mx-auto mb-0.5 text-white fill-current">
-          <path d="M6.8 3.2L19.8 6.7L16.3 19.7L3.3 16.2L6.8 3.2ZM10.4 9.9L9.8 12.2L12.1 12.8L12.7 10.5L10.4 9.9Z" />
-        </svg>
+        <div className="w-5 h-5 min-[380px]:w-6 min-[380px]:h-6 rounded-lg bg-white/15 mx-auto mb-1 flex items-center justify-center">
+          <ShieldCheck className="w-3.5 h-3.5 text-cyan-200" />
+        </div>
+      )
+    case 'inr':
+      return (
+        <div className="w-5 h-5 min-[380px]:w-6 min-[380px]:h-6 rounded-lg bg-white/15 mx-auto mb-1 flex items-center justify-center">
+          <Landmark className="w-3.5 h-3.5 text-amber-200" />
+        </div>
+      )
+    case 'mobile':
+      return (
+        <div className="w-5 h-5 min-[380px]:w-6 min-[380px]:h-6 rounded-lg bg-white/15 mx-auto mb-1 flex items-center justify-center">
+          <Smartphone className="w-3.5 h-3.5 text-amber-100" />
+        </div>
+      )
+    case 'power':
+      return (
+        <div className="w-5 h-5 min-[380px]:w-6 min-[380px]:h-6 rounded-lg bg-white/15 mx-auto mb-1 flex items-center justify-center">
+          <Zap className="w-3.5 h-3.5 text-yellow-100" />
+        </div>
+      )
+    case 'dth':
+      return (
+        <div className="w-5 h-5 min-[380px]:w-6 min-[380px]:h-6 rounded-lg bg-white/15 mx-auto mb-1 flex items-center justify-center">
+          <Tv className="w-3.5 h-3.5 text-sky-100" />
+        </div>
+      )
+    case 'fiber':
+      return (
+        <div className="w-5 h-5 min-[380px]:w-6 min-[380px]:h-6 rounded-lg bg-white/15 mx-auto mb-1 flex items-center justify-center">
+          <Wifi className="w-3.5 h-3.5 text-indigo-100" />
+        </div>
       )
     default:
       return (
-        <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-white/15 text-[9px] font-black text-white mx-auto mb-0.5">
-          {id === 'usdt' ? '₮' : id === 'inr' ? '₹' : id === 'upi' || id === 'power' ? '⚡' : '★'}
+        <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-white/15 text-[9px] font-black text-white mx-auto mb-1">
+          ★
         </span>
       )
   }
@@ -398,12 +464,10 @@ export function PromoBannerCard({ onOpenAction }: PromoBannerCardProps) {
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-56 h-20 bg-indigo-500/20 blur-2xl rotate-[-6deg] pointer-events-none" />
             <div className="absolute inset-0 opacity-15 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:16px_16px] pointer-events-none" />
 
-            {/* Decorative Gold Coin Stack (bottom-left inside frame cleanly) */}
-            <div className="hidden min-[390px]:flex items-center gap-0.5 absolute bottom-1.5 left-2.5 opacity-85 pointer-events-none">
-              <div className="w-5 h-5 rounded-full bg-gradient-to-br from-yellow-300 via-amber-400 to-amber-600 border border-yellow-100/80 shadow-md flex items-center justify-center text-[8px] font-black text-amber-950">
-                ₮
-              </div>
-              <div className="w-4 h-4 rounded-full bg-gradient-to-br from-yellow-200 to-amber-500 border border-yellow-100/70 -ml-2 mt-1 shadow-sm" />
+            {/* Real Tether (USDT) Coin Stack (bottom-left inside frame cleanly) */}
+            <div className="hidden min-[390px]:flex items-center absolute bottom-2 left-2.5 opacity-95 pointer-events-none">
+              <UsdtLogo className="w-5 h-5 rounded-full shadow-md ring-1 ring-white/40 relative z-10" />
+              <UsdtLogo className="w-4 h-4 rounded-full -ml-2 mt-1 opacity-80 shadow-sm ring-1 ring-white/25" />
             </div>
 
             {/* 1. Top Branding + Trust Pills */}
@@ -464,12 +528,12 @@ export function PromoBannerCard({ onOpenAction }: PromoBannerCardProps) {
               </div>
 
               {/* Center Bold Metallic Headline */}
-              <div className="text-center pt-1">
-                <h4 className="text-[15px] min-[380px]:text-[17px] sm:text-xl font-black tracking-tight leading-none text-white drop-shadow-[0_3px_12px_rgba(0,0,0,0.75)] whitespace-nowrap truncate">
+              <div className="text-center pt-1 px-1">
+                <h4 className="text-[14.5px] min-[380px]:text-[16.5px] sm:text-xl font-black tracking-tight leading-snug text-white drop-shadow-[0_3px_12px_rgba(0,0,0,0.75)]">
                   {current.headline}{' '}
                   <span
                     className={cn(
-                      'bg-gradient-to-r bg-clip-text text-transparent font-black italic',
+                      'inline-block pr-1.5 bg-gradient-to-r bg-clip-text text-transparent font-black italic',
                       current.accentText
                     )}
                   >

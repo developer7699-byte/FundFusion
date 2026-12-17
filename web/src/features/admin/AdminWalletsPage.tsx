@@ -7,16 +7,18 @@ import {
   ExternalLink,
   Copy,
   Check,
-  CheckCircle2,
   Smartphone,
 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
+import { UsdtLogo } from '@/components/brand/UsdtLogo'
 import { useAdminStore } from '@/lib/admin-store'
 import { useAuth } from '@/lib/auth'
 import { DemoBadge } from '@/components/ui/DemoBadge'
 import { Skeleton } from '@/components/ui/skeleton'
+import { AnimatedBalance } from '@/components/ui/AnimatedBalance'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 import { cn } from '@/lib/utils'
+import { useBalanceRefresh } from '@/lib/useBalanceRefresh'
 import { dp2, grp2 } from '../customer/wallet-adapter'
 import { fetchAdminRechargeBalance, fetchOverview } from './admin-adapter'
 import { AdminWithdrawalsSection } from './AdminWithdrawalsSection'
@@ -31,6 +33,12 @@ export function AdminWallets() {
   const { settings, addAuditLog } = useAdminStore()
   const baseUsdtRate = Number.isFinite(settings?.baseUsdtRate) ? settings.baseUsdtRate : 90
   const overview = useQuery({ queryKey: ['admin', 'overview'], queryFn: fetchOverview })
+  const {
+    isRefreshing: isUsdtRefreshing,
+    refreshTick: usdtRefreshTick,
+    justRefreshed: usdtJustRefreshed,
+    triggerRefresh: triggerUsdtRefresh,
+  } = useBalanceRefresh(() => overview.refetch(), overview.isFetching)
   const rechargeFloat = useQuery({
     queryKey: ['admin', 'recharge', 'balance'],
     queryFn: fetchAdminRechargeBalance,
@@ -165,10 +173,30 @@ export function AdminWallets() {
                 <span className="rounded-full bg-nx-card px-2.5 py-0.5 text-[10px] font-mono font-bold text-nx-text border border-nx-border">
                   BNB Smart Chain (BSC)
                 </span>
+                {usdtJustRefreshed && !isUsdtRefreshing && (
+                  <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-500 border border-emerald-500/30 animate-balance-pop">
+                    ✓ Synced
+                  </span>
+                )}
               </div>
-              <p className="text-xs text-nx-muted mt-0.5 font-mono">
-                Live Escrow Locked: {live ? `${dp2(live.escrowLockedUsdt ?? '0')} USDT` : '—'} · Live Bond Pool:{' '}
-                {live ? `${dp2(live.bondedUsdt ?? '0')} USDT` : '—'} · Status: {lastAuditTimestamp}
+              <p className="text-xs text-nx-muted mt-0.5 font-mono flex flex-wrap items-center gap-x-1.5">
+                <span>Live Escrow Locked:</span>
+                <AnimatedBalance
+                  value={live ? `${dp2(live.escrowLockedUsdt ?? '0')} USDT` : '—'}
+                  isRefreshing={isUsdtRefreshing}
+                  refreshTick={usdtRefreshTick}
+                  skeletonClassName="h-[1.2em] w-20"
+                  skeletonTone="neutral"
+                />
+                <span>· Live Bond Pool:</span>
+                <AnimatedBalance
+                  value={live ? `${dp2(live.bondedUsdt ?? '0')} USDT` : '—'}
+                  isRefreshing={isUsdtRefreshing}
+                  refreshTick={usdtRefreshTick}
+                  skeletonClassName="h-[1.2em] w-20"
+                  skeletonTone="neutral"
+                />
+                <span>· Status: {lastAuditTimestamp}</span>
               </p>
             </div>
           </div>
@@ -186,9 +214,18 @@ export function AdminWallets() {
                 </span>
               </span>
             )}
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-nx-card px-3 py-1.5 text-xs font-mono font-bold text-emerald-500 border border-emerald-500/25">
-              <CheckCircle2 className="h-3.5 w-3.5" /> BSC Testnet Custody
-            </span>
+            <button
+              type="button"
+              disabled={isUsdtRefreshing}
+              onClick={() => void triggerUsdtRefresh()}
+              aria-label="Refresh USDT ledger balances"
+              title="Refresh live USDT ledger balances"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#f7a83b] hover:bg-[#f59e26] px-3 py-1.5 text-xs font-black text-slate-950 shadow-xs active:scale-95 transition-all cursor-pointer disabled:opacity-80"
+            >
+              <UsdtLogo className="w-3.5 h-3.5" />
+              <span>{isUsdtRefreshing ? 'Refreshing…' : 'Refresh USDT'}</span>
+              <RefreshCw className={cn('h-3.5 w-3.5 stroke-[2.5]', isUsdtRefreshing && 'animate-spin')} />
+            </button>
           </div>
         </div>
       </div>
@@ -201,7 +238,16 @@ export function AdminWallets() {
             <Skeleton className="mt-2 h-8 w-32" />
           ) : (
             <p className="mt-2 text-xl sm:text-2xl font-black font-mono tabular-nums text-amber-500 break-words">
-              {live ? `${dp2(live.escrowLockedUsdt ?? '0')} USDT` : '—'}
+              {live ? (
+                <AnimatedBalance
+                  value={`${dp2(live.escrowLockedUsdt ?? '0')} USDT`}
+                  isRefreshing={isUsdtRefreshing}
+                  refreshTick={usdtRefreshTick}
+                  skeletonClassName="h-[1.2em] w-32"
+                />
+              ) : (
+                '—'
+              )}
             </p>
           )}
           <p className="mt-1 text-xs text-nx-muted">Authoritative `LOCKED` ledger</p>
@@ -213,7 +259,17 @@ export function AdminWallets() {
             <Skeleton className="mt-2 h-8 w-32" />
           ) : (
             <p className="mt-2 text-xl sm:text-2xl font-black font-mono tabular-nums text-sky-500 break-words">
-              {live ? `${dp2(live.bondedUsdt ?? '0')} USDT` : '—'}
+              {live ? (
+                <AnimatedBalance
+                  value={`${dp2(live.bondedUsdt ?? '0')} USDT`}
+                  isRefreshing={isUsdtRefreshing}
+                  refreshTick={usdtRefreshTick}
+                  skeletonClassName="h-[1.2em] w-32"
+                  skeletonTone="neutral"
+                />
+              ) : (
+                '—'
+              )}
             </p>
           )}
           <p className="mt-1 text-xs text-nx-muted">Authoritative `BONDED` ledger</p>
@@ -225,7 +281,17 @@ export function AdminWallets() {
             <Skeleton className="mt-2 h-8 w-32" />
           ) : (
             <p className="mt-2 text-xl sm:text-2xl font-black font-mono tabular-nums text-nx-mint break-words">
-              {live ? `${dp2(live.revenueUsdt ?? '0')} USDT` : '—'}
+              {live ? (
+                <AnimatedBalance
+                  value={`${dp2(live.revenueUsdt ?? '0')} USDT`}
+                  isRefreshing={isUsdtRefreshing}
+                  refreshTick={usdtRefreshTick}
+                  skeletonClassName="h-[1.2em] w-32"
+                  skeletonTone="neutral"
+                />
+              ) : (
+                '—'
+              )}
             </p>
           )}
           <p className="mt-1 text-xs text-nx-muted">Authoritative `REVENUE` ledger</p>

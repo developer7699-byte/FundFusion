@@ -183,12 +183,48 @@ body {
   animation: shimmer-move 3.5s linear infinite;
 }
 
+.animate-shimmer-fast {
+  background-size: 200% 100%;
+  animation: shimmer-move 0.9s linear infinite;
+}
+
 .animate-pulse-ring {
   animation: pulse-ring 2.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
 .animate-rotate-slow {
   animation: rotate-slow 20s linear infinite;
+}
+
+@keyframes balance-pop {
+  0% {
+    opacity: 0.3;
+    transform: translateY(6px) scale(0.97);
+    filter: blur(2px);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.02);
+    filter: blur(0px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0px);
+  }
+}
+
+.animate-balance-pop {
+  animation: balance-pop 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes digit-reel {
+  0% {
+    transform: translateY(0);
+  }
+  100% {
+    transform: translateY(var(--reel-end, -12em));
+  }
 }
 
 /* Glass & Aesthetic Utility Classes */

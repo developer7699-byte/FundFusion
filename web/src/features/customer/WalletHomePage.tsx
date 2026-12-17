@@ -1,10 +1,12 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { ArrowDown, ArrowUp, ArrowUpRight, ArrowDownLeft } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpRight, ArrowDownLeft, RefreshCw } from 'lucide-react'
 import { UsdtLogo } from '@/components/brand/UsdtLogo'
 import { BackButton } from '@/components/ui/BackButton'
+import { AnimatedBalance } from '@/components/ui/AnimatedBalance'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
+import { useBalanceRefresh } from '@/lib/useBalanceRefresh'
 import { fetchWallet, dp2 } from './wallet-adapter'
 
 const WALLET_ACTIONS = [
@@ -61,11 +63,16 @@ function AssetCoinLogo({ symbol }: { symbol: string }) {
 }
 
 export function WalletHome() {
+  const qc = useQueryClient()
   const q = useQuery({
     queryKey: ['wallet'],
     queryFn: () => fetchWallet(),
     retry: false,
   })
+  const { isRefreshing, refreshTick, justRefreshed, triggerRefresh } = useBalanceRefresh(
+    () => Promise.all([q.refetch(), qc.invalidateQueries({ queryKey: ['overview'] })]),
+    q.isFetching,
+  )
 
   if (q.isLoading) return <Skeleton className="h-40 rounded-3xl" />
   if (q.error) return <p className="text-rose-500 font-bold p-4">{q.error.message}</p>
@@ -95,25 +102,53 @@ export function WalletHome() {
       {/* Main Total Balance Card (White & Honey-Yellow Theme) */}
       <div className="rounded-[24px] sm:rounded-[28px] bg-gradient-to-br from-[#fff9eb] via-[#ffefc7] to-[#fde09b] dark:from-[#171624] dark:via-[#221c12] dark:to-[#131420] text-slate-950 dark:text-white p-5 sm:p-6 shadow-[0_10px_28px_-10px_rgba(247,168,59,0.32)] dark:shadow-xl border border-[#f7a83b]/55 dark:border-[#f7a83b]/35 relative overflow-hidden">
         <div className="absolute -top-8 -right-8 w-40 h-40 bg-[#f7a83b]/25 dark:bg-[#f7a83b]/15 rounded-full blur-2xl pointer-events-none" />
+        {isRefreshing && (
+          <div className="absolute inset-0 pointer-events-none bg-gradient-to-r from-transparent via-white/50 dark:via-amber-300/15 to-transparent animate-shimmer-fast z-0" />
+        )}
 
         <div className="relative z-10 space-y-3">
           <div>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs text-slate-700 dark:text-slate-400 font-semibold">
-                Total Vault Balance
-              </span>
-              <span className="inline-flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-full bg-[#f7a83b] text-slate-950 shadow-2xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-xs text-slate-700 dark:text-slate-400 font-semibold truncate">
+                  Total Vault Balance
+                </span>
+                {justRefreshed && !isRefreshing && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 animate-balance-pop">
+                    ✓ Updated
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={isRefreshing}
+                onClick={() => void triggerRefresh()}
+                aria-label="Refresh USDT balance"
+                title="Refresh USDT wallet balance"
+                className="inline-flex items-center gap-1.5 text-[10px] font-black px-2.5 py-1 rounded-full bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 shadow-2xs active:scale-95 transition-all cursor-pointer disabled:opacity-80 shrink-0"
+              >
                 <UsdtLogo className="w-3.5 h-3.5" />
-                <span>BEP20</span>
-              </span>
+                <span>{isRefreshing ? 'Refreshing…' : 'Refresh'}</span>
+                <RefreshCw className={cn('w-3 h-3 stroke-[2.5]', isRefreshing && 'animate-spin')} />
+              </button>
             </div>
             <div className="text-3xl sm:text-4xl font-black font-mono tracking-tight mt-1 tabular-nums">
-              {dp2(d.wallet.totalUsdt)} USDT
+              <AnimatedBalance
+                value={`${dp2(d.wallet.totalUsdt)} USDT`}
+                isRefreshing={isRefreshing}
+                refreshTick={refreshTick}
+                skeletonClassName="h-[1.2em] w-48 sm:w-56"
+              />
             </div>
             {d.wallet.inrEstimate && (
-              <span className="text-xs text-amber-900 dark:text-[#f7a83b] font-mono font-bold">
-                ≈ ₹{d.wallet.inrEstimate} INR
-              </span>
+              <div className="text-xs text-amber-900 dark:text-[#f7a83b] font-mono font-bold mt-1">
+                <AnimatedBalance
+                  value={`≈ ₹${d.wallet.inrEstimate} INR`}
+                  isRefreshing={isRefreshing}
+                  refreshTick={refreshTick}
+                  skeletonClassName="h-[1.2em] w-28"
+                />
+              </div>
             )}
           </div>
 
@@ -123,7 +158,12 @@ export function WalletHome() {
                 Available to Spend
               </span>
               <span className="font-mono font-black text-slate-950 dark:text-[#f7a83b] tabular-nums">
-                {dp2(d.wallet.availableUsdt)} USDT
+                <AnimatedBalance
+                  value={`${dp2(d.wallet.availableUsdt)} USDT`}
+                  isRefreshing={isRefreshing}
+                  refreshTick={refreshTick}
+                  skeletonClassName="h-[1.2em] w-24"
+                />
               </span>
             </div>
             <div>
@@ -131,7 +171,12 @@ export function WalletHome() {
                 Locked in Escrow
               </span>
               <span className="font-mono font-black text-amber-900 dark:text-amber-200 tabular-nums">
-                {dp2(d.wallet.lockedUsdt)} USDT
+                <AnimatedBalance
+                  value={`${dp2(d.wallet.lockedUsdt)} USDT`}
+                  isRefreshing={isRefreshing}
+                  refreshTick={refreshTick}
+                  skeletonClassName="h-[1.2em] w-24"
+                />
               </span>
             </div>
           </div>
@@ -187,7 +232,13 @@ export function WalletHome() {
 
               <div className="text-right shrink-0">
                 <span className="text-xs font-black font-mono text-slate-900 dark:text-white block tabular-nums">
-                  {dp2(asset.total)} {asset.symbol}
+                  <AnimatedBalance
+                    value={`${dp2(asset.total)} ${asset.symbol}`}
+                    isRefreshing={isRefreshing}
+                    refreshTick={refreshTick}
+                    skeletonClassName="h-[1.2em] w-20"
+                    skeletonTone="neutral"
+                  />
                 </span>
                 <span className="text-[10px] text-amber-700 dark:text-[#f7a83b] font-semibold font-mono">
                   {dp2(asset.locked) !== '0.00' ? `Locked: ${dp2(asset.locked)}` : 'Available'}
