@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import {
   Wallet,
@@ -12,8 +12,13 @@ import {
   Receipt,
   ShieldCheck,
   CheckCircle2,
+  RefreshCw,
 } from 'lucide-react'
+import { UsdtLogo } from '@/components/brand/UsdtLogo'
+import { cn } from '@/lib/utils'
+import { useBalanceRefresh } from '@/lib/useBalanceRefresh'
 import { BackButton } from '@/components/ui/BackButton'
+import { AnimatedBalance } from '@/components/ui/AnimatedBalance'
 import { dp2, fetchWallet, grp2 } from '@/features/customer/wallet-adapter'
 import { fetchPaymentMethods, methodDetails } from '@/features/customer/payment-methods-adapter'
 import { DepositLiquidityModal, WithdrawPayoutModal } from './components/MerchantModals'
@@ -34,7 +39,15 @@ function formatVaultDate(raw: string): string {
 
 export function MerchantWallet({ mode = 'wallet' }: { mode?: 'wallet' | 'settlements' | 'withdrawals' }) {
   const { t } = useLanguage()
-  const { data: snap, isError: walletError } = useQuery({ queryKey: ['wallet'], queryFn: fetchWallet })
+  const qc = useQueryClient()
+  const { data: snap, isError: walletError, isFetching, refetch } = useQuery({
+    queryKey: ['wallet'],
+    queryFn: fetchWallet,
+  })
+  const { isRefreshing, refreshTick, justRefreshed, triggerRefresh } = useBalanceRefresh(
+    () => Promise.all([refetch(), qc.invalidateQueries({ queryKey: ['wallet'] })]),
+    isFetching,
+  )
   // The vault ledger is the user's own wallet activity from v1 (fetchWallet
   // already returns it), newest-first; no mock list, no client-side money math.
   const allLedger = snap?.activity ?? []
@@ -71,16 +84,16 @@ export function MerchantWallet({ mode = 'wallet' }: { mode?: 'wallet' | 'settlem
           <div>
             <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
               {mode === 'settlements'
-                ? 'Fiat Settlements & Bank Rails'
+                ? t('merchantWallet.settlementTitle')
                 : mode === 'withdrawals'
-                  ? 'On-Chain USDT Withdrawals'
+                  ? t('merchantWallet.withdrawalTitle')
                   : t('merchantWallet.title')}
             </h1>
             <p className="text-[11px] text-slate-500">
               {mode === 'settlements'
-                ? 'Default payout bank & P2P escrow settlement ledger'
+                ? t('merchantWallet.settlementSub')
                 : mode === 'withdrawals'
-                  ? 'Available USDT balance & outbound withdrawal movements'
+                  ? t('merchantWallet.withdrawalSub')
                   : t('merchantWallet.subtitle')}
             </p>
           </div>
@@ -89,21 +102,61 @@ export function MerchantWallet({ mode = 'wallet' }: { mode?: 'wallet' | 'settlem
 
       {/* Liquidity Vault Card */}
       <div className="rounded-3xl bg-gradient-to-br from-[#fff9eb] via-[#ffefc7] to-[#fde09b] text-slate-950 dark:from-[#171624] dark:via-[#221c12] dark:to-[#131420] dark:text-white p-5 shadow-md dark:shadow-xl border border-[#f7a83b]/55 dark:border-[#f7a83b]/35 relative overflow-hidden space-y-4">
-        <div className="space-y-1">
-          <div className="flex justify-between items-center text-xs text-amber-900/80 dark:text-amber-200 font-semibold">
-            <span>Total Desk Balance</span>
-            <span className="font-mono font-bold bg-white/75 dark:bg-[#f7a83b]/20 text-amber-900 dark:text-[#f7a83b] border border-[#f7a83b]/35 px-2.5 py-0.5 rounded-full">
-              Rate: ₹{snap?.usdtInrRate ? dp2(snap.usdtInrRate) : '—'}
-            </span>
+        {isRefreshing && (
+          <div className="absolute inset-0 pointer-events-none bg-gradient-to-r from-transparent via-white/50 dark:via-amber-300/15 to-transparent animate-shimmer-fast z-0" />
+        )}
+        <div className="space-y-1 relative z-10">
+          <div className="flex justify-between items-center gap-2 text-xs text-amber-900/80 dark:text-amber-200 font-semibold">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="truncate">{t('merchantDash.totalBalance')}</span>
+              {justRefreshed && !isRefreshing && (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 animate-balance-pop shrink-0">
+                  {t('merchantWallet.updated')}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="font-mono font-bold bg-white/75 dark:bg-[#f7a83b]/20 text-amber-900 dark:text-[#f7a83b] border border-[#f7a83b]/35 px-2.5 py-0.5 rounded-full">
+                {t('merchantDash.rate')}: ₹{snap?.usdtInrRate ? dp2(snap.usdtInrRate) : '—'}
+              </span>
+              <button
+                type="button"
+                disabled={isRefreshing}
+                onClick={() => void triggerRefresh()}
+                aria-label="Refresh USDT balance"
+                title="Refresh USDT balance"
+                className="inline-flex items-center gap-1 text-[10px] font-black px-2.5 py-1 rounded-full bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 shadow-2xs active:scale-95 transition-all cursor-pointer disabled:opacity-80"
+              >
+                <UsdtLogo className="w-3.5 h-3.5" />
+                <span>{isRefreshing ? t('merchantWallet.refreshing') : t('merchantWallet.refresh')}</span>
+                <RefreshCw className={cn('w-3 h-3 stroke-[2.5]', isRefreshing && 'animate-spin')} />
+              </button>
+            </div>
           </div>
 
-          <div className="flex items-baseline gap-2">
-            <span className="text-3xl sm:text-4xl font-extrabold tracking-tight font-mono">
-              {snap ? `$${dp2(snap.wallet.totalUsdt)}` : '—'}
+          <div className="flex items-baseline gap-2 flex-wrap">
+            <span className="text-3xl sm:text-4xl font-extrabold tracking-tight font-mono tabular-nums">
+              {snap ? (
+                <AnimatedBalance
+                  value={`$${dp2(snap.wallet.totalUsdt)}`}
+                  isRefreshing={isRefreshing}
+                  refreshTick={refreshTick}
+                  skeletonClassName="h-[1.2em] w-40"
+                />
+              ) : (
+                '—'
+              )}
             </span>
-            <span className="text-xs text-amber-900/75 dark:text-amber-200/80 font-mono font-semibold">
-              {snap?.wallet.inrEstimate ? `(≈ ₹${grp2(snap.wallet.inrEstimate)})` : null}
-            </span>
+            {snap?.wallet.inrEstimate ? (
+              <span className="text-xs text-amber-900/75 dark:text-amber-200/80 font-mono font-semibold">
+                <AnimatedBalance
+                  value={`(≈ ₹${grp2(snap.wallet.inrEstimate)})`}
+                  isRefreshing={isRefreshing}
+                  refreshTick={refreshTick}
+                  skeletonClassName="h-[1.2em] w-24"
+                />
+              </span>
+            ) : null}
           </div>
           {walletError ? (
             <p className="text-[11px] text-rose-600 dark:text-rose-300 font-semibold">Failed: could not load balance</p>
@@ -112,29 +165,56 @@ export function MerchantWallet({ mode = 'wallet' }: { mode?: 'wallet' | 'settlem
 
         {/* Split Details — available, locked escrow (BUY) and bond collateral
             (SELL); three buckets, shown side by side, never summed client-side. */}
-        <div className="grid grid-cols-3 gap-2 text-[11px]">
+        <div className="grid grid-cols-3 gap-2 text-[11px] relative z-10">
           <div className="p-3 rounded-2xl bg-white/75 dark:bg-white/10 border border-[#f7a83b]/30 dark:border-white/10 space-y-0.5 shadow-2xs">
-            <span className="text-amber-900/75 dark:text-amber-200 text-[10px] font-semibold block">Available</span>
-            <span className="font-mono font-bold text-sm text-slate-950 dark:text-white">
-              {snap ? `${dp2(snap.wallet.availableUsdt)} USDT` : '—'}
+            <span className="text-amber-900/75 dark:text-amber-200 text-[10px] font-semibold block">{t('merchantWallet.available')}</span>
+            <span className="font-mono font-bold text-sm text-slate-950 dark:text-white block">
+              {snap ? (
+                <AnimatedBalance
+                  value={`${dp2(snap.wallet.availableUsdt)} USDT`}
+                  isRefreshing={isRefreshing}
+                  refreshTick={refreshTick}
+                  skeletonClassName="h-[1.2em] w-20"
+                />
+              ) : (
+                '—'
+              )}
             </span>
           </div>
 
           <div className="p-3 rounded-2xl bg-amber-500/15 dark:bg-amber-500/20 border border-amber-500/35 dark:border-amber-500/30 space-y-0.5">
             <span className="text-amber-800 dark:text-amber-200 text-[10px] font-semibold block flex items-center gap-1">
-              <Lock className="w-2.5 h-2.5" /> Locked
+              <Lock className="w-2.5 h-2.5" /> {t('merchantWallet.locked')}
             </span>
-            <span className="font-mono font-bold text-sm text-amber-900 dark:text-amber-300">
-              {snap ? `${dp2(snap.wallet.lockedUsdt)} USDT` : '—'}
+            <span className="font-mono font-bold text-sm text-amber-900 dark:text-amber-300 block">
+              {snap ? (
+                <AnimatedBalance
+                  value={`${dp2(snap.wallet.lockedUsdt)} USDT`}
+                  isRefreshing={isRefreshing}
+                  refreshTick={refreshTick}
+                  skeletonClassName="h-[1.2em] w-20"
+                />
+              ) : (
+                '—'
+              )}
             </span>
           </div>
 
           <div className="p-3 rounded-2xl bg-sky-500/10 dark:bg-sky-500/20 border border-sky-500/25 dark:border-sky-500/30 space-y-0.5">
             <span className="text-sky-700 dark:text-sky-200 text-[10px] font-semibold block flex items-center gap-1">
-              <ShieldCheck className="w-2.5 h-2.5" /> Bond
+              <ShieldCheck className="w-2.5 h-2.5" /> {t('merchantWallet.bond')}
             </span>
-            <span className="font-mono font-bold text-sm text-sky-800 dark:text-sky-300">
-              {snap ? `${dp2(snap.wallet.bondedUsdt)} USDT` : '—'}
+            <span className="font-mono font-bold text-sm text-sky-800 dark:text-sky-300 block">
+              {snap ? (
+                <AnimatedBalance
+                  value={`${dp2(snap.wallet.bondedUsdt)} USDT`}
+                  isRefreshing={isRefreshing}
+                  refreshTick={refreshTick}
+                  skeletonClassName="h-[1.2em] w-20"
+                />
+              ) : (
+                '—'
+              )}
             </span>
           </div>
         </div>
@@ -193,10 +273,10 @@ export function MerchantWallet({ mode = 'wallet' }: { mode?: 'wallet' | 'settlem
         <div className="flex items-center justify-between px-1">
           <h2 className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
             {mode === 'settlements'
-              ? 'Escrow & Settlement Movements'
+              ? t('merchantWallet.settlementTitle')
               : mode === 'withdrawals'
-                ? 'Withdrawal Movements'
-                : 'Vault Ledger & Settlements'}
+                ? t('merchantWallet.withdrawalTitle')
+                : t('merchantWallet.ledgerTitle')}
           </h2>
           {mode !== 'wallet' && (
             <Link to="/merchant/wallet" className="text-[11px] font-bold text-amber-700 dark:text-[#f7a83b] hover:underline">
@@ -209,8 +289,8 @@ export function MerchantWallet({ mode = 'wallet' }: { mode?: 'wallet' | 'settlem
           {ledger.length === 0 ? (
             <div className="p-6 text-center rounded-3xl bg-white dark:bg-[#111827] border border-dashed border-slate-200 dark:border-slate-800 space-y-1.5 shadow-2xs">
               <Receipt className="w-6 h-6 text-slate-400 mx-auto" />
-              <p className="text-xs font-bold text-slate-700 dark:text-slate-300">No vault movements yet</p>
-              <p className="text-[11px] text-slate-400">Deposits, escrow locks, and settlements appear here.</p>
+              <p className="text-xs font-bold text-slate-700 dark:text-slate-300">{t('merchantWallet.noMovements')}</p>
+              <p className="text-[11px] text-slate-400">{t('merchantWallet.noMovementsDesc')}</p>
             </div>
           ) : (
             ledger.map((item) => {

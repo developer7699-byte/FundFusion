@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { Building2, Search, XCircle } from 'lucide-react'
+import { Building2, XCircle } from 'lucide-react'
 import { useAdminStore, type AdminSettlement } from '@/lib/admin-store'
 import { DemoBadge } from '@/components/ui/DemoBadge'
 import { ToastNotification } from '@/components/ui/ToastNotification'
-import { cn } from '@/lib/utils'
 import { AdminModal } from './AdminModal'
+import { AdminFilterTabs, AdminPageHeader, AdminSearchInput, AdminStatusPill, AdminToolbar } from './AdminUi'
 
 export function AdminSettlements() {
   const { settlements, approveSettlement, rejectSettlement, pendingSettlementsCount } = useAdminStore()
@@ -53,56 +53,105 @@ export function AdminSettlements() {
       <ToastNotification message={toastMessage} onClose={() => setToastMessage(null)} />
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-nx-border">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-black text-nx-text flex items-center gap-2.5 flex-wrap">
-            <Building2 className="w-6 h-6 text-blue-500" />
-            <span>Merchant Bank Payouts & Fiat Settlement Queue</span>
-            <DemoBadge />
-          </h1>
-          <p className="text-xs text-nx-muted mt-0.5">
-            Simulated outbound RTGS, IMPS, and NEFT payout queue (client-side store preview).
-          </p>
-        </div>
-
-        <span className="px-3 py-1.5 rounded-full bg-nx-surface border border-nx-border text-xs font-mono text-nx-muted shrink-0">
-          Pending Approval: <strong className="text-blue-500">{pendingSettlementsCount}</strong>
-        </span>
-      </div>
+      <AdminPageHeader
+        icon={<Building2 className="w-5 h-5" />}
+        tone="blue"
+        title="Merchant Bank Payouts & Fiat Settlement Queue"
+        badge={<DemoBadge />}
+        subtitle="Simulated outbound RTGS, IMPS, and NEFT payout queue (client-side store preview)."
+        right={
+          <span className="px-3 py-1.5 rounded-full bg-nx-surface border border-nx-border text-xs font-mono text-nx-muted">
+            Pending Approval: <strong className="text-blue-500">{pendingSettlementsCount}</strong>
+          </span>
+        }
+      />
 
       {/* Filter Tabs & Search */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar max-w-full p-1 rounded-2xl bg-nx-surface border border-nx-border gap-1 text-xs font-bold self-start">
-          {(['ALL', 'PENDING', 'APPROVED', 'REJECTED'] as const).map((st) => (
-            <button
-              key={st}
-              type="button"
-              onClick={() => setFilter(st)}
-              className={cn(
-                'px-3.5 py-1.5 rounded-xl transition-all cursor-pointer text-xs whitespace-nowrap shrink-0',
-                filter === st ? 'bg-nx-accent text-white shadow-xs' : 'text-nx-muted hover:text-nx-text',
-              )}
-            >
-              {st}
-            </button>
-          ))}
-        </div>
-
-        <div className="relative w-full sm:w-72">
-          <Search className="w-4 h-4 text-nx-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search settlement, merchant, bank..."
-            className="w-full pl-9 pr-4 py-2 rounded-xl bg-nx-card border border-nx-border text-xs font-semibold text-nx-text placeholder:text-nx-muted focus:outline-none focus:ring-2 focus:ring-nx-accent"
+      <AdminToolbar
+        left={
+          <AdminFilterTabs
+            value={filter}
+            onChange={setFilter}
+            options={(['ALL', 'PENDING', 'APPROVED', 'REJECTED'] as const).map((st) => ({
+              value: st,
+              label: st,
+              count: st === 'ALL' ? settlements.length : settlements.filter((s) => s.status === st).length,
+            }))}
           />
-        </div>
-      </div>
+        }
+        right={
+          <AdminSearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Search settlement, merchant, bank..."
+            className="w-full"
+          />
+        }
+      />
 
-      {/* Settlements Table */}
+      {/* Settlements List (Mobile Cards + Desktop Table) */}
       <div className="rounded-2xl bg-nx-card border border-nx-border shadow-sm overflow-hidden">
-        <div className="overflow-x-auto no-scrollbar">
+        {/* Mobile Cards */}
+        <div className="md:hidden divide-y divide-nx-border">
+          {filteredSettlements.length === 0 ? (
+            <p className="p-10 text-center text-xs text-nx-muted">No bank settlement requests match this filter.</p>
+          ) : (
+            filteredSettlements.map((s) => (
+              <div key={s.id} className="p-4 space-y-3 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="font-mono font-bold text-nx-text block">{s.id}</span>
+                    <span className="text-[10px] text-nx-muted">{s.requestedAt}</span>
+                  </div>
+                  <AdminStatusPill status={s.status} />
+                </div>
+
+                <div className="p-3 rounded-xl bg-nx-surface/60 border border-nx-border space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-nx-text truncate">{s.merchantName}</span>
+                    <span className="font-mono text-nx-mint font-black text-sm shrink-0">
+                      ₹{s.amountInr.toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] font-mono text-nx-muted">
+                    <span>{s.bankName} ({s.accountNumber})</span>
+                    <span>-{s.usdtDeducted.toFixed(2)} USDT</span>
+                  </div>
+                  <p className="text-[10px] font-mono text-nx-muted">UTR: {s.utr || 'Pending batch transfer'}</p>
+                </div>
+
+                {s.status === 'PENDING' && (
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRejectTarget(s)
+                        setRejectReason('')
+                        setRejectError(null)
+                      }}
+                      className="flex-1 py-2 rounded-xl bg-nx-surface border border-nx-border text-rose-500 font-bold text-[11px] cursor-pointer"
+                    >
+                      Reject
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        approveSettlement(s.id)
+                        showToast(`Demo: Settlement ${s.id} approved in local store.`)
+                      }}
+                      className="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[11px] cursor-pointer"
+                    >
+                      Execute Transfer
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop Table */}
+        <div className="hidden md:block overflow-x-auto no-scrollbar">
           <table className="w-full min-w-[780px] text-left text-xs">
             <thead>
               <tr className="border-b border-nx-border text-nx-muted font-bold uppercase text-[10px] tracking-wider bg-nx-surface/60">
@@ -117,7 +166,14 @@ export function AdminSettlements() {
               </tr>
             </thead>
             <tbody className="divide-y divide-nx-border font-medium">
-              {filteredSettlements.map((s) => (
+              {filteredSettlements.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="p-10 text-center text-nx-muted">
+                    No bank settlement requests match this filter.
+                  </td>
+                </tr>
+              ) : (
+                filteredSettlements.map((s) => (
                 <tr key={s.id} className="hover:bg-nx-surface/40 transition-colors">
                   <td className="py-3.5 pl-4 font-mono font-bold text-nx-text">
                     {s.id}
@@ -144,16 +200,7 @@ export function AdminSettlements() {
                   </td>
 
                   <td className="py-3.5">
-                    <span
-                      className={cn(
-                        'px-2.5 py-0.5 rounded-full text-[10px] font-black border',
-                        s.status === 'APPROVED' && 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20',
-                        s.status === 'PENDING' && 'bg-blue-500/15 text-blue-500 border-blue-500/30 animate-pulse',
-                        s.status === 'REJECTED' && 'bg-rose-500/15 text-rose-500 border-rose-500/30',
-                      )}
-                    >
-                      {s.status}
-                    </span>
+                    <AdminStatusPill status={s.status} />
                   </td>
 
                   <td className="py-3.5 text-right pr-4 space-x-1.5 whitespace-nowrap">
@@ -186,7 +233,8 @@ export function AdminSettlements() {
                     )}
                   </td>
                 </tr>
-              ))}
+              ))
+              )}
             </tbody>
           </table>
         </div>

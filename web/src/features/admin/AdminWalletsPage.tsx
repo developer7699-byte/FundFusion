@@ -7,23 +7,50 @@ import {
   ExternalLink,
   Copy,
   Check,
-  CheckCircle2,
+  Smartphone,
+  Wallet,
+  TrendingUp,
+  Layers,
 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
+import { UsdtLogo } from '@/components/brand/UsdtLogo'
 import { useAdminStore } from '@/lib/admin-store'
+import { useAuth } from '@/lib/auth'
 import { DemoBadge } from '@/components/ui/DemoBadge'
+import { Skeleton } from '@/components/ui/skeleton'
+import { AnimatedBalance } from '@/components/ui/AnimatedBalance'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 import { cn } from '@/lib/utils'
-import { dp2 } from '../customer/wallet-adapter'
-import { fetchOverview } from './admin-adapter'
+import { useLanguage } from '@/lib/language'
+import { useBalanceRefresh } from '@/lib/useBalanceRefresh'
+import { dp2, grp2 } from '../customer/wallet-adapter'
+import { fetchAdminRechargeBalance, fetchOverview } from './admin-adapter'
+import { AdminWithdrawalsSection } from './AdminWithdrawalsSection'
+import { AdminPageHeader } from './AdminUi'
 
 export function AdminWallets() {
+  const { t } = useLanguage()
   const { pathname } = useLocation()
+  const { user } = useAuth()
+  const isSuperAdmin = !!user?.roles.includes('SUPER_ADMIN')
   const isWithdrawalsView = pathname.includes('/withdrawals')
   const isFinancialsView = pathname.includes('/financials')
 
   const { settings, addAuditLog } = useAdminStore()
+  const baseUsdtRate = Number.isFinite(settings?.baseUsdtRate) ? settings.baseUsdtRate : 90
   const overview = useQuery({ queryKey: ['admin', 'overview'], queryFn: fetchOverview })
+  const {
+    isRefreshing: isUsdtRefreshing,
+    refreshTick: usdtRefreshTick,
+    justRefreshed: usdtJustRefreshed,
+    triggerRefresh: triggerUsdtRefresh,
+  } = useBalanceRefresh(() => overview.refetch(), overview.isFetching)
+  const rechargeFloat = useQuery({
+    queryKey: ['admin', 'recharge', 'balance'],
+    queryFn: fetchAdminRechargeBalance,
+    enabled: isSuperAdmin,
+    retry: false,
+  })
   const live = overview.data
 
   const [toastMessage, setToastMessage] = useState<string | null>(null)
@@ -99,42 +126,45 @@ export function AdminWallets() {
       {toastMessage && <ToastNotification message={toastMessage} onClose={() => setToastMessage(null)} />}
 
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between pb-3 border-b border-nx-border">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-black tracking-tight text-nx-text flex items-center gap-2 flex-wrap">
-            <span>
-              {isWithdrawalsView
-                ? 'Withdrawal Review & Custody Ceilings'
-                : isFinancialsView
-                  ? 'Platform Financials, Custody & Reserves'
-                  : 'System Vaults, Custody & Reserves'}
-            </span>
-            <DemoBadge />
-          </h1>
-          <p className="mt-0.5 text-xs text-nx-muted">
-            {isWithdrawalsView
-              ? 'Manual withdrawal review queue requires a dedicated v1 approval route (planned §7.3). Below are live ledger totals & BEP-20 custody preview.'
-              : 'BEP-20 (BNB Smart Chain) custody overview paired with live engine ledger totals.'}
-          </p>
-        </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <Link
-            to="/admin/settings"
-            className="rounded-xl border border-nx-border bg-nx-surface px-3.5 py-2 text-xs font-bold text-nx-text hover:opacity-85"
-          >
-            Gas & Sweep Bounds →
-          </Link>
-          <button
-            type="button"
-            onClick={runReserveAudit}
-            disabled={isVerifyingReserves}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white shadow-xs hover:bg-emerald-500 disabled:opacity-50 cursor-pointer"
-          >
-            <RefreshCw className={cn('h-3.5 w-3.5', isVerifyingReserves && 'animate-spin')} />
-            {isVerifyingReserves ? 'Checking BSC...' : 'Run Demo Check'}
-          </button>
-        </div>
-      </div>
+      <AdminPageHeader
+        icon={<Wallet className="w-5 h-5" />}
+        tone="emerald"
+        title={
+          isWithdrawalsView
+            ? 'Withdrawal Review & Custody Ceilings'
+            : isFinancialsView
+              ? 'Platform Financials, Custody & Reserves'
+              : 'System Vaults, Custody & Reserves'
+        }
+        badge={!isWithdrawalsView ? <DemoBadge /> : undefined}
+        subtitle={
+          isWithdrawalsView
+            ? 'Live manual review queue for queued BEP-20 withdrawals (PRD §8.4) alongside authoritative engine ledger totals.'
+            : 'Authoritative engine ledger totals, live withdrawal review queue, and BEP-20 custody topology preview.'
+        }
+        right={
+          <>
+            <Link
+              to="/admin/settings"
+              className="flex-1 sm:flex-initial text-center rounded-xl border border-nx-border bg-nx-surface px-3.5 py-2 text-xs font-bold text-nx-text hover:opacity-85 whitespace-nowrap"
+            >
+              Gas & Sweep Bounds →
+            </Link>
+            <button
+              type="button"
+              onClick={runReserveAudit}
+              disabled={isVerifyingReserves}
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white shadow-xs hover:bg-emerald-500 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+            >
+              <RefreshCw className={cn('h-3.5 w-3.5', isVerifyingReserves && 'animate-spin')} />
+              {isVerifyingReserves ? 'Checking BSC...' : 'Run Demo Check'}
+            </button>
+          </>
+        }
+      />
+
+      {/* Prioritise Live Withdrawal Queue at top when on /admin/withdrawals */}
+      {isWithdrawalsView && <AdminWithdrawalsSection />}
 
       {/* Live Ledger vs Demo Custody Banner */}
       <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-5">
@@ -149,55 +179,163 @@ export function AdminWallets() {
                 <span className="rounded-full bg-nx-card px-2.5 py-0.5 text-[10px] font-mono font-bold text-nx-text border border-nx-border">
                   BNB Smart Chain (BSC)
                 </span>
+                {usdtJustRefreshed && !isUsdtRefreshing && (
+                  <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-500 border border-emerald-500/30 animate-balance-pop">
+                    {t('admin.walletsSynced')}
+                  </span>
+                )}
               </div>
-              <p className="text-xs text-nx-muted mt-0.5 font-mono">
-                Live Escrow Locked: {live ? `${dp2(live.escrowLockedUsdt)} USDT` : '—'} · Live Bond Pool:{' '}
-                {live ? `${dp2(live.bondedUsdt)} USDT` : '—'} · Status: {lastAuditTimestamp}
+              <p className="text-xs text-nx-muted mt-0.5 font-mono flex flex-wrap items-center gap-x-1.5">
+                <span>Live Escrow Locked:</span>
+                <AnimatedBalance
+                  value={live ? `${dp2(live.escrowLockedUsdt ?? '0')} USDT` : '—'}
+                  isRefreshing={isUsdtRefreshing}
+                  refreshTick={usdtRefreshTick}
+                  skeletonClassName="h-[1.2em] w-20"
+                  skeletonTone="neutral"
+                />
+                <span>· Live Bond Pool:</span>
+                <AnimatedBalance
+                  value={live ? `${dp2(live.bondedUsdt ?? '0')} USDT` : '—'}
+                  isRefreshing={isUsdtRefreshing}
+                  refreshTick={usdtRefreshTick}
+                  skeletonClassName="h-[1.2em] w-20"
+                  skeletonTone="neutral"
+                />
+                <span>· Status: {lastAuditTimestamp}</span>
               </p>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-lg bg-nx-card px-3 py-1.5 text-xs font-mono font-bold text-emerald-500 border border-emerald-500/25 self-start sm:self-auto">
-            <CheckCircle2 className="h-3.5 w-3.5" /> BSC Testnet Custody
-          </span>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            {isSuperAdmin && (
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-nx-card px-3 py-1.5 text-xs font-mono font-bold text-nx-text border border-nx-border">
+                <Smartphone className="h-3.5 w-3.5 text-nx-accent" />
+                <span>
+                  A1Topup Float:{' '}
+                  {rechargeFloat.isPending
+                    ? '…'
+                    : rechargeFloat.isSuccess
+                      ? `₹${grp2(rechargeFloat.data.balanceInr)}`
+                      : 'Unavailable'}
+                </span>
+              </span>
+            )}
+            <button
+              type="button"
+              disabled={isUsdtRefreshing}
+              onClick={() => void triggerUsdtRefresh()}
+              aria-label="Refresh USDT ledger balances"
+              title="Refresh live USDT ledger balances"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#f7a83b] hover:bg-[#f59e26] px-3 py-1.5 text-xs font-black text-slate-950 shadow-xs active:scale-95 transition-all cursor-pointer disabled:opacity-80"
+            >
+              <UsdtLogo className="w-3.5 h-3.5" />
+              <span>{isUsdtRefreshing ? t('admin.walletsRefreshing') : t('admin.walletsRefresh')}</span>
+              <RefreshCw className={cn('h-3.5 w-3.5 stroke-[2.5]', isUsdtRefreshing && 'animate-spin')} />
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* 4 KPI Cards (2 Live Ledger + 2 Demo Custody) */}
+      {/* 4 KPI Cards (3 Live Ledger + 1 Demo Custody) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-nx-border bg-nx-card p-5">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">Live Escrow Locked</p>
-          <p className="mt-2 text-2xl font-black font-mono text-amber-500">
-            {live ? `${dp2(live.escrowLockedUsdt)} USDT` : '—'}
-          </p>
-          <p className="mt-1 text-xs text-nx-muted">Authoritative `LOCKED` ledger</p>
+        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 min-w-0 shadow-xs hover:border-nx-accent/40 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">Live Escrow Locked</p>
+            <div className="w-7 h-7 rounded-xl bg-amber-500/15 text-amber-500 border border-amber-500/25 flex items-center justify-center shrink-0">
+              <Lock className="w-3.5 h-3.5" />
+            </div>
+          </div>
+          {overview.isPending ? (
+            <Skeleton className="mt-2 h-8 w-32" />
+          ) : (
+            <p className="mt-2 text-xl sm:text-2xl font-black font-mono tabular-nums text-amber-500 break-words">
+              {live ? (
+                <AnimatedBalance
+                  value={`${dp2(live.escrowLockedUsdt ?? '0')} USDT`}
+                  isRefreshing={isUsdtRefreshing}
+                  refreshTick={usdtRefreshTick}
+                  skeletonClassName="h-[1.2em] w-32"
+                />
+              ) : (
+                '—'
+              )}
+            </p>
+          )}
+          <p className="mt-1 text-xs text-nx-muted">Authoritative LOCKED ledger</p>
         </div>
 
-        <div className="rounded-2xl border border-nx-border bg-nx-card p-5">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">Live Merchant Bond Pool</p>
-          <p className="mt-2 text-2xl font-black font-mono text-sky-500">
-            {live ? `${dp2(live.bondedUsdt)} USDT` : '—'}
-          </p>
-          <p className="mt-1 text-xs text-nx-muted">Authoritative `BONDED` ledger</p>
+        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 min-w-0 shadow-xs hover:border-nx-accent/40 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">Live Merchant Bond Pool</p>
+            <div className="w-7 h-7 rounded-xl bg-sky-500/15 text-sky-500 border border-sky-500/25 flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-3.5 h-3.5" />
+            </div>
+          </div>
+          {overview.isPending ? (
+            <Skeleton className="mt-2 h-8 w-32" />
+          ) : (
+            <p className="mt-2 text-xl sm:text-2xl font-black font-mono tabular-nums text-sky-500 break-words">
+              {live ? (
+                <AnimatedBalance
+                  value={`${dp2(live.bondedUsdt ?? '0')} USDT`}
+                  isRefreshing={isUsdtRefreshing}
+                  refreshTick={usdtRefreshTick}
+                  skeletonClassName="h-[1.2em] w-32"
+                  skeletonTone="neutral"
+                />
+              ) : (
+                '—'
+              )}
+            </p>
+          )}
+          <p className="mt-1 text-xs text-nx-muted">Authoritative BONDED ledger</p>
         </div>
 
-        <div className="rounded-2xl border border-nx-border bg-nx-card p-5">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">Live Platform Revenue</p>
-          <p className="mt-2 text-2xl font-black font-mono text-nx-mint">
-            {live ? `${dp2(live.revenueUsdt)} USDT` : '—'}
-          </p>
-          <p className="mt-1 text-xs text-nx-muted">Authoritative `REVENUE` ledger</p>
+        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 min-w-0 shadow-xs hover:border-nx-accent/40 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">Live Platform Revenue</p>
+            <div className="w-7 h-7 rounded-xl bg-emerald-500/15 text-nx-mint border border-emerald-500/25 flex items-center justify-center shrink-0">
+              <TrendingUp className="w-3.5 h-3.5" />
+            </div>
+          </div>
+          {overview.isPending ? (
+            <Skeleton className="mt-2 h-8 w-32" />
+          ) : (
+            <p className="mt-2 text-xl sm:text-2xl font-black font-mono tabular-nums text-nx-mint break-words">
+              {live ? (
+                <AnimatedBalance
+                  value={`${dp2(live.revenueUsdt ?? '0')} USDT`}
+                  isRefreshing={isUsdtRefreshing}
+                  refreshTick={usdtRefreshTick}
+                  skeletonClassName="h-[1.2em] w-32"
+                  skeletonTone="neutral"
+                />
+              ) : (
+                '—'
+              )}
+            </p>
+          )}
+          <p className="mt-1 text-xs text-nx-muted">Authoritative REVENUE ledger</p>
         </div>
 
-        <div className="rounded-2xl border border-nx-border bg-nx-card p-5">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted inline-flex items-center gap-1.5">
-            Sample Vault Backing <DemoBadge />
-          </p>
-          <p className="mt-2 text-2xl font-black font-mono text-nx-text">
+        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 min-w-0 shadow-xs hover:border-nx-accent/40 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted inline-flex items-center gap-1.5">
+              Sample Vault Backing <DemoBadge />
+            </p>
+            <div className="w-7 h-7 rounded-xl bg-nx-surface text-nx-text border border-nx-border flex items-center justify-center shrink-0">
+              <Layers className="w-3.5 h-3.5" />
+            </div>
+          </div>
+          <p className="mt-2 text-xl sm:text-2xl font-black font-mono tabular-nums text-nx-text break-words">
             ${totalVaultsUsdt.toLocaleString('en-US', { minimumFractionDigits: 2 })}
           </p>
           <p className="mt-1 text-xs text-nx-muted">Static preview values</p>
         </div>
       </div>
+
+      {/* Show Live Withdrawal Queue below KPI cards when viewing Wallets / Financials */}
+      {!isWithdrawalsView && <AdminWithdrawalsSection />}
 
       {/* BEP-20 Vaults Detail Table */}
       <div className="rounded-2xl border border-nx-border bg-nx-card overflow-hidden">
@@ -268,7 +406,7 @@ export function AdminWallets() {
                       {vault.balanceUsdt.toLocaleString('en-US', { minimumFractionDigits: 2 })} USDT
                     </p>
                     <p className="text-xs font-mono text-nx-muted">
-                      ≈ ₹{(vault.balanceUsdt * settings.baseUsdtRate).toLocaleString('en-IN')}
+                      ≈ ₹{(vault.balanceUsdt * baseUsdtRate).toLocaleString('en-IN')}
                     </p>
                   </div>
                   <button

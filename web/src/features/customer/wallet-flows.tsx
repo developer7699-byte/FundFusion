@@ -38,6 +38,7 @@ import {
   Download,
 } from 'lucide-react'
 import { BackButton } from '@/components/ui/BackButton'
+import { UsdtLogo } from '@/components/brand/UsdtLogo'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -328,9 +329,7 @@ function Outbound({ kind }: { kind: 'SEND' | 'WITHDRAW' }) {
               </div>
 
               <div className="flex items-center gap-2.5 p-3 rounded-2xl bg-slate-50/90 dark:bg-slate-900/80 border border-slate-200/70 dark:border-slate-800 focus-within:border-[#f7a83b] focus-within:ring-2 focus-within:ring-[#f7a83b]/20 transition-all">
-                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#fde09b] via-[#f7a83b] to-[#d97706] border border-amber-300/80 flex items-center justify-center text-slate-950 font-black text-sm shrink-0 shadow-xs">
-                  ₮
-                </div>
+                <UsdtLogo className="w-8 h-8 shadow-xs" />
                 <input
                   type="text"
                   inputMode="decimal"
@@ -1075,9 +1074,7 @@ function QuoteScreen({ side }: { side: 'BUY' | 'SELL' | 'CONVERT' }) {
                   {/* Amount Input Box */}
                   <div className="flex flex-col gap-2 bg-slate-50/90 dark:bg-slate-900/70 rounded-2xl p-3.5 border border-slate-200/70 dark:border-slate-800 focus-within:border-[#f7a83b] focus-within:ring-2 focus-within:ring-[#f7a83b]/25 transition-all shadow-inner group">
                     <div className="flex items-center gap-2.5 sm:gap-3">
-                      <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#fde09b] via-[#f7a83b] to-[#d97706] border border-amber-300/80 flex items-center justify-center text-slate-950 font-black text-sm shadow-xs shrink-0 group-hover:scale-105 transition-transform">
-                        ₮
-                      </div>
+                      <UsdtLogo className="w-8 h-8 shadow-xs group-hover:scale-105 transition-transform" />
 
                       <input
                         type="text"

@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { motion } from 'framer-motion'
-import { ShieldCheck, Zap, Clock, Mail, Lock, User, CheckCircle2, ArrowLeft, ArrowRight } from 'lucide-react'
+import { ShieldCheck, Zap, Clock, Mail, Lock, User, ArrowLeft, ArrowRight } from 'lucide-react'
 
 import { Logo } from '@/components/brand/Logo'
 import { ThemeToggle } from '@/components/brand/ThemeToggle'
@@ -12,7 +12,6 @@ import { Button } from '@/components/ui/button'
 import { Input, OtpPinInput, PasswordInput } from '@/components/ui/input'
 import { useAuth, homeFor } from '@/lib/auth'
 import { GoogleSignInButton } from './GoogleSignInButton'
-import { api } from '@/lib/api'
 
 
 export function AuthLayout({
@@ -453,66 +452,39 @@ export function RegisterPage() {
 }
 
 export function ForgotPasswordPage() {
-  const [done, setDone] = useState(false)
-  const [loading, setLoading] = useState(false)
-
   return (
-    <AuthLayout title="Reset your password" subtitle="We will send a one-time verification code to your email.">
-      {done ? (
-        <div className="space-y-4 text-center py-4">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-            <CheckCircle2 className="h-7 w-7" />
+    <AuthLayout
+      title="Account recovery"
+      subtitle="Self-service password reset is not active on this v1 build."
+    >
+      <div className="space-y-4">
+        <div className="rounded-2xl border border-amber-500/25 bg-amber-500/10 p-4 space-y-2 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+          <div className="flex items-center gap-2 font-bold text-amber-700 dark:text-amber-400">
+            <ShieldCheck className="h-4 w-4 shrink-0" />
+            <span>Email OTP password reset is disabled</span>
           </div>
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            Mock OTP request sent successfully! Use code <span className="font-mono font-bold text-indigo-500">{DEMO_OTP_CODE}</span> on the verification screen.
+          <p>
+            If your email matches a verified Google account, return to Sign In and use{' '}
+            <strong className="text-slate-900 dark:text-white">Continue with Google</strong>. Your authenticator code still protects every fund movement.
           </p>
-          <Link to="/verify-otp">
-            <Button className="w-full h-11 rounded-full font-semibold bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-lg">
-              Proceed to Verify OTP
+          <p className="text-slate-500 dark:text-slate-400">
+            For password-only accounts, reach out to our support team to verify ownership and rotate access.
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-2.5 pt-1">
+          <Link to="/login">
+            <Button className="w-full h-11 rounded-full font-semibold bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 text-white shadow-[0_4px_18px_rgba(99,102,241,0.35)] hover:shadow-[0_6px_22px_rgba(99,102,241,0.55)] cursor-pointer">
+              Back to Sign in
             </Button>
           </Link>
-        </div>
-      ) : (
-        <form
-          className="space-y-4"
-          onSubmit={async (e) => {
-            e.preventDefault()
-            setLoading(true)
-            const email = new FormData(e.currentTarget).get('email') as string
-            try {
-              await api('/auth/otp/request', { method: 'POST', body: JSON.stringify({ email }) })
-              setDone(true)
-            } catch {
-              setDone(true)
-            } finally {
-              setLoading(false)
-            }
-          }}
-        >
-          <div className="relative">
-            <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500" />
-            <Input
-              name="email"
-              type="email"
-              required
-              placeholder="Enter your email address"
-              className="pl-10 h-11 rounded-xl bg-slate-50 dark:bg-[#0c101d] border-slate-200 dark:border-slate-800"
-            />
-          </div>
-          <Button
-            type="submit"
-            disabled={loading}
-            className="w-full h-11 rounded-full font-semibold text-sm bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 text-white shadow-[0_4px_20px_rgba(99,102,241,0.35)]"
+          <Link
+            to="/contact"
+            className="w-full h-10 rounded-full border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0c101d] text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 flex items-center justify-center transition-colors"
           >
-            {loading ? 'Sending code...' : 'Send OTP Code'}
-          </Button>
-        </form>
-      )}
-
-      <div className="mt-6 text-center text-sm">
-        <Link to="/login" className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
-          Back to Sign in
-        </Link>
+            Contact Support Desk
+          </Link>
+        </div>
       </div>
     </AuthLayout>
   )

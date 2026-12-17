@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
-import { Sliders, Search, ShieldCheck, Info } from 'lucide-react'
+import { Sliders, ShieldCheck, Info } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
-import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 import { AdminLoadError } from './AdminLoadError'
 import { AdminModal } from './AdminModal'
+import { AdminFilterTabs, AdminPageHeader, AdminSearchInput, AdminToolbar } from './AdminUi'
 import {
   SETTING_FAMILIES,
   fetchAdminSettings,
@@ -149,21 +149,17 @@ export function AdminSettings() {
       <ToastNotification message={toastMessage} onClose={() => setToastMessage(null)} />
 
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-nx-border">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-black text-nx-text flex items-center gap-2.5">
-            <Sliders className="w-6 h-6 text-nx-accent" />
-            <span>Platform Control & Commercial Registry</span>
-          </h1>
-          <p className="text-xs text-nx-muted mt-0.5">
-            Live engine parameters governing Customer quotes, Merchant collateral, P2P windows, withdrawals, and disputes.
-          </p>
-        </div>
-
-        <span className="px-3 py-1.5 rounded-full bg-nx-surface border border-nx-border text-xs font-mono text-nx-muted shrink-0">
-          Live Registry: <strong className="text-nx-text">{Object.keys(registry).length || 27} Keys</strong>
-        </span>
-      </div>
+      <AdminPageHeader
+        icon={<Sliders className="w-5 h-5" />}
+        tone="accent"
+        title="Platform Control & Commercial Registry"
+        subtitle="Live engine parameters governing Customer quotes, Merchant collateral, P2P windows, withdrawals, and disputes."
+        right={
+          <span className="px-3 py-1.5 rounded-full bg-nx-surface border border-nx-border text-xs font-mono text-nx-muted">
+            Live Registry: <strong className="text-nx-text">{Object.keys(registry).length || 27} Keys</strong>
+          </span>
+        }
+      />
 
       {/* Role & Scope Guardrail Notice */}
       <div className="rounded-2xl border border-nx-border bg-nx-surface p-4 flex items-start gap-3 text-xs">
@@ -181,48 +177,31 @@ export function AdminSettings() {
       </div>
 
       {/* Family Tabs + Search */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex flex-nowrap lg:flex-wrap overflow-x-auto no-scrollbar max-w-full p-1 rounded-2xl bg-nx-surface border border-nx-border gap-1 text-xs font-bold">
-          <button
-            type="button"
-            onClick={() => setActiveFamily('ALL')}
-            className={cn(
-              'px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0',
-              activeFamily === 'ALL'
-                ? 'bg-nx-accent text-white shadow-xs'
-                : 'text-nx-muted hover:text-nx-text',
-            )}
-          >
-            All Families
-          </button>
-          {SETTING_FAMILIES.map((f) => (
-            <button
-              key={f.family}
-              type="button"
-              onClick={() => setActiveFamily(f.family)}
-              className={cn(
-                'px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0',
-                activeFamily === f.family
-                  ? 'bg-nx-accent text-white shadow-xs'
-                  : 'text-nx-muted hover:text-nx-text',
-              )}
-            >
-              {f.family}
-            </button>
-          ))}
-        </div>
-
-        <div className="relative w-full lg:w-72 shrink-0">
-          <Search className="w-4 h-4 text-nx-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Filter keys or descriptions..."
-            className="w-full pl-9 pr-4 py-2 rounded-xl bg-nx-card border border-nx-border text-xs font-semibold text-nx-text placeholder:text-nx-muted focus:outline-none focus:ring-2 focus:ring-nx-accent"
+      <AdminToolbar
+        stackOnCompact
+        left={
+          <AdminFilterTabs
+            value={activeFamily}
+            onChange={setActiveFamily}
+            options={[
+              { value: 'ALL', label: 'All Families' },
+              ...SETTING_FAMILIES.map((f) => ({
+                value: f.family,
+                label: f.family,
+                count: f.keys.length,
+              })),
+            ]}
           />
-        </div>
-      </div>
+        }
+        right={
+          <AdminSearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Filter keys or descriptions..."
+            className="w-full"
+          />
+        }
+      />
 
       {/* Registry Cards by Family */}
       {q.isPending ? (

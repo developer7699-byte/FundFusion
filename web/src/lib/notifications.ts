@@ -8,7 +8,10 @@ export interface AppNotification {
   body: string
   time: string
   type: 'ORDERS' | 'SYSTEM'
+  rawType: string
   unread: boolean
+  actionTo?: string
+  actionLabel?: string
 }
 
 interface ServerNotification {
@@ -40,9 +43,21 @@ const POLL_MS = 20_000
 
 /** The engine's vocabulary, mapped onto the two groups the UI renders. */
 function group(type: string): AppNotification['type'] {
-  return type === 'SETTLEMENT' || type === 'DEPOSIT' || type === 'DISPUTE'
+  return type === 'SETTLEMENT' ||
+    type === 'DEPOSIT' ||
+    type === 'DISPUTE' ||
+    type === 'GIFT_CARD'
     ? 'ORDERS'
     : 'SYSTEM'
+}
+
+function formatNotificationBody(body: string): string {
+  return body
+    .replace(
+      /\s*View it at \/v1\/store\/orders\/[a-zA-Z0-9-]+\/code\.?/gi,
+      ' Open My Vouchers to reveal and redeem your code.',
+    )
+    .trim()
 }
 
 function ago(iso: string): string {
@@ -56,13 +71,21 @@ function ago(iso: string): string {
 }
 
 function toAppNotification(row: ServerNotification): AppNotification {
+  const isReadyVoucher =
+    row.type === 'GIFT_CARD' &&
+    (/ready/i.test(row.title) || /\/v1\/store\/orders\//i.test(row.body))
+
   return {
     id: row.id,
     title: row.title,
-    body: row.body,
+    body: formatNotificationBody(row.body),
     time: ago(row.createdAt),
     type: group(row.type),
+    rawType: row.type,
     unread: row.readAt === null,
+    ...(isReadyVoucher
+      ? { actionTo: '/customer/gift-cards/orders', actionLabel: 'Reveal Voucher' }
+      : {}),
   }
 }
 

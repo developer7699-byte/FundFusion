@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Store, Sliders, Play, Pause, Percent, Info } from 'lucide-react'
+import { Store, Sliders, Play, Pause, Percent, Info, ShieldCheck, Wallet, TrendingUp, Clock } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { useAdminStore, type AdminMerchant } from '@/lib/admin-store'
 import { DemoBadge } from '@/components/ui/DemoBadge'
@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 import { dp2 } from '../customer/wallet-adapter'
 import { fetchOverview } from './admin-adapter'
 import { AdminModal } from './AdminModal'
+import { AdminFilterTabs, AdminPageHeader, AdminSearchInput, AdminStatCard, AdminStatusPill, AdminToolbar } from './AdminUi'
 
 export function AdminMerchants() {
   const { merchantId } = useParams()
@@ -23,7 +24,22 @@ export function AdminMerchants() {
 
   const [selectedMerchant, setSelectedMerchant] = useState<AdminMerchant | null>(null)
   const [newCommission, setNewCommission] = useState('1.5')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'PAUSED' | 'PENDING'>('ALL')
   const [toastMessage, setToastMessage] = useState<string | null>(null)
+
+  const filteredMerchants = merchants.filter((m) => {
+    if (statusFilter !== 'ALL' && m.status !== statusFilter) return false
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase()
+      return (
+        m.deskName.toLowerCase().includes(q) ||
+        m.ownerEmail.toLowerCase().includes(q) ||
+        (m.settlementBank ?? '').toLowerCase().includes(q)
+      )
+    }
+    return true
+  })
 
   useEffect(() => {
     if (!merchantId) return
@@ -62,25 +78,21 @@ export function AdminMerchants() {
       <ToastNotification message={toastMessage} onClose={() => setToastMessage(null)} />
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-nx-border">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-black text-nx-text flex items-center gap-2.5 flex-wrap">
-            <Store className="w-6 h-6 text-emerald-500" />
-            <span>OTC Liquidity Partner Desks</span>
-            <DemoBadge />
-          </h1>
-          <p className="text-xs text-nx-muted mt-0.5">
-            Simulated partner desks & collateral directory. Platform-wide bond & eligibility rules live in Engine Settings.
-          </p>
-        </div>
-
-        <Link
-          to="/admin/settings"
-          className="px-3.5 py-2 rounded-xl bg-nx-accent hover:opacity-90 text-white text-xs font-bold shrink-0 self-start sm:self-auto"
-        >
-          Configure Merchant Rules →
-        </Link>
-      </div>
+      <AdminPageHeader
+        icon={<Store className="w-5 h-5" />}
+        tone="emerald"
+        title="OTC Liquidity Partner Desks"
+        badge={<DemoBadge />}
+        subtitle="Simulated partner desks & collateral directory. Platform-wide bond & eligibility rules live in Engine Settings."
+        right={
+          <Link
+            to="/admin/settings"
+            className="w-full sm:w-auto text-center px-3.5 py-2 rounded-xl bg-nx-accent hover:opacity-90 text-white text-xs font-bold whitespace-nowrap"
+          >
+            Configure Merchant Rules →
+          </Link>
+        }
+      />
 
       {/* Live Engine Rule Notice (PRD §6.4 / §6.5) */}
       <div className="rounded-2xl border border-nx-border bg-nx-surface p-4 flex items-start gap-3 text-xs text-nx-muted">
@@ -98,47 +110,155 @@ export function AdminMerchants() {
       </div>
 
       {/* 4 Summary Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-        <div className="p-4 rounded-2xl bg-nx-card border border-nx-border space-y-1">
-          <span className="text-sky-500 font-bold uppercase text-[10px] block">Live Total Bond Pool</span>
-          <p className="text-xl font-black text-sky-500 font-mono">
-            {liveBonded ? `${dp2(liveBonded)} USDT` : '—'}
-          </p>
-          <span className="text-[10px] text-nx-muted font-mono">authoritative engine ledger</span>
-        </div>
+      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <AdminStatCard
+          label="Live Total Bond Pool"
+          tone="sky"
+          loading={overview.isPending}
+          icon={<ShieldCheck className="w-4 h-4" />}
+          value={liveBonded ? `${dp2(liveBonded)} USDT` : '—'}
+          subtext={<span className="font-mono text-[10px]">authoritative engine ledger</span>}
+        />
 
-        <div className="p-4 rounded-2xl bg-nx-card border border-nx-border space-y-1">
-          <span className="text-nx-muted font-bold uppercase text-[10px] inline-flex items-center gap-1.5">
-            Demo Desk Liquidity <DemoBadge />
-          </span>
-          <p className="text-xl font-black text-nx-text font-mono">{totalVault.toFixed(2)} USDT</p>
-          <span className="text-[10px] text-nx-muted font-mono">sample store data</span>
-        </div>
+        <AdminStatCard
+          label={<>Demo Desk Liquidity <DemoBadge /></>}
+          tone="default"
+          icon={<Wallet className="w-4 h-4" />}
+          value={`${totalVault.toFixed(2)} USDT`}
+          subtext={<span className="font-mono text-[10px]">sample store data</span>}
+        />
 
-        <div className="p-4 rounded-2xl bg-nx-card border border-nx-border space-y-1">
-          <span className="text-emerald-500 font-bold uppercase text-[10px] inline-flex items-center gap-1.5">
-            Demo Volume <DemoBadge />
-          </span>
-          <p className="text-xl font-black text-emerald-500 font-mono">
-            ₹{totalVolume.toLocaleString('en-IN')}
-          </p>
-          <span className="text-[10px] text-nx-muted">simulated OTC flow</span>
-        </div>
+        <AdminStatCard
+          label={<>Demo Volume <DemoBadge /></>}
+          tone="emerald"
+          icon={<TrendingUp className="w-4 h-4" />}
+          value={`₹${totalVolume.toLocaleString('en-IN')}`}
+          subtext={<span className="text-[10px]">simulated OTC flow</span>}
+        />
 
-        <div className="p-4 rounded-2xl bg-nx-card border border-nx-border space-y-1">
-          <span className="text-amber-500 font-bold uppercase text-[10px] inline-flex items-center gap-1.5">
-            Pending Applications <DemoBadge />
-          </span>
-          <p className="text-xl font-black text-amber-500 font-mono">
-            {merchants.filter((m) => m.status === 'PENDING').length} Desks
-          </p>
-          <span className="text-[10px] text-nx-muted">sample directory queue</span>
-        </div>
+        <AdminStatCard
+          label={<>Pending Applications <DemoBadge /></>}
+          tone="amber"
+          icon={<Clock className="w-4 h-4" />}
+          value={`${merchants.filter((m) => m.status === 'PENDING').length} Desks`}
+          subtext={<span className="text-[10px]">sample directory queue</span>}
+        />
       </div>
 
-      {/* Merchants Table */}
+      {/* Filter Tabs + Search */}
+      <AdminToolbar
+        left={
+          <AdminFilterTabs
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={(['ALL', 'ACTIVE', 'PENDING', 'PAUSED'] as const).map((st) => ({
+              value: st,
+              label: st,
+              count: st === 'ALL' ? merchants.length : merchants.filter((m) => m.status === st).length,
+            }))}
+          />
+        }
+        right={
+          <AdminSearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Search desk name, email, bank..."
+            className="w-full"
+          />
+        }
+      />
+
+      {/* Merchants List (Mobile Cards + Desktop Table) */}
       <div className="rounded-2xl bg-nx-card border border-nx-border shadow-sm overflow-hidden">
-        <div className="overflow-x-auto no-scrollbar">
+        {/* Mobile Cards */}
+        <div className="md:hidden divide-y divide-nx-border">
+          {filteredMerchants.length === 0 ? (
+            <p className="p-10 text-center text-xs text-nx-muted">No merchant desks matched this filter.</p>
+          ) : (
+            filteredMerchants.map((m) => (
+              <div key={m.id} className="p-4 space-y-3 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 flex items-center justify-center shrink-0">
+                      <Store className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="font-bold text-nx-text block truncate">{m.deskName}</span>
+                      <span className="text-[11px] text-nx-muted font-mono truncate block">{m.ownerEmail}</span>
+                    </div>
+                  </div>
+                  <AdminStatusPill status={m.status} />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 bg-nx-surface/60 rounded-xl p-3 border border-nx-border font-mono">
+                  <div>
+                    <span className="text-[10px] text-nx-muted block">Available Vault</span>
+                    <span className="font-bold text-nx-mint">{(m.vaultBalanceUsdt ?? 0).toFixed(2)} USDT</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-nx-muted block">Locked Escrow</span>
+                    <span className="font-bold text-amber-500">{(m.lockedEscrowUsdt ?? 0).toFixed(2)} USDT</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-nx-muted block">Volume</span>
+                    <span className="font-bold text-nx-text">₹{(m.todayVolumeInr ?? 0).toLocaleString('en-IN')}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-nx-muted block">Bank Rail</span>
+                    <span className="text-nx-muted text-[11px] truncate block">{m.settlementBank || '—'}</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedMerchant(m)
+                      setNewCommission(String(((m.commissionRate ?? 0.015) * 100).toFixed(2)))
+                    }}
+                    className="px-3 py-2 rounded-xl bg-amber-500/10 text-amber-500 border border-amber-500/30 font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>Tier {((m.commissionRate ?? 0.015) * 100).toFixed(2)}%</span>
+                    <Sliders className="w-3 h-3" />
+                  </button>
+
+                  {m.status === 'PENDING' ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        toggleMerchantStatus(m.id, 'ACTIVE')
+                        showToast(`Demo: ${m.deskName} marked active in local store`)
+                      }}
+                      className="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[11px] cursor-pointer"
+                    >
+                      Approve Desk
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        toggleMerchantStatus(m.id)
+                        showToast(`Demo: ${m.deskName} status toggled in local store`)
+                      }}
+                      className={cn(
+                        'flex-1 py-2 rounded-xl font-bold text-[11px] border inline-flex items-center justify-center gap-1 cursor-pointer',
+                        m.status === 'ACTIVE'
+                          ? 'bg-nx-surface text-nx-text border-nx-border'
+                          : 'bg-emerald-600/20 text-emerald-500 border-emerald-500/30',
+                      )}
+                    >
+                      {m.status === 'ACTIVE' ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                      <span>{m.status === 'ACTIVE' ? 'Pause Desk' : 'Resume Desk'}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop Table */}
+        <div className="hidden md:block overflow-x-auto no-scrollbar">
           <table className="w-full min-w-[760px] text-left text-xs">
             <thead>
               <tr className="border-b border-nx-border text-nx-muted font-bold uppercase text-[10px] tracking-wider bg-nx-surface/60">
@@ -153,7 +273,14 @@ export function AdminMerchants() {
               </tr>
             </thead>
             <tbody className="divide-y divide-nx-border font-medium">
-              {merchants.map((m) => (
+              {filteredMerchants.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="p-10 text-center text-nx-muted">
+                    No merchant desks matched this filter.
+                  </td>
+                </tr>
+              ) : (
+                filteredMerchants.map((m) => (
                 <tr key={m.id} className="hover:bg-nx-surface/40 transition-colors">
                   <td className="py-3.5 pl-4">
                     <div className="flex items-center gap-2.5">
@@ -193,16 +320,7 @@ export function AdminMerchants() {
                   </td>
 
                   <td className="py-3.5">
-                    <span
-                      className={cn(
-                        'px-2.5 py-0.5 rounded-full text-[10px] font-black border',
-                        m.status === 'ACTIVE' && 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20',
-                        m.status === 'PAUSED' && 'bg-nx-surface text-nx-muted border-nx-border',
-                        m.status === 'PENDING' && 'bg-amber-500/15 text-amber-500 border-amber-500/30 animate-pulse',
-                      )}
-                    >
-                      {m.status}
-                    </span>
+                    <AdminStatusPill status={m.status} />
                   </td>
 
                   <td className="py-3.5 text-right pr-4 space-x-1.5 whitespace-nowrap">
@@ -237,7 +355,8 @@ export function AdminMerchants() {
                     )}
                   </td>
                 </tr>
-              ))}
+              ))
+              )}
             </tbody>
           </table>
         </div>

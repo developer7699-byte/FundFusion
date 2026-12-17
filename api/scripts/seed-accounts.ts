@@ -182,6 +182,24 @@ async function main() {
 }
 
 main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : error);
+  if (error instanceof AggregateError) {
+    const details = error.errors
+      .map((e) => {
+        if (e instanceof Error) {
+          const code = 'code' in e && e.code ? ` [${String(e.code)}]` : '';
+          return `${e.message || e.name}${code}`;
+        }
+        return String(e);
+      })
+      .join(' | ');
+    console.error(error.message ? `${error.message}: ${details}` : details);
+  } else if (error instanceof Error) {
+    const code = 'code' in error && error.code ? ` [${String(error.code)}]` : '';
+    const cause =
+      error.cause instanceof Error ? ` (cause: ${error.cause.message})` : '';
+    console.error(`${error.message || error.name}${code}${cause}`);
+  } else {
+    console.error(error);
+  }
   process.exit(1);
 });

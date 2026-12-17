@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useParams } from 'react-router-dom'
-import { Users, Search, ShieldCheck, ShieldBan, CheckCircle2, KeyRound } from 'lucide-react'
+import { Users, ShieldCheck, ShieldBan, CheckCircle2, KeyRound, Mail } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 import { AdminLoadError } from './AdminLoadError'
 import { AdminModal } from './AdminModal'
+import { AdminFilterTabs, AdminPageHeader, AdminSearchInput, AdminStatCard, AdminStatusPill, AdminToolbar } from './AdminUi'
 import {
   CAPABILITY_KEYS,
   CAPABILITY_META,
@@ -133,85 +134,140 @@ export function AdminUsers() {
       <ToastNotification message={toastMessage} onClose={() => setToastMessage(null)} />
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-nx-border">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-black text-nx-text flex items-center gap-2.5">
-            <Users className="w-6 h-6 text-nx-accent" />
-            <span>
-              {isFraudView
-                ? 'Fraud Monitoring & Capability Holds'
-                : 'Platform User Directory & Capabilities'}
-            </span>
-          </h1>
-          <p className="text-xs text-nx-muted mt-0.5">
-            {isFraudView
-              ? 'Review suspended accounts, MFA enrollment gaps, and place deny-wins capability risk holds (PRD §9.3).'
-              : 'Inspect customer & merchant accounts, MFA readiness, email verification, and live PRD §9.3 capability holds.'}
-          </p>
-        </div>
-
-        <span className="px-3 py-1.5 rounded-full bg-nx-surface border border-nx-border text-xs font-mono text-nx-muted shrink-0">
-          Registered: <strong className="text-nx-text">{users.length}</strong>
-        </span>
-      </div>
+      <AdminPageHeader
+        icon={<Users className="w-5 h-5" />}
+        tone="accent"
+        title={isFraudView ? 'Fraud Monitoring & Capability Holds' : 'Platform User Directory & Capabilities'}
+        subtitle={
+          isFraudView
+            ? 'Review suspended accounts, MFA enrollment gaps, and place deny-wins capability risk holds (PRD §9.3).'
+            : 'Inspect customer & merchant accounts, MFA readiness, email verification, and live PRD §9.3 capability holds.'
+        }
+        right={
+          <span className="px-3 py-1.5 rounded-full bg-nx-surface border border-nx-border text-xs font-mono text-nx-muted">
+            Registered: <strong className="text-nx-text">{users.length}</strong>
+          </span>
+        }
+      />
 
       {/* 4 Live Summary Stat Pills */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-        <div className="p-4 rounded-2xl bg-nx-card border border-nx-border space-y-1">
-          <span className="text-nx-muted font-bold uppercase text-[10px]">Active Accounts</span>
-          <p className="text-xl font-black text-nx-text font-mono">
-            {q.isPending ? '—' : users.filter((u) => u.status === 'ACTIVE').length}
-          </p>
-        </div>
-        <div className="p-4 rounded-2xl bg-nx-card border border-nx-border space-y-1">
-          <span className="text-emerald-500 font-bold uppercase text-[10px]">Email Verified</span>
-          <p className="text-xl font-black text-emerald-500 font-mono">{q.isPending ? '—' : verifiedCount}</p>
-        </div>
-        <div className="p-4 rounded-2xl bg-nx-card border border-nx-border space-y-1">
-          <span className="text-nx-accent font-bold uppercase text-[10px]">MFA Enrolled</span>
-          <p className="text-xl font-black text-nx-accent font-mono">{q.isPending ? '—' : mfaCount}</p>
-        </div>
-        <div className="p-4 rounded-2xl bg-nx-card border border-nx-border space-y-1">
-          <span className="text-rose-500 font-bold uppercase text-[10px]">Suspended</span>
-          <p className="text-xl font-black text-rose-500 font-mono">
-            {q.isPending ? '—' : users.filter((u) => u.status === 'SUSPENDED').length}
-          </p>
-        </div>
+      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <AdminStatCard
+          label="Active Accounts"
+          tone="default"
+          loading={q.isPending}
+          icon={<Users className="w-4 h-4" />}
+          value={users.filter((u) => u.status === 'ACTIVE').length}
+        />
+        <AdminStatCard
+          label="Email Verified"
+          tone="emerald"
+          loading={q.isPending}
+          icon={<Mail className="w-4 h-4" />}
+          value={verifiedCount}
+        />
+        <AdminStatCard
+          label="MFA Enrolled"
+          tone="accent"
+          loading={q.isPending}
+          icon={<KeyRound className="w-4 h-4" />}
+          value={mfaCount}
+        />
+        <AdminStatCard
+          label="Suspended"
+          tone="rose"
+          loading={q.isPending}
+          icon={<ShieldBan className="w-4 h-4" />}
+          value={users.filter((u) => u.status === 'SUSPENDED').length}
+        />
       </div>
 
       {/* Filter Toolbar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar max-w-full p-1 rounded-2xl bg-nx-surface border border-nx-border gap-1 text-xs font-bold self-start">
-          {(['ALL', 'ACTIVE', 'SUSPENDED'] as const).map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => setStatusFilter(s)}
-              className={cn(
-                'px-3 py-1.5 rounded-xl transition-all cursor-pointer text-xs whitespace-nowrap shrink-0',
-                statusFilter === s ? 'bg-nx-accent text-white shadow-xs' : 'text-nx-muted hover:text-nx-text',
-              )}
-            >
-              {s}
-            </button>
-          ))}
-        </div>
-
-        <div className="relative w-full sm:w-72">
-          <Search className="w-4 h-4 text-nx-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by name, email, ID..."
-            className="w-full pl-9 pr-4 py-2 rounded-xl bg-nx-card border border-nx-border text-xs font-semibold text-nx-text placeholder:text-nx-muted focus:outline-none focus:ring-2 focus:ring-nx-accent"
+      <AdminToolbar
+        left={
+          <AdminFilterTabs
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={(['ALL', 'ACTIVE', 'SUSPENDED'] as const).map((s) => ({
+              value: s,
+              label: s,
+              count: s === 'ALL' ? users.length : users.filter((u) => u.status === s).length,
+            }))}
           />
-        </div>
-      </div>
+        }
+        right={
+          <AdminSearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Search by name, email, ID..."
+            className="w-full"
+          />
+        }
+      />
 
-      {/* Users Table */}
+      {/* Users List (Mobile Cards + Desktop Table) */}
       <div className="rounded-2xl bg-nx-card border border-nx-border shadow-sm overflow-hidden">
-        <div className="overflow-x-auto no-scrollbar">
+        {/* Mobile Cards */}
+        <div className="md:hidden divide-y divide-nx-border">
+          {q.isPending ? (
+            <div className="p-4 space-y-3">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} className="h-24 rounded-2xl" />
+              ))}
+            </div>
+          ) : filteredUsers.length === 0 ? (
+            <p className="p-10 text-center text-xs text-nx-muted">No users matched this filter.</p>
+          ) : (
+            filteredUsers.map((u) => (
+              <div key={u.id} className="p-4 space-y-3 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-indigo-600 to-purple-600 text-white font-black text-xs flex items-center justify-center shrink-0">
+                      {(u.displayName || u.email).slice(0, 2).toUpperCase()}
+                    </div>
+                    <div className="min-w-0">
+                      <span className="font-bold text-nx-text block truncate">{u.displayName}</span>
+                      <span className="text-[11px] text-nx-muted font-mono truncate block">{u.email}</span>
+                    </div>
+                  </div>
+                  <AdminStatusPill status={u.status} />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {u.emailVerifiedAt ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+                      <CheckCircle2 className="w-3 h-3" /> Email Verified
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-nx-surface text-nx-muted border border-nx-border">
+                      Email Pending
+                    </span>
+                  )}
+                  {u.mfaEnrolledAt ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-nx-accent/15 text-nx-accent border border-nx-accent/25">
+                      <KeyRound className="w-3 h-3" /> MFA Enrolled
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-500 border border-amber-500/20">
+                      MFA Missing
+                    </span>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => openInspector(u)}
+                  className="w-full py-2 rounded-xl bg-nx-accent hover:opacity-90 text-white font-bold text-[11px] cursor-pointer"
+                >
+                  Inspect &amp; Capabilities
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop Table */}
+        <div className="hidden md:block overflow-x-auto no-scrollbar">
           <table className="w-full min-w-[660px] text-left text-xs">
             <thead>
               <tr className="border-b border-nx-border text-nx-muted font-bold uppercase text-[10px] tracking-wider bg-nx-surface/60">
@@ -278,16 +334,7 @@ export function AdminUsers() {
                     <td className="py-3.5 text-[11px] text-nx-muted font-mono">—</td>
 
                     <td className="py-3.5">
-                      <span
-                        className={cn(
-                          'px-2.5 py-0.5 rounded-full text-[10px] font-black border',
-                          u.status === 'ACTIVE'
-                            ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
-                            : 'bg-rose-500/15 text-rose-500 border-rose-500/30',
-                        )}
-                      >
-                        {u.status}
-                      </span>
+                      <AdminStatusPill status={u.status} />
                     </td>
 
                     <td className="py-3.5 text-right pr-4 whitespace-nowrap">

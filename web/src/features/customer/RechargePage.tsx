@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useMutation } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { CheckCircle2, Loader2, AlertTriangle, Clock, Receipt } from 'lucide-react'
 import { BackButton } from '@/components/ui/BackButton'
 import { newIdempotencyKey } from '@/lib/idempotency'
@@ -68,6 +68,10 @@ const TITLE: Record<ServiceType, string> = {
 }
 
 export function RechargePage({ service }: { service: ServiceType }) {
+  const [searchParams] = useSearchParams()
+  const prefillOp = searchParams.get('op') ?? ''
+  const prefillAmount = searchParams.get('amount') ?? ''
+
   const tables = useQuery({
     queryKey: ['recharge', 'operators'],
     queryFn: fetchOperators,
@@ -83,7 +87,9 @@ export function RechargePage({ service }: { service: ServiceType }) {
 
   const [operatorCode, setOperatorCode] = useState<string | null>(null)
   const [number, setNumber] = useState('')
-  const [amount, setAmount] = useState('')
+  const [amount, setAmount] = useState(() =>
+    WHOLE_RUPEES.test(prefillAmount.trim()) ? prefillAmount.trim() : '',
+  )
   const [step, setStep] = useState<Step>('form')
   const [order, setOrder] = useState<RechargeOrder | null>(null)
   const [payError, setPayError] = useState<string | null>(null)
@@ -92,18 +98,29 @@ export function RechargePage({ service }: { service: ServiceType }) {
     operators.find((o) => o.code === operatorCode) ?? operators[0] ?? null
 
   useEffect(() => {
-    if (!operatorCode && operators.length > 0) setOperatorCode(operators[0].code)
-  }, [operators, operatorCode])
+    if (operatorCode || operators.length === 0) return
+    if (prefillOp) {
+      const q = prefillOp.toLowerCase()
+      const matched = operators.find(
+        (o) => o.code.toLowerCase() === q || o.name.toLowerCase().includes(q),
+      )
+      if (matched) {
+        setOperatorCode(matched.code)
+        return
+      }
+    }
+    setOperatorCode(operators[0].code)
+  }, [operators, operatorCode, prefillOp])
 
   // Reset when the route switches between the two services: a DTH subscriber
   // id typed against a mobile operator is not a number anyone wants sent.
   useEffect(() => {
     setOperatorCode(null)
     setNumber('')
-    setAmount('')
+    setAmount(WHOLE_RUPEES.test(prefillAmount.trim()) ? prefillAmount.trim() : '')
     setStep('form')
     setOrder(null)
-  }, [service])
+  }, [service, prefillAmount])
 
   const amountIsWhole = WHOLE_RUPEES.test(amount.trim())
   const clearsFloor =
@@ -225,15 +242,15 @@ export function RechargePage({ service }: { service: ServiceType }) {
     <div className="space-y-4 max-w-lg mx-auto w-full pb-4">
       <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100 dark:border-slate-800">
         <BackButton fallback="/customer/utilities" />
-        <div className="flex-1">
-          <h1 className="text-base font-black text-slate-900 dark:text-white uppercase">
+        <div className="flex-1 min-w-0">
+          <h1 className="text-base font-black text-slate-900 dark:text-white uppercase truncate">
             {TITLE[service]}
           </h1>
-          <p className="text-[11px] text-slate-500">Paid from your USDT balance</p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">Paid instantly from your USDT balance</p>
         </div>
         <Link
           to="/customer/utilities/recharges"
-          className="flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/40 text-[11px] font-black text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/70 transition-colors shrink-0"
         >
           <Receipt className="w-3.5 h-3.5" />
           History
@@ -247,22 +264,22 @@ export function RechargePage({ service }: { service: ServiceType }) {
         </p>
       )}
 
-      <div className="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 space-y-4 shadow-2xs">
+      <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 space-y-4 shadow-sm">
         <div>
-          <span className="text-[10px] text-slate-400 font-bold uppercase block mb-1.5">
-            Operator
+          <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-2">
+            Select Operator
           </span>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {operators.map((op) => (
               <button
                 key={op.code}
                 type="button"
                 onClick={() => setOperatorCode(op.code)}
                 className={cn(
-                  'py-2 px-2 rounded-xl text-xs font-bold border transition-all cursor-pointer truncate',
+                  'py-2.5 px-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer truncate',
                   operator?.code === op.code
-                    ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 font-black'
-                    : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400',
+                    ? 'border-[#f7a83b] bg-amber-50 dark:bg-amber-950/35 text-amber-800 dark:text-amber-300 font-black shadow-2xs'
+                    : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:border-amber-300 dark:hover:border-amber-700/60',
                 )}
               >
                 {op.name}
@@ -289,7 +306,7 @@ export function RechargePage({ service }: { service: ServiceType }) {
               value={number}
               onChange={(e) => setNumber(e.target.value)}
               placeholder={operator.service === 'MOBILE' ? '98765 43210' : ''}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-sm font-mono font-bold focus:outline-none focus:border-emerald-500"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-sm font-mono font-bold focus:outline-none focus:border-[#f7a83b]"
             />
             {number.trim() !== '' && !numberValid && (
               <p className="mt-1 text-[11px] font-bold text-rose-500">
@@ -315,8 +332,25 @@ export function RechargePage({ service }: { service: ServiceType }) {
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             placeholder={`Minimum ₹${minAmountInr}`}
-            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-lg font-mono font-black focus:outline-none focus:border-emerald-500"
+            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-lg font-mono font-black focus:outline-none focus:border-[#f7a83b]"
           />
+          <div className="flex flex-wrap gap-1.5 pt-2">
+            {(service === 'MOBILE' ? ['199', '299', '499', '799'] : ['300', '500', '1000']).map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setAmount(preset)}
+                className={cn(
+                  'px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold border transition-colors cursor-pointer',
+                  amount.trim() === preset
+                    ? 'border-[#f7a83b] bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300'
+                    : 'border-slate-200 dark:border-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white',
+                )}
+              >
+                ₹{preset}
+              </button>
+            ))}
+          </div>
           {amount.trim() !== '' && !amountIsWhole && (
             <p className="mt-1 text-[11px] font-bold text-rose-500">
               A recharge is a whole number of rupees.
@@ -329,21 +363,32 @@ export function RechargePage({ service }: { service: ServiceType }) {
           )}
         </div>
 
-        <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
-          <div className="flex justify-between text-xs">
-            <span className="text-slate-400">You pay</span>
-            <span className="font-mono font-black text-emerald-600 dark:text-emerald-400">
-              {quote.isSuccess ? `≈ ${dp2(quote.data.usdtAmount)} USDT` : '—'}
-            </span>
+        {/* Dark Fintech Quote Summary Card (mirrors GiftCardsPage) */}
+        <div className="rounded-2xl bg-[#0d1322] text-white p-4 border border-[#f7a83b]/30 shadow-md space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                Total USDT to Deduct
+              </span>
+              <span className="text-lg font-black font-mono text-[#ffd166]">
+                {quote.isSuccess ? `${dp2(quote.data.usdtAmount)} USDT` : '—'}
+              </span>
+            </div>
+            <div className="text-right">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                Recharge Value
+              </span>
+              <span className="text-base font-black font-mono text-white">
+                {amountIsWhole && clearsFloor ? `₹${grp2(amount.trim())}` : '—'}
+              </span>
+            </div>
           </div>
-          <div className="flex justify-between text-[11px]">
-            <span className="text-slate-400">Rate</span>
-            <span className="font-mono text-slate-500">
-              {quote.isSuccess ? `₹${quote.data.rateInr}` : '—'}
-            </span>
+          <div className="flex items-center justify-between text-[11px] pt-2 border-t border-white/10 text-slate-300 font-mono">
+            <span>Indicative Rate</span>
+            <span>{quote.isSuccess ? `1 USDT = ₹${quote.data.rateInr}` : 'Enter amount to quote'}</span>
           </div>
           {quote.isError && (
-            <p className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
+            <p className="text-[11px] font-bold text-amber-400 pt-1">
               Pricing is unavailable right now, so this cannot be paid. Your
               balance is unaffected.
             </p>
@@ -362,9 +407,9 @@ export function RechargePage({ service }: { service: ServiceType }) {
         disabled={!canPay}
         onClick={() => pay.mutate({ key: keyForIntent() })}
         className={cn(
-          'w-full py-3.5 rounded-2xl font-black text-xs shadow-lg transition-transform active:scale-95',
+          'w-full py-3.5 rounded-2xl font-black text-xs shadow-lg transition-all active:scale-[0.98]',
           canPay
-            ? 'bg-[#0a2316] text-white hover:bg-emerald-950 cursor-pointer'
+            ? 'bg-gradient-to-r from-[#f7a83b] to-amber-500 text-slate-950 shadow-amber-500/25 hover:brightness-105 cursor-pointer'
             : 'bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed',
         )}
       >

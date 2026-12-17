@@ -31,6 +31,7 @@ import { fetchDesk, openDesk } from './merchant-orders-adapter'
 import { fetchPaymentMethods } from '@/features/customer/payment-methods-adapter'
 import { cn } from '@/lib/utils'
 import { ToastNotification } from '@/components/ui/ToastNotification'
+import { DemoBadge } from '@/components/ui/DemoBadge'
 
 export function MerchantProfile() {
   const { user, logout } = useAuth()
@@ -170,11 +171,14 @@ export function MerchantProfile() {
             onClick={() =>
               showToast('Demo only — pausing a desk is not wired on this build.')
             }
-            className="px-3 py-1 rounded-full bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-[10px] transition-transform active:scale-95 cursor-pointer shadow-2xs"
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-[10px] transition-transform active:scale-95 cursor-pointer shadow-2xs"
           >
-            {desk?.status === 'ACTIVE'
-              ? t('merchantProfile.pause')
-              : t('merchantProfile.resume')}
+            <span>
+              {desk?.status === 'ACTIVE'
+                ? t('merchantProfile.pause')
+                : t('merchantProfile.resume')}
+            </span>
+            <DemoBadge />
           </button>
         </div>
       </div>
@@ -211,9 +215,10 @@ export function MerchantProfile() {
             }}
             className="w-full p-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group cursor-pointer text-left"
           >
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2">
               <Sliders className="w-4 h-4 text-[#f59e26]" />
               <span className="font-bold text-slate-900 dark:text-white">{t('merchantProfile.tradingLimits')}</span>
+              <DemoBadge />
             </div>
             <div className="flex items-center gap-1.5 text-slate-400">
               <span className="font-mono">₹{minLimit.toLocaleString()} - ₹{maxLimit.toLocaleString()}</span>

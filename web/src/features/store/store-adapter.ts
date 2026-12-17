@@ -102,22 +102,23 @@ export type GiftCardOrder = {
   updatedAt: string
 }
 
-/** Whether this order owes the customer a code — the browser-side twin of
- *  `owesCode()` in `api/src/store/fulfilment.port.ts`, and deliberately the
- *  same three-step rule so a screen and the route it posts to can never
- *  disagree about whether to ask for one.
- *
- *  Exists because "it has a player ID" is not that question. Rooter collects
- *  a UID for `free-fire-diamonds` and delivers a Google Play redeem code, so
- *  a UID-bearing order can very much owe one. Falls back to the player ID
- *  only when the provider reported no delivery type at all. */
-export function orderOwesCode(order: {
-  deliveryType?: string | null
-  gamingUid?: string | null
-}): boolean {
-  if (order.deliveryType === 'DIRECT_TOPUP') return false
-  if (order.deliveryType === 'VOUCHER' || order.deliveryType === 'DRY_RUN') return true
-  return !order.gamingUid
+const GAMING_NAME_PATTERN =
+  /(steam|playstation|psn|xbox|roblox|valorant|razer|pokemon|bgmi|free.?fire|cod|call.?of.?duty|google.?play|nintendo|riot|pubg|ea.?play|fortnite|minecraft|unipin|league.?of.?legends)/i
+
+/** Shared classification so Gift Cards and Game Top-Up stay mutually exclusive. */
+export function isGamingProduct(
+  product: Pick<GiftCardProduct, 'name' | 'keyword' | 'category' | 'requiresUid'>,
+): boolean {
+  if (product.requiresUid) return true
+  if (product.category.toLowerCase().includes('gam')) return true
+  return GAMING_NAME_PATTERN.test(`${product.name} ${product.keyword}`)
+}
+
+export function isGamingOrder(
+  order: Pick<GiftCardOrder, 'productName' | 'gamingUid'>,
+): boolean {
+  if (order.gamingUid) return true
+  return GAMING_NAME_PATTERN.test(order.productName)
 }
 
 /** What the screen displayed when the shopper tapped buy. Mirrors

@@ -53,7 +53,7 @@ export function QuickActionGrid({ onOpenMore, onAction }: QuickActionGridProps) 
     },
     {
       id: 'gaming',
-      label: 'Game Topup',
+      label: t('dash.gameTopup') || 'Game Topup',
       icon: Gamepad2,
       badge: 'HOT',
       badgeColor: 'bg-gradient-to-r from-amber-400 to-[#f7a83b] text-slate-950 font-black',

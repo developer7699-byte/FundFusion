@@ -1,0 +1,1059 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
+import {
+  AlertTriangle,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Copy,
+  Flame,
+  Gamepad2,
+  Loader2,
+  Receipt,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  X,
+  Zap,
+} from 'lucide-react'
+import { BackButton } from '@/components/ui/BackButton'
+import { Button } from '@/components/ui/button'
+import { newIdempotencyKey } from '@/lib/idempotency'
+import { cn } from '@/lib/utils'
+import { useLanguage } from '@/lib/language'
+import {
+  buyGiftCard,
+  fetchCatalogue,
+  fetchMyVouchers,
+  isGamingProduct,
+  PriceChangedError,
+  revealVoucher,
+  type BuyGiftCardInput,
+  type Catalogue,
+  type GiftCardOrder,
+  type GiftCardPack,
+  type GiftCardProduct,
+} from '../store/store-adapter'
+import { brandAsset } from '../store/brand-assets'
+import { dp2, grp2 } from './wallet-adapter'
+
+type Step = 'select' | 'confirm' | 'success'
+type GameFilter = 'ALL' | 'DIRECT_UID' | 'VOUCHER_KEYS'
+type Quote = { priceInr: string; usdt: string }
+
+const CATALOGUE_KEY = ['store', 'catalogue'] as const
+const TERMINAL_STATUSES: GiftCardOrder['status'][] = ['COMPLETED', 'FAILED', 'MANUAL_REVIEW']
+
+function minPriceInr(packs: GiftCardPack[]): string | null {
+  const available = packs.filter((p) => p.inStock)
+  return available.length > 0 ? available[0].priceInr : null
+}
+
+function formatInrCompact(value: string): string {
+  return value.endsWith('.00') ? value.slice(0, -3) : value
+}
+
+export function GameTopupPage() {
+  const { t } = useLanguage()
+  const qc = useQueryClient()
+  const catalogue = useQuery({
+    queryKey: CATALOGUE_KEY,
+    queryFn: fetchCatalogue,
+    retry: false,
+  })
+
+  const [selectedProductId, setSelectedProductId] = useState<number | null>(null)
+  const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null)
+  const [isModalOpen, setIsModalOpen] = useState(false)
+  const [amountInput, setAmountInput] = useState('')
+  const [uidInput, setUidInput] = useState('')
+  const [uidError, setUidError] = useState<string | null>(null)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [filterTab, setFilterTab] = useState<GameFilter>('ALL')
+  const [step, setStep] = useState<Step>('select')
+  const [quote, setQuote] = useState<Quote | null>(null)
+  const [priceNotice, setPriceNotice] = useState<string | null>(null)
+  const [buyError, setBuyError] = useState<string | null>(null)
+  const [order, setOrder] = useState<GiftCardOrder | null>(null)
+  const [copied, setCopied] = useState(false)
+
+  const keyRef = useRef<string>(newIdempotencyKey())
+  const keyOptionRef = useRef<string | null>(null)
+  function keyFor(optionId: string): string {
+    if (keyOptionRef.current !== null && keyOptionRef.current !== optionId) {
+      keyRef.current = newIdempotencyKey()
+    }
+    keyOptionRef.current = optionId
+    return keyRef.current
+  }
+  function rotateKey() {
+    keyRef.current = newIdempotencyKey()
+    keyOptionRef.current = null
+  }
+
+  const buy = useMutation({
+    mutationFn: (v: { input: BuyGiftCardInput; key: string }) => buyGiftCard(v.input, v.key),
+  })
+
+  const allProducts = catalogue.data?.products ?? []
+  const gamingProducts = useMemo(
+    () => allProducts.filter(isGamingProduct),
+    [allProducts],
+  )
+
+  const directUidGames = useMemo(
+    () => gamingProducts.filter((p) => p.requiresUid),
+    [gamingProducts],
+  )
+
+  const filteredGames = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    const list = gamingProducts.filter((p) => {
+      if (filterTab === 'DIRECT_UID' && !p.requiresUid) return false
+      if (filterTab === 'VOUCHER_KEYS' && p.requiresUid) return false
+      if (!q) return true
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.keyword.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q)
+      )
+    })
+    return [...list].sort((a, b) => {
+      const aStock = a.packs.some((pack) => pack.inStock) ? 1 : 0
+      const bStock = b.packs.some((pack) => pack.inStock) ? 1 : 0
+      if (bStock !== aStock) return bStock - aStock
+      // Direct UID top-ups bubble up cleanly within in-stock items
+      return (b.requiresUid ? 1 : 0) - (a.requiresUid ? 1 : 0)
+    })
+  }, [gamingProducts, filterTab, searchQuery])
+
+  const inStockCount = useMemo(
+    () => filteredGames.filter((p) => p.packs.some((pack) => pack.inStock)).length,
+    [filteredGames],
+  )
+
+  const selectedProduct =
+    gamingProducts.find((p) => p.productId === selectedProductId) ?? gamingProducts[0] ?? null
+  const inStockPacks: GiftCardPack[] = selectedProduct?.packs.filter((p) => p.inStock) ?? []
+  const selectedPack =
+    inStockPacks.find((p) => p.optionId === selectedOptionId) ?? inStockPacks[0] ?? null
+
+  useEffect(() => {
+    if (!selectedProduct) return
+    const packs = selectedProduct.packs.filter((p) => p.inStock)
+    if (packs.length > 0 && !packs.some((p) => p.optionId === selectedOptionId)) {
+      setSelectedOptionId(packs[0].optionId)
+    }
+  }, [selectedProduct, selectedOptionId])
+
+  useEffect(() => {
+    if (!isModalOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !buy.isPending) closeModal()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [isModalOpen, buy.isPending])
+
+  const orderId = order?.id ?? null
+  const orderStatus = useQuery({
+    queryKey: ['store', 'order-status', orderId],
+    queryFn: async () => {
+      const mine = await fetchMyVouchers()
+      return mine.find((o) => o.id === orderId) ?? order!
+    },
+    enabled: isModalOpen && step === 'success' && !!orderId,
+    initialData: order ?? undefined,
+    refetchInterval: (q) => {
+      const status = q.state.data?.status
+      return status && !TERMINAL_STATUSES.includes(status) ? 2000 : false
+    },
+  })
+  const currentOrder = orderStatus.data ?? order
+  const isTopup = !!currentOrder?.gamingUid
+  const code = useQuery({
+    queryKey: ['store', 'voucher-code', orderId],
+    queryFn: () => revealVoucher(orderId!),
+    enabled:
+      isModalOpen &&
+      step === 'success' &&
+      currentOrder?.status === 'COMPLETED' &&
+      !isTopup,
+    retry: false,
+  })
+
+  const reachability = catalogue.data?.reachability
+  const rateAvailable = selectedPack?.usdtAmount != null
+  const canBuy = reachability === 'OK' && rateAvailable
+
+  function openGameModal(product: GiftCardProduct) {
+    setSelectedProductId(product.productId)
+    const firstPack = product.packs.find((p) => p.inStock) ?? null
+    setSelectedOptionId(firstPack?.optionId ?? null)
+    setAmountInput('')
+    setUidInput(product.lastGamingUid ?? '')
+    setUidError(null)
+    setStep('select')
+    setQuote(null)
+    setPriceNotice(null)
+    setBuyError(null)
+    setOrder(null)
+    setCopied(false)
+    setIsModalOpen(true)
+  }
+
+  function closeModal() {
+    setIsModalOpen(false)
+    setAmountInput('')
+    setUidInput('')
+    setUidError(null)
+    setStep('select')
+    setQuote(null)
+    setPriceNotice(null)
+    setBuyError(null)
+    setOrder(null)
+    setCopied(false)
+  }
+
+  function handleAmountInputChange(raw: string) {
+    const cleaned = raw.replace(/[^0-9.]/g, '')
+    setAmountInput(cleaned)
+    if (!cleaned || !selectedProduct) return
+    const match = inStockPacks.find((p) => {
+      const faceCompact = formatInrCompact(p.faceValueInr)
+      const priceCompact = formatInrCompact(p.priceInr)
+      return (
+        faceCompact === cleaned ||
+        priceCompact === cleaned ||
+        p.label.toLowerCase().includes(cleaned.toLowerCase())
+      )
+    })
+    if (match) setSelectedOptionId(match.optionId)
+  }
+
+  async function quoteAfterPriceChange(
+    optionId: string,
+    err: PriceChangedError,
+    shown: Quote,
+  ): Promise<Quote> {
+    if (err.newPriceInr && err.newUsdt) {
+      return { priceInr: err.newPriceInr, usdt: err.newUsdt }
+    }
+    await qc.invalidateQueries({ queryKey: CATALOGUE_KEY })
+    const fresh = qc.getQueryData<Catalogue>(CATALOGUE_KEY)
+    const pack = fresh?.products.flatMap((p) => p.packs).find((p) => p.optionId === optionId)
+    if (pack?.usdtAmount) {
+      return { priceInr: pack.priceInr, usdt: pack.usdtAmount }
+    }
+    return {
+      priceInr: err.newPriceInr ?? shown.priceInr,
+      usdt: err.newUsdt ?? shown.usdt,
+    }
+  }
+
+  async function handleBuyTap() {
+    if (!selectedPack || !canBuy || !selectedPack.usdtAmount) return
+    const pack = selectedPack
+    const shownUsdt = pack.usdtAmount as string
+    setBuyError(null)
+
+    if (selectedProduct?.requiresUid) {
+      const uid = uidInput.trim()
+      if (!uid) {
+        setUidError(`Enter your ${selectedProduct.uidLabel ?? 'Player ID'} first.`)
+        return
+      }
+      setUidError(null)
+      setQuote({ priceInr: pack.priceInr, usdt: shownUsdt })
+      setStep('confirm')
+      return
+    }
+
+    try {
+      const result = await buy.mutateAsync({
+        input: {
+          optionId: pack.optionId,
+          shownPriceInr: pack.priceInr,
+          shownUsdt,
+        },
+        key: keyFor(pack.optionId),
+      })
+      rotateKey()
+      setOrder(result)
+      setStep('success')
+    } catch (err) {
+      if (err instanceof PriceChangedError) {
+        rotateKey()
+        setQuote(
+          await quoteAfterPriceChange(pack.optionId, err, {
+            priceInr: pack.priceInr,
+            usdt: shownUsdt,
+          }),
+        )
+        setPriceNotice('Price moved while you were choosing. Review the updated rate before confirming.')
+        setStep('confirm')
+        return
+      }
+      setBuyError(err instanceof Error ? err.message : 'Top-up failed. Please try again.')
+    }
+  }
+
+  async function handleConfirmTap() {
+    if (!selectedPack || !quote || !canBuy) return
+    setBuyError(null)
+    try {
+      const result = await buy.mutateAsync({
+        input: {
+          optionId: selectedPack.optionId,
+          shownPriceInr: quote.priceInr,
+          shownUsdt: quote.usdt,
+          ...(selectedProduct?.requiresUid ? { gamingUid: uidInput.trim() } : {}),
+        },
+        key: keyFor(selectedPack.optionId),
+      })
+      rotateKey()
+      setOrder(result)
+      setStep('success')
+    } catch (err) {
+      if (err instanceof PriceChangedError) {
+        rotateKey()
+        setQuote(await quoteAfterPriceChange(selectedPack.optionId, err, quote))
+        setPriceNotice('Price moved again. Confirm the updated rate to continue.')
+        return
+      }
+      setBuyError(err instanceof Error ? err.message : 'Top-up failed. Please try again.')
+    }
+  }
+
+  const handleCopy = () => {
+    if (!code.data) return
+    navigator.clipboard?.writeText(code.data.code)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
+  const selectedAsset = selectedProduct ? brandAsset(selectedProduct.keyword) : null
+
+  return (
+    <div className="space-y-4 max-w-xl mx-auto w-full pb-28">
+      {/* Header */}
+      <div className="pb-2.5 border-b border-slate-100 dark:border-slate-800">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <BackButton fallback="/customer/dashboard" />
+            <div className="min-w-0">
+              <h1 className="text-[15px] sm:text-base font-black text-slate-900 dark:text-white whitespace-nowrap tracking-tight leading-tight">
+                {t('games.title')}
+              </h1>
+              <p className="text-[10.5px] sm:text-[11px] text-slate-500 truncate leading-tight">
+                {t('games.subtitle')}
+              </p>
+            </div>
+          </div>
+
+          <Link
+            to="/customer/game-topup/orders"
+            className="px-3 sm:px-3.5 py-1.5 rounded-full text-[11px] sm:text-xs font-extrabold text-slate-950 bg-gradient-to-r from-[#ffd166] to-[#f7a83b] hover:brightness-105 flex items-center gap-1 transition-all whitespace-nowrap shadow-xs shrink-0 active:scale-95"
+          >
+            <Receipt className="w-3.5 h-3.5" />
+            <span>{t('games.myOrders')}</span>
+          </Link>
+        </div>
+      </div>
+
+      {catalogue.isLoading && (
+        <div className="space-y-4 animate-pulse" aria-busy="true">
+          <div className="h-11 rounded-2xl bg-slate-200/70 dark:bg-slate-800/60" />
+          <div className="h-28 rounded-[26px] bg-slate-200/80 dark:bg-slate-800/70" />
+          <div className="grid grid-cols-2 gap-3">
+            {[0, 1, 2, 3].map((n) => (
+              <div key={n} className="h-36 rounded-3xl bg-slate-200/70 dark:bg-slate-800/60" />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {catalogue.isError && (
+        <p className="text-xs text-slate-500 text-center py-6">
+          Could not load the game top-up catalogue right now.
+        </p>
+      )}
+
+      {reachability === 'UNREACHABLE' && (
+        <div className="p-3 rounded-2xl bg-rose-400/10 border border-rose-400/20 flex items-start gap-2.5 text-[11px] text-slate-600 dark:text-slate-300">
+          <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+          <p className="leading-snug">Game top-ups aren&apos;t available right now.</p>
+        </div>
+      )}
+
+      {catalogue.data && reachability !== 'UNREACHABLE' && (
+        <>
+          {reachability === 'GRACE' && (
+            <div className="p-3 rounded-2xl bg-amber-400/10 border border-amber-400/20 flex items-start gap-2.5 text-[11px] text-slate-600 dark:text-slate-300">
+              <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+              <p className="leading-snug">
+                Top-ups are paused while we reconnect to the provider.
+              </p>
+            </div>
+          )}
+
+          {/* Search Bar pinned at top */}
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t('games.searchPlaceholder')}
+              className="w-full pl-10 pr-9 py-2.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/90 dark:border-slate-800 text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#f7a83b]/45 shadow-xs"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Gaming Spotlight Hero Card (Obsidian + Warm Gold theme match) */}
+          <div className="rounded-[26px] bg-gradient-to-br from-[#111524] via-[#1b1812] to-[#0d121f] p-4 sm:p-5 text-white border border-[#f7a83b]/35 shadow-xl shadow-slate-950/10 relative overflow-hidden">
+            <div className="absolute -top-12 -right-10 w-40 h-40 rounded-full bg-[#f7a83b]/25 blur-2xl pointer-events-none" />
+            <div className="absolute -bottom-10 left-6 w-32 h-32 rounded-full bg-emerald-500/15 blur-2xl pointer-events-none" />
+            <div className="relative z-10 flex items-center justify-between gap-3">
+              <div className="space-y-1.5 min-w-0">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-[#f7a83b]/20 text-[#ffd166] border border-[#f7a83b]/40">
+                  <Sparkles className="w-2.5 h-2.5" />
+                  Play • Top-Up • Enjoy
+                </span>
+                <h2 className="text-[15px] sm:text-base font-black tracking-tight leading-snug">
+                  {t('games.heroTitle')}
+                </h2>
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10px] font-semibold text-slate-200">
+                  <span className="px-2 py-0.5 rounded-lg bg-white/10 border border-white/10">
+                    {gamingProducts.length} Live Games
+                  </span>
+                  <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+                    Auto-Saved Player UID
+                  </span>
+                </div>
+              </div>
+              <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-[#ffd166] via-[#f7a83b] to-[#d97706] text-slate-950 flex items-center justify-center shadow-lg shadow-amber-500/30 shrink-0 rotate-3 ring-2 ring-white/15">
+                <Gamepad2 className="w-6 h-6 sm:w-7 sm:h-7 stroke-[2.2]" />
+              </div>
+            </div>
+          </div>
+
+          {/* Direct UID Top-Up Highlight Row */}
+          {directUidGames.length > 0 && filterTab === 'ALL' && !searchQuery.trim() && (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between px-0.5">
+                <div className="flex items-center gap-1.5">
+                  <Flame className="w-4 h-4 text-[#f7a83b] fill-[#f7a83b]/30" />
+                  <h2 className="text-[13px] font-black text-slate-900 dark:text-white tracking-tight">
+                    Direct Player UID Top-Ups
+                  </h2>
+                </div>
+                <span className="text-[10px] font-bold text-slate-400">
+                  Credited in-game
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                {directUidGames.slice(0, 4).map((p) => {
+                  const asset = brandAsset(p.keyword)
+                  const minPrice = minPriceInr(p.packs)
+                  const isOos = minPrice === null
+                  return (
+                    <button
+                      key={`uid-${p.productId}`}
+                      type="button"
+                      disabled={isOos}
+                      onClick={() => {
+                        if (!isOos) openGameModal(p)
+                      }}
+                      className={cn(
+                        'group relative flex flex-col justify-between p-3 rounded-[22px] border text-left transition-all duration-200',
+                        isOos
+                          ? 'border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/50 opacity-75 cursor-not-allowed'
+                          : 'border-[#f7a83b]/30 bg-gradient-to-br from-[#f7a83b]/[0.08] via-white to-white dark:from-[#f7a83b]/12 dark:via-[#111827] dark:to-[#111827] hover:border-[#f7a83b]/70 shadow-xs hover:shadow-md hover:shadow-amber-500/10 cursor-pointer hover:-translate-y-0.5 active:scale-[0.98]',
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-2 w-full">
+                        {asset.logo ? (
+                          <div className="w-9 h-9 rounded-xl bg-white p-1.5 border border-slate-100 shadow-xs shrink-0 flex items-center justify-center">
+                            <img src={asset.logo} alt="" className="w-full h-full object-contain" />
+                          </div>
+                        ) : (
+                          <span
+                            className="w-9 h-9 rounded-xl text-white text-xs font-extrabold grid place-items-center shrink-0"
+                            style={{ backgroundColor: asset.colour }}
+                          >
+                            {p.name.slice(0, 1).toUpperCase()}
+                          </span>
+                        )}
+                        <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-[#f7a83b]/15 text-[#b45309] dark:text-[#ffd166] border border-[#f7a83b]/25 whitespace-nowrap">
+                          <Zap className="w-2.5 h-2.5" />
+                          {isOos ? 'Sold Out' : 'Direct UID'}
+                        </span>
+                      </div>
+
+                      <p className="mt-2.5 text-[12px] font-extrabold text-slate-900 dark:text-white leading-tight line-clamp-2 min-h-[30px]">
+                        {p.name}
+                      </p>
+
+                      <div className="mt-2 pt-2 border-t border-[#f7a83b]/15 flex items-center justify-between gap-1 w-full">
+                        <span className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400">
+                          {minPrice ? `Min ₹${formatInrCompact(grp2(minPrice))}` : 'Restocking'}
+                        </span>
+                        <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#f7a83b]/15 text-[10px] font-black text-[#b45309] dark:text-[#ffd166] group-hover:bg-[#f7a83b] group-hover:text-slate-950 transition-colors">
+                          {isOos ? 'OOS' : 'Top Up'}
+                          {!isOos && <ArrowRight className="w-2.5 h-2.5" />}
+                        </span>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Filter Pills */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            {(
+              [
+                { id: 'ALL', label: 'All Games' },
+                { id: 'DIRECT_UID', label: 'Direct Player UID' },
+                { id: 'VOUCHER_KEYS', label: 'Game Keys & Cards' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilterTab(tab.id)}
+                className={cn(
+                  'px-3.5 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap shrink-0 transition-all cursor-pointer border',
+                  filterTab === tab.id
+                    ? 'bg-gradient-to-r from-slate-900 to-slate-800 dark:from-[#ffd166] dark:to-[#f7a83b] text-white dark:text-slate-950 border-transparent shadow-sm'
+                    : 'bg-white dark:bg-[#111827] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-[#f7a83b]/40',
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {/* All Gaming Catalogue Grid */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between text-xs px-0.5">
+              <span className="font-black text-slate-900 dark:text-slate-100">
+                Gaming Catalogue ({filteredGames.length})
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                {inStockCount} Live
+              </span>
+            </div>
+
+            {filteredGames.length === 0 ? (
+              <div className="p-8 rounded-3xl bg-white dark:bg-[#111827] border border-dashed border-slate-200 dark:border-slate-800 text-center space-y-2.5">
+                <Gamepad2 className="w-6 h-6 mx-auto text-slate-400" />
+                <div className="space-y-1">
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                    No matching games found
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    Try clearing filters or browsing all gift vouchers.
+                  </p>
+                </div>
+                {(searchQuery || filterTab !== 'ALL') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('')
+                      setFilterTab('ALL')
+                    }}
+                    className="px-3.5 py-1.5 rounded-xl bg-slate-900 dark:bg-[#ffd166] text-white dark:text-slate-950 text-[11px] font-extrabold cursor-pointer"
+                  >
+                    Reset Filters
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-3">
+                {filteredGames.map((product) => {
+                  const asset = brandAsset(product.keyword)
+                  const minPrice = minPriceInr(product.packs)
+                  const availablePacksCount = product.packs.filter((p) => p.inStock).length
+                  const isOos = minPrice === null
+                  return (
+                    <button
+                      key={product.productId ?? product.keyword}
+                      type="button"
+                      disabled={isOos}
+                      onClick={() => {
+                        if (!isOos) openGameModal(product)
+                      }}
+                      className={cn(
+                        'rounded-3xl border text-left transition-all duration-200 overflow-hidden flex flex-col justify-between group',
+                        isOos
+                          ? 'border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/75 dark:bg-[#0d1320] opacity-75 cursor-not-allowed'
+                          : 'border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111827] hover:border-[#f7a83b]/75 shadow-xs hover:shadow-lg hover:shadow-amber-500/10 cursor-pointer hover:-translate-y-0.5 active:scale-[0.98]',
+                      )}
+                    >
+                      <div
+                        className="p-3 pb-2.5 flex items-center justify-between gap-1.5 border-b border-slate-100/90 dark:border-white/5"
+                        style={{ backgroundColor: isOos ? undefined : `${asset.colour}16` }}
+                      >
+                        {asset.logo ? (
+                          <div
+                            className={cn(
+                              'w-11 h-11 rounded-2xl bg-white shadow-sm ring-1 ring-black/5 flex items-center justify-center p-1.5 shrink-0 transition-transform',
+                              isOos ? 'grayscale-[55%] opacity-80' : 'group-hover:scale-105',
+                            )}
+                          >
+                            <img src={asset.logo} alt="" className="w-full h-full object-contain" />
+                          </div>
+                        ) : (
+                          <span
+                            className="w-11 h-11 rounded-2xl shrink-0 flex items-center justify-center text-sm font-black text-white shadow-sm"
+                            style={{ backgroundColor: asset.colour }}
+                          >
+                            {product.name.charAt(0).toUpperCase()}
+                          </span>
+                        )}
+
+                        <span
+                          className={cn(
+                            'px-2 py-0.5 rounded-full text-[9px] font-black border flex items-center gap-1 shrink-0 shadow-2xs',
+                            isOos
+                              ? 'bg-slate-200/70 dark:bg-slate-800 text-slate-500 border-slate-300/60 dark:border-slate-700'
+                              : product.requiresUid
+                                ? 'bg-[#f7a83b]/15 text-[#b45309] dark:text-[#ffd166] border-[#f7a83b]/30'
+                                : 'bg-white/95 dark:bg-slate-900/90 text-slate-700 dark:text-[#ffd166] border-slate-200/80 dark:border-[#f7a83b]/30',
+                          )}
+                        >
+                          {isOos ? (
+                            'Sold Out'
+                          ) : (
+                            <>
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                              {product.requiresUid
+                                ? 'Direct UID'
+                                : `${availablePacksCount} ${availablePacksCount === 1 ? 'Pack' : 'Packs'}`}
+                            </>
+                          )}
+                        </span>
+                      </div>
+
+                      <div className="p-3 pt-2.5 space-y-2.5 flex-1 flex flex-col justify-between">
+                        <div className="space-y-1 min-w-0">
+                          <span className="text-[13px] font-black text-slate-900 dark:text-white line-clamp-2 leading-snug min-h-[34px] block">
+                            {product.name}
+                          </span>
+                          <span className="inline-block text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400">
+                            {minPrice ? `Starts ₹${formatInrCompact(grp2(minPrice))}` : 'Restocking soon'}
+                          </span>
+                        </div>
+
+                        {isOos ? (
+                          <div className="w-full py-1.5 px-2.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center bg-slate-200/75 dark:bg-slate-800/80 border border-slate-300/60 dark:border-slate-700 text-slate-500">
+                            <span>Out of Stock</span>
+                          </div>
+                        ) : (
+                          <div className="w-full py-1.5 px-2.5 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 transition-all bg-gradient-to-r from-[#f7a83b]/15 to-amber-500/10 dark:from-slate-800 dark:to-slate-800/90 border border-[#f7a83b]/25 text-amber-900 dark:text-[#ffd166] group-hover:from-[#ffd166] group-hover:to-[#f7a83b] group-hover:text-slate-950 group-hover:border-transparent">
+                            <span>{product.requiresUid ? 'Top Up UID' : 'Get Game Key'}</span>
+                            <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+                          </div>
+                        )}
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {/* Top-Up & Code Purchase Modal */}
+      {isModalOpen && selectedProduct && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/75 backdrop-blur-sm animate-in fade-in duration-150"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !buy.isPending) closeModal()
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={selectedProduct.name}
+            className="w-full sm:max-w-md bg-white dark:bg-[#111827] text-slate-900 dark:text-white rounded-t-[30px] sm:rounded-[30px] border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200"
+          >
+            <div
+              className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0"
+              style={selectedAsset ? { backgroundColor: `${selectedAsset.colour}12` } : undefined}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                {selectedAsset?.logo ? (
+                  <div className="w-11 h-11 rounded-2xl bg-white shadow-sm border border-slate-100 flex items-center justify-center p-1.5 shrink-0">
+                    <img src={selectedAsset.logo} alt="" className="w-full h-full object-contain" />
+                  </div>
+                ) : (
+                  <span
+                    className="w-11 h-11 rounded-2xl shrink-0 flex items-center justify-center text-base font-black text-white shadow-sm"
+                    style={{ backgroundColor: selectedAsset?.colour ?? '#7c3aed' }}
+                  >
+                    {selectedProduct.name.charAt(0).toUpperCase()}
+                  </span>
+                )}
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white truncate">
+                    {selectedProduct.name}
+                  </h3>
+                  <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    {step === 'success'
+                      ? 'Order Status'
+                      : step === 'confirm'
+                        ? 'Verify Player UID & Price'
+                        : 'Select pack & pay in USDT'}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={closeModal}
+                disabled={buy.isPending}
+                aria-label="Close modal"
+                className="w-8 h-8 rounded-full bg-white/80 dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-700 flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-40"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 sm:p-5 overflow-y-auto space-y-4">
+              {step === 'success' ? (
+                <div className="text-center space-y-4 py-1">
+                  {currentOrder?.status === 'FAILED' ? (
+                    <>
+                      <div className="w-16 h-16 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto ring-8 ring-rose-500/10">
+                        <AlertTriangle className="w-8 h-8" />
+                      </div>
+                      <h4 className="text-base font-black">Top-up could not be completed</h4>
+                      <p className="text-xs text-slate-500">Locked funds are returned automatically.</p>
+                      <Button onClick={closeModal} className="w-full py-3 rounded-2xl font-black bg-emerald-600 text-white">
+                        Done
+                      </Button>
+                    </>
+                  ) : currentOrder?.status === 'MANUAL_REVIEW' ? (
+                    <>
+                      <div className="w-16 h-16 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto ring-8 ring-amber-500/10">
+                        <AlertTriangle className="w-8 h-8" />
+                      </div>
+                      <h4 className="text-base font-black">Your top-up is under review</h4>
+                      <p className="text-xs text-slate-500">Check My Orders shortly for an update.</p>
+                      <Button onClick={closeModal} className="w-full py-3 rounded-2xl font-black bg-[#f7a83b] text-slate-950">
+                        Done
+                      </Button>
+                    </>
+                  ) : currentOrder?.status !== 'COMPLETED' ? (
+                    <div className="py-6 space-y-3">
+                      <Loader2 className="w-8 h-8 mx-auto animate-spin text-purple-500" />
+                      <p className="text-xs text-slate-500 font-semibold">Finalising your game top-up…</p>
+                    </div>
+                  ) : isTopup ? (
+                    <>
+                      <div className="w-16 h-16 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto ring-8 ring-emerald-500/10">
+                        <CheckCircle2 className="w-8 h-8" />
+                      </div>
+                      <h4 className="text-base font-black">Delivered to your game account</h4>
+                      <p className="text-xs text-slate-500">
+                        {currentOrder.productName} {currentOrder.packLabel} sent to UID:
+                      </p>
+                      <span className="text-xl font-black font-mono tracking-wide block break-all">
+                        {currentOrder.gamingUid}
+                      </span>
+                      <Button onClick={closeModal} className="w-full py-3 rounded-2xl font-black bg-emerald-600 text-white">
+                        Done
+                      </Button>
+                    </>
+                  ) : code.data ? (
+                    <>
+                      <div className="w-16 h-16 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto ring-8 ring-emerald-500/10">
+                        <CheckCircle2 className="w-8 h-8" />
+                      </div>
+                      <div>
+                        <span className="text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full">
+                          Key Delivered Instantly
+                        </span>
+                        <h4 className="text-lg font-black mt-1">
+                          {currentOrder.productName} {currentOrder.packLabel}
+                        </h4>
+                        <p className="text-xs text-slate-500 font-mono">
+                          Paid: ₹{grp2(currentOrder.priceInr)} ({dp2(currentOrder.usdtAmount)} USDT)
+                        </p>
+                      </div>
+
+                      <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-emerald-500/25 space-y-2.5 text-left">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-extrabold uppercase text-emerald-700 dark:text-emerald-400 tracking-wider">
+                            Game Key / Code
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleCopy}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white hover:bg-emerald-500 cursor-pointer flex items-center gap-1 text-[11px] font-bold"
+                          >
+                            {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                            <span>{copied ? 'Copied' : 'Copy'}</span>
+                          </button>
+                        </div>
+                        <div className="bg-white dark:bg-slate-900 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                          <span className="font-mono text-sm font-black break-all block">{code.data.code}</span>
+                        </div>
+                        {code.data.pin && (
+                          <div className="bg-white dark:bg-slate-900 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
+                            <span className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 block">
+                              PIN
+                            </span>
+                            <span className="font-mono text-sm font-black tracking-[0.2em] break-all block">
+                              {code.data.pin}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      <Button onClick={closeModal} className="w-full py-3 rounded-2xl font-black bg-emerald-600 text-white">
+                        Done
+                      </Button>
+                    </>
+                  ) : (
+                    <div className="py-6 space-y-3">
+                      <Loader2 className="w-8 h-8 mx-auto animate-spin text-purple-500" />
+                      <p className="text-xs text-slate-500 font-semibold">Fetching your key securely…</p>
+                    </div>
+                  )}
+                </div>
+              ) : step === 'confirm' && quote ? (
+                <div className="space-y-4">
+                  <div>
+                    <h4 className="text-sm font-black">Confirm your top-up</h4>
+                    <p className="text-xs text-slate-500">
+                      {selectedProduct.name} — {selectedPack?.label}
+                    </p>
+                  </div>
+
+                  {priceNotice && (
+                    <div className="p-3 rounded-2xl bg-amber-400/10 border border-amber-400/25 flex items-start gap-2.5 text-[11px]">
+                      <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                      <p>{priceNotice}</p>
+                    </div>
+                  )}
+
+                  {selectedProduct.requiresUid && (
+                    <div className="p-4 rounded-2xl bg-rose-500/5 border border-rose-500/25 space-y-2 text-center">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                        {selectedProduct.uidLabel ?? 'Player ID'}
+                      </span>
+                      <span className="text-2xl font-black font-mono tracking-wide block break-all">
+                        {uidInput.trim()}
+                      </span>
+                      <p className="text-[11px] text-rose-600 dark:text-rose-400 font-bold">
+                        Check this carefully. Top-ups sent to the wrong UID cannot be refunded.
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="p-4 rounded-2xl bg-[#111827] text-white border border-slate-800 flex items-center justify-between gap-2 text-xs">
+                    <div>
+                      <span className="text-slate-400 block text-[10px] font-bold uppercase tracking-wider">
+                        Total USDT to Deduct
+                      </span>
+                      <span className="text-lg font-black text-[#ffd166] font-mono">
+                        {dp2(quote.usdt)} USDT
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">
+                        Pack Price
+                      </span>
+                      <span className="text-base font-black text-white font-mono">
+                        ₹{grp2(quote.priceInr)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {buyError && (
+                    <p className="p-3 rounded-2xl bg-rose-400/10 border border-rose-400/20 text-[11px] text-rose-500 font-bold">
+                      {buyError}
+                    </p>
+                  )}
+
+                  <Button
+                    onClick={handleConfirmTap}
+                    disabled={buy.isPending}
+                    className="w-full py-3.5 rounded-2xl font-black bg-gradient-to-r from-[#ffd166] via-[#f7a83b] to-[#f59e26] text-slate-950 shadow-lg text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    {buy.isPending ? (
+                      <span>Processing…</span>
+                    ) : (
+                      <>
+                        <span>Confirm &amp; Pay</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </>
+                    )}
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {buyError && (
+                    <div className="p-3 rounded-2xl bg-rose-400/10 border border-rose-400/20 text-[11px] text-rose-600 dark:text-rose-300 font-medium">
+                      <p>{buyError}</p>
+                    </div>
+                  )}
+
+                  {inStockPacks.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label
+                          htmlFor="game-amount-input"
+                          className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400"
+                        >
+                          Enter or Pick Pack (INR)
+                        </label>
+                        <span className="text-[10px] font-bold text-purple-600 dark:text-purple-400">
+                          {inStockPacks.length} Available
+                        </span>
+                      </div>
+                      <div className="relative">
+                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-black text-slate-400">
+                          ₹
+                        </span>
+                        <input
+                          id="game-amount-input"
+                          type="text"
+                          inputMode="numeric"
+                          value={amountInput}
+                          onChange={(e) => handleAmountInputChange(e.target.value)}
+                          placeholder={selectedPack ? `e.g. ${formatInrCompact(selectedPack.faceValueInr)}` : 'Type amount'}
+                          className="w-full pl-8 pr-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-mono font-black focus:outline-none focus:ring-2 focus:ring-purple-500/40"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="space-y-2">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
+                      Choose Pack
+                    </span>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {inStockPacks.map((pack) => {
+                        const active = selectedPack?.optionId === pack.optionId
+                        return (
+                          <button
+                            key={pack.optionId}
+                            type="button"
+                            onClick={() => {
+                              setSelectedOptionId(pack.optionId)
+                              setAmountInput(formatInrCompact(pack.faceValueInr))
+                            }}
+                            className={cn(
+                              'py-2.5 px-2.5 rounded-2xl border text-center transition-all cursor-pointer',
+                              active
+                                ? 'border-[#f59e26] bg-gradient-to-r from-[#ffd166] via-[#f7a83b] to-[#f59e26] text-slate-950 font-black shadow-md'
+                                : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/70 hover:border-[#f7a83b]/50 font-bold text-xs',
+                            )}
+                          >
+                            <span className="text-xs font-black block truncate">{pack.label}</span>
+                            <span
+                              className={cn(
+                                'text-[10px] font-mono block mt-0.5',
+                                active ? 'text-slate-900 font-bold' : 'text-slate-500 dark:text-slate-400',
+                              )}
+                            >
+                              ₹{grp2(pack.priceInr)}
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  {selectedProduct.requiresUid && (
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="game-topup-uid"
+                        className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block"
+                      >
+                        {selectedProduct.uidLabel ?? 'Player ID'}
+                      </label>
+                      <input
+                        id="game-topup-uid"
+                        value={uidInput}
+                        onChange={(e) => {
+                          setUidInput(e.target.value)
+                          setUidError(null)
+                        }}
+                        inputMode="numeric"
+                        autoComplete="off"
+                        placeholder={`Enter ${selectedProduct.uidLabel ?? 'Player UID'}`}
+                        className="w-full px-3.5 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-mono font-bold"
+                      />
+                      {uidError && <p className="text-[11px] font-bold text-rose-500">{uidError}</p>}
+                    </div>
+                  )}
+
+                  {selectedPack && (
+                    <div className="p-3.5 rounded-2xl bg-[#111827] text-white border border-slate-800 flex items-center justify-between gap-2 text-xs shadow-sm">
+                      <div>
+                        <span className="text-slate-400 block text-[10px] font-bold uppercase tracking-wider">
+                          Total USDT to Deduct
+                        </span>
+                        <span className="text-base sm:text-lg font-black text-[#ffd166] font-mono mt-0.5 block">
+                          {selectedPack.usdtAmount ? `${dp2(selectedPack.usdtAmount)} USDT` : '—'}
+                        </span>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">
+                          Pack Price
+                        </span>
+                        <span className="text-sm sm:text-base font-black text-white font-mono mt-0.5 block">
+                          ₹{grp2(selectedPack.priceInr)}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  <p className="text-[11px] text-slate-500 flex items-start gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                    <span>Digital top-ups and issued keys cannot be refunded once delivered.</span>
+                  </p>
+
+                  <Button
+                    onClick={handleBuyTap}
+                    disabled={!canBuy || buy.isPending}
+                    className="w-full py-3.5 rounded-2xl font-black bg-gradient-to-r from-[#ffd166] via-[#f7a83b] to-[#f59e26] hover:opacity-95 text-slate-950 shadow-lg text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    {buy.isPending ? (
+                      <span>Processing…</span>
+                    ) : (
+                      <>
+                        <span>{selectedProduct.requiresUid ? 'Continue to Verify UID' : `Buy ${selectedProduct.name}`}</span>
+                        <ArrowRight className="w-4 h-4 stroke-[2.5]" />
+                      </>
+                    )}
+                  </Button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

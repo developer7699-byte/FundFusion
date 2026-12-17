@@ -25,6 +25,7 @@ import {
   TrendingUp,
 } from 'lucide-react'
 import { useMerchantStore, type SettlementAccount } from '@/lib/merchant-store'
+import { UsdtLogo } from '@/components/brand/UsdtLogo'
 import { cn } from '@/lib/utils'
 import { dp2, grp2 } from '@/features/customer/wallet-adapter'
 import type { OrderDetail } from '../../customer/orders-adapter'
@@ -67,10 +68,8 @@ export function DepositLiquidityModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/65 backdrop-blur-sm animate-in fade-in duration-200">
       <div className="w-full max-w-[360px] bg-white dark:bg-[#111827] rounded-[28px] border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[85%]">
         <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-[#f7a83b]/20 text-amber-800 dark:text-[#f7a83b] flex items-center justify-center font-bold">
-              ₮
-            </div>
+          <div className="flex items-center gap-2.5">
+            <UsdtLogo className="w-8 h-8 shadow-xs" />
             <div>
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Deposit USDT Vault</h3>
               <p className="text-[11px] text-slate-500">Add desk trading liquidity</p>
