@@ -879,7 +879,14 @@ function GiftHistoryCode({ order }: { order: GiftCardOrder }) {
   // game account, and the reveal route answers 409 for one. Checked before the
   // status branches, because a *completed* top-up is exactly the row that
   // would otherwise be offered a reveal button that cannot work.
-  if (order.gamingUid) {
+  //
+  // The test is "settled, and the server sealed no code" — never "it has a
+  // player ID". Rooter collects a UID for `free-fire-diamonds` and delivers a
+  // Google Play code, so gating on the UID replaced the reveal button with
+  // this banner on orders that did have a code, and the customer had no way
+  // to reach what they had paid for. A not-yet-settled order falls through to
+  // the status branches below, which is where it belongs.
+  if (order.status === 'COMPLETED' && !order.hasCode) {
     return (
       <div className="p-3 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/25 border border-emerald-200/70 dark:border-emerald-900/50 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
@@ -889,7 +896,7 @@ function GiftHistoryCode({ order }: { order: GiftCardOrder }) {
           </span>
         </div>
         <span className="text-[11px] font-black font-mono text-slate-900 dark:text-white truncate">
-          {order.gamingUid}
+          {order.gamingUid ?? 'your account'}
         </span>
       </div>
     )

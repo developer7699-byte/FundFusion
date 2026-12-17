@@ -39,6 +39,7 @@ import { V1AuthGuard } from '../v1/v1-auth.guard';
 import { AuditService } from '../audit/audit.service';
 import { BrandRegistryService } from './brand-registry.service';
 import { ENGINE_ADMIN, type EngineAdminClient } from './engine-admin.client';
+import { owesCode, toDeliveryType } from './fulfilment.port';
 import { publicGiftCardOrder, PurchaseService } from './purchase.service';
 import {
   nextIstMidnightIso,
@@ -383,35 +384,50 @@ export class StoreController {
     if (!row || row.userId !== user.sub) {
       throw new NotFoundException('That gift card order does not exist.');
     }
-    if (row.gamingUid !== null) {
-      // A top-up was delivered into the player's account, so there is no code
-      // to hand over and there never will be. Saying "not finished settling
-      // yet" here would be a lie about an order that finished — and would
-      // read as a fault the customer should wait out.
+    // **A sealed secret is the authority on whether there is a code**, not
+    // the player ID and not the delivery type. Settlement seals exactly what
+    // the provider handed over, so a row holding a secret has something to
+    // reveal no matter what else is on it.
+    //
+    // This used to refuse on `row.gamingUid !== null`, reading a player ID as
+    // proof of a top-up. Rooter sells `free-fire-diamonds` as a Google Play
+    // redeem code while still collecting a UID, so that test refused — for
+    // good, since COMPLETED is terminal — the very codes it had just sealed,
+    // and told the customer to go looking in a game nothing was sent to.
+    const sealed =
+      row.secretCiphertext && row.secretNonce && row.secretTag && row.secretKeyId
+        ? {
+            ciphertext: row.secretCiphertext,
+            nonce: row.secretNonce,
+            tag: row.secretTag,
+            keyId: row.secretKeyId,
+          }
+        : null;
+
+    if (!sealed) {
+      // Nothing sealed. Either the delivery genuinely owed no code, or the
+      // order has not settled — and those are different answers, so they get
+      // different words. Saying "not finished settling yet" about a finished
+      // top-up would read as a fault the customer should wait out.
+      if (row.status === 'COMPLETED' && row.gamingUid !== null) {
+        throw new ConflictException(
+          `This was a game top-up, not a gift card: it was delivered straight to ${row.gamingUid}, so there is no code to reveal.`,
+        );
+      }
       throw new ConflictException(
-        `This was a game top-up, not a gift card: it was delivered straight to ${row.gamingUid}, so there is no code to reveal.`,
+        'That gift card has not finished settling yet.',
       );
     }
-    if (
-      row.status !== 'COMPLETED' ||
-      !row.secretCiphertext ||
-      !row.secretNonce ||
-      !row.secretTag ||
-      !row.secretKeyId
-    ) {
+    if (row.status !== 'COMPLETED') {
       throw new ConflictException(
         'That gift card has not finished settling yet.',
       );
     }
 
-    const opened = JSON.parse(
-      this.secretBox.open({
-        ciphertext: row.secretCiphertext,
-        nonce: row.secretNonce,
-        tag: row.secretTag,
-        keyId: row.secretKeyId,
-      }),
-    ) as { code: string; pin: string };
+    const opened = JSON.parse(this.secretBox.open(sealed)) as {
+      code: string;
+      pin: string;
+    };
 
     return ok({ code: opened.code, pin: opened.pin });
   }
@@ -663,7 +679,19 @@ export class StoreController {
     // The code requirement, decided here because only this far down is it
     // known which kind of order is being resolved. `ResolveHeldOrderDto`
     // validates the shape of a code; it cannot tell a voucher from a top-up.
-    const isTopup = row.gamingUid !== null;
+    //
+    // Read off the delivery the engine reported when it put this order into
+    // the queue, not off the player ID. A UID-bearing voucher — Rooter's
+    // `free-fire-diamonds`, sold as a Google Play code — used to be refused a
+    // code here, so an admin holding the very code the customer had paid for
+    // had no way to enter it. `UNKNOWN` and null both fall back to asking for
+    // one, which is the recoverable direction: a code supplied for a top-up
+    // is rejected below, while a code withheld from a voucher settles the
+    // order with nothing to reveal and COMPLETED is terminal.
+    const isTopup = !owesCode(
+      toDeliveryType(row.deliveryType),
+      row.gamingUid,
+    );
     if (dto.status === 'COMPLETED' && !isTopup && !dto.code) {
       throw new BadRequestException(
         'Resolving a gift card as delivered needs the code you delivered. The engine stores a code only if one is sent, so without it this order would settle with nothing to reveal.',

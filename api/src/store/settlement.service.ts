@@ -7,6 +7,7 @@ import { PostingService } from '../ledger/posting.service';
 import type { PostingLine } from '../ledger/ledger.types';
 import { Decimal, inr, payoutDown, usdt, usdtString } from '../money/money';
 import { NotificationService } from '../notifications/notification.service';
+import { owesCode } from './fulfilment.port';
 import type { FulfilmentProvider, ProviderOrder } from './fulfilment.port';
 import type { GiftCardOrder } from './purchase.service';
 import { ProviderRejection } from './rooter.adapter';
@@ -146,7 +147,15 @@ export class StoreSettlementService {
       // A top-up is exempt: its create reply never carries a code *because
       // there is none to carry*, so re-reading would learn nothing and cost a
       // round trip. `complete()` accepts it as it stands.
-      if (observed?.state === 'COMPLETED' && current.gamingUid === null) {
+      //
+      // Asked of the delivery the provider reported, not of the player ID: a
+      // UID-bearing voucher (Rooter's `free-fire-diamonds`, sold as a Google
+      // Play code) does owe a code, and skipping the re-read for it was how
+      // the create path could settle one with nothing to hand over.
+      if (
+        observed?.state === 'COMPLETED' &&
+        owesCode(observed.deliveryType, current.gamingUid)
+      ) {
         observed = null;
       }
 
@@ -220,7 +229,7 @@ export class StoreSettlementService {
       case 'FAILED':
         return this.fail(tx, row, observed.errorCode);
       case 'MANUAL_REVIEW':
-        return this.hold(tx, row);
+        return this.hold(tx, row, observed.deliveryType);
       default:
         // PENDING and PROCESSING: still in flight. Status only, no money,
         // no notification.
@@ -373,13 +382,22 @@ export class StoreSettlementService {
     // **A game top-up owes no code at all** and is therefore exempt: the
     // engine delivers it into the player's account and answers COMPLETED with
     // `delivery_type: "DIRECT_TOPUP"` and `code: None`
-    // (`rooter_client.py:1941`). The test is `row.gamingUid === null` — the
-    // player ID frozen at purchase — and never the live catalogue, which is
-    // re-synced every half hour and could call the product something else by
-    // the time this runs. Without the exemption every top-up would hold here
-    // forever with the customer's USDT locked, which is the same failure this
-    // guard exists to prevent, pointed the other way.
-    if (row.gamingUid === null && !observed.code) {
+    // (`rooter_client.py:1941`). That reported delivery is the test.
+    //
+    // It used to be `row.gamingUid === null`, on the assumption that a player
+    // ID meant a top-up. It does not: Rooter sells `free-fire-diamonds` as a
+    // Google Play redeem code and asks for a UID anyway, so the engine
+    // answers `VOUCHER` with a code for an order carrying one. The old test
+    // waved those through this guard and then the reveal route refused the
+    // code it had just sealed.
+    //
+    // Still never the live catalogue, which is re-synced every half hour and
+    // could call the product something else by the time this runs — the
+    // delivery type is read off the provider's own answer to *this* order.
+    // When it says nothing, {@link owesCode} falls back to the old test, so
+    // an engine too old to report one behaves exactly as before rather than
+    // holding every top-up forever with the customer's USDT locked.
+    if (owesCode(observed.deliveryType, row.gamingUid) && !observed.code) {
       this.log.error(
         `Gift card order ${row.id} reached COMPLETED at the provider with no voucher code to seal. No journal has been written and the funds stay LOCKED; the next poll reads the order back, which carries the code. If it persists, the provider has completed an order it cannot deliver and this needs a human.`,
       );
@@ -411,8 +429,8 @@ export class StoreSettlementService {
     // A top-up seals nothing: there is no code, and a ciphertext of
     // `{"code":null,"pin":null}` would be a secret that decrypts to nothing,
     // which the reveal route would then have to tell apart from a real one.
-    // Every `secret_*` column stays null, and `gaming_uid` is what the reveal
-    // route reads to say there is nothing to hand over.
+    // Every `secret_*` column stays null, and the absence of a sealed secret
+    // is what the reveal route reads to say there is nothing to hand over.
     const sealed = observed.code
       ? this.secretBox.seal(
           JSON.stringify({ code: observed.code, pin: observed.pin }),
@@ -423,6 +441,10 @@ export class StoreSettlementService {
       .update(schema.giftCardOrder)
       .set({
         status: 'COMPLETED',
+        // Frozen from the provider's answer to this order. Every read path
+        // downstream asks this column how the order was delivered rather
+        // than inferring it, which is the whole point of storing it.
+        deliveryType: observed.deliveryType,
         secretCiphertext: sealed?.ciphertext ?? null,
         secretNonce: sealed?.nonce ?? null,
         secretTag: sealed?.tag ?? null,
@@ -438,8 +460,13 @@ export class StoreSettlementService {
     // to a reveal route that answers 409 for this very order, and "your gift
     // card is ready" is not what happened: the currency was credited to their
     // game account, which is the delivery itself.
+    //
+    // Keyed on whether a code was actually sealed, not on the player ID. A
+    // UID-bearing voucher used to get the top-up wording, which sent the
+    // customer to look in a game that was never credited while the code they
+    // had paid for sat unread in this very row.
     await this.notifications.post(
-      row.gamingUid
+      !sealed
         ? {
             userId: row.userId,
             type: 'GIFT_CARD',
@@ -528,15 +555,23 @@ export class StoreSettlementService {
    * held order polled every fifteen seconds does not re-notify every admin
    * on every pass.
    */
-  private async hold(tx: Db, row: GiftCardOrder): Promise<GiftCardOrder> {
+  private async hold(
+    tx: Db,
+    row: GiftCardOrder,
+    deliveryType: ProviderOrder['deliveryType'],
+  ): Promise<GiftCardOrder> {
     const alreadyHeld = row.status === 'MANUAL_REVIEW';
     if (alreadyHeld) {
       return row;
     }
 
+    // Recorded on the way into the queue so the admin resolving this order is
+    // told what the engine saw rather than guessing from the player ID. The
+    // engine reports `UNKNOWN` here when it could not tell, which is honest
+    // and is treated as "ask for the code" downstream.
     const [updated] = await tx
       .update(schema.giftCardOrder)
-      .set({ status: 'MANUAL_REVIEW', updatedAt: new Date() })
+      .set({ status: 'MANUAL_REVIEW', deliveryType, updatedAt: new Date() })
       .where(eq(schema.giftCardOrder.id, row.id))
       .returning();
 

@@ -114,9 +114,72 @@ export interface CreateOrderRequest {
   callbackUrl?: string;
 }
 
+/**
+ * How the provider actually delivered an order, in its own words
+ * (`rooter_client.py` returns exactly these four strings).
+ *
+ * This exists because **"the order carries a player ID" does not mean "it was
+ * a top-up"**. Rooter sells `free-fire-diamonds` as a Google Play redeem code
+ * — the pack is literally labelled `100 Diamonds ~ 80 GPRC` — while still
+ * asking for a UID, so the engine answers `VOUCHER` *with a code* for an
+ * order that has a `gaming_uid`. Inferring the delivery from the UID sealed
+ * three such orders with the customer's code locked away unreadably.
+ *
+ * - `VOUCHER` — a code was captured; it is the delivery.
+ * - `DIRECT_TOPUP` — credited into the player's account; there is no code and
+ *   there never will be.
+ * - `DRY_RUN` — the engine returned before paying. Code-shaped placeholder.
+ * - `UNKNOWN` — the engine could not tell, and said so rather than guessing.
+ *   Only ever reported alongside `MANUAL_REVIEW`.
+ */
+export type DeliveryType = 'VOUCHER' | 'DIRECT_TOPUP' | 'DRY_RUN' | 'UNKNOWN';
+
+const DELIVERY_TYPES: readonly string[] = [
+  'VOUCHER',
+  'DIRECT_TOPUP',
+  'DRY_RUN',
+  'UNKNOWN',
+];
+
+/**
+ * Null for anything unrecognised rather than a throw: unlike `status`, no
+ * ledger decision switches exhaustively on this, and {@link owesCode} already
+ * falls back to the old test when it is absent. A delivery type added in a
+ * later engine release should degrade to the previous behaviour, not refuse
+ * the settlement of an order the provider has already paid for.
+ */
+export function toDeliveryType(value: unknown): DeliveryType | null {
+  return typeof value === 'string' && DELIVERY_TYPES.includes(value)
+    ? (value as DeliveryType)
+    : null;
+}
+
+/**
+ * Whether this order owed the customer a code — the question the settlement
+ * guard and the reveal route both actually need.
+ *
+ * Falls back to the pre-`deliveryType` test (`gamingUid === null`) when the
+ * provider did not say. That keeps a null delivery type behaving exactly as
+ * this code did before the column existed, so an engine too old to report one
+ * settles the way it always has instead of holding customer funds forever.
+ */
+export function owesCode(
+  deliveryType: DeliveryType | null,
+  gamingUid: string | null,
+): boolean {
+  if (deliveryType === 'DIRECT_TOPUP') return false;
+  if (deliveryType === 'VOUCHER' || deliveryType === 'DRY_RUN') return true;
+  return gamingUid === null;
+}
+
 export interface ProviderOrder {
   providerOrderId: string;
   state: ProviderOrderState;
+  /**
+   * Null when the provider did not report one — an older engine, or a read
+   * path that does not serialise it. Never inferred from anything else.
+   */
+  deliveryType: DeliveryType | null;
   code: string | null;
   pin: string | null;
   errorCode: string | null;

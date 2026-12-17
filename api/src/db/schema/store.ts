@@ -120,6 +120,26 @@ export const giftCardOrder = pgTable(
      */
     gamingUid: text('gaming_uid'),
 
+    /**
+     * How the provider says it delivered this order — `VOUCHER`,
+     * `DIRECT_TOPUP`, `DRY_RUN` or `UNKNOWN` — frozen at settlement from the
+     * engine's own answer. Null until settled, and null for every order that
+     * settled before this column existed.
+     *
+     * It is here because the comment above on `gamingUid` was **wrong**: a
+     * player ID does not imply a top-up. Rooter sells `free-fire-diamonds` as
+     * a Google Play redeem code (`100 Diamonds ~ 80 GPRC`) while still asking
+     * for a UID, so the engine returns `VOUCHER` *with a code* on an order
+     * that has one. Reading the UID as the delivery sealed those codes behind
+     * a reveal route that refused them permanently.
+     *
+     * Deliberately plain `text`, not a pg enum: the engine adds delivery
+     * types on its own release cadence, and a value it gains tomorrow should
+     * land here for support to read rather than fail the settlement of an
+     * order the provider has already been paid for.
+     */
+    deliveryType: text('delivery_type'),
+
     status: giftCardOrderStatus('status').notNull().default('PENDING'),
     /** The provider's own failure code, kept verbatim for support. */
     errorCode: text('error_code'),

@@ -32,6 +32,7 @@ import {
   useAdminStore,
   type GiftCardOrderRouteLog,
 } from '@/lib/admin-store'
+import { orderOwesCode } from '@/features/store/store-adapter'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 import { DemoBadge } from '@/components/ui/DemoBadge'
 import { useAuth } from '@/lib/auth'
@@ -271,15 +272,22 @@ export function AdminGiftCards() {
     onError: (err: unknown) => setResolveError(engineErrorText(err)),
   })
 
-  function submitResolution(orderId: string) {
+  function submitResolution(orderId: string, owesCode: boolean) {
     if (!resolveReason.trim()) {
       setResolveError('A resolution needs a reason — it goes on the audit trail.')
       return
     }
-    if (resolveStatus === 'COMPLETED' && !resolveCode.trim()) {
+    if (resolveStatus === 'COMPLETED' && owesCode && !resolveCode.trim()) {
       // Otherwise the customer gets a COMPLETED order with nothing sealed
       // against it, and the reveal route answers 409 forever.
       setResolveError('Resolving as delivered needs the card code you delivered.')
+      return
+    }
+    if (resolveStatus === 'COMPLETED' && !owesCode && resolveCode.trim()) {
+      // The route refuses this outright: a code stored against a delivery
+      // that credited a game account would give the reveal route a secret to
+      // hand over for an order that has none.
+      setResolveError('This order was delivered into a game account — it takes no code.')
       return
     }
     setResolveError(null)
@@ -2313,7 +2321,16 @@ export function AdminGiftCards() {
                                   </label>
                                 </fieldset>
 
-                                {resolveStatus === 'COMPLETED' && (
+                                {resolveStatus === 'COMPLETED' && !orderOwesCode(row) && (
+                                  <p className="text-xs text-nx-muted">
+                                    Delivered into{' '}
+                                    <span className="font-mono text-nx-text">
+                                      {row.gamingUid ?? 'the player account'}
+                                    </span>
+                                    . There is no code to enter for a top-up.
+                                  </p>
+                                )}
+                                {resolveStatus === 'COMPLETED' && orderOwesCode(row) && (
                                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                     <div className="space-y-1.5">
                                       <label
@@ -2381,7 +2398,7 @@ export function AdminGiftCards() {
                                   <button
                                     type="button"
                                     disabled={resolveMutation.isPending}
-                                    onClick={() => submitResolution(row.id)}
+                                    onClick={() => submitResolution(row.id, orderOwesCode(row))}
                                     className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-60"
                                   >
                                     {resolveMutation.isPending

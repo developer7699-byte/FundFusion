@@ -1,5 +1,6 @@
 import { inr } from '../money/money';
 import { inrFromProvider } from './provider-money';
+import { toDeliveryType } from './fulfilment.port';
 import type {
   Catalogue,
   CreateOrderRequest,
@@ -115,6 +116,12 @@ interface RooterCatalogJson {
 interface RooterOrderJson {
   order_id: string;
   status: string;
+  /**
+   * Typed `string` and narrowed at runtime by {@link toDeliveryType}, for the
+   * same reason `status` is: the engine ships on its own cadence, and a
+   * delivery type it gains tomorrow must not arrive disguised as one of ours.
+   */
+  delivery_type: string | null;
   code: string | null;
   pin: string | null;
   error_code: string | null;
@@ -430,6 +437,7 @@ export class RooterAdapter implements FulfilmentProvider {
     return {
       providerOrderId: data.order_id,
       state: toProviderOrderState(data.status),
+      deliveryType: toDeliveryType(data.delivery_type),
       code: data.code ?? null,
       pin: data.pin ?? null,
       errorCode: data.error_code ?? null,
