@@ -22,10 +22,12 @@ import {
   ExternalLink,
   AlertTriangle,
   ArrowUpRight,
+  Globe,
 } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 import { DemoBadge } from '@/components/ui/DemoBadge'
 import { useAuth } from '@/lib/auth'
+import { useLanguage } from '@/lib/language'
 import { useTheme } from '@/lib/theme'
 import { useAdminStore } from '@/lib/admin-store'
 import { fetchAdminWithdrawals, fetchOverview } from '@/features/admin/admin-adapter'
@@ -71,6 +73,7 @@ export function AdminLayout() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const { theme, toggle } = useTheme()
+  const { language, setLanguage, t } = useLanguage()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   const isSuperAdmin = !!user?.roles.includes('SUPER_ADMIN')
@@ -101,28 +104,28 @@ export function AdminLayout() {
 
   const rawGroups: { title: string; items: NavItem[] }[] = [
     {
-      title: 'CORE OPERATIONS',
+      title: t('admin.groupCore'),
       items: [
         {
           to: '/admin/dashboard',
-          label: 'Overview & Analytics',
+          label: t('admin.navOverview'),
           icon: LayoutDashboard,
         },
         {
           to: '/admin/disputes',
-          label: 'Arbitration & Disputes',
+          label: t('admin.navDisputes'),
           icon: Scale,
           badge: liveOpenDisputes > 0 ? `${liveOpenDisputes}` : undefined,
           badgeColor: 'bg-rose-500 text-white animate-pulse',
         },
         {
           to: '/admin/orders',
-          label: 'Orders & Escrow Book',
+          label: t('admin.navOrders'),
           icon: ArrowLeftRight,
         },
         {
           to: '/admin/gift-cards',
-          label: 'Gift Cards & API Router',
+          label: t('admin.navGiftCards'),
           icon: Gift,
           badge: forwardedGiftCardsCount > 0 ? `${forwardedGiftCardsCount} Fwd` : '3-Tier',
           badgeColor: forwardedGiftCardsCount > 0 ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-emerald-500/15 text-emerald-500',
@@ -130,23 +133,23 @@ export function AdminLayout() {
       ],
     },
     {
-      title: 'USER & DESK MANAGEMENT',
+      title: t('admin.groupUsers'),
       items: [
         {
           to: '/admin/users',
-          label: 'Users & Capabilities',
+          label: t('admin.navUsers'),
           icon: Users,
         },
         {
           to: '/admin/merchants',
-          label: 'OTC Merchant Desks',
+          label: t('admin.navMerchants'),
           icon: Store,
           badge: pendingMerchantsCount > 0 ? `${pendingMerchantsCount}` : undefined,
           badgeColor: 'bg-amber-500 text-slate-950',
         },
         {
           to: '/admin/settlements',
-          label: 'Bank Settlements',
+          label: t('admin.navSettlements'),
           icon: Building2,
           badge: pendingSettlementsCount > 0 ? `${pendingSettlementsCount}` : undefined,
           badgeColor: 'bg-blue-500 text-white',
@@ -154,45 +157,45 @@ export function AdminLayout() {
       ],
     },
     {
-      title: 'FINANCIALS & AUDIT',
+      title: t('admin.groupFinancials'),
       items: [
         {
           to: '/admin/withdrawals',
-          label: 'Withdrawal Queue',
+          label: t('admin.navWithdrawals'),
           icon: ArrowUpRight,
           badge: queuedWithdrawalsCount > 0 ? `${queuedWithdrawalsCount}` : undefined,
           badgeColor: 'bg-amber-500 text-slate-950 font-bold animate-pulse',
         },
         {
           to: '/admin/ledger',
-          label: 'Double-Entry Ledger',
+          label: t('admin.navLedger'),
           icon: BookOpen,
         },
         {
           to: '/admin/wallets',
-          label: 'System Vaults & Reserves',
+          label: t('admin.navWallets'),
           icon: Wallet,
         },
         {
           to: '/admin/audit-logs',
-          label: 'Audit Trail & Activity',
+          label: t('admin.navAudit'),
           icon: ShieldCheck,
           adminOnly: true,
         },
       ],
     },
     {
-      title: 'CONFIGURATION',
+      title: t('admin.groupConfig'),
       items: [
         {
           to: '/admin/settings',
-          label: 'Platform Control & Rates',
+          label: t('admin.navSettings'),
           icon: Sliders,
           adminOnly: true,
         },
         {
           to: '/admin/support',
-          label: 'Support & Escalations',
+          label: t('admin.navSupport'),
           icon: Headphones,
         },
       ],
@@ -224,7 +227,7 @@ export function AdminLayout() {
                   : 'bg-emerald-500',
             )}
           />
-          <span className="text-nx-muted font-bold hidden sm:inline">Telemetry:</span>
+          <span className="text-nx-muted font-bold hidden sm:inline">{t('admin.telemetry')}:</span>
           <span
             className={cn(
               'font-bold truncate',
@@ -236,10 +239,10 @@ export function AdminLayout() {
             )}
           >
             {overview.isError
-              ? 'Engine Unreachable'
+              ? t('admin.engineUnreachable')
               : overview.isPending
-                ? 'Syncing Engine...'
-                : 'Live API Connected'}
+                ? t('admin.syncingEngine')
+                : t('admin.liveConnected')}
           </span>
           <span className="text-nx-muted/50 hidden md:inline">|</span>
           <span className="text-nx-muted hidden md:inline-flex items-center gap-1.5">
@@ -255,7 +258,7 @@ export function AdminLayout() {
               className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/35 text-rose-500 dark:text-rose-400 font-bold text-[10px] hover:bg-rose-500/25 transition-colors animate-pulse"
             >
               <AlertTriangle className="w-3 h-3 shrink-0" />
-              <span className="hidden min-[420px]:inline">{liveOpenDisputes} Action Required</span>
+              <span className="hidden min-[420px]:inline">{liveOpenDisputes} {t('admin.actionRequired')}</span>
               <span className="min-[420px]:hidden">{liveOpenDisputes}</span>
             </NavLink>
           )}
@@ -265,8 +268,7 @@ export function AdminLayout() {
             className="text-nx-muted hover:text-nx-text inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold px-2 py-0.5 rounded-lg hover:bg-nx-surface transition-colors whitespace-nowrap"
             title="Open Customer Portal"
           >
-            <span>Customer</span>
-            <span className="hidden sm:inline">App</span>
+            <span>{t('admin.customerApp')}</span>
             <ExternalLink className="w-3 h-3 shrink-0" />
           </NavLink>
           <NavLink
@@ -274,8 +276,7 @@ export function AdminLayout() {
             className="text-nx-muted hover:text-nx-text inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold px-2 py-0.5 rounded-lg hover:bg-nx-surface transition-colors whitespace-nowrap"
             title="Open Merchant Desk"
           >
-            <span>Merchant</span>
-            <span className="hidden sm:inline">Desk</span>
+            <span>{t('admin.merchantDesk')}</span>
             <ExternalLink className="w-3 h-3 shrink-0" />
           </NavLink>
         </div>
@@ -300,7 +301,7 @@ export function AdminLayout() {
               </span>
             </div>
             <p className="text-[10px] text-nx-muted font-mono pl-0.5">
-              Platform Master Console v2.4
+              {t('admin.consoleSub')}
             </p>
           </div>
 
@@ -369,7 +370,7 @@ export function AdminLayout() {
               className="w-full py-2 px-3 rounded-xl hover:bg-rose-500/10 text-rose-500 dark:text-rose-400 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer border border-transparent hover:border-rose-500/20"
             >
               <LogOut className="w-4 h-4" />
-              <span>Sign Out of Console</span>
+              <span>{t('admin.signOut')}</span>
             </button>
           </div>
         </aside>
@@ -457,7 +458,7 @@ export function AdminLayout() {
                   className="w-full py-2.5 rounded-xl bg-rose-500/10 text-rose-500 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
-                  <span>Log Out</span>
+                  <span>{t('admin.logoutShort')}</span>
                 </button>
               </div>
             </div>
@@ -480,7 +481,7 @@ export function AdminLayout() {
 
               <div className="min-w-0">
                 <h1 className="text-xs sm:text-base font-extrabold text-nx-text tracking-tight flex items-center gap-2">
-                  <span className="truncate">FundFusion Admin</span>
+                  <span className="truncate">{t('admin.consoleTitle')}</span>
                   <span className="text-[9px] sm:text-[10px] font-mono text-nx-accent bg-nx-accent/10 px-2 py-0.5 rounded-full border border-nx-accent/25 shrink-0">
                     {roleLabel}
                   </span>
@@ -489,6 +490,17 @@ export function AdminLayout() {
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setLanguage(language === 'en' ? 'hi' : 'en')}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-nx-surface border border-nx-border text-xs font-bold text-nx-text hover:opacity-85 transition-colors cursor-pointer"
+                title={t('modal.selectLanguage')}
+                aria-label="Toggle language"
+              >
+                <Globe className="w-3.5 h-3.5 text-nx-accent" />
+                <span>{language === 'hi' ? 'हिंदी' : 'EN'}</span>
+              </button>
+
               <button
                 type="button"
                 onClick={(e) => toggle(e)}
@@ -500,7 +512,7 @@ export function AdminLayout() {
               </button>
 
               <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-nx-surface border border-nx-border text-xs">
-                <span className="text-nx-muted font-mono">Operator:</span>
+                <span className="text-nx-muted font-mono">{t('admin.operator')}:</span>
                 <span className="font-bold text-nx-text font-mono truncate max-w-[140px]">
                   {user?.displayName || user?.email || '—'}
                 </span>

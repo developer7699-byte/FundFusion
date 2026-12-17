@@ -19,6 +19,7 @@ import {
 import { BackButton } from '@/components/ui/BackButton'
 import { DemoBadge } from '@/components/ui/DemoBadge'
 import { cn } from '@/lib/utils'
+import { useLanguage } from '@/lib/language'
 import { dp2, fetchOverview, grp2 } from './wallet-adapter'
 import { BillPaymentModal } from './components/BillPaymentModal'
 
@@ -142,6 +143,7 @@ const CATEGORIES: Array<'ALL' | ServiceGroup> = [
 ]
 
 export function UtilitiesHub() {
+  const { t } = useLanguage()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [searchQuery, setSearchQuery] = useState('')
@@ -220,10 +222,10 @@ export function UtilitiesHub() {
             <BackButton fallback="/customer/dashboard" />
             <div className="min-w-0">
               <h1 className="text-[15px] sm:text-base font-black text-slate-900 dark:text-white whitespace-nowrap tracking-tight leading-tight">
-                Bills &amp; Recharges
+                {t('utils.title')}
               </h1>
               <p className="text-[10.5px] sm:text-[11px] text-slate-500 truncate leading-tight">
-                Mobile, DTH &amp; bills via USDT
+                {t('utils.subtitle')}
               </p>
             </div>
           </div>
@@ -233,7 +235,7 @@ export function UtilitiesHub() {
             className="px-3 sm:px-3.5 py-1.5 rounded-full text-[11px] sm:text-xs font-extrabold text-slate-950 bg-gradient-to-r from-[#ffd166] to-[#f7a83b] hover:brightness-105 flex items-center gap-1 transition-all whitespace-nowrap shadow-xs shrink-0 active:scale-95"
           >
             <Receipt className="w-3.5 h-3.5" />
-            <span>My Recharges</span>
+            <span>{t('utils.myRecharges')}</span>
           </Link>
         </div>
       </div>
@@ -246,10 +248,10 @@ export function UtilitiesHub() {
           <div className="space-y-1.5 min-w-0">
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-[#f7a83b]/20 text-[#ffd166] border border-[#f7a83b]/40">
               <Zap className="w-2.5 h-2.5" />
-              Instant Utility &amp; Recharge Hub
+              {t('utils.heroBadge')}
             </span>
             <h2 className="text-[15px] sm:text-base font-black tracking-tight leading-snug">
-              Recharge &amp; Settle Bills Directly via USDT
+              {t('utils.heroTitle')}
             </h2>
             <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10px] font-semibold text-slate-200">
               <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">

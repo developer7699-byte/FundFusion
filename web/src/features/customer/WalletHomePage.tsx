@@ -6,17 +6,20 @@ import { BackButton } from '@/components/ui/BackButton'
 import { AnimatedBalance } from '@/components/ui/AnimatedBalance'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
+import { useLanguage } from '@/lib/language'
 import { useBalanceRefresh } from '@/lib/useBalanceRefresh'
 import { fetchWallet, dp2 } from './wallet-adapter'
 
 const WALLET_ACTIONS = [
   {
+    key: 'wallet.deposit',
     label: 'Deposit',
     to: '/customer/wallet/deposit',
     icon: ArrowDown,
     style: 'bg-[#f7a83b] text-slate-950 shadow-sm shadow-amber-400/35',
   },
   {
+    key: 'wallet.withdraw',
     label: 'Withdraw',
     to: '/customer/wallet/withdraw',
     icon: ArrowUp,
@@ -24,6 +27,7 @@ const WALLET_ACTIONS = [
       'bg-slate-100 dark:bg-slate-800/90 text-slate-900 dark:text-white border border-slate-200/80 dark:border-slate-700/80',
   },
   {
+    key: 'wallet.send',
     label: 'Send',
     to: '/customer/wallet/send',
     icon: ArrowUpRight,
@@ -31,6 +35,7 @@ const WALLET_ACTIONS = [
       'bg-amber-50 dark:bg-[#f7a83b]/15 text-amber-800 dark:text-[#f7a83b] border border-amber-200/80 dark:border-[#f7a83b]/30',
   },
   {
+    key: 'wallet.receive',
     label: 'Receive',
     to: '/customer/wallet/receive',
     icon: ArrowDownLeft,
@@ -63,6 +68,7 @@ function AssetCoinLogo({ symbol }: { symbol: string }) {
 }
 
 export function WalletHome() {
+  const { t } = useLanguage()
   const qc = useQueryClient()
   const q = useQuery({
     queryKey: ['wallet'],
@@ -86,10 +92,10 @@ export function WalletHome() {
           <BackButton fallback="/customer/dashboard" />
           <div className="min-w-0">
             <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white truncate">
-              My Wallet Vault
+              {t('wallet.title')}
             </h1>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              Ledger & Escrow Assets
+              {t('wallet.subtitle')}
             </p>
           </div>
         </div>
@@ -111,11 +117,11 @@ export function WalletHome() {
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="text-xs text-slate-700 dark:text-slate-400 font-semibold truncate">
-                  Total Vault Balance
+                  {t('wallet.totalVault')}
                 </span>
                 {justRefreshed && !isRefreshing && (
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 animate-balance-pop">
-                    ✓ Updated
+                    {t('wallet.updated')}
                   </span>
                 )}
               </div>
@@ -128,7 +134,7 @@ export function WalletHome() {
                 className="inline-flex items-center gap-1.5 text-[10px] font-black px-2.5 py-1 rounded-full bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 shadow-2xs active:scale-95 transition-all cursor-pointer disabled:opacity-80 shrink-0"
               >
                 <UsdtLogo className="w-3.5 h-3.5" />
-                <span>{isRefreshing ? 'Refreshing…' : 'Refresh'}</span>
+                <span>{isRefreshing ? t('wallet.refreshing') : t('wallet.refresh')}</span>
                 <RefreshCw className={cn('w-3 h-3 stroke-[2.5]', isRefreshing && 'animate-spin')} />
               </button>
             </div>
@@ -155,7 +161,7 @@ export function WalletHome() {
           <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-amber-900/15 dark:border-white/10 text-xs">
             <div>
               <span className="text-[10px] text-slate-600 dark:text-slate-400 block uppercase font-bold">
-                Available to Spend
+                {t('wallet.availableToSpend')}
               </span>
               <span className="font-mono font-black text-slate-950 dark:text-[#f7a83b] tabular-nums">
                 <AnimatedBalance
@@ -168,7 +174,7 @@ export function WalletHome() {
             </div>
             <div>
               <span className="text-[10px] text-slate-600 dark:text-slate-400 block uppercase font-bold">
-                Locked in Escrow
+                {t('wallet.lockedInEscrow')}
               </span>
               <span className="font-mono font-black text-amber-900 dark:text-amber-200 tabular-nums">
                 <AnimatedBalance
@@ -202,7 +208,7 @@ export function WalletHome() {
                 <Icon className="w-5 h-5 stroke-[2.3]" />
               </div>
               <span className="text-[11px] sm:text-xs font-bold text-slate-700 dark:text-slate-300 group-hover:text-slate-900 dark:group-hover:text-white transition-colors">
-                {btn.label}
+                {t(btn.key)}
               </span>
             </Link>
           )
@@ -212,7 +218,7 @@ export function WalletHome() {
       {/* Assets Breakdown */}
       <div className="rounded-[24px] sm:rounded-[28px] bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 p-4 space-y-3 shadow-xs">
         <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
-          Asset Balances
+          {t('wallet.assetBalances')}
         </h3>
 
         <div className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -241,7 +247,7 @@ export function WalletHome() {
                   />
                 </span>
                 <span className="text-[10px] text-amber-700 dark:text-[#f7a83b] font-semibold font-mono">
-                  {dp2(asset.locked) !== '0.00' ? `Locked: ${dp2(asset.locked)}` : 'Available'}
+                  {dp2(asset.locked) !== '0.00' ? `${t('wallet.locked')}: ${dp2(asset.locked)}` : t('wallet.available')}
                 </span>
               </div>
             </div>
@@ -253,19 +259,19 @@ export function WalletHome() {
       <div className="rounded-[24px] sm:rounded-[28px] bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 p-4 space-y-3 shadow-xs">
         <div className="flex items-center justify-between">
           <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
-            Recent Ledger History
+            {t('wallet.recentLedger')}
           </h3>
           <Link
             to="/customer/transactions"
             className="text-[11px] font-bold text-amber-700 dark:text-[#f7a83b] hover:underline"
           >
-            All Activity →
+            {t('wallet.allActivity')}
           </Link>
         </div>
 
         {d.activity.length === 0 ? (
           <p className="text-xs text-slate-400 text-center py-4">
-            No recent ledger activity yet.
+            {t('wallet.noActivity')}
           </p>
         ) : (
           <div className="divide-y divide-slate-100 dark:divide-slate-800">

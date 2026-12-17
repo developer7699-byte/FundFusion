@@ -18,12 +18,14 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { AnimatedBalance } from '@/components/ui/AnimatedBalance'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 import { cn } from '@/lib/utils'
+import { useLanguage } from '@/lib/language'
 import { useBalanceRefresh } from '@/lib/useBalanceRefresh'
 import { dp2, grp2 } from '../customer/wallet-adapter'
 import { fetchAdminRechargeBalance, fetchOverview } from './admin-adapter'
 import { AdminWithdrawalsSection } from './AdminWithdrawalsSection'
 
 export function AdminWallets() {
+  const { t } = useLanguage()
   const { pathname } = useLocation()
   const { user } = useAuth()
   const isSuperAdmin = !!user?.roles.includes('SUPER_ADMIN')
@@ -175,7 +177,7 @@ export function AdminWallets() {
                 </span>
                 {usdtJustRefreshed && !isUsdtRefreshing && (
                   <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-500 border border-emerald-500/30 animate-balance-pop">
-                    ✓ Synced
+                    {t('admin.walletsSynced')}
                   </span>
                 )}
               </div>
@@ -223,7 +225,7 @@ export function AdminWallets() {
               className="inline-flex items-center gap-1.5 rounded-full bg-[#f7a83b] hover:bg-[#f59e26] px-3 py-1.5 text-xs font-black text-slate-950 shadow-xs active:scale-95 transition-all cursor-pointer disabled:opacity-80"
             >
               <UsdtLogo className="w-3.5 h-3.5" />
-              <span>{isUsdtRefreshing ? 'Refreshing…' : 'Refresh USDT'}</span>
+              <span>{isUsdtRefreshing ? t('admin.walletsRefreshing') : t('admin.walletsRefresh')}</span>
               <RefreshCw className={cn('h-3.5 w-3.5 stroke-[2.5]', isUsdtRefreshing && 'animate-spin')} />
             </button>
           </div>

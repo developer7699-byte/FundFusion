@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Smartphone, Zap, Tv, Gift, ArrowRight, Gamepad2 } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
+import { useLanguage } from '@/lib/language'
 import {
   fetchCatalogue,
   isGamingProduct,
@@ -29,6 +30,7 @@ function formatInrShort(value: string): string {
 }
 
 export function QuickUtilitiesSection({ onOpenBills }: QuickUtilitiesSectionProps) {
+  const { t } = useLanguage()
   const catalogue = useQuery({
     queryKey: ['store', 'catalogue'],
     queryFn: fetchCatalogue,
@@ -39,8 +41,8 @@ export function QuickUtilitiesSection({ onOpenBills }: QuickUtilitiesSectionProp
   const utilityItems = [
     {
       id: 'gaming',
-      name: 'Game Top-Up',
-      desc: 'BGMI • Steam • PSN',
+      name: t('dash.gameTopup'),
+      desc: t('dash.gameTopupDesc'),
       icon: Gamepad2,
       color: 'text-rose-600 dark:text-rose-400',
       bg: 'bg-rose-500/12',
@@ -49,7 +51,7 @@ export function QuickUtilitiesSection({ onOpenBills }: QuickUtilitiesSectionProp
     },
     {
       id: 'recharge',
-      name: 'Mobile Prepaid',
+      name: t('dash.mobilePrepaid'),
       desc: 'Jio • Airtel • Vi',
       icon: Smartphone,
       color: 'text-[#d97706] dark:text-[#ffd166]',
@@ -59,7 +61,7 @@ export function QuickUtilitiesSection({ onOpenBills }: QuickUtilitiesSectionProp
     },
     {
       id: 'electricity',
-      name: 'Electricity',
+      name: t('dash.electricity'),
       desc: 'BESCOM • Adani',
       icon: Zap,
       color: 'text-amber-600 dark:text-amber-400',
@@ -69,7 +71,7 @@ export function QuickUtilitiesSection({ onOpenBills }: QuickUtilitiesSectionProp
     },
     {
       id: 'dth',
-      name: 'DTH Recharge',
+      name: t('dash.dthRecharge'),
       desc: 'Tata Play • Airtel',
       icon: Tv,
       color: 'text-blue-600 dark:text-blue-400',
@@ -91,14 +93,14 @@ export function QuickUtilitiesSection({ onOpenBills }: QuickUtilitiesSectionProp
           <div className="flex items-center gap-1.5 min-w-0">
             <span className="w-2 h-2 rounded-full bg-[#f7a83b] shrink-0" />
             <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
-              Instant Bill Pay &amp; Recharge
+              {t('dash.instantBillPay')}
             </h3>
           </div>
           <Link
             to="/customer/utilities"
             className="text-[11px] font-bold text-[#d97706] dark:text-[#ffd166] hover:underline flex items-center gap-0.5 cursor-pointer shrink-0 whitespace-nowrap"
           >
-            <span>All Billers</span>
+            <span>{t('dash.allBillers')}</span>
             <ArrowRight className="w-3 h-3" />
           </Link>
         </div>
@@ -131,7 +133,7 @@ export function QuickUtilitiesSection({ onOpenBills }: QuickUtilitiesSectionProp
                         : 'bg-slate-200/70 dark:bg-slate-700/60 text-slate-500 dark:text-slate-300 border-slate-300/60 dark:border-slate-600',
                     )}
                   >
-                    {item.live ? 'LIVE' : 'Preview'}
+                    {item.live ? t('dash.live') : t('dash.preview')}
                   </span>
                 </div>
 
@@ -155,14 +157,14 @@ export function QuickUtilitiesSection({ onOpenBills }: QuickUtilitiesSectionProp
           <div className="flex items-center gap-1.5 min-w-0">
             <Gift className="w-3.5 h-3.5 text-[#f7a83b] shrink-0" />
             <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
-              Popular Gift Vouchers
+              {t('dash.popularVouchers')}
             </h3>
           </div>
           <Link
             to="/customer/gift-cards"
             className="text-[11px] font-bold text-[#d97706] dark:text-[#ffd166] hover:underline flex items-center gap-0.5 cursor-pointer shrink-0 whitespace-nowrap"
           >
-            <span>All Brands</span>
+            <span>{t('dash.allBrands')}</span>
             <ArrowRight className="w-3 h-3" />
           </Link>
         </div>

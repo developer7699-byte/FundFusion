@@ -97,13 +97,13 @@ export function MerchantHome() {
                 <span className="px-1 py-0.2 rounded-full bg-[#f7a83b] text-slate-950 text-[9px] font-black shrink-0">✓</span>
               </div>
               <p className="text-[11px] text-amber-900/80 dark:text-amber-200/75 font-semibold">
-                {settledTrades} Settled Trades · Rating {NA}
+                {settledTrades} {t('merchantWallet.settledTrades')} · {t('merchantDash.rating')} {NA}
               </p>
             </div>
           </div>
           <span className="px-2.5 py-1 rounded-full bg-white/75 dark:bg-[#f7a83b]/15 text-amber-900 dark:text-[#f7a83b] border border-[#f7a83b]/45 dark:border-[#f7a83b]/35 text-[10px] font-bold flex items-center gap-1 backdrop-blur-sm shrink-0 shadow-2xs">
             <ShieldCheck className="w-3 h-3 text-amber-700 dark:text-[#f7a83b]" />
-            <span>Verified Desk</span>
+            <span>{t('merchantWallet.verifiedDesk')}</span>
           </span>
         </div>
 
@@ -144,7 +144,7 @@ export function MerchantHome() {
         <div className="space-y-1 relative z-10">
           <div className="flex items-center justify-between gap-2 text-slate-500 dark:text-slate-400 text-xs">
             <div className="flex items-center gap-2 min-w-0">
-              <span className="font-semibold truncate">Desk Liquidity Vault</span>
+              <span className="font-semibold truncate">{t('merchantWallet.deskVault')}</span>
               <button
                 type="button"
                 onClick={() => setIsBalanceVisible(!isBalanceVisible)}
@@ -155,7 +155,7 @@ export function MerchantHome() {
               </button>
               {walletJustRefreshed && !isWalletRefreshing && (
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 animate-balance-pop shrink-0">
-                  ✓ Updated
+                  {t('merchantWallet.updated')}
                 </span>
               )}
             </div>
@@ -172,7 +172,7 @@ export function MerchantHome() {
                 className="inline-flex items-center gap-1 text-[10px] font-black px-2.5 py-0.5 rounded-full bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 shadow-2xs active:scale-95 transition-all cursor-pointer disabled:opacity-80"
               >
                 <UsdtLogo className="w-3.5 h-3.5" />
-                <span>{isWalletRefreshing ? 'Refreshing…' : 'Refresh'}</span>
+                <span>{isWalletRefreshing ? t('merchantWallet.refreshing') : t('merchantWallet.refresh')}</span>
                 <RefreshCw className={cn('w-3 h-3 stroke-[2.5]', isWalletRefreshing && 'animate-spin')} />
               </button>
             </div>
@@ -214,7 +214,7 @@ export function MerchantHome() {
             <div className="p-2.5 rounded-2xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-800 space-y-0.5 min-w-0">
               <span className="text-slate-500 dark:text-slate-400 text-[10px] font-semibold flex items-center gap-1 truncate">
                 <Wallet className="w-2.5 h-2.5 shrink-0 text-[#f59e26] dark:text-[#f7a83b]" />
-                <span className="truncate">Available</span>
+                <span className="truncate">{t('merchantWallet.available')}</span>
               </span>
               <span className="font-mono font-bold text-slate-900 dark:text-white text-xs block truncate">
                 <AnimatedBalance
@@ -229,7 +229,7 @@ export function MerchantHome() {
             <div className="p-2.5 rounded-2xl bg-amber-500/8 border border-amber-500/20 space-y-0.5 min-w-0">
               <span className="text-amber-700 dark:text-[#f7a83b] text-[10px] font-semibold flex items-center gap-1 truncate">
                 <Lock className="w-2.5 h-2.5 shrink-0" />
-                <span className="truncate">Escrow</span>
+                <span className="truncate">{t('merchantWallet.escrow')}</span>
               </span>
               <span className="font-mono font-bold text-amber-800 dark:text-amber-300 text-xs block truncate">
                 <AnimatedBalance
@@ -243,7 +243,7 @@ export function MerchantHome() {
             <div className="p-2.5 rounded-2xl bg-sky-500/8 border border-sky-500/20 space-y-0.5 min-w-0">
               <span className="text-sky-700 dark:text-sky-300 text-[10px] font-semibold flex items-center gap-1 truncate">
                 <ShieldCheck className="w-2.5 h-2.5 shrink-0" />
-                <span className="truncate">Bond</span>
+                <span className="truncate">{t('merchantWallet.bond')}</span>
               </span>
               <span className="font-mono font-bold text-sky-700 dark:text-sky-300 text-xs block truncate">
                 <AnimatedBalance
@@ -329,10 +329,10 @@ export function MerchantHome() {
       <div className="w-full rounded-[28px] bg-white dark:bg-[#111827] border border-slate-100/90 dark:border-slate-800/80 p-3.5 sm:p-4 shadow-xs space-y-2.5">
         <div className="flex items-center justify-between px-0.5">
           <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-            Quick Actions
+            {t('merchantDash.quickActions')}
           </span>
           <span className="text-[10px] font-bold text-amber-700 dark:text-[#f7a83b]">
-            Desk Tools
+            {t('merchantDash.deskTools')}
           </span>
         </div>
         <div className="grid grid-cols-4 gap-y-3 min-[380px]:gap-y-3.5 gap-x-1.5 min-[380px]:gap-x-2">
@@ -377,9 +377,9 @@ export function MerchantHome() {
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-black uppercase tracking-wider text-rose-500 dark:text-rose-400 flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
-              Action Required
+              {t('merchantDash.actionRequiredTitle')}
             </h2>
-            <span className="text-[10px] font-mono text-slate-400 font-bold">{actionRequired.length} Pending</span>
+            <span className="text-[10px] font-mono text-slate-400 font-bold">{actionRequired.length} {t('merchantDash.pending')}</span>
           </div>
           <div className="space-y-2">
             {actionRequired.map((order) => (
@@ -394,13 +394,13 @@ export function MerchantHome() {
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-[#f7a83b] animate-pulse" />
-            Live Customer Orders
+            {t('merchantDash.liveOrdersTitle')}
           </h2>
           <Link
             to="/merchant/available-orders"
             className="text-[11px] font-bold text-amber-700 dark:text-[#f7a83b] hover:underline flex items-center gap-0.5"
           >
-            <span>View All ({feedOrders.length})</span>
+            <span>{t('merchantDash.viewAll')} ({feedOrders.length})</span>
             <ChevronRight className="w-3.5 h-3.5" />
           </Link>
         </div>
@@ -417,13 +417,13 @@ export function MerchantHome() {
               <div className="w-10 h-10 rounded-2xl bg-[#f7a83b]/15 text-amber-700 dark:text-[#f7a83b] mx-auto flex items-center justify-center">
                 <Store className="w-5 h-5" />
               </div>
-              <p className="text-xs font-bold text-slate-700 dark:text-slate-200">No live orders right now</p>
-              <p className="text-[11px] text-slate-400">New customer orders appear here automatically.</p>
+              <p className="text-xs font-bold text-slate-700 dark:text-slate-200">{t('merchantDash.noLiveOrders')}</p>
+              <p className="text-[11px] text-slate-400">{t('merchantDash.noLiveOrdersDesc')}</p>
               <Link
                 to="/merchant/available-orders"
                 className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 dark:text-[#f7a83b] hover:underline pt-0.5"
               >
-                <span>Open Order Book</span>
+                <span>{t('merchantDash.openOrderBook')}</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </Link>
             </div>

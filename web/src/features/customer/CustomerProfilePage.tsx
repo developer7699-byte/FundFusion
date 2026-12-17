@@ -39,6 +39,8 @@ import {
   Award,
   Share2,
   Lock,
+  Hash,
+  Calendar,
 } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { useTheme } from '@/lib/theme'
@@ -346,15 +348,17 @@ export function CustomerProfilePage() {
   ]
 
   return (
-    <div className="space-y-4 max-w-lg mx-auto pb-24 relative">
+    <div className="space-y-4 w-full max-w-lg mx-auto pb-24 relative overflow-x-hidden">
       {/* Toast Notification overlay */}
       <ToastNotification message={toastMessage} onClose={() => setToastMessage(null)} />
 
-      {/* Top Header Matching Image 5: Back Arrow, User Center, Sun/Moon Theme Toggle, Globe Language */}
-      <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+      {/* Top Header */}
+      <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
         <BackButton fallback="/customer/dashboard" />
-        <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">User Center</h1>
-        <div className="flex items-center gap-1">
+        <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight truncate">
+          {t('profile.userCenter')}
+        </h1>
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={(e) => {
@@ -363,6 +367,7 @@ export function CustomerProfilePage() {
             }}
             className="p-1.5 sm:p-2 rounded-full text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
             title="Toggle Color Theme"
+            aria-label="Toggle Color Theme"
           >
             {theme === 'dark' ? <Sun className="w-5 h-5 text-amber-400 stroke-[2]" /> : <Moon className="w-5 h-5 text-slate-700 stroke-[2]" />}
           </button>
@@ -371,460 +376,678 @@ export function CustomerProfilePage() {
             onClick={() => setActiveModal('language')}
             className="p-1.5 sm:p-2 rounded-full text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
             title="Language"
+            aria-label="Change Language"
           >
             <Globe className="w-5 h-5 stroke-[2]" />
           </button>
         </div>
       </div>
 
-      {/* User Profile Header Card Matching Image 5 */}
-      <div className="flex items-center gap-3.5 py-3 px-1">
-        <div className="relative shrink-0">
-          <div className="w-14 h-14 rounded-full bg-gradient-to-tr from-slate-400 via-slate-300 to-slate-200 dark:from-slate-700 dark:via-slate-600 dark:to-slate-500 p-0.5 shadow-md flex items-center justify-center">
-            <div className="w-full h-full rounded-full bg-slate-200 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 font-black">
-              <User className="w-7 h-7" />
+      {/* User Profile Header Card (White & Honey-Gold Theme) */}
+      <div className="rounded-[24px] bg-gradient-to-br from-[#fff9eb] via-[#ffefc7]/65 to-white dark:from-[#171624] dark:via-[#221c12]/80 dark:to-[#111827] border border-[#f7a83b]/40 dark:border-[#f7a83b]/30 p-4 shadow-xs relative overflow-hidden">
+        <div className="absolute -top-10 -right-10 w-32 h-32 bg-[#f7a83b]/20 dark:bg-[#f7a83b]/10 rounded-full blur-2xl pointer-events-none" />
+        <div className="relative z-10 flex items-center gap-3.5">
+          <div className="relative shrink-0">
+            <div className="w-14 h-14 rounded-full bg-gradient-to-tr from-[#f7a83b] via-amber-300 to-amber-500 p-[2px] shadow-sm flex items-center justify-center">
+              <div className="w-full h-full rounded-full bg-white dark:bg-slate-900 flex items-center justify-center text-amber-700 dark:text-[#f7a83b] font-black">
+                <User className="w-7 h-7" />
+              </div>
+            </div>
+            <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-[#f7a83b] text-slate-950 flex items-center justify-center text-[10px] font-black shadow-xs ring-2 ring-white dark:ring-[#111827]">
+              ✓
+            </span>
+          </div>
+
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex items-center justify-between gap-1.5 w-full min-w-0">
+              <h2 className="text-[13.5px] sm:text-sm font-black tracking-tight text-slate-900 dark:text-white font-mono truncate">
+                {showFullEmail ? userEmail : maskedEmail}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowFullEmail(!showFullEmail)}
+                className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/80 transition-colors cursor-pointer shrink-0"
+                title={showFullEmail ? 'Hide Email' : 'Show Full Email'}
+                aria-label={showFullEmail ? 'Hide Email' : 'Show Full Email'}
+              >
+                {showFullEmail ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+            <div className="flex items-center flex-wrap gap-1.5">
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-900 dark:text-[#f7a83b] bg-white/80 dark:bg-[#f7a83b]/15 px-2 py-0.5 rounded-full border border-[#f7a83b]/35">
+                {t('profile.siteGlobal')}
+              </span>
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/25">
+                <ShieldCheck className="w-3 h-3" /> {t('profile.verified')}
+              </span>
             </div>
           </div>
-          <span className="absolute -bottom-0.5 -right-0.5 w-4.5 h-4.5 rounded-full bg-[#f7a83b] text-slate-950 flex items-center justify-center text-[10px] font-black shadow-xs ring-2 ring-white dark:ring-[#0b1020]">
-            ✓
-          </span>
-        </div>
-
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-1 w-full h-7">
-            <h2 className="text-[13.5px] sm:text-sm font-black tracking-tight text-slate-900 dark:text-white font-mono truncate select-all">
-              {showFullEmail ? userEmail : maskedEmail}
-            </h2>
-            <button
-              type="button"
-              onClick={() => setShowFullEmail(!showFullEmail)}
-              className="p-1 rounded-md text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0 ml-1"
-              title={showFullEmail ? 'Hide Email' : 'Show Full Email'}
-            >
-              {showFullEmail ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-            </button>
-          </div>
-          <span className="inline-block mt-0.5 text-[10px] font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800/80 px-2 py-0.5 rounded-md border border-slate-200/60 dark:border-slate-700/60">
-            Site: FundFusion Global
-          </span>
         </div>
       </div>
 
-      {/* Horizontal Tabs Matching Image 5: My info | Security | Preference | General (Equal 4 Grid Columns) */}
-      <div className="grid grid-cols-4 border-b border-slate-100 dark:border-slate-800 text-center">
-        {[
-          { id: 'my_info', label: 'My info' },
-          { id: 'security', label: 'Security' },
-          { id: 'preference', label: 'Preference' },
-          { id: 'general', label: 'General' },
-        ].map((tab) => {
+      {/* Segmented Tabs — fixed layout & uniform weights so switching tabs never shifts or wobbles */}
+      <div
+        role="tablist"
+        aria-label="Profile sections"
+        className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-slate-100/90 dark:bg-slate-800/75 border border-slate-200/70 dark:border-slate-700/60"
+      >
+        {(
+          [
+            { id: 'my_info', label: t('profile.tabMyInfo') },
+            { id: 'security', label: t('profile.tabSecurity') },
+            { id: 'preference', label: t('profile.tabPreference') },
+            { id: 'general', label: t('profile.tabGeneral') },
+          ] as const
+        ).map((tab) => {
           const isActive = profileTab === tab.id
           return (
             <button
               key={tab.id}
               type="button"
-              onClick={() => setProfileTab(tab.id as any)}
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => setProfileTab(tab.id)}
               className={cn(
-                'py-3 text-[12px] sm:text-[13px] font-bold transition-all cursor-pointer relative truncate px-0.5 select-none',
+                'py-2.5 px-1 rounded-xl text-[11px] min-[380px]:text-xs font-bold transition-colors cursor-pointer truncate select-none text-center',
                 isActive
-                  ? 'text-slate-900 dark:text-white font-extrabold'
-                  : 'text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300'
+                  ? 'bg-white dark:bg-[#111827] text-slate-950 dark:text-[#f7a83b] shadow-xs ring-1 ring-[#f7a83b]/40'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
               )}
             >
-              <span>{tab.label}</span>
-              {isActive && (
-                <span className="absolute bottom-0 left-2 right-2 h-[2.5px] bg-[#f7a83b] rounded-full transition-all shadow-xs" />
-              )}
+              {tab.label}
             </button>
           )
         })}
       </div>
 
-      {/* Tab Content */}
-      <div className="pt-1">
-        {profileTab === 'general' && (
-          /* General Tab (Image 5 exact menu list) */
-          <div className="divide-y divide-slate-100 dark:divide-slate-800/60">
-            {/* 1. Language */}
-            <button
-              type="button"
-              onClick={() => setActiveModal('language')}
-              className="w-full flex items-center justify-between py-3.5 px-2 hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-xl transition-colors cursor-pointer text-left"
-            >
-              <div className="flex items-center gap-3">
-                <Globe className="w-5 h-5 text-slate-700 dark:text-slate-300" />
-                <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Language</span>
-              </div>
-              <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                <span className="font-semibold">{language === 'hi' ? 'हिंदी' : 'English'}</span>
-                <ChevronRight className="w-4 h-4" />
-              </div>
-            </button>
-
-            {/* 2. Currency Display */}
-            <button
-              type="button"
-              onClick={() => setActiveModal('display_currency')}
-              className="w-full flex items-center justify-between py-3.5 px-2 hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-xl transition-colors cursor-pointer text-left"
-            >
-              <div className="flex items-center gap-3">
-                <DollarSign className="w-5 h-5 text-slate-700 dark:text-slate-300" />
-                <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Currency Display</span>
-              </div>
-              <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                <span className="font-semibold font-mono">{displayCurrency}</span>
-                <ChevronRight className="w-4 h-4" />
-              </div>
-            </button>
-
-            {/* 3. Color Theme */}
-            <button
-              type="button"
-              onClick={(e) => {
-                toggle(e)
-                showToast(theme === 'dark' ? 'Switched to Light Mode' : 'Switched to Dark Mode')
-              }}
-              className="w-full flex items-center justify-between py-3.5 px-2 hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-xl transition-colors cursor-pointer text-left"
-            >
-              <div className="flex items-center gap-3">
-                <Sun className="w-5 h-5 text-slate-700 dark:text-slate-300" />
-                <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Color Theme</span>
-              </div>
-              <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                <span className="font-semibold">{theme === 'dark' ? 'Dark Mode' : 'Light Mode'}</span>
-                <ChevronRight className="w-4 h-4" />
-              </div>
-            </button>
-
-            {/* 4. Always on (no screen lock) */}
-            <div className="w-full flex items-center justify-between py-3.5 px-2">
-              <div className="flex items-center gap-3">
-                <Smartphone className="w-5 h-5 text-slate-700 dark:text-slate-300" />
-                <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Always on (no screen lock)</span>
-              </div>
+      {/* Tab Content inside fixed-width, min-height-stabilized card to eliminate vertical jumping */}
+      <div className="space-y-4">
+        <div className="rounded-[24px] bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800/80 shadow-xs overflow-hidden min-h-[410px] flex flex-col justify-between">
+          {profileTab === 'general' && (
+            <div key="general" className="divide-y divide-slate-100 dark:divide-slate-800/60 animate-in fade-in duration-150">
+              {/* 1. Language */}
               <button
                 type="button"
-                onClick={() => {
-                  const next = !alwaysOn
-                  setAlwaysOn(next)
-                  showToast(next ? 'Screen keep-awake enabled' : 'Screen keep-awake disabled')
-                }}
-                className={cn(
-                  'w-11 h-6 rounded-full transition-colors relative p-0.5 cursor-pointer flex items-center',
-                  alwaysOn ? 'bg-[#f7a83b]' : 'bg-slate-200 dark:bg-slate-700'
-                )}
-                aria-label="Toggle screen keep awake"
+                onClick={() => setActiveModal('language')}
+                className="w-full min-h-[54px] flex items-center justify-between gap-3 py-3 px-4 hover:bg-amber-50/40 dark:hover:bg-slate-800/40 transition-colors cursor-pointer text-left"
               >
-                <div
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                    <Globe className="w-4 h-4" />
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {t('profile.language')}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                  <span className="font-semibold">{language === 'hi' ? 'हिंदी' : 'English'}</span>
+                  <ChevronRight className="w-4 h-4" />
+                </div>
+              </button>
+
+              {/* 2. Currency Display */}
+              <button
+                type="button"
+                onClick={() => setActiveModal('display_currency')}
+                className="w-full min-h-[54px] flex items-center justify-between gap-3 py-3 px-4 hover:bg-amber-50/40 dark:hover:bg-slate-800/40 transition-colors cursor-pointer text-left"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                    <DollarSign className="w-4 h-4" />
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {t('profile.displayCurrency')}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                  <span className="font-semibold font-mono">{displayCurrency}</span>
+                  <ChevronRight className="w-4 h-4" />
+                </div>
+              </button>
+
+              {/* 3. Color Theme */}
+              <button
+                type="button"
+                onClick={(e) => {
+                  toggle(e)
+                  showToast(theme === 'dark' ? t('header.themeLight') : t('header.themeDark'))
+                }}
+                className="w-full min-h-[54px] flex items-center justify-between gap-3 py-3 px-4 hover:bg-amber-50/40 dark:hover:bg-slate-800/40 transition-colors cursor-pointer text-left"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 dark:text-[#f7a83b] flex items-center justify-center shrink-0">
+                    {theme === 'dark' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {t('profile.appearance')}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                  <span className="font-semibold">
+                    {theme === 'dark' ? t('profile.darkMode') : t('profile.whiteMode')}
+                  </span>
+                  <ChevronRight className="w-4 h-4" />
+                </div>
+              </button>
+
+              {/* 4. Always on (no screen lock) */}
+              <div className="w-full min-h-[54px] flex items-center justify-between gap-3 py-3 px-4">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                    <Smartphone className="w-4 h-4" />
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {t('profile.alwaysOn')}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !alwaysOn
+                    setAlwaysOn(next)
+                    showToast(next ? 'Screen keep-awake enabled' : 'Screen keep-awake disabled')
+                  }}
                   className={cn(
-                    'w-5 h-5 rounded-full bg-white transition-transform shadow-xs',
-                    alwaysOn ? 'translate-x-5' : 'translate-x-0'
+                    'w-11 h-6 rounded-full transition-colors relative p-0.5 cursor-pointer flex items-center shrink-0',
+                    alwaysOn ? 'bg-[#f7a83b]' : 'bg-slate-200 dark:bg-slate-700'
                   )}
-                />
+                  aria-label="Toggle screen keep awake"
+                >
+                  <div
+                    className={cn(
+                      'w-5 h-5 rounded-full bg-white transition-transform shadow-xs',
+                      alwaysOn ? 'translate-x-5' : 'translate-x-0'
+                    )}
+                  />
+                </button>
+              </div>
+
+              {/* 5. Help Center */}
+              <button
+                type="button"
+                onClick={() => navigate('/customer/support')}
+                className="w-full min-h-[54px] flex items-center justify-between gap-3 py-3 px-4 hover:bg-amber-50/40 dark:hover:bg-slate-800/40 transition-colors cursor-pointer text-left"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                    <HelpCircle className="w-4 h-4" />
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {t('profile.helpCenter')}
+                  </span>
+                </div>
+                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+              </button>
+
+              {/* 6. Trade market overview */}
+              <button
+                type="button"
+                onClick={() => setActiveModal('market_overview_modal')}
+                className="w-full min-h-[54px] flex items-center justify-between gap-3 py-3 px-4 hover:bg-amber-50/40 dark:hover:bg-slate-800/40 transition-colors cursor-pointer text-left"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                    <TrendingUp className="w-4 h-4" />
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {t('profile.tradeMarketOverview')}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-[#f7a83b] font-bold font-mono shrink-0">
+                  <span>₹89.95</span>
+                  <ChevronRight className="w-4 h-4 text-slate-400" />
+                </div>
+              </button>
+
+              {/* 7. Contact Support */}
+              <button
+                type="button"
+                onClick={() => setActiveModal('contact_support')}
+                className="w-full min-h-[54px] flex items-center justify-between gap-3 py-3 px-4 hover:bg-amber-50/40 dark:hover:bg-slate-800/40 transition-colors cursor-pointer text-left"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                    <MessageSquare className="w-4 h-4" />
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {t('profile.contactSupport')}
+                  </span>
+                </div>
+                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+              </button>
+
+              {/* 8. User feedback */}
+              <button
+                type="button"
+                onClick={() => setActiveModal('share_feedback')}
+                className="w-full min-h-[54px] flex items-center justify-between gap-3 py-3 px-4 hover:bg-amber-50/40 dark:hover:bg-slate-800/40 transition-colors cursor-pointer text-left"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                    <FileText className="w-4 h-4" />
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {t('profile.userFeedback')}
+                  </span>
+                </div>
+                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
               </button>
             </div>
+          )}
 
-            {/* 5. Help Center (Moved from top header!) */}
-            <button
-              type="button"
-              onClick={() => navigate('/customer/support')}
-              className="w-full flex items-center justify-between py-3.5 px-2 hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-xl transition-colors cursor-pointer text-left"
-            >
-              <div className="flex items-center gap-3">
-                <HelpCircle className="w-5 h-5 text-slate-700 dark:text-slate-300" />
-                <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Help Center</span>
-              </div>
-              <ChevronRight className="w-4 h-4 text-slate-400" />
-            </button>
+          {profileTab === 'security' && (
+            <div key="security" className="flex-1 flex flex-col justify-between animate-in fade-in duration-150">
+              <div className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                {/* 1. 2FA */}
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('2fa_modal')}
+                  className="w-full min-h-[60px] flex items-center justify-between gap-3 py-3 px-4 hover:bg-amber-50/40 dark:hover:bg-slate-800/40 transition-colors cursor-pointer text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-700 dark:text-[#f7a83b] flex items-center justify-center shrink-0">
+                      <ShieldCheck className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white block truncate">
+                        {t('profile.twoFa')}
+                      </span>
+                      <span className="text-[11px] text-slate-400 block truncate">{t('profile.twoFaSub')}</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span
+                      className={cn(
+                        'text-[11px] font-bold px-2.5 py-0.5 rounded-full',
+                        totpEnabled
+                          ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-500/25'
+                          : 'text-slate-500 bg-slate-100 dark:bg-slate-800'
+                      )}
+                    >
+                      {totpEnabled ? t('profile.active') : t('profile.disabled')}
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-slate-400" />
+                  </div>
+                </button>
 
-            {/* 6. Trade market overview */}
-            <button
-              type="button"
-              onClick={() => setActiveModal('market_overview_modal')}
-              className="w-full flex items-center justify-between py-3.5 px-2 hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-xl transition-colors cursor-pointer text-left"
-            >
-              <div className="flex items-center gap-3">
-                <TrendingUp className="w-5 h-5 text-slate-700 dark:text-slate-300" />
-                <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Trade market overview</span>
-              </div>
-              <div className="flex items-center gap-1.5 text-xs text-[#f7a83b] font-bold">
-                <span>₹89.95</span>
-                <ChevronRight className="w-4 h-4 text-slate-400" />
-              </div>
-            </button>
+                {/* 2. KYC */}
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('kyc_modal')}
+                  className="w-full min-h-[60px] flex items-center justify-between gap-3 py-3 px-4 hover:bg-amber-50/40 dark:hover:bg-slate-800/40 transition-colors cursor-pointer text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-700 dark:text-[#f7a83b] flex items-center justify-center shrink-0">
+                      <CheckCircle2 className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white block truncate">
+                        {t('profile.kyc')}
+                      </span>
+                      <span className="text-[11px] text-slate-400 block truncate">{t('profile.kycSub')}</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[11px] font-bold text-amber-700 dark:text-[#f7a83b] bg-[#f7a83b]/15 border border-[#f7a83b]/30 px-2.5 py-0.5 rounded-full whitespace-nowrap">
+                      {t('profile.tier2Verified')}
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-slate-400" />
+                  </div>
+                </button>
 
-            {/* 7. Contact Support */}
-            <button
-              type="button"
-              onClick={() => setActiveModal('contact_support')}
-              className="w-full flex items-center justify-between py-3.5 px-2 hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-xl transition-colors cursor-pointer text-left"
-            >
-              <div className="flex items-center gap-3">
-                <MessageSquare className="w-5 h-5 text-slate-700 dark:text-slate-300" />
-                <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Contact Support</span>
-              </div>
-              <ChevronRight className="w-4 h-4 text-slate-400" />
-            </button>
+                {/* 3. Login Password */}
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('password_modal')}
+                  className="w-full min-h-[60px] flex items-center justify-between gap-3 py-3 px-4 hover:bg-amber-50/40 dark:hover:bg-slate-800/40 transition-colors cursor-pointer text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                      <KeyRound className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white block truncate">
+                        {t('profile.loginPassword')}
+                      </span>
+                      <span className="text-[11px] text-slate-400 block truncate">{t('profile.loginPasswordSub')}</span>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                </button>
 
-            {/* 8. User feedback */}
-            <button
-              type="button"
-              onClick={() => setActiveModal('share_feedback')}
-              className="w-full flex items-center justify-between py-3.5 px-2 hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-xl transition-colors cursor-pointer text-left"
-            >
-              <div className="flex items-center gap-3">
-                <FileText className="w-5 h-5 text-slate-700 dark:text-slate-300" />
-                <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">User feedback</span>
-              </div>
-              <ChevronRight className="w-4 h-4 text-slate-400" />
-            </button>
-          </div>
-        )}
+                {/* 4. Anti-Phishing Code */}
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('anti_phishing_modal')}
+                  className="w-full min-h-[60px] flex items-center justify-between gap-3 py-3 px-4 hover:bg-amber-50/40 dark:hover:bg-slate-800/40 transition-colors cursor-pointer text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                      <Lock className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white block truncate">
+                        {t('profile.antiPhishing')}
+                      </span>
+                      <span className="text-[11px] text-slate-400 block truncate">{t('profile.antiPhishingSub')}</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-xs font-bold text-slate-600 dark:text-slate-300 font-mono">
+                      {antiPhishingCode}
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-slate-400" />
+                  </div>
+                </button>
 
-        {profileTab === 'security' && (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800/60">
-            {/* 1. 2FA */}
-            <button
-              type="button"
-              onClick={() => setActiveModal('2fa_modal')}
-              className="w-full flex items-center justify-between py-3.5 px-2 hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-xl transition-colors cursor-pointer text-left"
-            >
-              <div>
-                <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white block">2-Factor Authentication</span>
-                <span className="text-[11px] text-slate-400">Google Authenticator (TOTP)</span>
+                {/* 5. Device Sessions */}
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('sessions_modal')}
+                  className="w-full min-h-[60px] flex items-center justify-between gap-3 py-3 px-4 hover:bg-amber-50/40 dark:hover:bg-slate-800/40 transition-colors cursor-pointer text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                      <Laptop className="w-4 h-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white block truncate">
+                        {t('profile.deviceMgmt')}
+                      </span>
+                      <span className="text-[11px] text-slate-400 block truncate">
+                        {sessions.length} {t('profile.activeDevices')}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold">{t('profile.online')}</span>
+                    <ChevronRight className="w-4 h-4 text-slate-400" />
+                  </div>
+                </button>
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className={cn('text-xs font-bold px-2.5 py-0.5 rounded-full', totpEnabled ? 'text-orange-600 dark:text-orange-400 bg-orange-500/10' : 'text-slate-500 bg-slate-100 dark:bg-slate-800')}>
-                  {totpEnabled ? 'Active' : 'Disabled'}
+
+              <div className="m-4 mt-3 p-3 rounded-2xl bg-amber-50/70 dark:bg-[#f7a83b]/10 border border-[#f7a83b]/30 flex items-center gap-2.5 text-[11px] text-amber-900 dark:text-amber-200">
+                <ShieldCheck className="w-4 h-4 text-[#f59e26] dark:text-[#f7a83b] shrink-0" />
+                <span className="font-semibold leading-snug">
+                  {t('profile.securityNotice')}
                 </span>
-                <ChevronRight className="w-4 h-4 text-slate-400" />
-              </div>
-            </button>
-
-            {/* 2. KYC */}
-            <button
-              type="button"
-              onClick={() => setActiveModal('kyc_modal')}
-              className="w-full flex items-center justify-between py-3.5 px-2 hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-xl transition-colors cursor-pointer text-left"
-            >
-              <div>
-                <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white block">Identity Verification (KYC)</span>
-                <span className="text-[11px] text-slate-400">Aadhaar & PAN Linked</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold text-orange-600 dark:text-orange-400 bg-orange-500/10 px-2.5 py-0.5 rounded-full">Tier 2 Verified</span>
-                <ChevronRight className="w-4 h-4 text-slate-400" />
-              </div>
-            </button>
-
-            {/* 3. Login Password */}
-            <button
-              type="button"
-              onClick={() => setActiveModal('password_modal')}
-              className="w-full flex items-center justify-between py-3.5 px-2 hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-xl transition-colors cursor-pointer text-left"
-            >
-              <div>
-                <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white block">Login Password</span>
-                <span className="text-[11px] text-slate-400">Tap to change password</span>
-              </div>
-              <ChevronRight className="w-4 h-4 text-slate-400" />
-            </button>
-
-            {/* 4. Anti-Phishing Code */}
-            <button
-              type="button"
-              onClick={() => setActiveModal('anti_phishing_modal')}
-              className="w-full flex items-center justify-between py-3.5 px-2 hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-xl transition-colors cursor-pointer text-left"
-            >
-              <div>
-                <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white block">Anti-Phishing Code</span>
-                <span className="text-[11px] text-slate-400">Protects official emails</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold text-slate-500 font-mono">{antiPhishingCode}</span>
-                <ChevronRight className="w-4 h-4 text-slate-400" />
-              </div>
-            </button>
-
-            {/* 5. Device Sessions */}
-            <button
-              type="button"
-              onClick={() => setActiveModal('sessions_modal')}
-              className="w-full flex items-center justify-between py-3.5 px-2 hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-xl transition-colors cursor-pointer text-left"
-            >
-              <div>
-                <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white block">Device Management</span>
-                <span className="text-[11px] text-slate-400">{sessions.length} Active devices</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs text-[#f7a83b] font-bold">Online</span>
-                <ChevronRight className="w-4 h-4 text-slate-400" />
-              </div>
-            </button>
-          </div>
-        )}
-
-        {profileTab === 'my_info' && (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800/60">
-            {/* 1. Nickname */}
-            <div className="flex items-center justify-between py-3.5 px-2">
-              <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Nickname</span>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-300 font-mono">@{displayName}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNicknameInput(displayName)
-                    setActiveModal('edit_name_modal')
-                  }}
-                  className="p-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 cursor-pointer"
-                  title="Edit Display Name"
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                </button>
               </div>
             </div>
+          )}
 
-            {/* 2. UID */}
-            <div className="flex items-center justify-between py-3.5 px-2">
-              <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">UID</span>
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-mono font-bold text-slate-600 dark:text-slate-300">8920194</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard.writeText('8920194')
-                    showToast('UID 8920194 copied!')
-                  }}
-                  className="p-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                  title="Copy UID"
-                >
-                  <Copy className="w-3.5 h-3.5 text-slate-400" />
-                </button>
+          {profileTab === 'my_info' && (
+            <div key="my_info" className="divide-y divide-slate-100 dark:divide-slate-800/60 animate-in fade-in duration-150">
+              {/* 1. Nickname */}
+              <div className="min-h-[56px] flex items-center justify-between gap-3 py-3 px-4">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                    <User className="w-4 h-4" />
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {t('profile.nickname')}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0 max-w-[55%]">
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300 font-mono truncate">
+                    @{displayName}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNicknameInput(displayName)
+                      setActiveModal('edit_name_modal')
+                    }}
+                    className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer shrink-0"
+                    title="Edit Display Name"
+                    aria-label="Edit Display Name"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
-            </div>
 
-            {/* 3. Email */}
-            <div className="flex items-center justify-between py-3.5 px-2">
-              <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Email Address</span>
-              <span className="text-xs font-mono text-slate-600 dark:text-slate-300">
-                {showFullEmail ? userEmail : maskedEmail}
-              </span>
-            </div>
+              {/* 2. UID */}
+              <div className="min-h-[56px] flex items-center justify-between gap-3 py-3 px-4">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                    <Hash className="w-4 h-4" />
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {t('profile.uid')}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-xs font-mono font-bold text-slate-700 dark:text-slate-300">8920194</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText('8920194')
+                      showToast('UID 8920194 copied!')
+                    }}
+                    className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    title="Copy UID"
+                    aria-label="Copy UID"
+                  >
+                    <Copy className="w-3.5 h-3.5 text-slate-400" />
+                  </button>
+                </div>
+              </div>
 
-            {/* 4. VIP Level */}
-            <button
-              type="button"
-              onClick={() => setActiveModal('vip_modal')}
-              className="w-full flex items-center justify-between py-3.5 px-2 hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-xl transition-colors cursor-pointer text-left"
-            >
-              <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">VIP Level</span>
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold text-amber-600 bg-amber-500/10 px-2.5 py-0.5 rounded-full flex items-center gap-1">
-                  <Award className="w-3 h-3" /> VIP 1
+              {/* 3. Email */}
+              <div className="min-h-[56px] flex items-center justify-between gap-3 py-3 px-4">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                    <Mail className="w-4 h-4" />
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {t('profile.emailAddress')}
+                  </span>
+                </div>
+                <span className="text-xs font-mono text-slate-600 dark:text-slate-300 truncate max-w-[52%] text-right">
+                  {showFullEmail ? userEmail : maskedEmail}
                 </span>
-                <ChevronRight className="w-4 h-4 text-slate-400" />
               </div>
-            </button>
 
-            {/* 5. Account Status */}
-            <div className="flex items-center justify-between py-3.5 px-2">
-              <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Account Status</span>
-              <span className="text-xs font-bold text-orange-600 dark:text-orange-400 flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5" /> Good Standing
-              </span>
+              {/* 4. VIP Level */}
+              <button
+                type="button"
+                onClick={() => setActiveModal('vip_modal')}
+                className="w-full min-h-[56px] flex items-center justify-between gap-3 py-3 px-4 hover:bg-amber-50/40 dark:hover:bg-slate-800/40 transition-colors cursor-pointer text-left"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 dark:text-[#f7a83b] flex items-center justify-center shrink-0">
+                    <Award className="w-4 h-4" />
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {t('profile.vipLevel')}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-xs font-bold text-amber-700 dark:text-[#f7a83b] bg-[#f7a83b]/15 border border-[#f7a83b]/30 px-2.5 py-0.5 rounded-full flex items-center gap-1">
+                    <Award className="w-3 h-3" /> VIP 1
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-slate-400" />
+                </div>
+              </button>
+
+              {/* 5. Account Status */}
+              <div className="min-h-[56px] flex items-center justify-between gap-3 py-3 px-4">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                    <CheckCircle2 className="w-4 h-4" />
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {t('profile.accountStatus')}
+                  </span>
+                </div>
+                <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 shrink-0">
+                  <CheckCircle2 className="w-3.5 h-3.5" /> {t('profile.goodStanding')}
+                </span>
+              </div>
+
+              {/* 6. Referral Code */}
+              <div className="min-h-[56px] flex items-center justify-between gap-3 py-3 px-4">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                    <Share2 className="w-4 h-4" />
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {t('profile.referralCode')}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400">FF-892019</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText('FF-892019')
+                      showToast('Referral code copied to clipboard!')
+                    }}
+                    className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    title="Copy Referral Code"
+                    aria-label="Copy Referral Code"
+                  >
+                    <Copy className="w-3.5 h-3.5 text-slate-400" />
+                  </button>
+                </div>
+              </div>
+
+              {/* 7. Registration Date */}
+              <div className="min-h-[56px] flex items-center justify-between gap-3 py-3 px-4">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                    <Calendar className="w-4 h-4" />
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {t('profile.regDate')}
+                  </span>
+                </div>
+                <span className="text-xs text-slate-500 dark:text-slate-400 font-mono shrink-0">Nov 2026</span>
+              </div>
             </div>
+          )}
 
-            {/* 6. Referral Code */}
-            <div className="flex items-center justify-between py-3.5 px-2">
-              <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Referral Code</span>
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400">FF-892019</span>
+          {profileTab === 'preference' && (
+            <div key="preference" className="flex-1 flex flex-col justify-between animate-in fade-in duration-150">
+              <div className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('manage_payments')}
+                  className="w-full min-h-[58px] flex items-center justify-between gap-3 py-3 px-4 hover:bg-amber-50/40 dark:hover:bg-slate-800/40 transition-colors cursor-pointer text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                      <CreditCard className="w-4 h-4" />
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                      {t('profile.paymentAccounts')}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                    <span className="font-semibold">
+                      {paymentMethods.length} {t('profile.methods')}
+                    </span>
+                    <ChevronRight className="w-4 h-4" />
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('withdraw_address')}
+                  className="w-full min-h-[58px] flex items-center justify-between gap-3 py-3 px-4 hover:bg-amber-50/40 dark:hover:bg-slate-800/40 transition-colors cursor-pointer text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                      <Send className="w-4 h-4" />
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                      {t('profile.withdrawAddresses')}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                    <span className="font-semibold">
+                      {withdrawAddresses.length} {t('profile.saved')}
+                    </span>
+                    <ChevronRight className="w-4 h-4" />
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('notification_settings')}
+                  className="w-full min-h-[58px] flex items-center justify-between gap-3 py-3 px-4 hover:bg-amber-50/40 dark:hover:bg-slate-800/40 transition-colors cursor-pointer text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 dark:text-[#f7a83b] flex items-center justify-center shrink-0">
+                      <Bell className="w-4 h-4" />
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                      {t('profile.pushTradeNotifs')}
+                    </span>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('rate_alerts')}
+                  className="w-full min-h-[58px] flex items-center justify-between gap-3 py-3 px-4 hover:bg-amber-50/40 dark:hover:bg-slate-800/40 transition-colors cursor-pointer text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                      <TrendingUp className="w-4 h-4" />
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                      {t('profile.customRateAlerts')}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                      {t('profile.active')}
+                    </span>
+                    <ChevronRight className="w-4 h-4 text-slate-400" />
+                  </div>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => {
-                    navigator.clipboard.writeText('FF-892019')
-                    showToast('Referral code copied to clipboard!')
+                    setTourStep(0)
+                    setActiveModal('app_tour')
                   }}
-                  className="p-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                  title="Copy Referral Code"
+                  className="w-full min-h-[58px] flex items-center justify-between gap-3 py-3 px-4 hover:bg-amber-50/40 dark:hover:bg-slate-800/40 transition-colors cursor-pointer text-left"
                 >
-                  <Copy className="w-3.5 h-3.5 text-slate-400" />
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                      <Compass className="w-4 h-4" />
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                      {t('profile.appTourOverview')}
+                    </span>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
                 </button>
               </div>
-            </div>
 
-            {/* 7. Registration Date */}
-            <div className="flex items-center justify-between py-3.5 px-2">
-              <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Registration Date</span>
-              <span className="text-xs text-slate-400 font-mono">Nov 2026</span>
+              <div className="m-4 mt-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 flex items-center gap-2.5 text-[11px] text-slate-600 dark:text-slate-300">
+                <Sparkles className="w-4 h-4 text-[#f59e26] dark:text-[#f7a83b] shrink-0" />
+                <span className="font-medium leading-snug">
+                  {t('profile.preferenceNotice')}
+                </span>
+              </div>
             </div>
-          </div>
-        )}
-
-        {profileTab === 'preference' && (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800/60">
-            <button
-              type="button"
-              onClick={() => setActiveModal('manage_payments')}
-              className="w-full flex items-center justify-between py-3.5 px-2 hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-xl transition-colors text-left"
-            >
-              <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Payment Accounts</span>
-              <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                <span className="font-semibold">{paymentMethods.length} Methods</span>
-                <ChevronRight className="w-4 h-4" />
-              </div>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveModal('withdraw_address')}
-              className="w-full flex items-center justify-between py-3.5 px-2 hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-xl transition-colors text-left"
-            >
-              <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Withdraw Addresses</span>
-              <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                <span className="font-semibold">{withdrawAddresses.length} Saved</span>
-                <ChevronRight className="w-4 h-4" />
-              </div>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveModal('notification_settings')}
-              className="w-full flex items-center justify-between py-3.5 px-2 hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-xl transition-colors text-left"
-            >
-              <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Push & Trade Notifications</span>
-              <ChevronRight className="w-4 h-4 text-slate-400" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveModal('rate_alerts')}
-              className="w-full flex items-center justify-between py-3.5 px-2 hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-xl transition-colors text-left"
-            >
-              <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Custom Rate Alerts</span>
-              <span className="text-xs font-bold text-emerald-600">Active</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setTourStep(0)
-                setActiveModal('app_tour')
-              }}
-              className="w-full flex items-center justify-between py-3.5 px-2 hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-xl transition-colors text-left"
-            >
-              <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">App Tour & Overview</span>
-              <ChevronRight className="w-4 h-4 text-slate-400" />
-            </button>
-          </div>
-        )}
+          )}
+        </div>
 
         {/* Log Out Button at the Bottom */}
-        <div className="pt-8 pb-12">
+        <div className="pt-1 pb-6">
           <button
             type="button"
             onClick={() => setActiveModal('logout_confirm')}
             className="w-full py-3.5 rounded-2xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/10 dark:hover:bg-rose-500/15 border border-rose-200 dark:border-rose-500/20 text-rose-600 dark:text-rose-400 font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs active:scale-98"
           >
             <LogOut className="w-4 h-4" />
-            <span>Log out</span>
+            <span>{t('profile.logout')}</span>
           </button>
         </div>
       </div>
@@ -1034,14 +1257,14 @@ export function CustomerProfilePage() {
           <div className="bg-white dark:bg-[#121829] border border-slate-200 dark:border-slate-800 rounded-[28px] w-full max-w-[360px] p-4 sm:p-5 space-y-4 shadow-2xl relative max-h-[85%] overflow-y-auto">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2">
-                <Globe className="w-5 h-5 text-cyan-500" />
+                <Globe className="w-5 h-5 text-[#f59e26] dark:text-[#f7a83b]" />
                 <h3 className="font-extrabold text-base text-slate-900 dark:text-white">
                   {t('modal.selectLanguage')}
                 </h3>
               </div>
               <button
                 onClick={() => setActiveModal(null)}
-                className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600"
+                className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1049,8 +1272,8 @@ export function CustomerProfilePage() {
 
             <div className="space-y-2">
               {[
-                { id: 'en', name: 'English', native: 'English (US)', flag: '🇺🇸' },
-                { id: 'hi', name: 'हिंदी', native: 'Hindi (हिंदी)', flag: '🇮🇳' },
+                { id: 'en', code: 'EN', name: 'English', native: 'English (US)' },
+                { id: 'hi', code: 'HI', name: 'हिंदी', native: 'Hindi (हिंदी)' },
               ].map((lang) => (
                 <button
                   key={lang.id}
@@ -1062,18 +1285,27 @@ export function CustomerProfilePage() {
                   className={cn(
                     'w-full p-3.5 rounded-2xl flex items-center justify-between text-xs font-bold transition-all cursor-pointer',
                     language === lang.id
-                      ? 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/30 shadow-xs'
-                      : 'hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border border-transparent'
+                      ? 'bg-[#f7a83b]/15 text-amber-900 dark:text-[#f7a83b] border border-[#f7a83b]/50 shadow-xs'
+                      : 'hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-100 dark:border-slate-800'
                   )}
                 >
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-lg">{lang.flag}</span>
+                  <div className="flex items-center gap-3">
+                    <span
+                      className={cn(
+                        'w-8 h-8 rounded-xl flex items-center justify-center text-[11px] font-black',
+                        language === lang.id
+                          ? 'bg-[#f7a83b] text-slate-950'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      )}
+                    >
+                      {lang.code}
+                    </span>
                     <div className="text-left">
                       <span className="block font-black text-xs text-slate-900 dark:text-white">{lang.name}</span>
                       <span className="text-[10px] text-slate-400 font-normal">{lang.native}</span>
                     </div>
                   </div>
-                  {language === lang.id && <Check className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />}
+                  {language === lang.id && <Check className="w-4 h-4 text-[#f59e26] dark:text-[#f7a83b]" />}
                 </button>
               ))}
             </div>
@@ -1620,9 +1852,9 @@ export function CustomerProfilePage() {
             </div>
 
             <div className="space-y-1">
-              <h3 className="font-extrabold text-base text-slate-900 dark:text-white">Log out of FundFusion?</h3>
+              <h3 className="font-extrabold text-base text-slate-900 dark:text-white">{t('modal.logoutTitle')}</h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                You will need to sign back in to access your wallet and active P2P trades.
+                {t('modal.logoutDesc')}
               </p>
             </div>
 
@@ -1631,7 +1863,7 @@ export function CustomerProfilePage() {
                 onClick={() => setActiveModal(null)}
                 className="flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
               >
-                Cancel
+                {t('modal.cancel')}
               </button>
               <button
                 onClick={async () => {
@@ -1641,7 +1873,7 @@ export function CustomerProfilePage() {
                 }}
                 className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md shadow-rose-600/20 cursor-pointer"
               >
-                Log Out
+                {t('modal.confirmLogout')}
               </button>
             </div>
           </div>

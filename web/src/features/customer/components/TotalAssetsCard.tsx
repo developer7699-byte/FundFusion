@@ -79,7 +79,7 @@ export function TotalAssetsCard({
         <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 pt-0.5">
           <UsdtLogo className="w-4 h-4 shadow-2xs" />
           <span className="text-[11px] min-[380px]:text-xs text-slate-500 dark:text-slate-400 font-medium">
-            USDT, across all networks
+            {t('dash.usdtNetworks')}
           </span>
           {inrEstimate ? (
             <span className="text-[11px] text-slate-400 font-mono">

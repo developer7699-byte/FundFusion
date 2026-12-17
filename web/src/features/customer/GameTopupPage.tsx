@@ -21,6 +21,7 @@ import { BackButton } from '@/components/ui/BackButton'
 import { Button } from '@/components/ui/button'
 import { newIdempotencyKey } from '@/lib/idempotency'
 import { cn } from '@/lib/utils'
+import { useLanguage } from '@/lib/language'
 import {
   buyGiftCard,
   fetchCatalogue,
@@ -54,6 +55,7 @@ function formatInrCompact(value: string): string {
 }
 
 export function GameTopupPage() {
+  const { t } = useLanguage()
   const qc = useQueryClient()
   const catalogue = useQuery({
     queryKey: CATALOGUE_KEY,
@@ -342,10 +344,10 @@ export function GameTopupPage() {
             <BackButton fallback="/customer/dashboard" />
             <div className="min-w-0">
               <h1 className="text-[15px] sm:text-base font-black text-slate-900 dark:text-white whitespace-nowrap tracking-tight leading-tight">
-                Game Top-Up &amp; Keys
+                {t('games.title')}
               </h1>
               <p className="text-[10.5px] sm:text-[11px] text-slate-500 truncate leading-tight">
-                Instant UID &amp; game keys via USDT
+                {t('games.subtitle')}
               </p>
             </div>
           </div>
@@ -355,7 +357,7 @@ export function GameTopupPage() {
             className="px-3 sm:px-3.5 py-1.5 rounded-full text-[11px] sm:text-xs font-extrabold text-slate-950 bg-gradient-to-r from-[#ffd166] to-[#f7a83b] hover:brightness-105 flex items-center gap-1 transition-all whitespace-nowrap shadow-xs shrink-0 active:scale-95"
           >
             <Receipt className="w-3.5 h-3.5" />
-            <span>My Game Orders</span>
+            <span>{t('games.myOrders')}</span>
           </Link>
         </div>
       </div>
@@ -403,7 +405,7 @@ export function GameTopupPage() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search BGMI, Free Fire, Steam, PlayStation, Roblox..."
+              placeholder={t('games.searchPlaceholder')}
               className="w-full pl-10 pr-9 py-2.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/90 dark:border-slate-800 text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#f7a83b]/45 shadow-xs"
             />
             {searchQuery && (
@@ -429,7 +431,7 @@ export function GameTopupPage() {
                   Play • Top-Up • Enjoy
                 </span>
                 <h2 className="text-[15px] sm:text-base font-black tracking-tight leading-snug">
-                  Instant UC, Diamonds &amp; PC Game Keys
+                  {t('games.heroTitle')}
                 </h2>
                 <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10px] font-semibold text-slate-200">
                   <span className="px-2 py-0.5 rounded-lg bg-white/10 border border-white/10">
