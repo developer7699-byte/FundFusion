@@ -242,6 +242,7 @@ describe('scheduled work', () => {
     await jobs.sweepDeposits();
     await jobs.reconcile();
     await jobs.pollStoreOrders();
+    await jobs.pollRechargeOrders();
     await jobs.sweepGiftCardSourcing();
     await jobs.vaultHousekeeping();
     await jobs.sendPayouts();
@@ -254,6 +255,7 @@ describe('scheduled work', () => {
       notifications: 0,
       otpPurge: 0,
       storeOrders: 0,
+      rechargeOrders: 0,
       giftcardSourcing: 0,
       vault: 0,
       payouts: 0,

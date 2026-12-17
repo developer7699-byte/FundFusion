@@ -133,11 +133,23 @@ describe('scope (PRD §3)', () => {
    * supposed to be deliberate: if this list grows without a decision
    * document behind the entry, the guard has stopped guarding.
    *
-   * Utility recharge did NOT re-enter: the UTILITY capability exists and is
-   * granted to nobody, and no table backs it. That half of the guard stands
-   * exactly as PRD §3 left it.
+   * `recharge_order` is mobile prepaid and DTH recharge, authorised by
+   * `docs/superpowers/specs/2026-12-15-mobile-recharge-a1topup-design.md`
+   * (round `recharge-a1topup-r2`) and live against the A1Topup sandbox since
+   * 2026-12-17. It is ONE table: Q5 refused to widen `gift_card_order` with
+   * nullable recharge columns, and refused a shared order table too.
+   *
+   * What did NOT re-enter, and must not: electricity, bill payment, FASTag,
+   * postpaid, landline, gas and insurance. A1Topup publishes ~120 further
+   * operator codes, 88 of them electricity boards, and none is transcribed —
+   * there is no catalogue endpoint to validate one against, and the sandbox
+   * accepts any code at all. Those tiles stay client-side demo mock.
    */
-  const PHASE_2_TABLES = ['gift_card_order', 'gift_card_sourcing'];
+  const PHASE_2_TABLES = [
+    'gift_card_order',
+    'gift_card_sourcing',
+    'recharge_order',
+  ];
 
   it('has no gift card table beyond the one phase 2 authorises', async () => {
     const names = await tableNames();
@@ -147,9 +159,14 @@ describe('scope (PRD §3)', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('no utility table exists', async () => {
+  it('has no utility table beyond the one recharge authorises', async () => {
+    // Was "no utility table exists". `recharge_order` is authorised; anything
+    // else matching utility or recharge is a tile built out of PRD §3 scope.
     const names = await tableNames();
-    expect(names.filter((n) => /utility|recharge/i.test(n))).toEqual([]);
+    const offenders = names
+      .filter((n) => /utility|recharge/i.test(n))
+      .filter((n) => !PHASE_2_TABLES.includes(n));
+    expect(offenders).toEqual([]);
   });
 
   it('the core tables exist', async () => {

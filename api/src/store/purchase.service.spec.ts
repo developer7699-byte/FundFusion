@@ -8,6 +8,7 @@ import { eq } from 'drizzle-orm';
 import * as schema from '../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { EmailOtpService } from '../auth/v1/email-otp.service';
+import { GoogleOauthService } from '../auth/v1/google-oauth.service';
 import { SessionService } from '../auth/v1/session.service';
 import { CapabilityService } from '../capability/capability.service';
 import { AccountService } from '../ledger/account.service';
@@ -797,6 +798,8 @@ describe('the GIFT_CARD grant (PRD §9.3)', () => {
       new SessionService(t.db),
       new AuditService(t.db),
       new EmailOtpService(t.db),
+      new GoogleOauthService(),
+      new NotificationService(t.db),
     );
     await v1.seed();
   }
@@ -823,11 +826,15 @@ describe('the GIFT_CARD grant (PRD §9.3)', () => {
     }
   });
 
-  it('grants UTILITY to nobody, because recharge does not exist yet', async () => {
+  it('grants UTILITY to CUSTOMER and to no one else', async () => {
+    // Was "to nobody, because recharge does not exist yet" until recharge
+    // shipped. Round `recharge-a1topup-r2` Q9 settled who holds it: customers
+    // only. A merchant desk exists to provide liquidity, not to recharge
+    // phones, and the staff roles are covered by the test above.
     await runSeed();
-    const res = await t.pool.query<{ n: string }>(
-      `SELECT count(*)::text AS n FROM role_capability WHERE capability = 'UTILITY'`,
+    const res = await t.pool.query<{ role: string }>(
+      `SELECT role FROM role_capability WHERE capability = 'UTILITY' ORDER BY role`,
     );
-    expect(Number(res.rows[0].n)).toBe(0);
+    expect(res.rows.map((r) => r.role)).toEqual(['CUSTOMER']);
   });
 });
