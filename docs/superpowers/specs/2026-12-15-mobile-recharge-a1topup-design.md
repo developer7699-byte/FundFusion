@@ -287,7 +287,8 @@ The mock reproduces the sandbox's digit rules, so the same tests describe both.
 
   Two things about those tiles are worth recording before anyone adds one.
   **A1Topup has no bill-fetch endpoint** — `api` takes an amount and never
-  answers "what do I owe?" — so a customer must already know their exact
+  answers "what do I owe?" (still true for bills; **but see the correction
+  below about plans**) — so a customer must already know their exact
   electricity bill and type it in, which every competing app does for them.
   And **88 electricity codes cannot be verified against anything**: there is
   no catalogue endpoint, and a mistyped code pays the wrong board with no
@@ -306,6 +307,26 @@ The mock reproduces the sandbox's digit rules, so the same tests describe both.
 | Q8 | `circleCode` optional, defaults to `0` | Making the DTO field required |
 | Q9 | `UTILITY` to `CUSTOMER` only | One seed row |
 | Q2 | Backend only; another team wires the screen | — |
+
+## Correction, 2026-12-17
+
+**Where this document says A1Topup has no catalogue endpoint — §Approaches,
+§What is left out and why — it is wrong.** The claim was drawn from the
+recharge integration guide alone, which documents four endpoints and is silent
+about the rest of the vendor's surface. A separate host, `a1planapi.com`,
+serves operator-and-circle detection from a mobile number, prepaid plan lists,
+DTH channel packs and per-subscriber offers. See
+`docs/vendor/a1topup/OBSERVED-API.md`.
+
+What this does **not** change: the free-form amount field was still the right
+call for this slice, because the plan host needs credentials nobody has
+obtained and the recharge endpoint takes a rupee amount either way. Plans are
+a selection aid on top of the same money path, not a different one. What it
+does change is that "the customer must type an amount" was presented here as
+the vendor's constraint when it was our incomplete reading of their docs.
+
+Bill *fetch* — "what do I owe on this electricity account?" — remains absent,
+and the 88 untranscribed electricity codes remain untranscribed.
 
 ## Blocked
 

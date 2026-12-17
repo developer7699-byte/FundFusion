@@ -133,6 +133,64 @@ on status code sees success on every failure; it must read the body.
 
 ---
 
+## The plan host — a second API we had recorded as non-existent
+
+**Corrected 2026-12-17.** This file and the 2026-12-15 design both stated that
+A1Topup has no catalogue endpoint, and built the free-form amount field on that
+basis. **That was wrong.** The claim came from reading only the recharge
+integration guide, which documents `/api`, `/status`, `/balance` and the
+dispute calls and says nothing about the rest of the vendor's surface.
+
+Four further endpoints exist, on a **different host with different
+credentials**:
+
+| Endpoint | Purpose |
+|---|---|
+| `GET https://a1planapi.com/planapi/operatorCircleFetch` | Operator + circle from a 10-digit mobile number |
+| `GET https://a1planapi.com/planapi/planFetch` | Prepaid plans for an operator + circle |
+| `GET https://a1planapi.com/planapi/dthPlanFetch` | DTH channel packs |
+| `GET https://a1planapi.com/planapi/rofferCheck` | Offers one specific subscriber qualifies for |
+
+Auth is **`username` + `pwd`**, not `token`. Probed read-only 2026-12-17: all
+four are live and validate their parameters (`Paramenter is missing: username`
+— the vendor's same misspelling as the recharge host, which is how we know it
+is the same operation), a nonsense path under `/planapi/` answers HTTP 404, and
+**our working recharge token answers `Authentication fail`** against them. The
+credentials are a new client dependency.
+
+```json
+// operatorCircleFetch, per the vendor's published example — NOT yet observed
+{"ERROR":"0","STATUS":"1","Operator":"AIRTEL","OpCode":"A",
+ "Circle":"Andhra Pradesh","CircleCode":"49","Message":"Successfully"}
+
+// planFetch, same standing
+{"ERROR":"0","Operator":"Airtel",
+ "RDATA":{"Recommended Packs":[{"rs":49,"validity":"1 day"}],
+          "Top DATA Packs":[],"Truly Unlimited":[]},
+ "MESSAGE":"Operator Plan Successfully"}
+```
+
+Three things to know before building on these:
+
+- **`rs` is a JSON number**, not a string — the opposite of the recharge host,
+  which sends money as strings. `inrFromProvider` in `provider-money.ts`
+  already exists for exactly this (Rooter sends numbers too) and must be used
+  at this boundary.
+- **`RDATA` is a map whose keys are category names**, and those names vary by
+  operator. It is not a fixed schema.
+- **No sandbox prefix is documented** for this host. Every call is a read that
+  moves no money, but it means plan browsing from a dev machine may be hitting
+  live infrastructure.
+- **There is no DTH operator detection.** `operatorCircleFetch` takes
+  `mobileno`; a Subscriber ID or Viewing card number is not a phone number and
+  nothing maps one to a brand. Auto-detection is mobile-only.
+
+`OpCode` values match the codes in [operator codes](#operator-codes) — the
+example's `A` is Airtel, as ours is. `CircleCode` is up to two digits (`49`),
+which the existing `circleCode` DTO rule already accepts.
+
+---
+
 ## Endpoints
 
 Base host `https://business.a1topup.com`. Two prefixes, same paths:
