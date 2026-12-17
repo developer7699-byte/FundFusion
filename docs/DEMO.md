@@ -468,6 +468,47 @@ JavaScript; that is why it carries a demo badge.
 
 ---
 
+## 10b. The store, slice 3 — the vault and the third tier
+
+What a reviewer can see, and what is still mock.
+
+**Three tiers, and a customer cannot tell which served them.** A purchase
+names an option (`<brandSlug>:<faceValueInr>`), and `buy()` tries our own
+vault first, the provider second, and merchant desks third. The response
+carries no field saying which — deliberately, decision rule 2. The only
+visible difference is timing: a vault sale returns `COMPLETED` immediately,
+a provider order sits at `PENDING` until the engine settles it, and a
+sourced one sits at `SOURCING` until a desk delivers.
+
+**The vault is live on the admin screen.** `GET /v1/admin/store/vault` is
+**`SUPPORT`-readable, without the money columns** — a support agent needs to
+see which card served which order to answer a ticket, and does not need to
+see what we paid for it (rule 18). A `SUPER_ADMIN` gets the same rows plus
+`costInr`, `priceInr`, the margin and a totals strip. The `INVENTORY` tab on
+`AdminGiftCardsPage.tsx` reads all of it: the list is paged and filtered by
+the API (a sealed code is not in the browser to search, so the box searches
+brands), every figure on the screen is a server-computed string, the stock
+tile is the response's own `summary`, and loading, voiding, revealing and the
+low-stock threshold are the real routes. At `SUPPORT` the money columns, the
+totals strip and every mutation are simply absent — a complete screen, not a
+broken one.
+
+**The reveal is privileged and it leaves a mark.** `POST
+/v1/admin/store/vault/:id/reveal` requires a typed reason, writes an audit
+row naming the admin, and stamps `exposed_at` on the card — permanently. The
+admin list never decrypts; it renders a stored mask.
+
+**Tier 3 is off.** `giftcard.tier3Enabled` is `0` and no desk holds
+`GIFT_CARD_SOURCE`, so an out-of-stock card refuses exactly as it did before
+(`DEPENDENCIES.md` §5.4.8). To demonstrate it: grant the capability to a desk
+through `POST /v1/admin/capabilities/grant`, set the switch to `1`, and buy a
+denomination neither source holds. Nothing is charged until the customer
+re-submits with `sourcing: true`.
+
+**Nothing on the merchant side is built.** The routes exist and are tested;
+`web/src/features/merchant/` has no gift card screen. The contract for
+building them is `docs/API-TIER3-MERCHANT-SOURCING.md`.
+
 ## 11. The M7 pass — what is enforced, and what a soak must still prove
 
 ### Enforced now

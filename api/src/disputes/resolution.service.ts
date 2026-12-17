@@ -6,10 +6,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../db/schema';
 import { AuditService } from '../audit/audit.service';
+import { hasRole } from '../auth/v1/roles';
 import { AccountService, DRIZZLE } from '../ledger/account.service';
 import { PostingService } from '../ledger/posting.service';
 import { NotificationService } from '../notifications/notification.service';
@@ -129,7 +130,13 @@ export class ResolutionService {
         'Resolving a dispute moves money and needs an Idempotency-Key.',
       );
     }
-    await this.assertSuperAdmin(adminId);
+    // Read from the database, never from the token. PRD §9.2: SUPPORT reads
+    // everything and moves no money, and this is the movement that matters.
+    if (!(await hasRole(this.db, adminId, 'SUPER_ADMIN'))) {
+      throw new ForbiddenException(
+        'Resolving a dispute moves money, so it is limited to a SUPER_ADMIN administrator.',
+      );
+    }
 
     const resolved = await this.db.transaction(async (tx) => {
       const context = await this.load(disputeId, tx);
@@ -545,30 +552,6 @@ export class ResolutionService {
           ? (await this.eligibility.obligation(quote)).amountUsdt
           : usdtString(usdt('0')),
     };
-  }
-
-  /**
-   * Read from the database, never from the token. PRD §9.2: SUPPORT reads
-   * everything and moves no money, and this is the movement that matters.
-   */
-  private async assertSuperAdmin(userId: string): Promise<void> {
-    const [row] = await this.db
-      .select({ id: schema.userRole.id })
-      .from(schema.userRole)
-      .innerJoin(schema.role, eq(schema.role.id, schema.userRole.roleId))
-      .where(
-        and(
-          eq(schema.userRole.userId, userId),
-          eq(schema.role.name, 'SUPER_ADMIN'),
-        ),
-      )
-      .limit(1);
-
-    if (!row) {
-      throw new ForbiddenException(
-        'Resolving a dispute moves money, so it is limited to a SUPER_ADMIN administrator.',
-      );
-    }
   }
 }
 

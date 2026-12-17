@@ -42,6 +42,8 @@ import { CustomerProfilePage } from '@/features/customer/CustomerProfilePage'
 import { CustomerScanPayPage } from '@/features/customer/CustomerScanPayPage'
 import { RequestMoneyPage } from '@/features/customer/RequestMoneyPage'
 import { GiftCardsPage } from '@/features/customer/GiftCardsPage'
+import { RechargePage } from '@/features/customer/RechargePage'
+import { RechargeHistoryPage } from '@/features/customer/RechargeHistoryPage'
 import {
   AccountLive,
   GiftHistory,
@@ -180,8 +182,16 @@ export function AppRoutes() {
           <Route path="gift-cards" element={<GiftCardsPage />} />
           <Route path="gift-cards/orders" element={<GiftHistory />} />
           <Route path="utilities" element={<UtilitiesHub />} />
-          <Route path="utilities/mobile-recharge" element={<UtilityFlow service="MOBILE" />} />
-          <Route path="utilities/dth" element={<UtilityFlow service="DTH" />} />
+          {/* Mobile prepaid and DTH are live against A1Topup. The two below
+              them stay client-side demo mock under the 2026-11-28 UI
+              exception: PRD §3 keeps utilities out of v1, and A1Topup's
+              remaining ~120 codes (88 of them electricity boards) are
+              deliberately untranscribed — there is no catalogue endpoint to
+              check one against, and a wrong code pays the wrong board with no
+              error from the vendor. */}
+          <Route path="utilities/mobile-recharge" element={<RechargePage service="MOBILE" />} />
+          <Route path="utilities/dth" element={<RechargePage service="DTH" />} />
+          <Route path="utilities/recharges" element={<RechargeHistoryPage />} />
           <Route path="utilities/electricity" element={<UtilityFlow service="ELECTRICITY" />} />
           <Route path="utilities/bill-payment" element={<UtilityFlow service="BILL" />} />
           <Route path="notifications" element={<NoticeCenter />} />

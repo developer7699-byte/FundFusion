@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   ConflictException,
   Controller,
@@ -9,40 +10,64 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
   ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { and, asc, count, desc, eq, gte } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+} from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { CurrentUser, type AuthUser } from '../auth/current-user';
 import { AdminGuard, RequiresAdmin } from '../auth/v1/admin.guard';
 import { MoneyGateGuard, RequiresMoneyGate } from '../auth/v1/money-gate.guard';
-import { ok } from '../common/http';
+import { hasRole } from '../auth/v1/roles';
+import { RequiresStaff, StaffGuard } from '../auth/v1/staff.guard';
+import { ok, pageOffset, pageSize } from '../common/http';
 import { IdempotencyKey } from '../common/idempotency.decorator';
 import * as schema from '../db/schema';
 import { DRIZZLE } from '../ledger/account.service';
 import { V1AuthGuard } from '../v1/v1-auth.guard';
 import { AuditService } from '../audit/audit.service';
-import { CatalogueService } from './catalogue.service';
+import { BrandRegistryService } from './brand-registry.service';
 import { ENGINE_ADMIN, type EngineAdminClient } from './engine-admin.client';
 import { publicGiftCardOrder, PurchaseService } from './purchase.service';
 import {
   nextIstMidnightIso,
   selectRecommendedProductIds,
   type ProductPopularity,
+  type RankableProduct,
 } from './recommendations';
+import { ReplacementService } from './replacement.service';
+import { SourcingService } from './sourcing.service';
 import { SecretBox } from './secret-box';
+import { StorefrontService } from './storefront.service';
 import {
   AckAlertDto,
   BuyGiftCardDto,
+  DeliverSourcedCardDto,
+  ReplaceCardDto,
   ImportAccountCookieDto,
+  LoadVaultBatchDto,
   PauseEngineDto,
   ResolveHeldOrderDto,
+  RevealVaultCardDto,
   SetMarginDto,
+  SetVaultBrandLowStockThresholdDto,
   SyncCatalogueDto,
   ToggleProductDto,
+  VoidVaultCardDto,
 } from './store.dto';
+import type { VaultCardStatus } from './vault.service';
+import { VaultService } from './vault.service';
 
 type Db = NodePgDatabase<typeof schema>;
 
@@ -63,27 +88,113 @@ type Db = NodePgDatabase<typeof schema>;
  * columns — a bare `return row` anywhere here would serialise the cost book
  * straight into a response body.
  */
+/**
+ * The vault's page bounds. Loaded in whole distributor batches, so the table
+ * only grows — a default page keeps an operator's first read cheap, and the
+ * ceiling keeps a pasted `?limit=50000` from becoming one.
+ */
+const DEFAULT_VAULT_PAGE = 50;
+const MAX_VAULT_PAGE = 200;
+
 @ApiTags('store')
 @Controller()
 @UseGuards(V1AuthGuard)
 export class StoreController {
   constructor(
     @Inject(DRIZZLE) private readonly db: Db,
-    private readonly catalogue: CatalogueService,
+    private readonly storefront: StorefrontService,
+    private readonly sourcing: SourcingService,
+    private readonly replacements: ReplacementService,
     private readonly purchases: PurchaseService,
     private readonly secretBox: SecretBox,
     private readonly audit: AuditService,
     @Inject(ENGINE_ADMIN) private readonly engine: EngineAdminClient | null,
+    private readonly vault: VaultService,
+    private readonly registry: BrandRegistryService,
   ) {}
 
   @Get('v1/store/catalogue')
-  async browse() {
-    const { products, reachability, isStale } = await this.catalogue.browse();
+  async browse(@CurrentUser() user: AuthUser) {
+    const { products, reachability, isStale } = await this.storefront.browse();
+    // Vault-only brands carry no catalogue product id, so they cannot be
+    // ranked against provider order history. They stay in `products` and
+    // render as tiles; they are simply never spotlighted.
+    const rankable = products.filter(
+      (p): p is RankableProduct => p.productId !== null,
+    );
     const recommendedProductIds =
-      reachability === 'UNREACHABLE' || products.length === 0
+      reachability === 'UNREACHABLE' || rankable.length === 0
         ? []
-        : selectRecommendedProductIds(products, await this.recentPopularity());
-    return ok({ products, reachability, isStale, recommendedProductIds });
+        : selectRecommendedProductIds(rankable, await this.recentPopularity());
+    return ok({
+      products: await this.withLastPlayerIds(user.sub, products),
+      reachability,
+      isStale,
+      recommendedProductIds,
+    });
+  }
+
+  /**
+   * The player ID this customer last used for each game, offered back so they
+   * need not retype it — retyping is where the one unrecoverable mistake in
+   * this product happens, and the provider has no endpoint that would catch a
+   * valid-but-wrong ID.
+   *
+   * Merged here rather than inside `CatalogueService` for two reasons: that
+   * service holds a process-wide cache of the provider's catalogue, which must
+   * never acquire a user-scoped field, and it has no database of its own.
+   *
+   * `COMPLETED` only. An ID that came back `INVALID_UID` is a known-bad value
+   * and offering it would hand the customer back the mistake they already
+   * made.
+   */
+  private async withLastPlayerIds<
+    T extends { productId: number | null; requiresUid: boolean },
+  >(
+    userId: string,
+    products: T[],
+  ): Promise<(T & { lastGamingUid: string | null })[]> {
+    // A vault-only brand carries no product id, and never carries
+    // `requiresUid` either — the vault is vouchers only, permanently — so
+    // the null case drops out here rather than being handled downstream.
+    const wanted = products
+      .filter((p) => p.requiresUid && p.productId !== null)
+      .map((p) => p.productId as number);
+    const lastByProduct = new Map<number, string>();
+
+    if (wanted.length > 0) {
+      const rows = await this.db
+        .selectDistinctOn([schema.giftCardOrder.productId], {
+          productId: schema.giftCardOrder.productId,
+          gamingUid: schema.giftCardOrder.gamingUid,
+        })
+        .from(schema.giftCardOrder)
+        .where(
+          and(
+            eq(schema.giftCardOrder.userId, userId),
+            eq(schema.giftCardOrder.status, 'COMPLETED'),
+            isNotNull(schema.giftCardOrder.gamingUid),
+            inArray(schema.giftCardOrder.productId, wanted),
+          ),
+        )
+        .orderBy(
+          schema.giftCardOrder.productId,
+          desc(schema.giftCardOrder.createdAt),
+        );
+      for (const row of rows) {
+        // `inArray(..., wanted)` already excludes a null productId (SQL's
+        // three-valued `IN` never matches NULL), so every row here has one.
+        if (row.gamingUid && row.productId !== null) {
+          lastByProduct.set(row.productId, row.gamingUid);
+        }
+      }
+    }
+
+    return products.map((p) => ({
+      ...p,
+      lastGamingUid:
+        p.productId === null ? null : (lastByProduct.get(p.productId) ?? null),
+    }));
   }
 
   /**
@@ -92,11 +203,16 @@ export class StoreController {
    */
   @Get('v1/store/recommendations')
   async recommendations() {
-    const { products, reachability, isStale } = await this.catalogue.browse();
+    const { products, reachability, isStale } = await this.storefront.browse();
+    // Same filter as `browse` above, and for the same reason: a vault-only
+    // brand has no catalogue product id to rank or to look back up.
+    const rankable = products.filter(
+      (p): p is RankableProduct => p.productId !== null,
+    );
     const productIds =
-      reachability === 'UNREACHABLE' || products.length === 0
+      reachability === 'UNREACHABLE' || rankable.length === 0
         ? []
-        : selectRecommendedProductIds(products, await this.recentPopularity(), {
+        : selectRecommendedProductIds(rankable, await this.recentPopularity(), {
             minCatalogueSizeForSpotlight: 1,
           });
     const byId = new Map(products.map((p) => [p.productId, p]));
@@ -124,13 +240,16 @@ export class StoreController {
         and(
           eq(schema.giftCardOrder.status, 'COMPLETED'),
           gte(schema.giftCardOrder.createdAt, thirtyDaysAgo),
+          // A vault-served order (store slice 3) has no catalogue product
+          // id, and popularity here ranks catalogue products only.
+          isNotNull(schema.giftCardOrder.productId),
         ),
       )
       .groupBy(schema.giftCardOrder.productId)
       .orderBy(desc(count()));
 
     return rows.map((row) => ({
-      productId: row.productId,
+      productId: row.productId as number,
       orderCount: Number(row.orderCount) || 0,
     }));
   }
@@ -146,12 +265,87 @@ export class StoreController {
     return ok(
       await this.purchases.buy({
         userId: user.sub,
-        packId: dto.packId,
+        optionId: dto.optionId,
+        sourcing: dto.sourcing,
         shownPriceInr: dto.shownPriceInr,
         shownUsdt: dto.shownUsdt,
+        gamingUid: dto.gamingUid,
         idempotencyKey,
       }),
     );
+  }
+
+  /**
+   * Tier 3's merchant surface (docs/superpowers/specs/2026-12-15-giftcard-
+   * tier3-merchant-sourcing-design.md).
+   *
+   * Every one of these is gated on `GIFT_CARD_SOURCE`, which is granted desk
+   * by desk by an admin and to no role by default — the service checks it
+   * rather than a decorator, because the refusal has to name the desk's own
+   * approval rather than read as a missing login.
+   */
+  @Get('v1/merchant/giftcard/feed')
+  @UseGuards(MoneyGateGuard)
+  @RequiresMoneyGate()
+  async sourcingFeed(@CurrentUser() user: AuthUser) {
+    return ok(await this.sourcing.feed(user.sub, Date.now()));
+  }
+
+  @Post('v1/merchant/giftcard/:id/accept')
+  @UseGuards(MoneyGateGuard)
+  @RequiresMoneyGate()
+  async acceptSourcing(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @IdempotencyKey() idempotencyKey: string,
+  ) {
+    await this.sourcing.accept(id, user.sub, idempotencyKey, Date.now());
+    return ok({ accepted: id });
+  }
+
+  @Post('v1/merchant/giftcard/:id/deliver')
+  @UseGuards(MoneyGateGuard)
+  @RequiresMoneyGate()
+  async deliverSourcing(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: DeliverSourcedCardDto,
+    @IdempotencyKey() idempotencyKey: string,
+  ) {
+    await this.sourcing.deliver(
+      id,
+      user.sub,
+      {
+        code: dto.code,
+        pin: dto.pin ?? null,
+        expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
+      },
+      idempotencyKey,
+      Date.now(),
+    );
+    return ok({ delivered: id });
+  }
+
+  /** Giving an order up early, rather than burning the customer's clock. */
+  @Post('v1/merchant/giftcard/:id/cancel')
+  @UseGuards(MoneyGateGuard)
+  @RequiresMoneyGate()
+  async cancelSourcing(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    await this.sourcing.cancel(id, user.sub, Date.now());
+    return ok({ cancelled: id });
+  }
+
+  /**
+   * "This code does not work." Owner only, and only inside the complaint
+   * window — it moves the order into the `MANUAL_REVIEW` queue slice 1
+   * already built, and freezes the desk's bond for an admin.
+   */
+  @Post('v1/store/orders/:id/complaint')
+  @UseGuards(MoneyGateGuard)
+  @RequiresMoneyGate()
+  async complain(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    await this.sourcing.complain(id, user.sub, Date.now());
+    return ok({ underReview: id });
   }
 
   /** The caller's own orders, newest first. Never a code — see the class doc. */
@@ -189,6 +383,15 @@ export class StoreController {
     if (!row || row.userId !== user.sub) {
       throw new NotFoundException('That gift card order does not exist.');
     }
+    if (row.gamingUid !== null) {
+      // A top-up was delivered into the player's account, so there is no code
+      // to hand over and there never will be. Saying "not finished settling
+      // yet" here would be a lie about an order that finished — and would
+      // read as a fault the customer should wait out.
+      throw new ConflictException(
+        `This was a game top-up, not a gift card: it was delivered straight to ${row.gamingUid}, so there is no code to reveal.`,
+      );
+    }
     if (
       row.status !== 'COMPLETED' ||
       !row.secretCiphertext ||
@@ -221,6 +424,25 @@ export class StoreController {
    * be impossible: the engine was a third party's deployment and we held no
    * admin secret for it. The engine is now ours.
    */
+  /**
+   * Rule 21: a customer says the code we sold them does not work.
+   *
+   * Replaces it from our own stock, or refunds at the rate frozen on the
+   * original order when we have nothing left to give. Our own stock only —
+   * a provider card is the provider's path and a merchant-sourced one is
+   * paid out of that desk's bond.
+   */
+  @Post('v1/admin/store/orders/:id/replace')
+  @UseGuards(AdminGuard)
+  @RequiresAdmin()
+  async replaceCard(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: ReplaceCardDto,
+  ) {
+    return ok(await this.replacements.replace(id, user.sub, dto.reason));
+  }
+
   @Get('v1/admin/store/held')
   @UseGuards(AdminGuard)
   @RequiresAdmin()
@@ -239,6 +461,157 @@ export class StoreController {
         userId: row.userId,
       })),
     );
+  }
+
+  // ---------------------------------------------------------------------
+  // Store slice 3: the vault (Task 6).
+  //
+  // The two reads sit behind `StaffGuard` + `@RequiresStaff()` — a SUPPORT
+  // account reads brands, stock, expiry and outcomes same as a SUPER_ADMIN
+  // does. Every mutation, reveal included, sits behind `AdminGuard` +
+  // `@RequiresAdmin()`: a reveal moves no money, but it hands over a bearer
+  // instrument, which puts it with the mutations rather than the reads.
+  // ---------------------------------------------------------------------
+
+  /**
+   * The admin list. `withMoney` is never a client parameter — neither a
+   * query string nor a body field may influence it, because a SUPPORT
+   * account appending `?withMoney=true` and reading what we paid a
+   * distributor is exactly the leak rule 18 exists to prevent. It is
+   * derived here, and only here, from the caller's own role.
+   */
+  @Get('v1/admin/store/vault')
+  @UseGuards(StaffGuard)
+  @RequiresStaff()
+  async vaultList(
+    @CurrentUser() user: AuthUser,
+    @Query('brandSlug') brandSlug?: string,
+    @Query('status') status?: string,
+    @Query('q') q?: string,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
+  ) {
+    if (
+      status !== undefined &&
+      !(schema.vaultCardStatus.enumValues as readonly string[]).includes(status)
+    ) {
+      throw new BadRequestException(`"${status}" is not a vault card status.`);
+    }
+
+    const withMoney = await hasRole(this.db, user.sub, 'SUPER_ADMIN');
+    return ok(
+      await this.vault.list({
+        brandSlug,
+        status: status as VaultCardStatus | undefined,
+        q,
+        withMoney,
+        // Always bounded. The vault grows by whole distributor batches, so
+        // an unpaged read of it is a table scan that only gets slower; the
+        // `summary` the service returns counts what the page left behind.
+        limit: pageSize(limit, DEFAULT_VAULT_PAGE, MAX_VAULT_PAGE),
+        offset: pageOffset(offset),
+      }),
+    );
+  }
+
+  /**
+   * Brands this registry knows, for the list's own filter — no money field,
+   * and the sellable count each brand's low-stock threshold is compared
+   * against, so a screen offering to change that threshold can show what it
+   * is being measured against.
+   */
+  @Get('v1/admin/store/vault/brands')
+  @UseGuards(StaffGuard)
+  @RequiresStaff()
+  async vaultBrands() {
+    return ok(await this.vault.brandsWithStock());
+  }
+
+  /**
+   * Loads a batch of our own voucher stock. `LoadReport.rejected` — the
+   * per-line rejections with their line numbers and reasons — is the whole
+   * point of the report, so it rides straight through to the operator
+   * rather than being collapsed to a loaded count.
+   */
+  @Post('v1/admin/store/vault/batches')
+  @UseGuards(AdminGuard)
+  @RequiresAdmin()
+  async loadVaultBatch(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: LoadVaultBatchDto,
+  ) {
+    return ok(
+      await this.vault.loadBatch({
+        brandSlug: dto.brandSlug,
+        brandName: dto.brandName,
+        brandCategory: dto.brandCategory,
+        faceValueInr: dto.faceValueInr,
+        costInr: dto.costInr,
+        priceInr: dto.priceInr,
+        expiresAt: dto.expiresAt,
+        codes: dto.codes,
+        actorId: user.sub,
+      }),
+    );
+  }
+
+  /** Rule 19's soft delete. Refuses a `SOLD` card. */
+  @Post('v1/admin/store/vault/:id/void')
+  @UseGuards(AdminGuard)
+  @RequiresAdmin()
+  async voidVaultCard(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: VoidVaultCardDto,
+  ) {
+    return ok(await this.vault.voidCard(id, user.sub, dto.reason));
+  }
+
+  /**
+   * Rule 16: opens an unsold card's sealed code for an operator — typically
+   * to check one that was typed wrong on a support ticket. Flags the card
+   * exposed but never blocks its sale, and refuses a `SOLD` card outright:
+   * that code belongs to its buyer now, through their own
+   * `GET v1/store/orders/:id/code`.
+   */
+  @Post('v1/admin/store/vault/:id/reveal')
+  @UseGuards(AdminGuard)
+  @RequiresAdmin()
+  async revealVaultCard(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: RevealVaultCardDto,
+  ) {
+    return ok(await this.vault.reveal(id, user.sub, dto.reason));
+  }
+
+  /** Per-brand low-stock threshold (Task 10's housekeeping reads this). */
+  @Patch('v1/admin/store/vault/brands/:slug')
+  @UseGuards(AdminGuard)
+  @RequiresAdmin()
+  async setVaultBrandLowStockThreshold(
+    @CurrentUser() user: AuthUser,
+    @Param('slug') slug: string,
+    @Body() dto: SetVaultBrandLowStockThresholdDto,
+  ) {
+    // The mutation runs first — `setLowStockThreshold` 404s for an unknown
+    // slug, and an audit row written before that check would be a
+    // permanent, false record of a change that never happened. Audited
+    // only once the update is confirmed to have actually taken effect,
+    // same discipline as `VaultService.voidCard`/`reveal`.
+    const brand = await this.registry.setLowStockThreshold(
+      slug,
+      dto.lowStockThreshold,
+    );
+    await this.audit.record({
+      actorId: user.sub,
+      action: 'VAULT_BRAND_LOW_STOCK_THRESHOLD_SET',
+      entity: 'store_brand',
+      entityId: slug,
+      reason: dto.reason,
+      newValue: { lowStockThreshold: dto.lowStockThreshold },
+    });
+    return ok(brand);
   }
 
   // ---------------------------------------------------------------------
@@ -287,10 +660,35 @@ export class StoreController {
       );
     }
 
+    // The code requirement, decided here because only this far down is it
+    // known which kind of order is being resolved. `ResolveHeldOrderDto`
+    // validates the shape of a code; it cannot tell a voucher from a top-up.
+    const isTopup = row.gamingUid !== null;
+    if (dto.status === 'COMPLETED' && !isTopup && !dto.code) {
+      throw new BadRequestException(
+        'Resolving a gift card as delivered needs the code you delivered. The engine stores a code only if one is sent, so without it this order would settle with nothing to reveal.',
+      );
+    }
+    if (isTopup && dto.code) {
+      // Not merely useless: it would be encrypted and stored against an order
+      // whose delivery was a credit to a game account, and the reveal route
+      // would then have a secret to hand over for a product that has none.
+      throw new BadRequestException(
+        `This is a game top-up, delivered to ${row.gamingUid}. There is no code to enter for it.`,
+      );
+    }
+
     await this.auditEngineAction(user, 'STORE_ORDER_RESOLVE', dto.reason, {
       entity: 'gift_card_order',
       entityId: row.id,
-      newValue: { status: dto.status, note: dto.note },
+      // The account a top-up went to, on the record beside who resolved it
+      // and why — an operator's judgement about a delivery is only auditable
+      // if the thing delivered to is named.
+      newValue: {
+        status: dto.status,
+        note: dto.note,
+        gamingUid: row.gamingUid,
+      },
     });
 
     // The id the engine issued, not ours: `external_order_id` is what it
@@ -448,6 +846,36 @@ export class StoreController {
       { entity: 'fulfilment_account', entityId: String(id) },
     );
     return ok(await engine.importAccountCookie(id, dto.cookieOrToken));
+  }
+
+  /**
+   * Reads one account's live Rooter wallet balance, by driving the engine's
+   * browser at shop.rooter.gg.
+   *
+   * No typed reason, unlike every other mutation on this proxy. Those record
+   * an operator's *decision* — pause fulfilment, resync a price, resolve a
+   * held order — and the reason is the decision's justification. This records
+   * no decision: it replaces a stale figure with the current one. Asking an
+   * admin to justify looking at a balance would only teach them to type "x".
+   * The audit row is still written, with a fixed reason, so the trail shows
+   * who looked and when — a healthy result clears the account's failure count
+   * and cooldown, which is a real state change even though nobody chose it.
+   */
+  @Post('v1/admin/store/engine/accounts/:id/health-check')
+  @UseGuards(AdminGuard)
+  @RequiresAdmin()
+  async checkEngineAccount(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    const engine = this.requireEngine();
+    await this.auditEngineAction(
+      user,
+      'STORE_ENGINE_ACCOUNT_CHECK',
+      'live balance and session check from the admin panel',
+      { entity: 'fulfilment_account', entityId: String(id) },
+    );
+    return ok(await engine.refreshAccountHealth(id));
   }
 
   @Get('v1/admin/store/margin')

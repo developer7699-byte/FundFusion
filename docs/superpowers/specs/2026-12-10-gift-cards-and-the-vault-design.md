@@ -42,10 +42,15 @@ those four.
 
 - **Recharge and utilities.** A second provider (A1Topup) behind the same port,
   decided 2026-12-05, built after this.
-- **Tier 3, forwarding an order to an OTC merchant desk.** The confirmed admin
-  screen draws it; it stays a client-side demo. It turns an instant purchase
-  into an open-ended wait on a human and needs its own order states, timeouts
-  and customer messaging. Nobody asked for it.
+- ~~**Tier 3, forwarding an order to an OTC merchant desk.**~~ **NO LONGER A
+  NON-GOAL, 2026-12-15.** It turns an instant purchase into an open-ended wait
+  on a human and needs its own order states, timeouts and customer messaging —
+  all of which it now gets. The client asked for it; the wait is put to the
+  customer before any money moves, and the clocks are theirs (4 minutes to be
+  accepted, 5 to be delivered). Note that what the confirmed admin screen draws
+  is a *different* feature — one desk auto-assigned, an admin typing the code —
+  and is superseded, not implemented. Design:
+  [`2026-12-15-giftcard-tier3-merchant-sourcing-design.md`](2026-12-15-giftcard-tier3-merchant-sourcing-design.md).
 - **Own inventory of game top-ups.** Impossible, not deferred: a top-up is an
   action performed on a live game account via a player ID, not a string that
   can be held in a table. **The vault is vouchers only, permanently.**

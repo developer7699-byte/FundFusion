@@ -22,14 +22,17 @@ import { cn } from '@/lib/utils'
 interface BillPaymentModalProps {
   isOpen: boolean
   onClose: () => void
-  initialCategory?: 'gaming' | 'recharge' | 'electricity' | 'dth' | 'broadband' | 'gas' | 'water' | 'fastag'
+  /** 'creditcard' has no tab of its own in this demo modal — it opens with
+   *  none preselected, which is more honest than the old behaviour of
+   *  labelling a credit card bill as a mobile recharge. */
+  initialCategory?: 'gaming' | 'recharge' | 'electricity' | 'dth' | 'broadband' | 'gas' | 'water' | 'fastag' | 'creditcard'
   onPaymentSuccess?: (amountInr: number, usdtAmount: number) => void
 }
 
 export function BillPaymentModal({
   isOpen,
   onClose,
-  initialCategory = 'recharge',
+  initialCategory = 'electricity',
   onPaymentSuccess,
 }: BillPaymentModalProps) {
   if (!isOpen) return null

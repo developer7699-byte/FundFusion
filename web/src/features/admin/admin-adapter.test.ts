@@ -8,6 +8,12 @@ import {
   fetchAdminAudit,
   fetchDisputes,
   resolveDispute,
+  fetchVault,
+  fetchVaultBrands,
+  loadVaultBatch,
+  voidVaultCard,
+  revealVaultCard,
+  setBrandThreshold,
 } from './admin-adapter'
 
 vi.mock('@/lib/api', () => ({ api: vi.fn() }))
@@ -87,5 +93,102 @@ it('resolveDispute omits counterpartyAmount unless a split asks for one', async 
     outcome: 'SPLIT',
     reason: 'partial delivery',
     counterpartyAmount: '40',
+  })
+})
+
+
+/* The vault (store slice 3, Task 12) — docs/API-ADMIN-VAULT.md. */
+
+it('fetchVault GETs /admin/store/vault with no query when nothing is filtered', async () => {
+  mockApi.mockResolvedValue({ cards: [], summary: { count: 0, faceValueInr: '0.00' } } as never)
+  await fetchVault({})
+  expect(callOf().path).toBe('/admin/store/vault')
+})
+
+it('fetchVault puts the filter and the page bounds in the query string', async () => {
+  mockApi.mockResolvedValue({ cards: [], summary: { count: 0, faceValueInr: '0.00' } } as never)
+  await fetchVault({ brandSlug: 'amazon', status: 'VOIDED', q: 'ama', limit: 50, offset: 100 })
+  const { path } = callOf()
+  expect(path).toBe('/admin/store/vault?brandSlug=amazon&status=VOIDED&q=ama&limit=50&offset=100')
+})
+
+it('fetchVaultBrands GETs /admin/store/vault/brands', async () => {
+  mockApi.mockResolvedValue([] as never)
+  await fetchVaultBrands()
+  expect(callOf().path).toBe('/admin/store/vault/brands')
+})
+
+it('loadVaultBatch POSTs the batch to /admin/store/vault/batches', async () => {
+  await loadVaultBatch({
+    brandSlug: 'amazon',
+    brandName: 'Amazon Gift Card',
+    brandCategory: 'Shopping',
+    faceValueInr: '500.00',
+    costInr: '450.00',
+    codes: 'A-1\nA-2',
+  })
+  const { path, init } = callOf()
+  expect(path).toBe('/admin/store/vault/batches')
+  expect(init?.method).toBe('POST')
+  expect(JSON.parse(String(init?.body))).toEqual({
+    brandSlug: 'amazon',
+    brandName: 'Amazon Gift Card',
+    brandCategory: 'Shopping',
+    faceValueInr: '500.00',
+    costInr: '450.00',
+    codes: 'A-1\nA-2',
+  })
+})
+
+// `priceInr` omitted means rule 17's default, and `expiresAt` omitted means a
+// card that never expires. Sending either as an empty string instead would be
+// a 400 from the API's own validation.
+it('loadVaultBatch omits the optional price and expiry rather than sending them blank', async () => {
+  await loadVaultBatch({
+    brandSlug: 'amazon',
+    faceValueInr: '500.00',
+    costInr: '450.00',
+    codes: 'A-1',
+    priceInr: '',
+    expiresAt: '',
+  })
+  expect(JSON.parse(String(callOf().init?.body))).toEqual({
+    brandSlug: 'amazon',
+    faceValueInr: '500.00',
+    costInr: '450.00',
+    codes: 'A-1',
+  })
+})
+
+it('voidVaultCard POSTs the reason to the card\'s void route', async () => {
+  await voidVaultCard('card-1', 'distributor double-sold this batch')
+  const { path, init } = callOf()
+  expect(path).toBe('/admin/store/vault/card-1/void')
+  expect(init?.method).toBe('POST')
+  expect(JSON.parse(String(init?.body))).toEqual({
+    reason: 'distributor double-sold this batch',
+  })
+})
+
+it('revealVaultCard POSTs the reason to the card\'s reveal route', async () => {
+  mockApi.mockResolvedValue({ code: 'AMZN-1111', pin: null } as never)
+  const revealed = await revealVaultCard('card-1', 'ticket #4821, verifying the code we sent')
+  const { path, init } = callOf()
+  expect(path).toBe('/admin/store/vault/card-1/reveal')
+  expect(init?.method).toBe('POST')
+  expect(JSON.parse(String(init?.body))).toEqual({
+    reason: 'ticket #4821, verifying the code we sent',
+  })
+  expect(revealed.code).toBe('AMZN-1111')
+})
+
+it('setBrandThreshold PATCHes the brand with the threshold and a reason', async () => {
+  await setBrandThreshold('amazon', 10, 'this brand moves faster than the default assumed')
+  const { path, init } = callOf()
+  expect(path).toBe('/admin/store/vault/brands/amazon')
+  expect(init?.method).toBe('PATCH')
+  expect(JSON.parse(String(init?.body))).toEqual({
+    lowStockThreshold: 10,
+    reason: 'this brand moves faster than the default assumed',
   })
 })

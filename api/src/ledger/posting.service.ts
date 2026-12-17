@@ -8,28 +8,13 @@ import { createHash, randomUUID } from 'crypto';
 import { eq, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../db/schema';
+import { isUniqueViolation } from '../db/pg-errors';
 import { Decimal, usdt, usdtString } from '../money/money';
 import { AccountService, DRIZZLE } from './account.service';
 import { BalanceService } from './balance.service';
 import type { Bucket, PostingRequest, PostingResult } from './ledger.types';
 
 type Db = NodePgDatabase<typeof schema>;
-
-/** Postgres unique-violation. A replayed idempotency key surfaces as this. */
-const UNIQUE_VIOLATION = '23505';
-
-/**
- * Drizzle wraps driver errors, so the SQLSTATE sits on `cause` rather than on
- * the error itself. Walk the chain rather than trusting the top-level shape.
- */
-function isUniqueViolation(err: unknown): boolean {
-  let cur: unknown = err;
-  for (let depth = 0; cur && depth < 5; depth++) {
-    if ((cur as { code?: string }).code === UNIQUE_VIOLATION) return true;
-    cur = (cur as { cause?: unknown }).cause;
-  }
-  return false;
-}
 
 @Injectable()
 export class PostingService {

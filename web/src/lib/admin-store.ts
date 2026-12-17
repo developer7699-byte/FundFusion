@@ -1000,54 +1000,11 @@ export function useAdminStore() {
   // GIFT CARD 3-TIER SMART ROUTER ACTIONS
   // =========================================================================
 
-  // A. Add In-House Inventory Item
-  const addInventoryItem = useCallback(
-    (item: Omit<GiftCardInventoryItem, 'id' | 'status' | 'addedAt'>) => {
-      const current = loadAdminState()
-      const newItem: GiftCardInventoryItem = {
-        ...item,
-        id: `INV-${Math.floor(100 + Math.random() * 900)}`,
-        status: 'AVAILABLE',
-        addedAt: 'Just now',
-      }
-      const nextState = {
-        ...current,
-        giftCardInventory: [newItem, ...current.giftCardInventory],
-      }
-      saveAdminState(nextState)
-      setState(nextState)
-
-      addAuditLog(
-        'GIFT_CARD_ADDED',
-        item.brand,
-        `Added ₹${item.denominationInr} voucher (${item.code.slice(0, 8)}••••) to local inventory vault`
-      )
-    },
-    [addAuditLog]
-  )
-
-  // B. Delete Inventory Item
-  const deleteInventoryItem = useCallback(
-    (itemId: string) => {
-      const current = loadAdminState()
-      const target = current.giftCardInventory.find((i) => i.id === itemId)
-      if (!target) return
-
-      const nextState = {
-        ...current,
-        giftCardInventory: current.giftCardInventory.filter((i) => i.id !== itemId),
-      }
-      saveAdminState(nextState)
-      setState(nextState)
-
-      addAuditLog(
-        'GIFT_CARD_DELETED',
-        target.brand,
-        `Removed voucher ${target.id} (₹${target.denominationInr}) from inventory`
-      )
-    },
-    [addAuditLog]
-  )
+  // Loading and voiding stock left with the INVENTORY tab: both are real
+  // routes now (`POST /v1/admin/store/vault/batches` and `.../:id/void`,
+  // docs/API-ADMIN-VAULT.md), and a void keeps the row where a mock delete
+  // dropped it. `giftCardInventory` itself stays only because the dispatch
+  // SIMULATOR tier-1 path below still reads it.
 
   // C. Update API Router Config
   const updateApiRouterConfig = useCallback(
@@ -1324,7 +1281,6 @@ export function useAdminStore() {
   const totalEscrowLockedUsdt = state.orders
     .filter((o) => o.status === 'ESCROW_LOCKED' || o.status === 'DISPUTED')
     .reduce((sum, o) => sum + o.usdtAmount, 1250)
-  const availableInventoryCount = state.giftCardInventory.filter((i) => i.status === 'AVAILABLE').length
   const forwardedGiftCardsCount = state.giftCardRouteLogs.filter((l) => l.status === 'FORWARDED_TO_MERCHANT').length
 
   return {
@@ -1334,7 +1290,6 @@ export function useAdminStore() {
     pendingMerchantsCount,
     totalVolumeInr,
     totalEscrowLockedUsdt,
-    availableInventoryCount,
     forwardedGiftCardsCount,
     resolveDispute,
     toggleUserStatus,
@@ -1347,8 +1302,6 @@ export function useAdminStore() {
     updateSettings,
     updateSupportTicket,
     overrideOrder,
-    addInventoryItem,
-    deleteInventoryItem,
     updateApiRouterConfig,
     toggleApiStockAvailability,
     fulfillGiftCardOrder,

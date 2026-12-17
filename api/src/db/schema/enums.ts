@@ -27,6 +27,14 @@ export const capabilityKey = pgEnum('capability_key', [
   'P2P_BUY',
   'P2P_SELL',
   'GIFT_CARD',
+  /**
+   * Tier 3: a merchant desk trusted to go and buy a voucher we are out of.
+   * Deliberately not `GIFT_CARD`, which is a customer's right to buy one —
+   * sourcing hands a stranger's money to a desk on the strength of a code
+   * nobody can verify, so it is granted desk by desk by an admin and to no
+   * role by default.
+   */
+  'GIFT_CARD_SOURCE',
   'UTILITY',
 ]);
 
@@ -151,8 +159,80 @@ export const paymentMethodType = pgEnum('payment_method_type', ['BANK', 'UPI']);
  * for. PENDING and PROCESSING are in flight; COMPLETED, FAILED and
  * MANUAL_REVIEW are where the settlement journal (or deliberately, in the
  * held case, no journal) lands.
+ *
+ * `SOURCING` and `CANCELLED` are the exception to that mirror, and they are
+ * an exception by construction rather than by oversight: tier 3 has no
+ * provider to mirror. `SOURCING` is an order broadcast to merchant desks and
+ * waiting — funds locked, nothing delivered. `CANCELLED` is where one of
+ * tier 3's two clocks ran out and the customer was refunded in full. It is
+ * deliberately not `FAILED`: a failure is the provider refusing an order we
+ * placed, and a support screen that cannot tell the two apart cannot answer
+ * "why did my purchase stop". See
+ * docs/superpowers/specs/2026-12-15-giftcard-tier3-merchant-sourcing-design.md.
  */
 export const giftCardOrderStatus = pgEnum('gift_card_order_status', [
+  'PENDING',
+  'PROCESSING',
+  'COMPLETED',
+  'FAILED',
+  'MANUAL_REVIEW',
+  'SOURCING',
+  'CANCELLED',
+]);
+
+/**
+ * Tier 3's own lifecycle, on the sourcing row rather than the order.
+ *
+ * `BROADCAST` is open to every eligible desk and nobody has taken it;
+ * `ACCEPTED` is one desk's, bonded, with the delivery clock running;
+ * `DELIVERED` is a code handed over and paid for, with the bond still held
+ * through the complaint window; `CANCELLED` is either clock running out, or
+ * the desk giving the order up early.
+ */
+export const giftCardSourcingStatus = pgEnum('gift_card_sourcing_status', [
+  'BROADCAST',
+  'ACCEPTED',
+  'DELIVERED',
+  'CANCELLED',
+]);
+
+/**
+ * Store slice 3 (the vault). `AVAILABLE` is stock the claim can sell.
+ * `SOLD` is `soldOrderId`'s own order, settled. `VOIDED` is rule 19's soft
+ * delete for a card that never sold — a decryption fault, a loader fat-
+ * finger, a support complaint — kept, not removed. `EXPIRED` is a card the
+ * claim must never hand out past its own `expiresAt`; a sweep sets it, the
+ * claim's own query never needs to compute it inline.
+ */
+export const vaultCardStatus = pgEnum('vault_card_status', [
+  'AVAILABLE',
+  'SOLD',
+  'VOIDED',
+  'EXPIRED',
+]);
+
+/**
+ * A recharge's lifecycle (docs/superpowers/specs/2026-12-15-mobile-recharge-
+ * a1topup-design.md).
+ *
+ * Deliberately the same five names `gift_card_order_status` opens with, so
+ * the two settlement services can be read against each other line by line.
+ * The provider's own vocabulary is only three words — `Success`, `Failure`,
+ * `Pending` — and the mapping is in `a1topup.adapter.ts`.
+ *
+ * `PENDING` is ours alone: the order exists, the money is locked and the
+ * provider has not been called yet. `PROCESSING` is the provider's
+ * `Pending` — it has the recharge and has not finished. The vendor's own
+ * instruction for that state is *do not resend*, which is why it is a
+ * status and not a retry.
+ *
+ * `MANUAL_REVIEW` is not reachable from any provider status. It is where a
+ * settlement refuses itself — a cost above what the customer paid, so the
+ * revenue leg would be negative — and the funds stay locked for a human.
+ * Tier 3's `SOURCING` and `CANCELLED` have no meaning here: nobody sources a
+ * recharge from a merchant desk.
+ */
+export const rechargeOrderStatus = pgEnum('recharge_order_status', [
   'PENDING',
   'PROCESSING',
   'COMPLETED',

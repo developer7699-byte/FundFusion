@@ -9,7 +9,14 @@ import { api, ApiError } from '@/lib/api'
  *  means the rate feed could not be trusted for this render, not that it is
  *  free; buying is disabled whenever it is null. */
 export type GiftCardPack = {
-  packId: number
+  /** Null for a denomination only the in-house vault holds: the provider
+   *  never packaged it, so there is no provider pack id. Addressing is by
+   *  `optionId` for exactly this reason. */
+  packId: number | null
+  /** `<brandSlug>:<faceValueInr>` — how a purchase names what it is buying,
+   *  whichever source ends up serving it. The screen never builds one; it
+   *  passes back what the catalogue gave it. */
+  optionId: string
   label: string
   faceValueInr: string
   priceInr: string
@@ -20,12 +27,18 @@ export type GiftCardPack = {
 /** Mirrors `Product` (api/src/store/fulfilment.port.ts). Browser-safe:
  *  carries no cost field. */
 export type GiftCardProduct = {
-  productId: number
+  /** Null for a brand only the in-house vault carries. */
+  productId: number | null
   keyword: string
   name: string
   category: string
   requiresUid: boolean
   uidLabel: string | null
+  /** The player ID this customer last used for this game, for a `requiresUid`
+   *  product — offered back so they need not retype it, because retyping is
+   *  where the one unrecoverable mistake in this product happens. Null for a
+   *  voucher, and for a game they have not bought before. */
+  lastGamingUid?: string | null
   packs: GiftCardPack[]
 }
 
@@ -54,16 +67,28 @@ export type StoreRecommendations = {
 export type GiftCardOrder = {
   id: string
   source: string
-  productId: number
+  productId: number | null
   productName: string
-  packId: number
+  packId: number | null
   packLabel: string
   faceValueInr: string
   priceInr: string
   rateInr: string
   usdtAmount: string
-  status: 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED' | 'MANUAL_REVIEW'
+  status:
+    | 'PENDING'
+    | 'PROCESSING'
+    | 'COMPLETED'
+    | 'FAILED'
+    | 'MANUAL_REVIEW'
+    /** Tier 3: broadcast to merchant desks, funds locked, nothing delivered. */
+    | 'SOURCING'
+    /** Tier 3: a clock ran out and the customer was refunded in full. */
+    | 'CANCELLED'
   errorCode: string | null
+  /** The account a game top-up was delivered to; null for a voucher, which
+   *  carries a code instead. */
+  gamingUid?: string | null
   createdAt: string
   updatedAt: string
 }
@@ -72,9 +97,12 @@ export type GiftCardOrder = {
  *  `BuyGiftCardDto` — both figures are the server-computed strings the
  *  catalogue handed back, passed through untouched. */
 export type BuyGiftCardInput = {
-  packId: number
+  optionId: string
   shownPriceInr: string
   shownUsdt: string
+  /** The player ID, for a game top-up. The server requires one for a
+   *  `requiresUid` pack and refuses one for any other. */
+  gamingUid?: string
 }
 
 /** The owner-only reveal. Mirrors `StoreController.reveal()` —
@@ -151,9 +179,10 @@ export async function buyGiftCard(
       method: 'POST',
       headers: { 'Idempotency-Key': idempotencyKey },
       body: JSON.stringify({
-        packId: input.packId,
+        optionId: input.optionId,
         shownPriceInr: input.shownPriceInr,
         shownUsdt: input.shownUsdt,
+        ...(input.gamingUid ? { gamingUid: input.gamingUid } : {}),
       }),
     })
   } catch (err) {

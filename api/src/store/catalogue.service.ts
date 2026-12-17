@@ -101,6 +101,16 @@ export class CatalogueService {
 
     const reachability = this.reachability(now);
     const markupBps = await this.settings.integer('giftcard.markupBps');
+    /**
+     * Game top-ups are sold only while this is on, and while it is off they
+     * are not merely unbuyable but invisible — one switch for both, so a
+     * customer can never meet a tile the screen cannot complete (round
+     * `store-slice2-topups-r3` Q2). The purchase path refuses a `requiresUid`
+     * pack on the same setting, because pack ids are small sequential
+     * integers and a capability holder can post one this filter never served.
+     */
+    const topupsEnabled =
+      (await this.settings.integer('giftcard.topupsEnabled')) > 0;
     // One rate for the whole response: every pack in this render either
     // gets an indicative USDT figure or none of them do, which is what lets
     // the browser disable buying for the render as a whole rather than
@@ -110,7 +120,7 @@ export class CatalogueService {
       reachability === 'UNREACHABLE'
         ? []
         : (this.cached?.products ?? [])
-            .filter((p) => !p.requiresUid)
+            .filter((p) => topupsEnabled || !p.requiresUid)
             .map((p) => this.priced(p, markupBps, rate));
 
     // Two different facts, both folded into one flag the browser can act on:
@@ -122,6 +132,26 @@ export class CatalogueService {
     const isStale = reachability !== 'OK' || Boolean(this.cached?.isStale);
 
     return { products, reachability, isStale, servedAt: new Date(now) };
+  }
+
+  /**
+   * The cached product carrying this keyword, or null.
+   *
+   * **Identity, not display.** Unlike `browse`, this applies neither the
+   * `giftcard.topupsEnabled` filter nor the reachability gate: an option id
+   * has to be resolvable to the pack it names even when the screen would not
+   * show that product right now, because the purchase path repeats the
+   * top-up gate itself and must be able to say *which* product it is
+   * refusing. A price is never served from here — only an id, which is the
+   * one thing about a catalogue entry that does not go stale. The live
+   * `packForOrder` call is still what confirms a price.
+   */
+  async productByKeyword(
+    keyword: string,
+    now: number = Date.now(),
+  ): Promise<Product | null> {
+    await this.ensureFresh(now);
+    return this.cached?.products.find((p) => p.keyword === keyword) ?? null;
   }
 
   async packForOrder(
@@ -192,7 +222,12 @@ export class CatalogueService {
    * fallback rate, is what lets `browse()` serve a render with no USDT
    * figure at all rather than a wrong one.
    */
-  private async indicativeRate(): Promise<Decimal | null> {
+  /**
+   * Public because `StorefrontService` recomputes every pack's USDT figure
+   * off the merged price and must use the same rate this service used, so a
+   * render cannot show two packs priced at two different instants.
+   */
+  async indicativeRate(): Promise<Decimal | null> {
     try {
       const mid = inr(await this.rates.indicative());
       return mid.gt(0) ? mid : null;

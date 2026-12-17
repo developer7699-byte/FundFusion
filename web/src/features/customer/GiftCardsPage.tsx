@@ -100,9 +100,14 @@ export function GiftCardsPage() {
   })
 
   const [selectedProductId, setSelectedProductId] = useState<number | null>(null)
-  const [selectedPackId, setSelectedPackId] = useState<number | null>(null)
+  const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [amountInput, setAmountInput] = useState('')
+  /** The player ID, for a game top-up. Pre-filled with the last one this
+   *  customer used for this game, because retyping it is where the one
+   *  unrecoverable mistake in this product happens. */
+  const [uidInput, setUidInput] = useState('')
+  const [uidError, setUidError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL')
   const [step, setStep] = useState<Step>('select')
@@ -115,17 +120,17 @@ export function GiftCardsPage() {
   // Idempotency key lifecycle: held per intent, rotated when pack changes or
   // purchase succeeds / rejects on PRICE_CHANGED.
   const keyRef = useRef<string>(newIdempotencyKey())
-  const keyPackRef = useRef<number | null>(null)
-  function keyFor(packId: number): string {
-    if (keyPackRef.current !== null && keyPackRef.current !== packId) {
+  const keyOptionRef = useRef<string | null>(null)
+  function keyFor(optionId: string): string {
+    if (keyOptionRef.current !== null && keyOptionRef.current !== optionId) {
       keyRef.current = newIdempotencyKey()
     }
-    keyPackRef.current = packId
+    keyOptionRef.current = optionId
     return keyRef.current
   }
   function rotateKey() {
     keyRef.current = newIdempotencyKey()
-    keyPackRef.current = null
+    keyOptionRef.current = null
   }
 
   const buy = useMutation({
@@ -172,15 +177,15 @@ export function GiftCardsPage() {
     products.find((p) => p.productId === selectedProductId) ?? products[0] ?? null
   const inStockPacks: GiftCardPack[] = selectedProduct?.packs.filter((p) => p.inStock) ?? []
   const selectedPack =
-    inStockPacks.find((p) => p.packId === selectedPackId) ?? inStockPacks[0] ?? null
+    inStockPacks.find((p) => p.optionId === selectedOptionId) ?? inStockPacks[0] ?? null
 
   useEffect(() => {
     if (!selectedProduct) return
     const packs = selectedProduct.packs.filter((p) => p.inStock)
-    if (packs.length > 0 && !packs.some((p) => p.packId === selectedPackId)) {
-      setSelectedPackId(packs[0].packId)
+    if (packs.length > 0 && !packs.some((p) => p.optionId === selectedOptionId)) {
+      setSelectedOptionId(packs[0].optionId)
     }
-  }, [selectedProduct, selectedPackId])
+  }, [selectedProduct, selectedOptionId])
 
   useEffect(() => {
     if (!isModalOpen) return
@@ -209,10 +214,18 @@ export function GiftCardsPage() {
   })
   const currentOrder = orderStatus.data ?? order
 
+  /** A top-up has no code: the delivery was the credit to the player's own
+   *  game account, and the reveal route answers 409 for one. Asking anyway
+   *  would show "the code could not be loaded" after a purchase that worked. */
+  const isTopup = !!currentOrder?.gamingUid
   const code = useQuery({
     queryKey: ['store', 'voucher-code', orderId],
     queryFn: () => revealVoucher(orderId!),
-    enabled: isModalOpen && step === 'success' && currentOrder?.status === 'COMPLETED',
+    enabled:
+      isModalOpen &&
+      step === 'success' &&
+      currentOrder?.status === 'COMPLETED' &&
+      !isTopup,
     retry: false,
   })
 
@@ -223,8 +236,12 @@ export function GiftCardsPage() {
   function openProductModal(product: GiftCardProduct) {
     setSelectedProductId(product.productId)
     const firstPack = product.packs.find((p) => p.inStock) ?? null
-    setSelectedPackId(firstPack?.packId ?? null)
+    setSelectedOptionId(firstPack?.optionId ?? null)
     setAmountInput('')
+    // Offered back, not remembered by the browser: the server derives it from
+    // this customer's own completed top-ups for this game.
+    setUidInput(product.lastGamingUid ?? '')
+    setUidError(null)
     setStep('select')
     setQuote(null)
     setPriceNotice(null)
@@ -237,6 +254,8 @@ export function GiftCardsPage() {
   function closeModal() {
     setIsModalOpen(false)
     setAmountInput('')
+    setUidInput('')
+    setUidError(null)
     setStep('select')
     setQuote(null)
     setPriceNotice(null)
@@ -259,12 +278,12 @@ export function GiftCardsPage() {
       )
     })
     if (match) {
-      setSelectedPackId(match.packId)
+      setSelectedOptionId(match.optionId)
     }
   }
 
   async function quoteAfterPriceChange(
-    packId: number,
+    optionId: string,
     err: PriceChangedError,
     shown: Quote,
   ): Promise<Quote> {
@@ -274,7 +293,10 @@ export function GiftCardsPage() {
 
     await qc.invalidateQueries({ queryKey: CATALOGUE_KEY })
     const fresh = qc.getQueryData<Catalogue>(CATALOGUE_KEY)
-    const pack = fresh?.products.flatMap((p) => p.packs).find((p) => p.packId === packId)
+    // The re-render after a vault denomination sold out between render and
+    // tap: the merged catalogue now prices this option from the provider,
+    // and the option id is what survives that change.
+    const pack = fresh?.products.flatMap((p) => p.packs).find((p) => p.optionId === optionId)
     if (pack?.usdtAmount) {
       return { priceInr: pack.priceInr, usdt: pack.usdtAmount }
     }
@@ -289,14 +311,32 @@ export function GiftCardsPage() {
     const pack = selectedPack
     const shownUsdt = pack.usdtAmount as string
     setBuyError(null)
+
+    // A game top-up asks twice. The provider has no endpoint that validates a
+    // player ID — it is checked only while the order is placed — and an ID
+    // that is valid but belongs to somebody else is not an error anywhere in
+    // the chain: the currency lands in a stranger's account and nothing can
+    // pull it back. So the first tap confirms the ID rather than paying.
+    if (selectedProduct?.requiresUid) {
+      const uid = uidInput.trim()
+      if (!uid) {
+        setUidError(`Enter your ${selectedProduct.uidLabel ?? 'player ID'} first.`)
+        return
+      }
+      setUidError(null)
+      setQuote({ priceInr: pack.priceInr, usdt: shownUsdt })
+      setStep('confirm')
+      return
+    }
+
     try {
       const result = await buy.mutateAsync({
         input: {
-          packId: pack.packId,
+          optionId: pack.optionId,
           shownPriceInr: pack.priceInr,
           shownUsdt,
         },
-        key: keyFor(pack.packId),
+        key: keyFor(pack.optionId),
       })
       rotateKey()
       setOrder(result)
@@ -305,7 +345,7 @@ export function GiftCardsPage() {
       if (err instanceof PriceChangedError) {
         rotateKey()
         setQuote(
-          await quoteAfterPriceChange(pack.packId, err, {
+          await quoteAfterPriceChange(pack.optionId, err, {
             priceInr: pack.priceInr,
             usdt: shownUsdt,
           }),
@@ -324,11 +364,12 @@ export function GiftCardsPage() {
     try {
       const result = await buy.mutateAsync({
         input: {
-          packId: pack.packId,
+          optionId: pack.optionId,
           shownPriceInr: quote.priceInr,
           shownUsdt: quote.usdt,
+          ...(selectedProduct?.requiresUid ? { gamingUid: uidInput.trim() } : {}),
         },
-        key: keyFor(pack.packId),
+        key: keyFor(pack.optionId),
       })
       rotateKey()
       setOrder(result)
@@ -336,7 +377,7 @@ export function GiftCardsPage() {
     } catch (err) {
       if (err instanceof PriceChangedError) {
         rotateKey()
-        setQuote(await quoteAfterPriceChange(pack.packId, err, quote))
+        setQuote(await quoteAfterPriceChange(pack.optionId, err, quote))
         setPriceNotice(err.message)
       } else {
         setBuyError(err instanceof Error ? err.message : 'That purchase could not be completed.')
@@ -837,6 +878,30 @@ export function GiftCardsPage() {
                       <Loader2 className="w-8 h-8 mx-auto animate-spin text-amber-500" />
                       <p className="text-xs text-slate-500 font-semibold">Finalising your gift card…</p>
                     </div>
+                  ) : isTopup ? (
+                    <>
+                      <div className="w-16 h-16 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto ring-8 ring-emerald-500/10">
+                        <CheckCircle2 className="w-8 h-8" />
+                      </div>
+                      <h4 className="text-base font-black text-slate-900 dark:text-white">
+                        Delivered to your account
+                      </h4>
+                      <p className="text-xs text-slate-500">
+                        {currentOrder.productName} {currentOrder.packLabel} was sent straight to
+                      </p>
+                      <span className="text-xl font-black font-mono tracking-wide text-slate-900 dark:text-white block break-all">
+                        {currentOrder.gamingUid}
+                      </span>
+                      <p className="text-[11px] text-slate-500">
+                        There is no code for a top-up — check the game to see it land.
+                      </p>
+                      <Button
+                        onClick={closeModal}
+                        className="w-full py-3 rounded-2xl font-black bg-emerald-600 hover:bg-emerald-500 text-white"
+                      >
+                        Done
+                      </Button>
+                    </>
                   ) : code.isError ? (
                     <>
                       <div className="w-16 h-16 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto ring-8 ring-emerald-500/10">
@@ -942,6 +1007,20 @@ export function GiftCardsPage() {
                     </div>
                   )}
 
+                  {selectedProduct.requiresUid && (
+                    <div className="p-4 rounded-2xl bg-rose-500/5 border border-rose-500/25 space-y-2 text-center">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                        {selectedProduct.uidLabel ?? 'Player ID'}
+                      </span>
+                      <span className="text-2xl font-black font-mono tracking-wide text-slate-900 dark:text-white block break-all">
+                        {uidInput.trim()}
+                      </span>
+                      <p className="text-[11px] leading-snug text-rose-600 dark:text-rose-400 font-bold">
+                        Check this is right. A top-up sent to the wrong ID cannot be refunded.
+                      </p>
+                    </div>
+                  )}
+
                   <div className="p-4 rounded-2xl bg-[#111827] text-white border border-slate-800 flex items-center justify-between gap-2 text-xs">
                     <div>
                       <span className="text-slate-400 block text-[10px] font-bold uppercase tracking-wider">
@@ -1036,13 +1115,13 @@ export function GiftCardsPage() {
                     </span>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {inStockPacks.map((pack) => {
-                        const active = selectedPack?.packId === pack.packId
+                        const active = selectedPack?.optionId === pack.optionId
                         return (
                           <button
-                            key={pack.packId}
+                            key={pack.optionId}
                             type="button"
                             onClick={() => {
-                              setSelectedPackId(pack.packId)
+                              setSelectedOptionId(pack.optionId)
                               setAmountInput(formatInrCompact(pack.faceValueInr))
                             }}
                             className={cn(
@@ -1091,6 +1170,31 @@ export function GiftCardsPage() {
                           ₹{grp2(selectedPack.priceInr)}
                         </span>
                       </div>
+                    </div>
+                  )}
+
+                  {selectedProduct.requiresUid && (
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="gift-card-player-id"
+                        className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block"
+                      >
+                        {selectedProduct.uidLabel ?? 'Player ID'}
+                      </label>
+                      <input
+                        id="gift-card-player-id"
+                        value={uidInput}
+                        onChange={(e) => {
+                          setUidInput(e.target.value)
+                          setUidError(null)
+                        }}
+                        inputMode="numeric"
+                        autoComplete="off"
+                        className="w-full px-3.5 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-mono font-bold text-slate-900 dark:text-white"
+                      />
+                      {uidError && (
+                        <p className="text-[11px] font-bold text-rose-500">{uidError}</p>
+                      )}
                     </div>
                   )}
 

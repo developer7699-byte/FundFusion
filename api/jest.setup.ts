@@ -26,6 +26,13 @@ process.env.ALLOW_SEED ??= 'true';
 process.env.GIFTCARD_ENCRYPTION_KEYS ||=
   'test-throwaway:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
 
+// `StoreModule` also builds a `CodeFingerprint` at wiring time, from a
+// second, separate secret (`GIFTCARD_FINGERPRINT_KEY`) that fails closed
+// the same way. Same reasoning as above: a throwaway 32-byte key here, a
+// real one wherever `api/.env` carries one.
+process.env.GIFTCARD_FINGERPRINT_KEY ||=
+  'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=';
+
 /**
  * No test reaches the live mail provider.
  *

@@ -13,7 +13,9 @@ import { RateModule } from '../rates/rate.module';
 import { RateService } from '../rates/rate.service';
 import { PlatformSettingsService } from '../settings/platform-settings.service';
 import { SettingsModule } from '../settings/settings.module';
+import { BrandRegistryService } from './brand-registry.service';
 import { CatalogueService } from './catalogue.service';
+import { CODE_FINGERPRINT, CodeFingerprint } from './code-fingerprint';
 import { ENGINE_ADMIN, EngineAdminClient } from './engine-admin.client';
 import {
   FULFILMENT_PROVIDER,
@@ -25,6 +27,11 @@ import { RooterAdapter } from './rooter.adapter';
 import { SecretBox } from './secret-box';
 import { StoreSettlementService } from './settlement.service';
 import { StoreController } from './store.controller';
+import { ReplacementService } from './replacement.service';
+import { SourcingService } from './sourcing.service';
+import { StorefrontService } from './storefront.service';
+import { VaultService } from './vault.service';
+import { VAULT_STOCK_READER } from './vault.port';
 
 /**
  * Selected by environment, never by build (2026-12-05 rule 2): a demo and a
@@ -105,6 +112,16 @@ function makeEngineAdminClient(): EngineAdminClient | null {
       useFactory: () => new SecretBox(process.env.GIFTCARD_ENCRYPTION_KEYS),
     },
     {
+      // A second, separate secret from GIFTCARD_ENCRYPTION_KEYS above —
+      // same custody rule (environment only, never a settings table or an
+      // admin screen), different key, so compromising one never also
+      // compromises the other. `CodeFingerprint` fails closed at
+      // construction the same way `SecretBox` does — see code-fingerprint.ts.
+      provide: CODE_FINGERPRINT,
+      useFactory: () =>
+        new CodeFingerprint(process.env.GIFTCARD_FINGERPRINT_KEY),
+    },
+    {
       provide: CatalogueService,
       useFactory: (
         provider: FulfilmentProvider,
@@ -114,35 +131,118 @@ function makeEngineAdminClient(): EngineAdminClient | null {
       inject: [FULFILMENT_PROVIDER, RateService, PlatformSettingsService],
     },
     {
+      // The storefront is the merge, and it depends on the vault through
+      // `VAULT_STOCK_READER` rather than on `VaultService` directly. That
+      // indirection is what keeps the dependency acyclic: `VaultService`
+      // consumes `CatalogueService`, so a catalogue that knew about the
+      // vault would close the loop. See vault.port.ts.
+      provide: VAULT_STOCK_READER,
+      useExisting: VaultService,
+    },
+    {
+      provide: StorefrontService,
+      useFactory: (catalogue: CatalogueService, vault: VaultService) =>
+        new StorefrontService(catalogue, vault),
+      inject: [CatalogueService, VaultService],
+    },
+    {
+      // Store slice 3 (the vault): one row per brand, synced from the same
+      // catalogue CatalogueService reads — see brand-registry.service.ts for
+      // why neither of them may delete from what they carry.
+      provide: BrandRegistryService,
+      useFactory: (db: DbService, provider: FulfilmentProvider) =>
+        new BrandRegistryService(db.db, provider),
+      inject: [DbService, FULFILMENT_PROVIDER],
+    },
+    {
       provide: PurchaseService,
       useFactory: (
         db: DbService,
-        catalogue: CatalogueService,
+        storefront: StorefrontService,
+        vault: VaultService,
         rates: RateService,
         capabilities: CapabilityService,
         posting: PostingService,
         accounts: AccountService,
         audit: AuditService,
+        notifications: NotificationService,
         settings: PlatformSettingsService,
       ) =>
         new PurchaseService(
           db.db,
-          catalogue,
+          storefront,
+          vault,
           rates,
           capabilities,
           posting,
           accounts,
           audit,
+          notifications,
           settings,
         ),
       inject: [
         DbService,
-        CatalogueService,
+        StorefrontService,
+        VaultService,
         RateService,
         CapabilityService,
         PostingService,
         AccountService,
         AuditService,
+        NotificationService,
+        PlatformSettingsService,
+      ],
+    },
+    {
+      provide: ReplacementService,
+      useFactory: (
+        db: DbService,
+        vault: VaultService,
+        posting: PostingService,
+        audit: AuditService,
+        notifications: NotificationService,
+      ) => new ReplacementService(db.db, vault, posting, audit, notifications),
+      inject: [
+        DbService,
+        VaultService,
+        PostingService,
+        AuditService,
+        NotificationService,
+      ],
+    },
+    {
+      provide: SourcingService,
+      useFactory: (
+        db: DbService,
+        posting: PostingService,
+        accounts: AccountService,
+        capabilities: CapabilityService,
+        secretBox: SecretBox,
+        fingerprint: CodeFingerprint,
+        audit: AuditService,
+        notifications: NotificationService,
+        settings: PlatformSettingsService,
+      ) =>
+        new SourcingService(
+          db.db,
+          posting,
+          accounts,
+          capabilities,
+          secretBox,
+          fingerprint,
+          audit,
+          notifications,
+          settings,
+        ),
+      inject: [
+        DbService,
+        PostingService,
+        AccountService,
+        CapabilityService,
+        SecretBox,
+        CODE_FINGERPRINT,
+        AuditService,
+        NotificationService,
         PlatformSettingsService,
       ],
     },
@@ -174,14 +274,57 @@ function makeEngineAdminClient(): EngineAdminClient | null {
         NotificationService,
       ],
     },
+    {
+      // Store slice 3 (the vault): loading stock in bulk (Task 5). Shares
+      // the same `BrandRegistryService`, `CatalogueService`, `SecretBox` and
+      // `CODE_FINGERPRINT` this module already wires rather than
+      // constructing a second copy of any of them.
+      provide: VaultService,
+      useFactory: (
+        db: DbService,
+        registry: BrandRegistryService,
+        catalogue: CatalogueService,
+        secretBox: SecretBox,
+        fingerprint: CodeFingerprint,
+        audit: AuditService,
+        settings: PlatformSettingsService,
+        notifications: NotificationService,
+      ) =>
+        new VaultService(
+          db.db,
+          registry,
+          catalogue,
+          secretBox,
+          fingerprint,
+          audit,
+          settings,
+          notifications,
+        ),
+      inject: [
+        DbService,
+        BrandRegistryService,
+        CatalogueService,
+        SecretBox,
+        CODE_FINGERPRINT,
+        AuditService,
+        PlatformSettingsService,
+        NotificationService,
+      ],
+    },
   ],
-  // `StoreSettlementService` is exported for Task 9's polling clock, which
-  // imports this module rather than re-wiring the provider and secret box a
-  // second time.
+  // `StoreSettlementService` is exported for Task 9's polling clock,
+  // `BrandRegistryService` for Task 5's loader, and `VaultService` for
+  // Task 6's HTTP surface — all three import this module rather than
+  // re-wiring the provider (and, for settlement, the secret box) a second
+  // time.
   exports: [
     CatalogueService,
     PurchaseService,
     StoreSettlementService,
+    BrandRegistryService,
+    VaultService,
+    // Exported for JobsModule, which walks tier 3's clocks.
+    SourcingService,
     ENGINE_ADMIN,
   ],
 })

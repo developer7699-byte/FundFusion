@@ -2,7 +2,13 @@
 #
 # One real gift card purchase, end to end, against the vendored engine.
 #
-#   Run: api/scripts/rooter-e2e.sh [product-keyword]
+#   Run: api/scripts/rooter-e2e.sh [product-keyword] [player-id]
+#
+# The player id is for a game top-up, which is delivered into a player's
+# account rather than handed back as a code. On DRY_RUN the engine returns
+# before the Pay click and never contacts the game, so any made-up id
+# exercises the path; a real one proves nothing here and belongs in the
+# manual testing notes, never in this repository.
 #
 # Walks the path a shopper walks — sign up, enrol an authenticator, read the
 # catalogue, buy a pack, wait for the engine, reveal the code — using only
@@ -22,6 +28,10 @@ API="${API:-http://localhost:3001/api}"
 ENGINE="${ENGINE:-http://localhost:8001}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 WANT_KEYWORD="${1:-}"
+# A game top-up is delivered into a player's account, so it needs that
+# account's id. Invented for a dry run; a real one belongs in the manual
+# testing notes and never in this repository (DEPENDENCIES.md 5.4.2).
+PLAYER_ID="${2:-}"
 
 RED=$'\033[31m'; GRN=$'\033[32m'; YEL=$'\033[33m'; DIM=$'\033[2m'; OFF=$'\033[0m'
 say()  { printf '\n%s==>%s %s\n' "$GRN" "$OFF" "$*"; }
@@ -190,16 +200,35 @@ PICK="$(jq -c --arg want "$WANT_KEYWORD" '
   | sort_by(.priceInr | tonumber) | first // empty
 ' <<<"$CAT")"
 
-[ -n "$PICK" ] || die "No in-stock pack${WANT_KEYWORD:+ for '$WANT_KEYWORD'}."
+[ -n "$PICK" ] || die "No in-stock pack${WANT_KEYWORD:+ for '$WANT_KEYWORD'}.
+    A game top-up never appears here while giftcard.topupsEnabled is 0: the
+    catalogue hides those products and the purchase route refuses them, by one
+    switch, so no tile can appear that no screen can complete. Turn it on for
+    this run through the admin settings route as a SUPER_ADMIN, or set it in
+    system_setting directly on a local database."
 
 KEYWORD="$(jq -r .keyword <<<"$PICK")"
 PACK_ID="$(jq -r .packId <<<"$PICK")"
 PRICE_INR="$(jq -r .priceInr <<<"$PICK")"
 SHOWN_USDT="$(jq -r .usdtAmount <<<"$PICK")"
 
-if [ "$(jq -r .requiresUid <<<"$PICK")" = "true" ]; then
-  die "$KEYWORD is a top-up and needs a gaming UID, which BuyGiftCardDto has no
-    field for yet (that is the next slice). Pass a gift card keyword instead."
+# A top-up needs a player id, and its absence is the operator's mistake rather
+# than the code's: the route would answer 400 UID_REQUIRED after the sign-up
+# and the funding check had already run.
+IS_TOPUP="$(jq -r .requiresUid <<<"$PICK")"
+if [ "$IS_TOPUP" = "true" ] && [ -z "$PLAYER_ID" ]; then
+  die "$KEYWORD is a game top-up: it is delivered into a player's account, so
+    it needs that account's id.
+
+      api/scripts/rooter-e2e.sh $KEYWORD <player-id>
+
+    On DRY_RUN the engine returns before the Pay click and never contacts the
+    game, so any made-up id exercises the path. A real id proves nothing here
+    and belongs in the manual testing notes, never in this repository."
+fi
+if [ "$IS_TOPUP" != "true" ] && [ -n "$PLAYER_ID" ]; then
+  die "$KEYWORD is a gift card, not a top-up: it is delivered as a code, to
+    nobody's account. The route refuses a player id for one (UID_NOT_ACCEPTED)."
 fi
 
 note "buying     $(jq -r .name <<<"$PICK") $(jq -r .label <<<"$PICK")"
@@ -240,18 +269,19 @@ fi
 say "Buy"
 
 IDEM="rooter-e2e-$(date +%s)-$RANDOM"
-ORDER="$(unwrap "$(post /v1/store/orders \
-  "$(jq -nc --argjson id "$PACK_ID" --arg p "$PRICE_INR" --arg u "$SHOWN_USDT" \
-       '{packId:$id,shownPriceInr:$p,shownUsdt:$u}')" "$TOKEN" "$IDEM")" \
+# `gamingUid` only when the pack needs one: the route refuses it on a voucher.
+BUY_BODY="$(jq -nc --argjson id "$PACK_ID" --arg p "$PRICE_INR" \
+  --arg u "$SHOWN_USDT" --arg uid "$PLAYER_ID" \
+  '{packId:$id,shownPriceInr:$p,shownUsdt:$u}
+   + (if $uid == "" then {} else {gamingUid:$uid} end)')"
+ORDER="$(unwrap "$(post /v1/store/orders "$BUY_BODY" "$TOKEN" "$IDEM")" \
   "store/orders")"
 ORDER_ID="$(jq -r .id <<<"$ORDER")"
 note "order      $ORDER_ID  state=$(jq -r .status <<<"$ORDER")"
 note "idem key   $IDEM"
 
 # Replaying the same key must return the same order and debit nothing more.
-REPLAY_ID="$(unwrap "$(post /v1/store/orders \
-  "$(jq -nc --argjson id "$PACK_ID" --arg p "$PRICE_INR" --arg u "$SHOWN_USDT" \
-       '{packId:$id,shownPriceInr:$p,shownUsdt:$u}')" "$TOKEN" "$IDEM")" \
+REPLAY_ID="$(unwrap "$(post /v1/store/orders "$BUY_BODY" "$TOKEN" "$IDEM")" \
   "idempotent replay" | jq -r .id)"
 [ "$REPLAY_ID" = "$ORDER_ID" ] \
   && note "replay     same key returned $REPLAY_ID — no second debit" \
@@ -286,10 +316,26 @@ say "Result"
 
 case "$STATE" in
   COMPLETED)
-    CODE="$(unwrap "$(get "/v1/store/orders/$ORDER_ID/code" "$TOKEN")" "reveal")"
-    printf '    code %s\n    pin  %s\n' \
-      "$(jq -r '.code // "—"' <<<"$CODE")" "$(jq -r '.pin // "—"' <<<"$CODE")"
-    [ "$MODE" = "DRY_RUN" ] && note "DRYRUN-* is the engine's stand-in, not a spendable voucher"
+    if [ "$IS_TOPUP" = "true" ]; then
+      # Nothing to reveal: the delivery was the credit to the player's
+      # account, and the reveal route must say so rather than claim the order
+      # is still settling.
+      DELIVERED_TO="$(jq -r '.gamingUid // ""' <<<"$ROW")"
+      [ "$DELIVERED_TO" = "$PLAYER_ID" ] \
+        && note "delivered  to $DELIVERED_TO, with no code — DIRECT_TOPUP" \
+        || die "The order completed but carries player id '$DELIVERED_TO',
+    not the '$PLAYER_ID' it was bought with."
+      REVEAL_CODE="$(curl -s -o /dev/null -w '%{http_code}' -m 30 \
+        -H "Authorization: Bearer $TOKEN" "$API/v1/store/orders/$ORDER_ID/code")"
+      [ "$REVEAL_CODE" = "409" ] \
+        && note "reveal     409, as it must be: a top-up has no code" \
+        || die "The reveal route answered $REVEAL_CODE for a top-up; expected 409."
+    else
+      CODE="$(unwrap "$(get "/v1/store/orders/$ORDER_ID/code" "$TOKEN")" "reveal")"
+      printf '    code %s\n    pin  %s\n' \
+        "$(jq -r '.code // "—"' <<<"$CODE")" "$(jq -r '.pin // "—"' <<<"$CODE")"
+      [ "$MODE" = "DRY_RUN" ] && note "DRYRUN-* is the engine's stand-in, not a spendable voucher"
+    fi
     ;;
   FAILED)
     warn "The order failed and the USDT went back to AVAILABLE."

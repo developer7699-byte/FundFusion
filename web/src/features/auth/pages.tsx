@@ -11,31 +11,9 @@ import { ThemeToggle } from '@/components/brand/ThemeToggle'
 import { Button } from '@/components/ui/button'
 import { Input, OtpPinInput, PasswordInput } from '@/components/ui/input'
 import { useAuth, homeFor } from '@/lib/auth'
+import { GoogleSignInButton } from './GoogleSignInButton'
 import { api } from '@/lib/api'
 
-// Google SVG Icon
-function GoogleIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" className="shrink-0">
-      <path
-        fill="#EA4335"
-        d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.5 1 3.7 3.6 1.9 7.3l3.7 2.9C6.5 7.2 9 5 12 5z"
-      />
-      <path
-        fill="#4285F4"
-        d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.7l3.7 2.9c2.2-2 3.7-5 3.7-8.8z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M5.6 14.8c-.2-.7-.4-1.5-.4-2.3s.2-1.6.4-2.3L1.9 7.3C.7 9.7 0 10.8 0 12s.7 2.3 1.9 4.7l3.7-2.9z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3 0-5.5-2.2-6.4-5.2L1.9 16C3.7 19.7 7.5 23 12 23z"
-      />
-    </svg>
-  )
-}
 
 export function AuthLayout({
   title,
@@ -263,44 +241,10 @@ export function LoginPage() {
     setError('')
   }
 
-  const handleGoogleLogin = async () => {
-    setError('')
-    setLoading(true)
-    try {
-      const demoCustomer = DEMO_ACCOUNTS[0]
-      await login(demoCustomer.email, demoCustomer.password)
-      navigate('/verify-otp', { state: { email: demoCustomer.email, mode: 'login' } })
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Google sign in failed')
-    } finally {
-      setLoading(false)
-    }
-  }
-
   return (
     <AuthLayout title="Welcome back" subtitle="Sign in to your FundFusion account.">
-      {/* Google Sign In Button */}
-      <button
-        type="button"
-        onClick={handleGoogleLogin}
-        disabled={loading}
-        className="w-full h-11 rounded-full bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-3 shadow-[0_4px_18px_rgba(37,99,235,0.35)] hover:shadow-[0_6px_22px_rgba(37,99,235,0.5)] hover:scale-[1.01] active:scale-[0.99] transition-all cursor-pointer"
-      >
-        <div className="flex h-6 w-6 items-center justify-center rounded-full bg-white shadow-xs">
-          <GoogleIcon />
-        </div>
-        <span>Continue with Google</span>
-      </button>
-
-      {/* Divider */}
-      <div className="relative my-5 flex items-center justify-center">
-        <div className="absolute inset-0 flex items-center">
-          <div className="w-full border-t border-slate-200 dark:border-slate-800" />
-        </div>
-        <span className="relative bg-white dark:bg-[#121829] px-3 text-[10px] sm:text-[11px] font-medium uppercase tracking-wider text-slate-400 dark:text-slate-500">
-          Or continue with email
-        </span>
-      </div>
+      {/* Drawn by Google, and only when the API has a client id. */}
+      <GoogleSignInButton onError={setError} />
 
       {/* Form */}
       <form
@@ -415,31 +359,8 @@ export function RegisterPage() {
 
   return (
     <AuthLayout title="Create your account" subtitle="Start your crypto journey in less than 60 seconds.">
-      {/* Google Sign In Button */}
-      <button
-        type="button"
-        onClick={() => {
-          form.setValue('displayName', 'Demo User')
-          form.setValue('email', `user_${Math.floor(Math.random() * 1000)}@fundfusion.io`)
-          form.setValue('password', 'FundFusion!Demo1')
-        }}
-        className="w-full h-11 rounded-full bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-3 shadow-[0_4px_18px_rgba(37,99,235,0.35)] hover:shadow-[0_6px_22px_rgba(37,99,235,0.5)] hover:scale-[1.01] active:scale-[0.99] transition-all cursor-pointer"
-      >
-        <div className="flex h-6 w-6 items-center justify-center rounded-full bg-white shadow-xs">
-          <GoogleIcon />
-        </div>
-        <span>Continue with Google</span>
-      </button>
-
-      {/* Divider */}
-      <div className="relative my-5 flex items-center justify-center">
-        <div className="absolute inset-0 flex items-center">
-          <div className="w-full border-t border-slate-200 dark:border-slate-800" />
-        </div>
-        <span className="relative bg-white dark:bg-[#121829] px-3 text-[10px] sm:text-[11px] font-medium uppercase tracking-wider text-slate-400 dark:text-slate-500">
-          Or register with email
-        </span>
-      </div>
+      {/* Google creates the account outright — no code follows it. */}
+      <GoogleSignInButton onError={setError} dividerLabel="Or register with email" />
 
       <form
         className="space-y-3.5"

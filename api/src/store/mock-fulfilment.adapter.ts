@@ -22,6 +22,21 @@ export const MOCK_HELD_PACK_ID = 998;
 export const MOCK_FAIL_PACK_ID = 999;
 
 /**
+ * The product both reserved packs hang off, and its own brand rather than a
+ * borrowed one.
+ *
+ * They used to borrow Amazon Pay's and Free Fire's identity and stay out of
+ * the catalogue entirely, which worked while a purchase named a bare pack
+ * id. A purchase now names `<brandSlug>:<faceValueInr>`, so a pack with no
+ * catalogue product has no address at all — and borrowing a real brand's
+ * would have collided with that brand's own denominations (Free Fire already
+ * sells a ₹100). Giving them a product of their own makes them addressable
+ * and says plainly, on any screen that renders the mock, what they are.
+ */
+export const MOCK_TERMINAL_PRODUCT_ID = 998;
+export const MOCK_TERMINAL_KEYWORD = 'mock-terminal';
+
+/**
  * The provider's own catalogue rows carry what we pay for the card — the
  * Rooter adapter in Task 4 will read it off fields like
  * `rooter_payable_price` and `margin_percent`. This mock plays the same part
@@ -163,7 +178,7 @@ const PRODUCT_SPECS: ProductSpec[] = [
 const RESERVED_PACKS: Array<{
   productId: number;
   productName: string;
-  /** The borrowed product's keyword, for the same reason as its name. */
+  /** This product's keyword — what the engine's create call addresses. */
   keyword: string;
   /**
    * Always false, even for the one hanging off Free Fire Diamonds: these are
@@ -172,13 +187,16 @@ const RESERVED_PACKS: Array<{
    * `requiresUid` pack is refused on the purchase path by design.
    */
   requiresUid: boolean;
+  /** Null for the same reason: these are not UID products. */
+  uidLabel: string | null;
   spec: PackSpec;
 }> = [
   {
-    productId: 4,
-    productName: 'Amazon Pay Gift Card',
-    keyword: 'amazon-pay',
+    productId: MOCK_TERMINAL_PRODUCT_ID,
+    productName: 'Mock Terminal States',
+    keyword: MOCK_TERMINAL_KEYWORD,
     requiresUid: false,
+    uidLabel: null,
     spec: {
       packId: MOCK_HELD_PACK_ID,
       faceValueInr: '5000.00',
@@ -188,15 +206,16 @@ const RESERVED_PACKS: Array<{
     },
   },
   {
-    productId: 3,
-    productName: 'Free Fire Diamonds',
-    keyword: 'free-fire',
+    productId: MOCK_TERMINAL_PRODUCT_ID,
+    productName: 'Mock Terminal States',
+    keyword: MOCK_TERMINAL_KEYWORD,
     requiresUid: false,
+    uidLabel: null,
     spec: {
       packId: MOCK_FAIL_PACK_ID,
-      faceValueInr: '100.00',
-      priceInr: '99.00',
-      costInr: '96.00',
+      faceValueInr: '999.00',
+      priceInr: '989.00',
+      costInr: '960.00',
       inStock: true,
     },
   },
@@ -237,6 +256,7 @@ export class MockFulfilmentAdapter implements FulfilmentProvider {
       productName: string;
       keyword: string;
       requiresUid: boolean;
+      uidLabel: string | null;
     }
   >();
   private readonly orders = new Map<string, MockOrderRecord>();
@@ -252,6 +272,7 @@ export class MockFulfilmentAdapter implements FulfilmentProvider {
           productName: product.name,
           keyword: product.keyword,
           requiresUid: product.requiresUid,
+          uidLabel: product.uidLabel,
         });
       }
     }
@@ -262,6 +283,7 @@ export class MockFulfilmentAdapter implements FulfilmentProvider {
         productName: reserved.productName,
         keyword: reserved.keyword,
         requiresUid: reserved.requiresUid,
+        uidLabel: reserved.uidLabel,
       });
     }
   }
@@ -281,6 +303,19 @@ export class MockFulfilmentAdapter implements FulfilmentProvider {
       uidLabel: spec.uidLabel,
       packs: spec.packs.map(toPack),
     }));
+    // The reserved packs are listed too, as one product of their own. A
+    // purchase is addressed by brand and face value now, so a pack absent
+    // from the catalogue cannot be bought at all — and reaching a terminal
+    // state on purpose is the entire reason these exist.
+    products.push({
+      productId: MOCK_TERMINAL_PRODUCT_ID,
+      keyword: MOCK_TERMINAL_KEYWORD,
+      name: 'Mock Terminal States',
+      category: 'Mock',
+      requiresUid: false,
+      uidLabel: null,
+      packs: RESERVED_PACKS.map((reserved) => toPack(reserved.spec)),
+    });
     return { products, isStale: false, syncedAt: new Date(this.now()) };
   }
 
@@ -295,6 +330,7 @@ export class MockFulfilmentAdapter implements FulfilmentProvider {
       keyword: entry.keyword,
       costInr: entry.pack.costInr,
       requiresUid: entry.requiresUid,
+      uidLabel: entry.uidLabel,
     };
   }
 
@@ -331,24 +367,34 @@ export class MockFulfilmentAdapter implements FulfilmentProvider {
     if (record.packId === MOCK_FAIL_PACK_ID) {
       return this.snapshot(providerOrderId, 'FAILED', 'INVALID_UID');
     }
-    return this.snapshot(providerOrderId, 'COMPLETED');
+    return this.snapshot(providerOrderId, 'COMPLETED', null, record.packId);
   }
 
   private pendingSnapshot(providerOrderId: string): ProviderOrder {
     return this.snapshot(providerOrderId, 'PENDING');
   }
 
+  /**
+   * `packId` decides whether a COMPLETED order carries a code. A game top-up
+   * never does: the engine credits the player's account and answers
+   * `delivery_type: "DIRECT_TOPUP"` with `code: None`
+   * (`rooter_client.py:1941`). A mock that handed one back would leave
+   * settlement's codeless path untested for everyone running without an
+   * engine, which is every developer by default (`ROOTER_BASE_URL` unset).
+   */
   private snapshot(
     providerOrderId: string,
     state: ProviderOrderState,
     errorCode: string | null = null,
+    packId?: number,
   ): ProviderOrder {
-    const settled = state === 'COMPLETED';
+    const entry = packId === undefined ? undefined : this.packIndex.get(packId);
+    const delivered = state === 'COMPLETED' && !entry?.requiresUid;
     return {
       providerOrderId,
       state,
-      code: settled ? `MOCK-${providerOrderId}` : null,
-      pin: settled ? `PIN-${providerOrderId}` : null,
+      code: delivered ? `MOCK-${providerOrderId}` : null,
+      pin: delivered ? `PIN-${providerOrderId}` : null,
       errorCode,
     };
   }

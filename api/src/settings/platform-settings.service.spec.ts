@@ -243,6 +243,80 @@ describe('gift card settings', () => {
       settings.set('giftcard.markupBps', 1001, change('too high')),
     ).rejects.toThrow(/between 0 and 1000/i);
   });
+
+  it('defaults the vault expiry floor to 30 days', async () => {
+    await expect(settings.integer('giftcard.expiryFloorDays')).resolves.toBe(
+      30,
+    );
+  });
+
+  it('refuses to switch the expiry floor off', async () => {
+    // Rule 20's floor has a minimum of one day rather than zero: a floor of
+    // zero is a vault that sells a card expiring this afternoon, which is
+    // the one outcome the floor exists to prevent.
+    await expect(
+      settings.set('giftcard.expiryFloorDays', 0, change('sell everything')),
+    ).rejects.toThrow(/between 1 and 365/i);
+  });
+
+  it('refuses an expiry floor beyond a year', async () => {
+    await expect(
+      settings.set('giftcard.expiryFloorDays', 366, change('too cautious')),
+    ).rejects.toThrow(/between 1 and 365/i);
+  });
+
+  it('says stock crossing the floor is marked, not destroyed', () => {
+    // An admin raising this number is about to make some of the vault
+    // unsellable, and the settings screen is where they find out that this
+    // marks those cards for an operator rather than throwing them away
+    // (rule 19's soft delete).
+    const { description } = PLATFORM_SETTINGS['giftcard.expiryFloorDays'];
+    expect(description).toMatch(/marked/i);
+    expect(description).toMatch(/not destroyed/i);
+  });
+});
+
+describe('tier 3 sourcing settings', () => {
+  it('ships the merchant fallback switched off', async () => {
+    // It locks customer money against a desk's promise, so it is off until
+    // somebody decides which desks are trusted to source.
+    await expect(settings.integer('giftcard.tier3Enabled')).resolves.toBe(0);
+  });
+
+  it('defaults the two clocks to the windows the client gave', async () => {
+    await expect(
+      settings.integer('giftcard.tier3AcceptWindowSec'),
+    ).resolves.toBe(240);
+    await expect(
+      settings.integer('giftcard.tier3DeliverWindowSec'),
+    ).resolves.toBe(300);
+  });
+
+  it('holds a delivered code against the desk for a day', async () => {
+    await expect(
+      settings.integer('giftcard.tier3ComplaintWindowHours'),
+    ).resolves.toBe(24);
+  });
+
+  it('takes no commission until the fee is decided', async () => {
+    // Zero is a decision, not a placeholder nobody set: the client deferred
+    // the fee and asked for the operation first, so the split exists and
+    // the desk currently receives the whole price.
+    await expect(settings.integer('giftcard.tier3CommissionBps')).resolves.toBe(
+      0,
+    );
+  });
+
+  it('refuses a switch value that is neither on nor off', async () => {
+    await expect(
+      settings.set('giftcard.tier3Enabled', 2, change('half on')),
+    ).rejects.toThrow(/between 0 and 1/i);
+  });
+
+  it('says the commission is deliberately zero, not forgotten', () => {
+    const { description } = PLATFORM_SETTINGS['giftcard.tier3CommissionBps'];
+    expect(description).toMatch(/zero/i);
+  });
 });
 
 /**

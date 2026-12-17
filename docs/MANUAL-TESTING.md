@@ -207,6 +207,76 @@ psql -c "\d wallet_account" fundfusion_dev   # NO available/locked columns
 Balances are derived by summing journal entries. There is no balance column to
 disagree with the journal (PRD §5 rule 1).
 
+## 8b. Mobile and DTH recharge
+
+Live against the **A1Topup sandbox** since 2026-12-17. It spends nothing, its
+balance is permanently `10000.00`, and it needs no IP whitelist — so this runs
+from any machine with a working token in `api/.env`.
+
+```bash
+export A1TOPUP_TOKEN=...                   # from api/.env, never committed
+./docs/vendor/a1topup/probe.sh             # reads only; expect 10000.00
+```
+
+Grant the capability first — `UTILITY` is seeded to `CUSTOMER`, so a customer
+registered through §3 already holds it. Then open
+`/customer/utilities/mobile-recharge`.
+
+**The sandbox picks the outcome from the last digit of the number:**
+
+| Last digit | What happens |
+|---|---|
+| `0`–`6` | Success immediately |
+| `7` | Pending, then **Failure** |
+| `8` | Pending, then **Success** |
+| `9` | Failure immediately |
+
+Use `9876543211` for a success and `9876543218` to watch the pending path.
+
+**Pending takes minutes, not seconds.** The vendor's guide says about a
+minute; two orders observed on 2026-12-17 were still `Pending` four minutes in.
+The receipt polls every 3 seconds and the server sweep runs every 30, so the
+screen updates itself — leave it open or come back to
+`/customer/utilities/recharges`.
+
+What to check while it is pending: the amount is **held**, not spent. It has
+left `AVAILABLE` and has not reached `EXTERNAL`.
+
+```bash
+psql -c "SELECT status, amount_inr, usdt_amount, provider_cost_inr, submitted_at
+         FROM recharge_order ORDER BY created_at DESC LIMIT 5" fundfusion_dev
+```
+
+### The zero-commission rows are expected here
+
+**The sandbox never returns a commission block**, on `/api` or `/status`, with
+or without `commission=1`. So every recharge settled against it books the full
+amount as cost and no revenue, and leaves `provider_cost_inr` NULL. That is
+deliberate — the alternative was holding the customer's funds locked forever
+waiting for a figure that never comes.
+
+Find them with:
+
+```bash
+psql -c "SELECT id, amount_inr, created_at FROM recharge_order
+         WHERE status = 'COMPLETED' AND provider_cost_inr IS NULL" fundfusion_dev
+```
+
+On live, `debited` is expected to arrive and these rows should stop appearing.
+If they keep appearing after release gate 5.4.4 opens, revenue has to be
+reconciled against A1Topup's own statements — see
+`docs/vendor/a1topup/OBSERVED-API.md`.
+
+### What the sandbox cannot tell you
+
+It accepts **any** operator code — `operatorcode=ZZZ` answers `Success` — so it
+will never catch a typo in `operators.ts`. All 11 codes were re-verified
+byte-for-byte against the vendor's published table on 2026-12-17; re-run that
+check rather than trusting a green sandbox run.
+
+Electricity and bill payment are still **client-side demo mock** and have no
+backend at all. They are out of PRD §3 scope; the Demo badge is the tell.
+
 ## 9. The automated suite
 
 ```bash
@@ -223,8 +293,9 @@ surprises you, `api/test/v1-flow.e2e-spec.ts` is the executable version.
 
 | Not yet | Arrives in |
 |---|---|
-| The web UI against v1 | M4.5 / M6 — the UI still uses the prototype mock API |
+| Most of the web UI against v1 | Partly done — wallet, P2P, gift cards and recharge are wired to v1; utilities beyond mobile and DTH, and the other out-of-scope screens, are still client-side demo mock behind a Demo badge |
+| A recharge against A1Topup **live** | Release gate 5.4.4 — needs the token in the hosting secret manager and our egress IP whitelisted. The sandbox is fully testable today (§8b) |
 | Deposits, withdrawals, real balances | M3 — needs BSC testnet |
 | Buy / sell orders, escrow, merchants | M4 |
-| Google sign-in | Needs `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` |
+| Google sign-in | Needs `GOOGLE_CLIENT_ID`, and this machine's origin listed in the Google console |
 | Real SMS OTP | Needs TRAI DLT registration |

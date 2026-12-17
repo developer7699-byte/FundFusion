@@ -11,6 +11,7 @@ import { MockRateProvider } from '../rates/rate.provider';
 import { RateService } from '../rates/rate.service';
 import { fixedSettings } from '../settings/platform-settings';
 import { CatalogueService } from './catalogue.service';
+import { StorefrontService } from './storefront.service';
 import type {
   Catalogue,
   FulfilmentProvider,
@@ -23,7 +24,7 @@ import { SecretBox } from './secret-box';
 import { StoreSettlementService } from './settlement.service';
 
 /** The same pack and figures `settlement.service.spec.ts` pins. */
-const PACK: PackForOrder = {
+const PACK = {
   packId: 1,
   label: '₹900',
   faceValueInr: '900.00',
@@ -34,6 +35,7 @@ const PACK: PackForOrder = {
   keyword: 'flipkart',
   costInr: '849.56',
   requiresUid: false,
+  uidLabel: null,
 };
 
 const RATE = '104.30';
@@ -131,12 +133,21 @@ beforeEach(async () => {
   const catalogue = new CatalogueService(provider, rates, settings);
   purchase = new PurchaseService(
     t.db,
-    catalogue,
+    // An empty vault, so these suites keep exercising the provider path
+    // exactly as they did before the router existed. See the longer note in
+    // purchase.service.spec.ts.
+    new StorefrontService(catalogue, { stockFor: () => Promise.resolve([]) }),
+    {
+      claim: () => {
+        throw new Error('the provider path must never reach the vault claim');
+      },
+    },
     rates,
     capabilities,
     posting,
     accounts,
     new AuditService(t.db),
+    new NotificationService(t.db),
     settings,
   );
   settlement = new StoreSettlementService(
@@ -191,7 +202,7 @@ async function fund(amount: string) {
 async function submittedOrder(idempotencyKey = 'buy-1'): Promise<string> {
   const order = await purchase.buy({
     userId,
-    packId: PACK.packId,
+    optionId: `${PACK.keyword}:${PACK.faceValueInr}`,
     shownPriceInr: PACK.priceInr,
     shownUsdt: USDT_AMOUNT,
     idempotencyKey,
@@ -449,5 +460,33 @@ describe('settleFrom', () => {
 
     expect(settled(row).status).toBe('COMPLETED');
     await expect(journalsFor(`giftcard-complete:${orderId}`)).resolves.toBe(1);
+  });
+});
+
+/**
+ * The callback path for a top-up. The engine posts `status: "COMPLETED"` with
+ * `delivery_type: "DIRECT_TOPUP"` and no code at all — the delivery was the
+ * credit to the player's account. Settling must treat that as finished, not
+ * as the codeless voucher the guard above refuses.
+ */
+describe('a game top-up settled from a callback', () => {
+  it('settles with no code, and seals nothing', async () => {
+    const orderId = await submittedOrder();
+    // What makes this order a top-up: the player ID frozen at purchase.
+    await t.db
+      .update(schema.giftCardOrder)
+      .set({ gamingUid: '1700000001' })
+      .where(eq(schema.giftCardOrder.id, orderId));
+
+    const row = settled(
+      await settlement.settleFrom(orderId, observed({ code: null, pin: null })),
+    );
+
+    expect(row.status).toBe('COMPLETED');
+    expect(row.secretCiphertext).toBeNull();
+    await expect(journalsFor(`giftcard-complete:${orderId}`)).resolves.toBe(1);
+    await expect(balances.balances(accountId)).resolves.toMatchObject({
+      LOCKED: '0.000000000000000000',
+    });
   });
 });

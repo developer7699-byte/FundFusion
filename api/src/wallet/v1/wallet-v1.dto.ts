@@ -43,3 +43,11 @@ export class RequestWithdrawalDto {
   @Length(6, 6)
   code!: string;
 }
+
+/** PRD §9.4: every privileged action carries a typed reason, stored. */
+export class ReviewWithdrawalDto {
+  @ApiProperty({ example: 'destination verified against the bank record' })
+  @IsString()
+  @MaxLength(500)
+  reason!: string;
+}

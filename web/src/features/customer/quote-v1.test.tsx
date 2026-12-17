@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -79,7 +79,8 @@ async function typeAmount(v: string) {
 }
 async function toConfirm(u: ReturnType<typeof userEvent.setup>) {
   // BUY skips the (SELL-only, parked) BANK step: AMOUNT → CONFIRM directly.
-  await u.click(screen.getByRole('button', { name: /next step/i }))
+  // The step control is labelled "CONFIRM" now, not "next step".
+  await u.click(screen.getByRole('button', { name: /^CONFIRM$/ }))
 }
 
 beforeEach(() => {
@@ -90,11 +91,49 @@ beforeEach(() => {
   engine()
 })
 
+/**
+ * The confirm and review controls are `SwipeActionButton`s now, not plain
+ * buttons. They expose `role="button"` with the slider's own label, and they
+ * complete on Enter — a click only nudges the thumb to invite a swipe, which
+ * is why `userEvent.click` silently does nothing to them.
+ */
+async function swipe(name: RegExp, until?: () => boolean): Promise<void> {
+  const fire = () => {
+    const control = screen.getByRole('button', { name })
+    control.focus()
+    fireEvent.keyDown(control, { key: 'Enter' })
+  }
+  fire()
+  if (!until) return
+  // A slider that has just completed ignores a second activation until it
+  // bounces back (650ms), so a retry is a user pressing again until it
+  // takes — which is exactly what this does rather than sleeping blind.
+  await waitFor(
+    () => {
+      if (until()) return
+      fire()
+      throw new Error('not yet')
+    },
+    { timeout: 3000, interval: 100 },
+  )
+}
+
+/**
+ * The rate line is split across elements now — "1 USDT = ₹" in one node and
+ * the figure in another — so an exact-text query cannot see it. The question
+ * this asks is only "is this figure on the screen", which the flattened text
+ * answers without pinning the markup that broke the old assertion.
+ */
+function expectRateShown(rate: string): void {
+  const text = (document.body.textContent ?? '').replace(/\s+/g, ' ')
+  expect(text).toContain(`1 USDT = ₹${rate}`)
+}
+
 it('BUY shows one platform price from the quote, no dealer list', async () => {
   mount(<QuoteFlow side="BUY" />)
   const u = await typeAmount('100')
   await toConfirm(u)
-  await waitFor(() => expect(screen.getByText('₹100.88 / USDT')).toBeInTheDocument())
+  await waitFor(() => expectRateShown('100.88'))
   expect(screen.queryByText(/dealer|merchant list/i)).toBeNull()
   expect(screen.queryByRole('list')).toBeNull()
 })
@@ -115,19 +154,22 @@ it('BUY confirms with quoteId and a fresh Idempotency-Key', async () => {
   const u = await typeAmount('100')
   await waitFor(() => screen.getByText('₹10,088.50 INR'))
   await toConfirm(u)
-  await u.click(screen.getByRole('button', { name: /confirm buy order/i }))
+  await swipe(/Slide to Confirm Buy/i)
   await waitFor(() => expect(keys).toHaveLength(1))
   expect(keys[0]).toMatch(/.+/)
 })
 
-it('BUY disables confirm while pending so a double click sends one order', async () => {
+it('BUY sends one order however many times the slider is activated', async () => {
+  // Was a double-click test. The control is a swipe now and a click only
+  // nudges the thumb, so the equivalent impatience is activating it twice —
+  // which `SwipeActionButton` refuses once it has completed.
   confirmImpl = () => new Promise(() => {})
   mount(<QuoteFlow side="BUY" />)
   const u = await typeAmount('100')
   await waitFor(() => screen.getByText('₹10,088.50 INR'))
   await toConfirm(u)
-  const btn = screen.getByRole('button', { name: /confirm buy order/i })
-  await u.dblClick(btn)
+  await swipe(/Slide to Confirm Buy/i)
+  await swipe(/Slide to Confirm Buy/i)
   expect(calls('/p2p/orders')).toHaveLength(1)
 })
 
@@ -143,7 +185,7 @@ it('BUY regenerates the key for a new quote', async () => {
   const u = await typeAmount('100')
   await waitFor(() => screen.getByText('₹10,088.50 INR'))
   await toConfirm(u)
-  await u.click(screen.getByRole('button', { name: /confirm buy order/i }))
+  await swipe(/Slide to Confirm Buy/i)
   await screen.findByText('nope')
   await u.click(screen.getByText('Could not place order')) // backdrop dismiss
   await u.click(screen.getByRole('button', { name: /^amount$/i }))
@@ -151,7 +193,7 @@ it('BUY regenerates the key for a new quote', async () => {
   await waitFor(() => expect(n).toBe(2))
   await waitFor(() => screen.getByText('₹10,088.50 INR'))
   await toConfirm(u)
-  await u.click(screen.getByRole('button', { name: /confirm buy order/i }))
+  await swipe(/Slide to Confirm Buy/i)
   await waitFor(() => expect(keys).toHaveLength(2))
   expect(keys[1]).not.toBe(keys[0])
 })
@@ -166,11 +208,10 @@ it('BUY retry of the same quote reuses the key', async () => {
   const u = await typeAmount('100')
   await waitFor(() => screen.getByText('₹10,088.50 INR'))
   await toConfirm(u)
-  await u.click(screen.getByRole('button', { name: /confirm buy order/i }))
+  await swipe(/Slide to Confirm Buy/i)
   await screen.findByText('nope')
   await u.click(screen.getByText('Could not place order'))
-  await u.click(screen.getByRole('button', { name: /confirm buy order/i }))
-  await waitFor(() => expect(keys).toHaveLength(2))
+  await swipe(/Slide to Confirm Buy/i, () => keys.length === 2)
   expect(keys[1]).toBe(keys[0])
 })
 
@@ -189,7 +230,7 @@ it('BUY surfaces the engine error in the reused surface', async () => {
   const u = await typeAmount('100')
   await waitFor(() => screen.getByText('₹10,088.50 INR'))
   await toConfirm(u)
-  await u.click(screen.getByRole('button', { name: /confirm buy order/i }))
+  await swipe(/Slide to Confirm Buy/i)
   expect(await screen.findByText('The smallest order is 1 USDT')).toBeInTheDocument()
   expect(screen.queryByText(/broadcasted!/i)).toBeNull()
   expect(screen.queryByText(/sent to 14/i)).toBeNull()
@@ -203,7 +244,7 @@ it('BUY a stale quote at confirm surfaces the engine expiry error, no refresh co
   const u = await typeAmount('100')
   await waitFor(() => screen.getByText('₹10,088.50 INR'))
   await toConfirm(u)
-  await u.click(screen.getByRole('button', { name: /confirm buy order/i }))
+  await swipe(/Slide to Confirm Buy/i)
   expect(await screen.findByText('Quote has expired')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /refresh/i })).toBeNull()
 })
@@ -223,7 +264,7 @@ it('BUY on success invalidates wallet/overview/orders and routes to the order', 
   const u = await typeAmount('100')
   await waitFor(() => screen.getByText('₹10,088.50 INR'))
   await toConfirm(u)
-  await u.click(screen.getByRole('button', { name: /confirm buy order/i }))
+  await swipe(/Slide to Confirm Buy/i)
   expect(await screen.findByText('ORDER PAGE')).toBeInTheDocument()
   const keysInv = spy.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey: unknown }).queryKey))
   expect(keysInv).toEqual(expect.arrayContaining(['["wallet"]', '["overview"]', '["orders"]']))
@@ -248,10 +289,10 @@ it('SELL confirms with quoteId + the selected payout methodId + an Idempotency-K
   mount(<QuoteFlow side="SELL" />)
   const u = await typeAmount('100')
   await waitFor(() => screen.getByText('₹10,088.50 INR'))
-  await u.click(screen.getByRole('button', { name: /next step/i }))
+  await u.click(screen.getByRole('button', { name: /^BANK$/ }))
   await u.click(screen.getByRole('button', { name: /HDFC Main/i }))
-  await u.click(screen.getByRole('button', { name: /review order/i }))
-  await u.click(screen.getByRole('button', { name: /confirm sell order/i }))
+  await swipe(/Slide to Review Order/i)
+  await swipe(/Slide to Confirm Sell/i)
   expect(await screen.findByText('ORDER PAGE')).toBeInTheDocument()
   expect(seenBody).toEqual({ quoteId: 'q1', paymentMethodId: 'pm-1' })
   expect(seenKey).toMatch(/.+/)
@@ -262,8 +303,13 @@ it('SELL cannot review or confirm without choosing a payout method', async () =>
   mount(<QuoteFlow side="SELL" />)
   const u = await typeAmount('100')
   await waitFor(() => screen.getByText('₹10,088.50 INR'))
-  await u.click(screen.getByRole('button', { name: /next step/i }))
-  expect(screen.getByRole('button', { name: /review order/i })).toBeDisabled()
+  await u.click(screen.getByRole('button', { name: /^BANK$/ }))
+  // `disabledLabel` is the visible text; the slider's accessible name stays
+  // its `label`, so the disabled state is read off aria rather than the name.
+  expect(screen.getByText(/Select bank account first/i)).toBeInTheDocument()
+  expect(
+    screen.getByRole('button', { name: /Slide to Review Order/i }),
+  ).toHaveAttribute('aria-disabled', 'true')
   expect(calls('/p2p/orders')).toHaveLength(0)
 })
 
@@ -293,7 +339,7 @@ it('BUY once a quote lands the header and CONFIRM summary show the real rate and
   await waitFor(() => screen.getByText('₹10,088.50 INR'))
   expect(container.textContent).toContain('1 USDT = ₹100.88')
   await toConfirm(u)
-  expect(screen.getByText('₹100.88 / USDT')).toBeInTheDocument()
+  expectRateShown('100.88')
   expect(screen.getByText('₹10,088.50')).toBeInTheDocument()
 })
 
@@ -312,12 +358,16 @@ it('BUY after an expiry rejection re-quotes with a new key so a second confirm c
   const u = await typeAmount('100')
   await waitFor(() => screen.getByText('₹10,088.50 INR'))
   await toConfirm(u)
-  await u.click(screen.getByRole('button', { name: /confirm buy order/i }))
+  await swipe(/Slide to Confirm Buy/i)
   await screen.findByText(/has expired/)
   await waitFor(() => expect(n).toBe(2))
   await u.click(screen.getByText('Could not place order')) // dismiss
-  await waitFor(() => expect(screen.getByRole('button', { name: /confirm buy order/i })).toBeEnabled())
-  await u.click(screen.getByRole('button', { name: /confirm buy order/i }))
+  await waitFor(() =>
+    expect(
+      screen.getByRole('button', { name: /Slide to Confirm Buy/i }),
+    ).toBeInTheDocument(),
+  )
+  await swipe(/Slide to Confirm Buy/i)
   expect(await screen.findByText('ORDER PAGE')).toBeInTheDocument()
   expect(quoteIds).toEqual(['q1', 'q2'])
   expect(keys[1]).not.toBe(keys[0])

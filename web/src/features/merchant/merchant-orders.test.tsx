@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 vi.mock('@/lib/api', async () => {
@@ -274,4 +274,69 @@ it('hero shows release copy only when the merchant can actually release (BUY), n
     expect(screen.queryByText(/settlement account/i)).toBeNull()
     cleanup()
   }
+})
+
+// --- the paying merchant's sell-side UTR control (spec §7.2.1) ---
+
+it('offers the UTR form to the paying merchant on an accepted sell', async () => {
+  engine(order({ status: 'ACCEPTED', side: 'SELL', utr: null }))
+  detail()
+  expect(await screen.findByLabelText(/UTR reference/i)).toBeInTheDocument()
+  expect(screen.queryByText(/not available on this screen yet/i)).toBeNull()
+})
+
+it('submits the UTR the merchant types', async () => {
+  engine(order({ status: 'ACCEPTED', side: 'SELL', utr: null }))
+  detail()
+  await userEvent.type(await screen.findByLabelText(/UTR reference/i), '429104829104')
+  await userEvent.click(screen.getByRole('button', { name: /submit utr/i }))
+
+  await waitFor(() =>
+    expect(calls((p, i) => p === '/p2p/orders/o1/utr' && i?.method === 'POST')).toHaveLength(1),
+  )
+  const [, init] = calls((p) => p === '/p2p/orders/o1/utr')[0]
+  expect(JSON.parse(String((init as RequestInit).body))).toEqual({ utr: '429104829104' })
+})
+
+// A guard, not a proof: it passes before the control exists because no UTR form
+// exists anywhere. Its value is after — it pins the form to SUBMIT_UTR, so the
+// form cannot later leak onto the branch where the merchant is the receiver.
+it('offers no UTR form to the receiving merchant on a buy', async () => {
+  engine(order({ status: 'PAYMENT_SUBMITTED', side: 'BUY' }))
+  detail()
+  await screen.findByRole('button', { name: /verify bank receipt/i })
+  expect(screen.queryByLabelText(/UTR reference/i)).toBeNull()
+})
+
+// The component is REUSED across order ids: `/merchant/orders/:orderId` matches
+// the same route, so React reconciles the same instance and its state survives
+// the navigation. That is exactly why `keyFor(oid)` resets the idempotency key.
+// A half-typed reference surviving into another order would be recorded against
+// the wrong one, and a UTR is the evidence a dispute is decided on.
+it('clears a half-typed UTR when the merchant moves to another order', async () => {
+  const sell = (oid: string) =>
+    order({ orderId: oid, status: 'ACCEPTED', side: 'SELL', utr: null })
+  mockApi.mockImplementation(async (path: string) => {
+    if (path === '/p2p/orders/o1') return sell('o1') as never
+    if (path === '/p2p/orders/o2') return sell('o2') as never
+    return {} as never
+  })
+
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={['/merchant/orders/o1']}>
+        <Link to="/merchant/orders/o2">next order</Link>
+        <Routes>
+          <Route path="/merchant/orders/:orderId" element={<MerchantOrderDetail />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+
+  await userEvent.type(await screen.findByLabelText(/UTR reference/i), '429104829104')
+  await userEvent.click(screen.getByRole('link', { name: /next order/i }))
+
+  await waitFor(() => expect(screen.getByText(/#o2/)).toBeInTheDocument())
+  expect(await screen.findByLabelText(/UTR reference/i)).toHaveValue('')
 })

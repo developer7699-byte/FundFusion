@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import type { LucideIcon } from 'lucide-react'
 import {
   Wallet,
   ArrowDownToLine,
@@ -69,7 +70,25 @@ export function FullServicesMenu({
 }: FullServicesMenuProps) {
   const { unreadCount } = useNotifications()
 
-  const sections = [
+  /**
+   * `soon` marks an item whose screen is not built yet, and the grid draws a
+   * "Soon" badge for it. Typed here rather than inferred: nothing sets it
+   * today, so inference gave the union members without it and reading
+   * `item.soon` did not compile.
+   */
+  const sections: {
+    title: string
+    items: {
+      id: string
+      label: string
+      icon: LucideIcon
+      to?: string
+      action?: (() => void) | undefined
+      soon?: boolean
+      badge?: string
+      badgeColor?: string
+    }[]
+  }[] = [
     {
       title: 'Assets & Trading',
       items: [
@@ -121,6 +140,7 @@ export function FullServicesMenu({
       items: [
         { id: 'profile', label: 'Profile', icon: User, to: '/customer/profile' },
         { id: 'payment-method', label: 'Payment Method', icon: Landmark, to: '/customer/profile' },
+        { id: 'orders', label: 'My Orders', icon: Clock, to: '/customer/orders' },
         { id: 'transactions', label: 'Transactions', icon: Clock, to: '/customer/transactions' },
         { id: 'security', label: 'Security', icon: ShieldCheck, to: '/customer/profile' },
         { id: 'settings', label: 'Settings', icon: Settings, to: '/customer/profile' },

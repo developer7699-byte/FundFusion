@@ -9,6 +9,7 @@ import {
 import { eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../db/schema';
+import { isUniqueViolation } from '../db/pg-errors';
 import { AuditService } from '../audit/audit.service';
 import { CapabilityService } from '../capability/capability.service';
 import { AccountService, DRIZZLE } from '../ledger/account.service';
@@ -20,27 +21,14 @@ import {
   fixedSettings,
   type SettingsReader,
 } from '../settings/platform-settings';
-import { CatalogueService, usdtForInr } from './catalogue.service';
+import { usdtForInr } from './catalogue.service';
+import { NotificationService } from '../notifications/notification.service';
+import { StorefrontService, type OptionForOrder } from './storefront.service';
+import type { VaultClaimer } from './vault.port';
 
 type Db = NodePgDatabase<typeof schema>;
 
 export type GiftCardOrder = typeof schema.giftCardOrder.$inferSelect;
-
-/** Postgres unique-violation. A replayed idempotency key surfaces as this. */
-const UNIQUE_VIOLATION = '23505';
-
-/**
- * Drizzle wraps driver errors, so the SQLSTATE sits on `cause` rather than
- * on the error itself. Walk the chain rather than trusting the top shape.
- */
-function isUniqueViolation(err: unknown): boolean {
-  let cur: unknown = err;
-  for (let depth = 0; cur && depth < 5; depth++) {
-    if ((cur as { code?: string }).code === UNIQUE_VIOLATION) return true;
-    cur = (cur as { cause?: unknown }).cause;
-  }
-  return false;
-}
 
 /**
  * The machine-readable body of the two `ConflictException`s `buy()` raises
@@ -97,9 +85,11 @@ class JournalAlreadyPosted extends Error {}
 export interface PublicGiftCardOrder {
   id: string;
   source: string;
-  productId: number;
+  /** Null for an order the vault served — see `giftCardOrder.productId`. */
+  productId: number | null;
   productName: string;
-  packId: number;
+  /** Null for an order the vault served — see `giftCardOrder.packId`. */
+  packId: number | null;
   packLabel: string;
   faceValueInr: string;
   priceInr: string;
@@ -107,6 +97,12 @@ export interface PublicGiftCardOrder {
   usdtAmount: string;
   status: GiftCardOrder['status'];
   errorCode: string | null;
+  /**
+   * The player ID a game top-up was delivered to; null for a voucher. The
+   * customer's own, on their own order, and what the screen shows where a
+   * voucher shows its code — a top-up has none to show.
+   */
+  gamingUid: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -125,6 +121,7 @@ export function publicGiftCardOrder(row: GiftCardOrder): PublicGiftCardOrder {
     usdtAmount: row.usdtAmount,
     status: row.status,
     errorCode: row.errorCode,
+    gamingUid: row.gamingUid,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -132,12 +129,33 @@ export function publicGiftCardOrder(row: GiftCardOrder): PublicGiftCardOrder {
 
 export interface BuyGiftCardInput {
   userId: string;
-  packId: number;
+  /**
+   * `<brandSlug>:<faceValueInr>` — the one address every option has,
+   * whether the vault serves it, the provider serves it, or both do
+   * (decision rule 2 routes on brand plus face value, and a brand is 1:1
+   * with a catalogue product in the registry). A provider pack id could
+   * not address a denomination only our vault holds, which is why it is no
+   * longer what a purchase names.
+   */
+  optionId: string;
   /** The rupee price the screen showed. Must match exactly. */
   shownPriceInr: string;
   /** The USDT figure the screen showed. May drift within the tolerance. */
   shownUsdt: string;
+  /**
+   * The player ID, for a game top-up — the account the provider credits.
+   * Required for a `requiresUid` pack and refused for any other, both in
+   * `buy` where the pack has been read.
+   */
+  gamingUid?: string;
   idempotencyKey: string;
+  /**
+   * Tier 3: the customer has seen `SOURCING_AVAILABLE` and said yes, go and
+   * find one. Absent means they have not been asked yet, which is why the
+   * offer is a refusal rather than an order — their money does not move
+   * until they agree to the wait (round `giftcard-tier3-merchants-r1` Q5).
+   */
+  sourcing?: boolean;
   now?: number;
 }
 
@@ -160,12 +178,14 @@ export interface BuyGiftCardInput {
 export class PurchaseService {
   constructor(
     @Inject(DRIZZLE) private readonly db: Db,
-    private readonly catalogue: CatalogueService,
+    private readonly storefront: StorefrontService,
+    private readonly vault: VaultClaimer,
     private readonly rates: RateService,
     private readonly capabilities: CapabilityService,
     private readonly posting: PostingService,
     private readonly accounts: AccountService,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationService,
     private readonly settings: SettingsReader = fixedSettings(),
   ) {}
 
@@ -192,52 +212,79 @@ export class PurchaseService {
       );
     }
 
-    // Deliberately not served from the stale catalogue: `packForOrder`
-    // answers null the moment the provider is UNREACHABLE, because a pack
-    // served out of a 30-minute-old cache could carry a cost the provider
-    // has since changed — and that cost is what the settlement journal
-    // splits on.
-    const pack = await this.catalogue.packForOrder(input.packId, now);
-    if (!pack) {
+    // Deliberately not served from the stale catalogue: the provider half
+    // of an option is read live, because a cost served out of a 30-minute-old
+    // cache could carry a figure the provider has since changed — and that
+    // cost is what the settlement journal splits on. The vault half is read
+    // live for a different reason: stock moves on every sale.
+    const option = await this.storefront.packForOption(input.optionId, now);
+    if (!option) {
       throw new ServiceUnavailableException(
         'That gift card cannot be bought right now. The store is temporarily unable to confirm its price.',
       );
     }
-    // Slice 2's gate, held shut. A game top-up needs a player UID, there is
-    // no way to collect one in slice 1, and the provider's create call
-    // without `gaming_uid` either fails or holds — which would leave the
-    // customer's USDT LOCKED with nothing able to release it. `browse()`
-    // already filters these products out, but pack ids are small sequential
-    // integers, so a holder of the GIFT_CARD capability can post one the
-    // screen never offered. Refused here, before the rate is read and before
-    // any journal is written, so nothing is locked by a request that can
-    // never settle.
+    // The three player-ID rules, all before the rate is read and before any
+    // journal exists, so nothing is locked by a request that cannot settle.
     //
-    // SLICE 2 flips exactly this check: once UID entry exists, carry the uid
-    // through `BuyGiftCardInput` into `CreateOrderRequest.gamingUid` and
-    // require it here instead of refusing. Do not invent a second guard.
-    if (pack.requiresUid) {
-      throw new ConflictException(
-        `${pack.productName} is a game top-up and needs a player ID, which this app cannot take yet. Nothing has been charged.`,
-      );
+    // `browse()` hides top-ups while `giftcard.topupsEnabled` is 0, but an
+    // option id is guessable, so a holder of the GIFT_CARD capability can
+    // post one the screen never offered — which is why the gate is repeated
+    // here rather than trusted from the catalogue.
+    const gamingUid = input.gamingUid?.trim();
+    if (option.requiresUid) {
+      const topupsEnabled =
+        (await this.settings.integer('giftcard.topupsEnabled')) > 0;
+      if (!topupsEnabled) {
+        throw new ConflictException({
+          statusCode: 409,
+          error: 'Conflict',
+          code: 'TOPUPS_DISABLED',
+          message: `${option.productName} is a game top-up, and top-ups are not on sale right now. Nothing has been charged.`,
+        });
+      }
+      if (!gamingUid) {
+        // Named in the game's own words, because that is the field the
+        // customer was asked for. A top-up submitted without one is refused
+        // by the engine with a 422 after the money would already be locked.
+        throw new BadRequestException({
+          statusCode: 400,
+          error: 'Bad Request',
+          code: 'UID_REQUIRED',
+          message: `${option.productName} needs your ${option.uidLabel ?? 'player ID'}. Nothing has been charged.`,
+        });
+      }
+    } else if (gamingUid) {
+      // A voucher is delivered as a code, to nobody's account. Accepting an
+      // ID here and dropping it would leave the customer believing a game
+      // account was credited, so the mismatch is refused rather than ignored.
+      throw new BadRequestException({
+        statusCode: 400,
+        error: 'Bad Request',
+        code: 'UID_NOT_ACCEPTED',
+        message: `${option.productName} is a gift card, not a game top-up, so it takes no player ID. Nothing has been charged.`,
+      });
     }
 
-    if (!pack.inStock) {
-      throw new ConflictException(
-        `${pack.productName} ${pack.label} is out of stock.`,
-      );
-    }
+    /**
+     * Rule 13: a top-up can never come from the vault. The vault holds
+     * strings, and a top-up is an action performed on a live game account —
+     * so `requiresUid` routes straight past our own stock rather than being
+     * refused by it later.
+     */
+    const mayClaim = !option.requiresUid && option.vaultBrandId !== null;
+    const providerCanServe = Boolean(option.provider?.inStock);
 
-    // `CatalogueService` has already applied `giftcard.markupBps` — the same
-    // call `browse()` made, so this figure is by construction the one the
-    // screen rendered. Applying the markup a second time here is exactly the
-    // listing/purchase disagreement that would refuse every purchase.
-    const priceInr = inr(pack.priceInr);
+    // `StorefrontService` has already applied `giftcard.markupBps` and the
+    // rule 17 cap — the same call `browse()` made, so this figure is by
+    // construction the one the screen rendered. Applying either a second
+    // time here is exactly the listing/purchase disagreement that would
+    // refuse every purchase.
+    const priceInr = inr(option.priceInr);
     const shownPriceInr = this.parseInr(input.shownPriceInr, 'price');
 
     // Exact, with no tolerance at all. The rupee price moves only when the
-    // provider's catalogue or our markup moves, both of which are events the
-    // customer must see a fresh screen for.
+    // provider's catalogue, our own stock or our markup moves, all of which
+    // are events the customer must see a fresh screen for.
     if (!shownPriceInr.eq(priceInr)) {
       throw priceChanged(
         `The price changed while you were looking at it: this card is now ₹${inrString(priceInr)}, not ₹${inrString(shownPriceInr)}. Nothing has been charged.`,
@@ -249,12 +296,79 @@ export class PurchaseService {
     const usdtAmount = this.usdtFor(priceInr, rate);
     await this.assertWithinTolerance(input.shownUsdt, usdtAmount, priceInr);
 
-    const providerCostInr = inr(pack.costInr);
+    /**
+     * Tier 3's seam. Until 2026-12-15 this was simply
+     * `409 ... is out of stock`, thrown before the price was even read.
+     *
+     * It is decided here, after the price and the rate, for one reason: the
+     * offer the customer is shown carries real figures, and when they come
+     * back with `sourcing: true` the price they agreed to has already been
+     * echoed against the live one on this same path. An offer quoting a
+     * price nobody checked is an offer that refuses itself a moment later.
+     */
+    const sourcing =
+      !mayClaim && !providerCanServe
+        ? await this.sourcingDecision(option, input.sourcing === true)
+        : null;
+    if (sourcing === 'REFUSE') {
+      throw new ConflictException(
+        `${option.productName} ${option.label} is out of stock.`,
+      );
+    }
+    if (sourcing === 'OFFER') {
+      throw await this.sourcingOffer(option, priceInr, usdtAmount);
+    }
+
     const accountId = await this.accounts.ensureAccount(input.userId, 'USDT');
 
     let created: GiftCardOrder;
     try {
       created = await this.db.transaction(async (tx) => {
+        /**
+         * Decision rule 12: our own stock first, always.
+         *
+         * The claim runs inside this transaction and nowhere else, because
+         * the row lock it takes is only as good as the transaction holding
+         * it — a claim in a transaction of its own would release the card
+         * the moment it returned, which is exactly the window two buyers
+         * would race through. `claim` answers null both when we hold no
+         * eligible card and when another buyer won the one we were going
+         * for, and both mean the same thing here: try the provider.
+         */
+        const card = mayClaim
+          ? await this.vault.claim(
+              tx,
+              option.vaultBrandId!,
+              option.faceValueInr,
+              now,
+            )
+          : null;
+
+        // Tier 3 is only reached when the customer agreed to the wait and
+        // neither source could serve them — decided above, before the
+        // transaction opened.
+        const toSource = sourcing === 'SOURCE';
+
+        if (!card && !providerCanServe && !toSource) {
+          // The vault had stock when it was read and lost the race while we
+          // were deciding, and the provider cannot cover it. Thrown inside
+          // the transaction so the rollback is what undoes it; nothing has
+          // been written.
+          throw new ConflictException(
+            `${option.productName} ${option.label} is out of stock.`,
+          );
+        }
+
+        /**
+         * A vault sale settles in one journal and is finished.
+         *
+         * There is no `LOCKED` leg because there is nothing to wait for —
+         * no provider has to accept anything — and no `EXTERNAL` leg
+         * because our own stock owes nobody: that card was paid for outside
+         * this platform, long before it sold (rule 18). The whole payment
+         * is revenue, and the cost figure stays on the row as metadata that
+         * reaches no read path.
+         */
         const posted = await this.posting.postDebit(
           accountId,
           'AVAILABLE',
@@ -263,11 +377,22 @@ export class PurchaseService {
             idempotencyKey: `giftcard:${key}`,
             // The memo is read by support and by the customer's activity
             // feed, so it names the card and never what it cost us.
-            memo: `gift card ${pack.productName} ${pack.label}`,
-            lines: nonZero([
-              leg(accountId, 'AVAILABLE', 'DEBIT', usdtAmount),
-              leg(accountId, 'LOCKED', 'CREDIT', usdtAmount),
-            ]),
+            memo: `gift card ${option.productName} ${option.label}`,
+            // A vault sale is finished and books revenue; a provider order
+            // and a sourcing both lock and wait. The sourcing waits on a
+            // person rather than an engine, which changes who settles it,
+            // not what the money does meanwhile.
+            lines: nonZero(
+              card
+                ? [
+                    leg(accountId, 'AVAILABLE', 'DEBIT', usdtAmount),
+                    platformLeg('REVENUE', 'CREDIT', usdtAmount),
+                  ]
+                : [
+                    leg(accountId, 'AVAILABLE', 'DEBIT', usdtAmount),
+                    leg(accountId, 'LOCKED', 'CREDIT', usdtAmount),
+                  ],
+            ),
           },
           tx,
         );
@@ -285,23 +410,89 @@ export class PurchaseService {
           .values({
             userId: input.userId,
             accountId,
-            source: 'PROVIDER',
-            productId: pack.productId,
-            productName: pack.productName,
-            productKeyword: pack.keyword,
-            packId: pack.packId,
-            packLabel: pack.label,
-            faceValueInr: inrString(inr(pack.faceValueInr)),
+            source: card ? 'VAULT' : toSource ? 'MERCHANT' : 'PROVIDER',
+            // Both stay the provider's where the brand has one, and null
+            // for a brand only we carry — `giftCardOrder` made both
+            // nullable for exactly this case.
+            productId: option.provider?.productId ?? null,
+            productName: option.productName,
+            productKeyword:
+              card || toSource ? option.brandSlug : option.provider!.keyword,
+            packId: option.provider?.packId ?? null,
+            packLabel: option.label,
+            gamingUid: gamingUid ?? null,
+            faceValueInr: inrString(inr(option.faceValueInr)),
             priceInr: inrString(priceInr),
-            providerCostInr: inrString(providerCostInr),
+            // What the card cost us: our own purchase price for a vault
+            // card, the provider's for a provider card. Never a read path.
+            // Nothing has been bought yet on a sourcing, so there is no
+            // cost to record. What the desk is paid is decided when one
+            // accepts, and lives on the sourcing row.
+            providerCostInr: inrString(
+              inr(
+                card
+                  ? card.costInr
+                  : toSource
+                    ? '0.00'
+                    : option.provider!.costInr,
+              ),
+            ),
             rateInr: inrString(rate),
             usdtAmount: usdtString(usdtAmount),
-            status: 'PENDING',
+            // A vault sale is already delivered. Nothing polls it, nothing
+            // settles it later, and no second journal is owed.
+            status: card ? 'COMPLETED' : toSource ? 'SOURCING' : 'PENDING',
+            secretCiphertext: card ? card.secret.ciphertext : null,
+            secretNonce: card ? card.secret.nonce : null,
+            secretTag: card ? card.secret.tag : null,
+            secretKeyId: card ? card.secret.keyId : null,
             idempotency: key,
             createdAt: new Date(now),
             updatedAt: new Date(now),
           })
           .returning();
+
+        if (toSource) {
+          // Written here, with the journal that locked the money it is
+          // about. A broadcast with no lock behind it would be an order
+          // desks could accept against nothing.
+          await tx.insert(schema.giftCardSourcing).values({
+            orderId: row.id,
+            acceptDeadlineAt: new Date(
+              now + (await this.acceptWindowSec()) * 1000,
+            ),
+            createdAt: new Date(now),
+            updatedAt: new Date(now),
+          });
+        }
+
+        if (card) {
+          // The card is marked sold here, by the only code in a position to
+          // do it atomically with the journal and the order it is settling.
+          // `claim` deliberately does not, because it does not yet know the
+          // order id.
+          await tx
+            .update(schema.vaultCard)
+            .set({
+              status: 'SOLD',
+              soldOrderId: row.id,
+              updatedAt: new Date(now),
+            })
+            .where(eq(schema.vaultCard.id, card.id));
+
+          // The code never rides along — it has its own owner-only route.
+          // Posted inside this transaction, as NotificationService requires.
+          await this.notifications.post(
+            {
+              userId: input.userId,
+              type: 'GIFT_CARD',
+              title: 'Your gift card is ready',
+              body: `Your ${option.productName} ${option.label} gift card is ready. View it at /v1/store/orders/${row.id}/code.`,
+              email: true,
+            },
+            tx,
+          );
+        }
 
         return row;
       });
@@ -355,6 +546,68 @@ export class PurchaseService {
     });
 
     return publicGiftCardOrder(created);
+  }
+
+  /**
+   * What to do when neither our vault nor the provider can serve an option.
+   *
+   * `REFUSE` is the original wall and is still the answer whenever tier 3 is
+   * off, nobody is eligible to source, or the option is a game top-up (rule
+   * 13 — a top-up is an action on a live account, not a string a desk can go
+   * and buy). `OFFER` tells the customer we can go and find one and asks
+   * them first. `SOURCE` is them having said yes.
+   */
+  private async sourcingDecision(
+    option: OptionForOrder,
+    agreed: boolean,
+  ): Promise<'REFUSE' | 'OFFER' | 'SOURCE'> {
+    if (option.requiresUid) return 'REFUSE';
+    if ((await this.settings.integer('giftcard.tier3Enabled')) < 1) {
+      return 'REFUSE';
+    }
+    // Asked before promising. Locking a customer's money for a card no desk
+    // is even allowed to source is worse than refusing the sale outright.
+    if (!(await this.capabilities.anyoneHolds('GIFT_CARD_SOURCE'))) {
+      return 'REFUSE';
+    }
+    return agreed ? 'SOURCE' : 'OFFER';
+  }
+
+  /**
+   * The offer: a refusal that carries everything the screen needs to ask
+   * "shall we go and get it?" — and charges nothing.
+   *
+   * `etaSeconds` is both clocks added together, deliberately: it is the
+   * worst case, and it is the number the customer is actually agreeing to
+   * wait. Quoting only the accept window would understate it by the whole
+   * time the desk spends buying the card.
+   */
+  private async sourcingOffer(
+    option: OptionForOrder,
+    priceInr: Decimal,
+    usdtAmount: Decimal,
+  ): Promise<ConflictException> {
+    const etaSeconds =
+      (await this.acceptWindowSec()) +
+      (await this.settings.integer('giftcard.tier3DeliverWindowSec'));
+
+    return new ConflictException({
+      statusCode: 409,
+      error: 'Conflict',
+      code: 'SOURCING_AVAILABLE',
+      message:
+        `${option.productName} ${option.label} is out of stock, but we can try to source it for you ` +
+        `in about ${Math.ceil(etaSeconds / 60)} minutes. Nothing has been charged. ` +
+        `If nobody can supply it in time the order is cancelled and you are refunded in full.`,
+      optionId: option.optionId,
+      priceInr: inrString(priceInr),
+      usdtAmount: usdtString(usdtAmount),
+      etaSeconds,
+    });
+  }
+
+  private acceptWindowSec(): Promise<number> {
+    return this.settings.integer('giftcard.tier3AcceptWindowSec');
   }
 
   /**
@@ -468,6 +721,20 @@ export class PurchaseService {
 /** The ledger refuses a zero leg, and rightly: a movement that did not happen. */
 function nonZero(lines: PostingLine[]): PostingLine[] {
   return lines.filter((line) => usdt(line.amount).gt(0));
+}
+
+/** EXTERNAL and REVENUE belong to no user wallet, so they carry no accountId. */
+function platformLeg(
+  accountType: PostingLine['accountType'],
+  direction: PostingLine['direction'],
+  amount: Decimal,
+): PostingLine {
+  return {
+    accountType,
+    direction,
+    amount: usdtString(usdt(amount.toFixed())),
+    assetSymbol: 'USDT',
+  };
 }
 
 function leg(

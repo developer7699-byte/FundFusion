@@ -13,7 +13,10 @@ interface SearchTokenModalProps {
 interface SearchItem {
   id: string
   title: string
-  category: 'Gifts' | 'Bills' | 'Crypto'
+  /** 'Payments' is the request-money row's own category; the union had
+   *  omitted it, so that row did not typecheck. The icon branch falls
+   *  through to the crypto glyph for it, which is what it rendered before. */
+  category: 'Gifts' | 'Bills' | 'Crypto' | 'Payments'
   meta: string
   link?: string
   action?: string

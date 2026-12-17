@@ -15,7 +15,7 @@ it('sends the Idempotency-Key the caller owns, never one of its own', async () =
   vi.stubGlobal('fetch', fetchMock)
 
   await buyGiftCard(
-    { packId: 1, shownPriceInr: '495.00', shownUsdt: '5.103092783505154639' },
+    { optionId: 'google-play:500.00', shownPriceInr: '495.00', shownUsdt: '5.103092783505154639' },
     'key-held-by-the-screen',
   )
 
@@ -32,13 +32,13 @@ it('sends back the exact rupee price and USDT figures the screen showed, untouch
   vi.stubGlobal('fetch', fetchMock)
 
   await buyGiftCard(
-    { packId: 1, shownPriceInr: '495.00', shownUsdt: '5.103092783505154639' },
+    { optionId: 'google-play:500.00', shownPriceInr: '495.00', shownUsdt: '5.103092783505154639' },
     'k1',
   )
 
   const body = JSON.parse(String(fetchMock.mock.calls[0][1].body))
   expect(body).toEqual({
-    packId: 1,
+    optionId: 'google-play:500.00',
     shownPriceInr: '495.00',
     shownUsdt: '5.103092783505154639',
   })
@@ -62,7 +62,7 @@ it('surfaces a moved price as a catchable PriceChangedError carrying the new fig
   expect.assertions(3)
   try {
     await buyGiftCard(
-      { packId: 1, shownPriceInr: '495.00', shownUsdt: '5.103092783505154639' },
+      { optionId: 'google-play:500.00', shownPriceInr: '495.00', shownUsdt: '5.103092783505154639' },
       'k1',
     )
   } catch (err) {

@@ -866,6 +866,25 @@ function GiftHistoryCode({ order }: { order: GiftCardOrder }) {
     setTimeout(() => setCopiedField(null), 2000)
   }
 
+  // A game top-up has no code to reveal: it was credited to the player's own
+  // game account, and the reveal route answers 409 for one. Checked before the
+  // status branches, because a *completed* top-up is exactly the row that
+  // would otherwise be offered a reveal button that cannot work.
+  if (order.gamingUid) {
+    return (
+      <div className="p-3 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/25 border border-emerald-200/70 dark:border-emerald-900/50 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+          <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+            Delivered to
+          </span>
+        </div>
+        <span className="text-[11px] font-black font-mono text-slate-900 dark:text-white truncate">
+          {order.gamingUid}
+        </span>
+      </div>
+    )
+  }
   if (order.status === 'MANUAL_REVIEW') {
     return (
       <div className="p-3 rounded-2xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900/50 flex items-center justify-between gap-2">
@@ -1257,7 +1276,23 @@ export function GiftHistory() {
 /* =========================================================================
    7. UTILITY FLOW (/customer/utilities/:service)
    ========================================================================= */
-export function UtilityFlow({ service }: { service: string }) {
+/**
+ * The remaining demo-mock utility tiles — electricity and bill payment only.
+ *
+ * Mobile prepaid and DTH left this component on 2026-12-17 for `RechargePage`,
+ * which is live against A1Topup. **The prop type is narrowed deliberately**:
+ * what this screen does to a recharge is exactly what the real one exists to
+ * prevent — four hardcoded operator buttons that cannot express BSNL's two
+ * products or Vi's two networks, and a USDT figure computed as
+ * `parseFloat(amount) / 91.5` against a rate nailed to the source. A route
+ * that tried to mount this for `MOBILE` or `DTH` again will not compile.
+ *
+ * These two stay mock under the 2026-11-28 UI exception: PRD §3 keeps
+ * utilities out of v1, and A1Topup's 88 electricity codes are deliberately
+ * untranscribed — there is no catalogue endpoint to check one against, and a
+ * mistyped code pays the wrong board with no error from the vendor.
+ */
+export function UtilityFlow({ service }: { service: 'ELECTRICITY' | 'BILL' }) {
   const navigate = useNavigate()
   const [operator, setOperator] = useState('Jio')
   const [consumerId, setConsumerId] = useState('9876543210')

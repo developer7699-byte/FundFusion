@@ -116,7 +116,7 @@ describe('the store over http', () => {
    * leans on is the same HTTP surface being tested, not a service bypass. */
   async function buy(
     userId: string,
-    packId: number,
+    optionId: string,
     shownPriceInr: string,
     shownUsdt: string,
     idempotencyKey: string,
@@ -125,7 +125,7 @@ describe('the store over http', () => {
       .post('/v1/store/orders')
       .set(authHeader(userId))
       .set('Idempotency-Key', idempotencyKey)
-      .send({ packId, shownPriceInr, shownUsdt })
+      .send({ optionId, shownPriceInr, shownUsdt })
       .expect(201);
     return data<{ id: string }>(res).id;
   }
@@ -227,12 +227,12 @@ describe('the store over http', () => {
       ],
     });
 
-    // packId 1 (Google Play ₹500, mock-fulfilment.adapter.ts): priceInr
+    // google-play:500.00 (mock-fulfilment.adapter.ts): priceInr
     // 495.00 with the default 0bps giftcard markup, 495.00 / 97.00 truncates
     // to 5.103092783505154639 USDT (payoutDown, 18 places).
     completedOrderId = await buy(
       buyerId,
-      1,
+      'google-play:500.00',
       '495.00',
       '5.103092783505154639',
       'store-spec-complete',
@@ -240,16 +240,16 @@ describe('the store over http', () => {
     const settlement = moduleFixture.get(StoreSettlementService);
     // The first advance only submits the order to the provider (a real
     // create call always answers PENDING); the second reads back what the
-    // mock decided — COMPLETED, for an ordinary packId.
+    // mock decided — COMPLETED, for an ordinary option.
     await settlement.advance(completedOrderId);
     await settlement.advance(completedOrderId);
 
-    // MOCK_HELD_PACK_ID (998, mock-fulfilment.adapter.ts): always lands in
+    // mock-terminal:5000.00 (MOCK_HELD_PACK_ID, mock-fulfilment.adapter.ts): always lands in
     // MANUAL_REVIEW on its second advance. priceInr 4900.00 / 97.00 truncates
     // to 50.515463917525773195 USDT.
     heldOrderId = await buy(
       buyerId,
-      998,
+      'mock-terminal:5000.00',
       '4900.00',
       '50.515463917525773195',
       'store-spec-held',
@@ -323,7 +323,11 @@ describe('the store over http', () => {
     await request(http)
       .post('/v1/store/orders')
       .set(authHeader(buyerId))
-      .send({ packId: 1, shownPriceInr: '495.00', shownUsdt: '5.1' })
+      .send({
+        optionId: 'google-play:500.00',
+        shownPriceInr: '495.00',
+        shownUsdt: '5.1',
+      })
       .expect(400);
   });
 
@@ -386,6 +390,131 @@ describe('the store over http', () => {
     expect(JSON.stringify(res.body)).not.toMatch(
       /providerCostInr|secretCiphertext|MOCK-|PIN-/i,
     );
+  });
+
+  /**
+   * A game top-up read back. The delivery was a credit to a player's account,
+   * so there is no code to reveal and the ID is what the screen shows in its
+   * place — and the ID the customer last used is offered back on the next
+   * purchase, because retyping it is where the unrecoverable mistake happens.
+   */
+  describe('a game top-up', () => {
+    // free-fire:100.00 (Free Fire Diamonds, mock-fulfilment.adapter.ts):
+    // priceInr 99.00 at the default 0bps markup, 99.00 / 97.00 truncates to
+    // 1.020618556701030927 USDT.
+    const TOPUP_OPTION_ID = 'free-fire:100.00';
+    const TOPUP_PRICE = '99.00';
+    const TOPUP_USDT = '1.020618556701030927';
+    const TOPUP_UID = '1700000001';
+    let topupOrderId: string;
+
+    beforeAll(async () => {
+      await pool.query(
+        `INSERT INTO system_setting (key, value) VALUES ('giftcard.topupsEnabled', $1)
+         ON CONFLICT (key) DO UPDATE SET value = $1`,
+        [JSON.stringify({ value: 1 })],
+      );
+
+      const res = await request(http)
+        .post('/v1/store/orders')
+        .set(authHeader(buyerId))
+        .set('Idempotency-Key', 'store-spec-topup')
+        .send({
+          optionId: TOPUP_OPTION_ID,
+          shownPriceInr: TOPUP_PRICE,
+          shownUsdt: TOPUP_USDT,
+          gamingUid: TOPUP_UID,
+        })
+        .expect(201);
+      topupOrderId = data<{ id: string }>(res).id;
+
+      const settlement = moduleFixture.get(StoreSettlementService);
+      await settlement.advance(topupOrderId); // submits
+      await settlement.advance(topupOrderId); // reads back: COMPLETED, no code
+    }, 30000);
+
+    it('shows the player ID on the order, where a voucher shows none', async () => {
+      const res = await request(http)
+        .get('/v1/store/orders')
+        .set(authHeader(buyerId))
+        .expect(200);
+
+      const orders = data<{ id: string; gamingUid: string | null }[]>(res);
+      expect(orders.find((o) => o.id === topupOrderId)?.gamingUid).toBe(
+        TOPUP_UID,
+      );
+      expect(
+        orders.find((o) => o.id === completedOrderId)?.gamingUid,
+      ).toBeNull();
+    });
+
+    it('answers 409 on the reveal route, naming the account it went to', async () => {
+      // Not "has not finished settling yet": it settled, there is simply
+      // nothing to hand over.
+      const res = await request(http)
+        .get(`/v1/store/orders/${topupOrderId}/code`)
+        .set(authHeader(buyerId))
+        .expect(409);
+
+      expect((res.body as { message: string }).message).toContain(TOPUP_UID);
+    });
+
+    /** The shape these tests read off a catalogue response. */
+    type CatalogueProduct = {
+      productId: number;
+      requiresUid: boolean;
+      lastGamingUid: string | null;
+    };
+
+    it('offers the ID back on the catalogue, for that product only', async () => {
+      const res = await request(http)
+        .get('/v1/store/catalogue')
+        .set(authHeader(buyerId))
+        .expect(200);
+
+      const { products } = data<{ products: CatalogueProduct[] }>(res);
+      expect(products.find((p) => p.productId === 3)?.lastGamingUid).toBe(
+        TOPUP_UID,
+      );
+      // Another product the same customer has bought, and a voucher at that.
+      expect(products.find((p) => p.productId === 1)?.lastGamingUid).toBeNull();
+    });
+
+    it('does not offer one customer’s ID to another', async () => {
+      const res = await request(http)
+        .get('/v1/store/catalogue')
+        .set(authHeader(strangerId))
+        .expect(200);
+
+      const { products } = data<{ products: CatalogueProduct[] }>(res);
+      expect(products.find((p) => p.productId === 3)?.lastGamingUid).toBeNull();
+    });
+
+    it('does not offer an ID from an order that failed', async () => {
+      // An ID that came back INVALID_UID is a known-bad value: offering it
+      // would hand the customer back the mistake they already made.
+      await pool.query(
+        `INSERT INTO gift_card_order
+           (user_id, account_id, source, product_id, product_name, product_keyword,
+            pack_id, pack_label, face_value_inr, price_inr, provider_cost_inr,
+            rate_inr, usdt_amount, gaming_uid, status, error_code, idempotency)
+         SELECT $1, account_id, 'PROVIDER', 3, 'Free Fire Diamonds', 'free-fire',
+                5, '₹100', '100.00', '99.00', '96.00', '97.00',
+                $2, $3, 'FAILED', 'INVALID_UID', 'store-spec-topup-failed'
+           FROM gift_card_order WHERE id = $4`,
+        [buyerId, TOPUP_USDT, '1700000999', topupOrderId],
+      );
+
+      const res = await request(http)
+        .get('/v1/store/catalogue')
+        .set(authHeader(buyerId))
+        .expect(200);
+
+      const { products } = data<{ products: CatalogueProduct[] }>(res);
+      expect(products.find((p) => p.productId === 3)?.lastGamingUid).toBe(
+        TOPUP_UID,
+      );
+    });
   });
 
   describe('the engine admin proxy', () => {
@@ -708,6 +837,377 @@ describe('the store over http', () => {
           .expect(403);
       }
       expect(engine.calls).toHaveLength(0);
+    });
+
+    /**
+     * Resolving a held top-up. The requirement that a COMPLETED resolution
+     * carry a code belongs to vouchers only: a top-up has no code to type, and
+     * demanding one would leave a held top-up unresolvable as delivered — the
+     * customer's money locked with no way out but a compensating journal.
+     */
+    describe('resolving a held top-up', () => {
+      let heldTopupId: string;
+      let heldTopupProviderOrderId: string;
+
+      beforeAll(async () => {
+        // mock-terminal:5000.00 always lands in MANUAL_REVIEW. Written as a
+        // top-up by freezing a player ID onto it, which is exactly what
+        // distinguishes one at every later decision.
+        heldTopupId = await buy(
+          buyerId,
+          'mock-terminal:5000.00',
+          '4900.00',
+          '50.515463917525773195',
+          'store-spec-held-topup',
+        );
+        const settlement = moduleFixture.get(StoreSettlementService);
+        await settlement.advance(heldTopupId);
+        await settlement.advance(heldTopupId);
+        await pool.query(
+          `UPDATE gift_card_order SET gaming_uid = $1 WHERE id = $2`,
+          ['1700000777', heldTopupId],
+        );
+        const r = await pool.query<{ provider_order_id: string }>(
+          `SELECT provider_order_id FROM gift_card_order WHERE id = $1`,
+          [heldTopupId],
+        );
+        heldTopupProviderOrderId = r.rows[0].provider_order_id;
+      }, 30000);
+
+      it('lists the player ID on the held queue, so an operator knows which account to check', async () => {
+        const res = await request(http)
+          .get('/v1/admin/store/held')
+          .set(authHeader(adminId))
+          .expect(200);
+
+        const rows = data<{ id: string; gamingUid: string | null }[]>(res);
+        expect(rows.find((r) => r.id === heldTopupId)?.gamingUid).toBe(
+          '1700000777',
+        );
+        expect(rows.find((r) => r.id === heldOrderId)?.gamingUid).toBeNull();
+      });
+
+      it('accepts a COMPLETED resolution with no code', async () => {
+        await request(http)
+          .post(`/v1/admin/store/orders/${heldTopupId}/resolve`)
+          .set(authHeader(adminId))
+          .send({
+            status: 'COMPLETED',
+            note: 'diamonds confirmed in the account',
+            reason: 'provider held it; delivery verified by hand',
+          })
+          .expect(201);
+
+        expect(engine.lastCall()).toMatchObject({
+          method: 'resolveOrder',
+          args: [heldTopupProviderOrderId, { status: 'COMPLETED' }],
+        });
+      });
+
+      it('carries the player ID into the audit row', async () => {
+        const res = await pool.query<{ new_value: { gamingUid?: string } }>(
+          `SELECT new_value FROM audit_log
+            WHERE action = 'STORE_ORDER_RESOLVE' AND entity_id = $1
+            ORDER BY created_at DESC LIMIT 1`,
+          [heldTopupId],
+        );
+        expect(res.rows[0].new_value.gamingUid).toBe('1700000777');
+      });
+
+      it('refuses a code sent for a top-up resolution', async () => {
+        await request(http)
+          .post(`/v1/admin/store/orders/${heldTopupId}/resolve`)
+          .set(authHeader(adminId))
+          .send({
+            status: 'COMPLETED',
+            code: 'THERE-IS-NO-CODE',
+            note: 'n',
+            reason: 'a top-up has nothing to type here',
+          })
+          .expect(400);
+      });
+
+      it('still refuses a COMPLETED resolution of a held voucher with no code', async () => {
+        await request(http)
+          .post(`/v1/admin/store/orders/${heldOrderId}/resolve`)
+          .set(authHeader(adminId))
+          .send({
+            status: 'COMPLETED',
+            note: 'delivered by hand',
+            reason: 'resolving as delivered with nothing to deliver',
+          })
+          .expect(400);
+      });
+    });
+  });
+
+  /**
+   * Store slice 3 (the vault), Task 6. `withMoney` (rule 18) and the
+   * reveal/void/batch mutations (rule 16, rule 19) are what this guard
+   * split exists to prove — see `StoreController`'s own comment on why the
+   * vault's two reads sit behind `StaffGuard` and every mutation behind
+   * `AdminGuard`.
+   */
+  describe('the vault', () => {
+    const vaultBrandSlug = `vault-http-test-${Date.now()}`;
+    let supportId: string;
+    let vaultCardId: string;
+
+    beforeAll(async () => {
+      await pool.query(
+        `INSERT INTO role (name) VALUES ('SUPPORT') ON CONFLICT (name) DO NOTHING`,
+      );
+      supportId = await seedUser(`vaultsupport${Date.now()}@example.test`, {
+        verified: true,
+        mfa: false,
+      });
+      await pool.query(
+        `INSERT INTO user_role (user_id, role_id) SELECT $1, id FROM role WHERE name = 'SUPPORT'`,
+        [supportId],
+      );
+
+      const loaded = await request(http)
+        .post('/v1/admin/store/vault/batches')
+        .set(authHeader(adminId))
+        .send({
+          brandSlug: vaultBrandSlug,
+          brandName: 'Vault HTTP Test Brand',
+          brandCategory: 'Shopping',
+          faceValueInr: '500.00',
+          costInr: '433.21',
+          codes: 'VAULTHTTP1',
+        })
+        .expect(201);
+      expect(data<{ loaded: number }>(loaded).loaded).toBe(1);
+
+      const list = await request(http)
+        .get('/v1/admin/store/vault')
+        .query({ brandSlug: vaultBrandSlug })
+        .set(authHeader(adminId))
+        .expect(200);
+      vaultCardId = data<{ cards: { id: string }[] }>(list).cards[0].id;
+    }, 30000);
+
+    it('serves a SUPPORT caller the list with no money columns and no totals', async () => {
+      const res = await request(http)
+        .get('/v1/admin/store/vault')
+        .query({ brandSlug: vaultBrandSlug })
+        .set(authHeader(supportId))
+        .expect(200);
+
+      const body = data<{
+        cards: Record<string, unknown>[];
+        totals?: unknown;
+      }>(res);
+      expect(body.cards.length).toBeGreaterThan(0);
+      expect(body.totals).toBeUndefined();
+      for (const card of body.cards) {
+        expect(card).not.toHaveProperty('costInr');
+        expect(card).not.toHaveProperty('priceInr');
+        expect(card).not.toHaveProperty('marginInr');
+      }
+      expect(JSON.stringify(res.body)).not.toContain('433.21');
+    });
+
+    it('serves a SUPER_ADMIN caller the money columns', async () => {
+      const res = await request(http)
+        .get('/v1/admin/store/vault')
+        .query({ brandSlug: vaultBrandSlug })
+        .set(authHeader(adminId))
+        .expect(200);
+
+      const body = data<{
+        cards: { costInr?: string; priceInr?: string; marginInr?: string }[];
+        totals?: { costInr: string; priceInr: string; marginInr: string };
+      }>(res);
+      expect(body.totals).toBeDefined();
+      expect(body.cards[0].costInr).toBe('433.21');
+      expect(body.cards[0].priceInr).toBeDefined();
+      expect(body.cards[0].marginInr).toBeDefined();
+    });
+
+    it('serves the summary to a SUPPORT caller, who still gets no totals', async () => {
+      const res = await request(http)
+        .get('/v1/admin/store/vault')
+        .query({ brandSlug: vaultBrandSlug })
+        .set(authHeader(supportId))
+        .expect(200);
+
+      const body = data<{
+        summary: { count: number; faceValueInr: string };
+        totals?: unknown;
+      }>(res);
+      expect(body.summary.count).toBeGreaterThan(0);
+      expect(body.summary.faceValueInr).toMatch(/^\d+\.\d{2}$/);
+      expect(body.totals).toBeUndefined();
+    });
+
+    it('pages the list, and counts the rows the page left behind', async () => {
+      // Its own brand: a page of 1 proves nothing against a brand that only
+      // ever had one card.
+      const pagedSlug = `${vaultBrandSlug}-paged`;
+      await request(http)
+        .post('/v1/admin/store/vault/batches')
+        .set(authHeader(adminId))
+        .send({
+          brandSlug: pagedSlug,
+          brandName: 'Vault Paging Test Brand',
+          brandCategory: 'Shopping',
+          faceValueInr: '500.00',
+          costInr: '400.00',
+          codes: 'VAULTPAGE1\nVAULTPAGE2\nVAULTPAGE3',
+        })
+        .expect(201);
+
+      const first = await request(http)
+        .get('/v1/admin/store/vault')
+        .query({ brandSlug: pagedSlug, limit: 2 })
+        .set(authHeader(adminId))
+        .expect(200);
+      const firstBody = data<{
+        cards: { id: string }[];
+        summary: { count: number; faceValueInr: string };
+      }>(first);
+      expect(firstBody.cards).toHaveLength(2);
+      expect(firstBody.summary).toEqual({
+        count: 3,
+        faceValueInr: '1500.00',
+      });
+
+      const second = await request(http)
+        .get('/v1/admin/store/vault')
+        .query({ brandSlug: pagedSlug, limit: 2, offset: 2 })
+        .set(authHeader(adminId))
+        .expect(200);
+      const secondBody = data<{ cards: { id: string }[] }>(second);
+      expect(secondBody.cards).toHaveLength(1);
+      expect(firstBody.cards.map((c) => c.id)).not.toContain(
+        secondBody.cards[0].id,
+      );
+    });
+
+    it('refuses a limit or an offset that is not a whole number', async () => {
+      await request(http)
+        .get('/v1/admin/store/vault')
+        .query({ limit: 'all' })
+        .set(authHeader(adminId))
+        .expect(400);
+
+      await request(http)
+        .get('/v1/admin/store/vault')
+        .query({ limit: 0 })
+        .set(authHeader(adminId))
+        .expect(400);
+
+      await request(http)
+        .get('/v1/admin/store/vault')
+        .query({ offset: -1 })
+        .set(authHeader(adminId))
+        .expect(400);
+    });
+
+    it('counts the sellable stock beside each brand, at either staff role', async () => {
+      for (const actor of [adminId, supportId]) {
+        const res = await request(http)
+          .get('/v1/admin/store/vault/brands')
+          .set(authHeader(actor))
+          .expect(200);
+
+        const brand = data<
+          { slug: string; sellable: number; lowStockThreshold: number }[]
+        >(res).find((b) => b.slug === vaultBrandSlug);
+        expect(brand?.sellable).toBe(1);
+        expect(brand?.lowStockThreshold).toBeDefined();
+        expect(JSON.stringify(res.body)).not.toContain('433.21');
+      }
+    });
+
+    it('refuses a customer the vault list', async () => {
+      await request(http)
+        .get('/v1/admin/store/vault')
+        .set(authHeader(buyerId))
+        .expect(403);
+    });
+
+    it('refuses a SUPPORT caller the reveal, the void and the batch load', async () => {
+      await request(http)
+        .post(`/v1/admin/store/vault/${vaultCardId}/reveal`)
+        .set(authHeader(supportId))
+        .send({ reason: 'trying anyway' })
+        .expect(403);
+
+      await request(http)
+        .post(`/v1/admin/store/vault/${vaultCardId}/void`)
+        .set(authHeader(supportId))
+        .send({ reason: 'trying anyway' })
+        .expect(403);
+
+      await request(http)
+        .post('/v1/admin/store/vault/batches')
+        .set(authHeader(supportId))
+        .send({
+          brandSlug: vaultBrandSlug,
+          faceValueInr: '500.00',
+          costInr: '400.00',
+          codes: 'SHOULDNOTLOAD1',
+        })
+        .expect(403);
+    });
+
+    describe('the brand low-stock threshold', () => {
+      it('refuses a SUPPORT caller', async () => {
+        await request(http)
+          .patch(`/v1/admin/store/vault/brands/${vaultBrandSlug}`)
+          .set(authHeader(supportId))
+          .send({ lowStockThreshold: 7, reason: 'trying anyway' })
+          .expect(403);
+      });
+
+      it('lets a SUPER_ADMIN set it, with an audit row', async () => {
+        const res = await request(http)
+          .patch(`/v1/admin/store/vault/brands/${vaultBrandSlug}`)
+          .set(authHeader(adminId))
+          .send({
+            lowStockThreshold: 7,
+            reason: 'this brand moves faster than the default assumed',
+          })
+          .expect(200);
+
+        expect(data<{ lowStockThreshold: number }>(res).lowStockThreshold).toBe(
+          7,
+        );
+
+        const rows = await pool.query<{ reason: string }>(
+          `SELECT * FROM audit_log
+            WHERE action = 'VAULT_BRAND_LOW_STOCK_THRESHOLD_SET' AND entity_id = $1
+            ORDER BY created_at DESC LIMIT 1`,
+          [vaultBrandSlug],
+        );
+        expect(rows.rows).toHaveLength(1);
+        expect(rows.rows[0].reason).toBe(
+          'this brand moves faster than the default assumed',
+        );
+      });
+
+      // Pins the fix for the "false audit row" finding: a mutation that
+      // 404s for an unknown slug must leave no audit trail claiming it
+      // happened.
+      it('404s for an unknown slug and writes no audit row', async () => {
+        const unknownSlug = `${vaultBrandSlug}-does-not-exist`;
+
+        await request(http)
+          .patch(`/v1/admin/store/vault/brands/${unknownSlug}`)
+          .set(authHeader(adminId))
+          .send({ lowStockThreshold: 3, reason: 'should never land' })
+          .expect(404);
+
+        const rows = await pool.query(
+          `SELECT * FROM audit_log
+            WHERE action = 'VAULT_BRAND_LOW_STOCK_THRESHOLD_SET' AND entity_id = $1`,
+          [unknownSlug],
+        );
+        expect(rows.rows).toHaveLength(0);
+      });
     });
   });
 });

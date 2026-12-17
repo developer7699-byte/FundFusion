@@ -14,6 +14,8 @@ import { CapabilityService } from '../capability/capability.service';
 import { SessionService } from '../auth/v1/session.service';
 import { AuditService } from '../audit/audit.service';
 import { EmailOtpService } from '../auth/v1/email-otp.service';
+import { GoogleOauthService } from '../auth/v1/google-oauth.service';
+import { NotificationService } from '../notifications/notification.service';
 import type { CapabilityKey } from '../capability/capability.types';
 import { BSC_TESTNET_NETWORK } from '../chain/hd-wallet.service';
 
@@ -39,6 +41,8 @@ export class V1Service {
     private readonly sessions: SessionService,
     private readonly audit: AuditService,
     private readonly otp: EmailOtpService,
+    private readonly google: GoogleOauthService,
+    private readonly notifications: NotificationService,
   ) {}
 
   /**
@@ -69,8 +73,18 @@ export class V1Service {
       // is granted to CUSTOMER only. The phase-2 migration also grants this
       // row directly, but e2e suites TRUNCATE role_capability and rebuild it
       // through this seed, so it has to be listed here too or it vanishes
-      // the moment a test resets. UTILITY is granted to nobody yet — no row.
+      // the moment a test resets.
       ['CUSTOMER', 'GIFT_CARD'],
+      // Recharge, round `recharge-a1topup-r2` Q9: CUSTOMER only. A merchant
+      // desk exists to provide liquidity, not to recharge phones, and nobody
+      // has asked for it. Per-user DENY in CapabilityService already covers a
+      // risk hold, so this needs no second mechanism either way.
+      ['CUSTOMER', 'UTILITY'],
+      // GIFT_CARD_SOURCE (tier 3) is granted to NO role, deliberately. A
+      // desk earns it one row at a time from an admin, because sourcing
+      // hands a customer's locked funds to that desk against a code nobody
+      // can verify — round `giftcard-tier3-merchants-r2` Q3. The absence
+      // here is the decision, not an omission.
       // SUPPORT reads everything and moves no money (PRD §9.2) — no grants.
     ];
     for (const [role, capability] of grants) {
@@ -143,18 +157,7 @@ export class V1Service {
       throw err;
     }
 
-    const [customerRole] = await this.db
-      .select({ id: schema.role.id })
-      .from(schema.role)
-      .where(eq(schema.role.name, 'CUSTOMER'))
-      .limit(1);
-
-    if (customerRole) {
-      await this.db
-        .insert(schema.userRole)
-        .values({ userId, roleId: customerRole.id })
-        .onConflictDoNothing();
-    }
+    await this.grantCustomerRole(userId);
 
     await this.otp.request(userId, email, 'REGISTER');
     return { userId, otpRequired: true as const };
@@ -199,7 +202,26 @@ export class V1Service {
       .limit(1)
       .then((rows) => rows[0]);
 
-    const ok = user && (await bcrypt.compare(password, user.passwordHash));
+    /**
+     * A Google-created account has no password at all (`passwordHash` is
+     * null), so there is nothing here that any password can match. Saying so
+     * plainly beats "that email and password do not match", which would send
+     * someone who never chose a password round the password-reset loop
+     * forever.
+     *
+     * It does confirm that the address has an account — but `register`
+     * already answers 409 for a taken address, so the oracle exists either
+     * way and this adds nothing to it.
+     */
+    if (user && user.passwordHash === null) {
+      throw new UnauthorizedException(
+        'That account signs in with Google. Use the Google button.',
+      );
+    }
+
+    const ok = user?.passwordHash
+      ? await bcrypt.compare(password, user.passwordHash)
+      : false;
     if (!ok) {
       throw new UnauthorizedException('That email and password do not match.');
     }
@@ -223,6 +245,183 @@ export class V1Service {
 
     const tokens = await this.sessions.issue(user.id, { userAgent: 'v1-api' });
     return { userId: user.id, ...tokens };
+  }
+
+  /**
+   * Sign in with Google (PRD §9.1, questions round oauth1).
+   *
+   * **No email code follows this.** The OTP exists to prove the person holds
+   * the mailbox; a Google ID token carrying `email_verified` proves the same
+   * thing with a stronger claim, so mailing a code to the address Google just
+   * vouched for would verify nothing twice. The financial gate is untouched:
+   * an enrolled authenticator still stands in front of every money movement,
+   * and a withdrawal still needs a fresh code of its own (§8.4).
+   *
+   * Three paths meet here, and the middle one is the dangerous one:
+   *
+   * 1. The subject is already linked — sign in.
+   * 2. The address belongs to an existing account — link it, and tell the
+   *    owner by in-app message and email. The link is silent to them
+   *    otherwise, and a silent new way into an account is how a takeover
+   *    looks from the inside.
+   * 3. Nobody owns the address — create the account, already verified.
+   */
+  async signInWithGoogle(idToken: string) {
+    const identity = await this.google.verifyIdToken(idToken);
+    const email = identity.email.trim().toLowerCase();
+
+    if (!identity.sub || !email) {
+      throw new UnauthorizedException(
+        'Google returned an incomplete identity.',
+      );
+    }
+
+    /**
+     * Without this, anyone who can set an unverified address on a throwaway
+     * Google account owns whichever account here holds that address. It is
+     * the single check that makes linking by email safe at all.
+     */
+    if (!identity.emailVerified) {
+      throw new UnauthorizedException(
+        'That Google account has not verified its email address.',
+      );
+    }
+
+    const now = new Date();
+
+    /**
+     * A refusal must leave no trace. Checking the account's status inside
+     * the transaction means a suspended account is turned away before
+     * anything is written — rather than linked, notified, and only then
+     * refused a session.
+     */
+    const refuseIfClosed = (status: string) => {
+      if (status === 'SUSPENDED' || status === 'CLOSED') {
+        throw new UnauthorizedException('That account is not active.');
+      }
+    };
+
+    const result = await this.db.transaction(async (tx) => {
+      const [linked] = await tx
+        .select({ id: schema.user.id, status: schema.user.status })
+        .from(schema.user)
+        .where(eq(schema.user.googleSub, identity.sub))
+        .limit(1);
+      if (linked) {
+        refuseIfClosed(linked.status);
+        return { ...linked, created: false };
+      }
+
+      const [existing] = await tx
+        .select({
+          id: schema.user.id,
+          status: schema.user.status,
+          googleSub: schema.user.googleSub,
+          emailVerifiedAt: schema.user.emailVerifiedAt,
+        })
+        .from(schema.user)
+        .where(eq(schema.user.email, email))
+        .limit(1);
+
+      if (existing) {
+        refuseIfClosed(existing.status);
+
+        /**
+         * The address is already linked to a different Google account. That
+         * is a reassigned Workspace address, and taking the link over would
+         * hand the new holder the previous holder's money. Support unlinks
+         * it deliberately or not at all.
+         */
+        if (existing.googleSub && existing.googleSub !== identity.sub) {
+          throw new UnauthorizedException(
+            'That email is already linked to a different Google account.',
+          );
+        }
+
+        await tx
+          .update(schema.user)
+          .set({
+            googleSub: identity.sub,
+            googleLinkedAt: now,
+            // Google vouched for the address, so an account still waiting on
+            // its registration code is verified by this.
+            emailVerifiedAt: existing.emailVerifiedAt ?? now,
+            status:
+              existing.status === 'PENDING_VERIFICATION'
+                ? 'ACTIVE'
+                : existing.status,
+            updatedAt: now,
+          })
+          .where(eq(schema.user.id, existing.id));
+
+        await this.notifications.post(
+          {
+            userId: existing.id,
+            type: 'SECURITY',
+            title: 'Google sign-in was linked to your account',
+            body: `Your account can now be opened with the Google account for ${email}. If this was not you, change your password and contact support.`,
+            email: true,
+          },
+          tx,
+        );
+
+        return { id: existing.id, status: existing.status, created: false };
+      }
+
+      const [created] = await tx
+        .insert(schema.user)
+        .values({
+          email,
+          // No password, rather than one nobody knows — see the schema.
+          displayName: identity.name?.trim() || email.split('@')[0],
+          status: 'ACTIVE',
+          emailVerifiedAt: now,
+          googleSub: identity.sub,
+          googleLinkedAt: now,
+        })
+        .returning({ id: schema.user.id, status: schema.user.status });
+
+      return { ...created, created: true };
+    });
+
+    if (result.created) await this.grantCustomerRole(result.id);
+
+    await this.db
+      .update(schema.user)
+      .set({ lastLoginAt: now })
+      .where(eq(schema.user.id, result.id));
+
+    const tokens = await this.sessions.issue(result.id, {
+      userAgent: 'v1-api-google',
+    });
+    return { userId: result.id, ...tokens };
+  }
+
+  /** What `GET /v1/auth/google/config` answers, so the button can hide itself. */
+  googleConfig() {
+    return {
+      configured: this.google.isConfigured(),
+      clientId: this.google.clientId(),
+    };
+  }
+
+  /**
+   * Every self-service account is a customer. Shared by password
+   * registration and Google sign-in so the two cannot drift.
+   */
+  private async grantCustomerRole(userId: string): Promise<void> {
+    const [customerRole] = await this.db
+      .select({ id: schema.role.id })
+      .from(schema.role)
+      .where(eq(schema.role.name, 'CUSTOMER'))
+      .limit(1);
+
+    if (customerRole) {
+      await this.db
+        .insert(schema.userRole)
+        .values({ userId, roleId: customerRole.id })
+        .onConflictDoNothing();
+    }
   }
 
   private async byEmail(email: string) {

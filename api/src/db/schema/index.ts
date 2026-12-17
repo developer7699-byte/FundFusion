@@ -9,3 +9,4 @@ export * from './quote';
 export * from './capability';
 export * from './ops';
 export * from './store';
+export * from './recharge';

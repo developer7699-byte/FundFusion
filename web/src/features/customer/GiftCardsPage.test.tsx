@@ -40,6 +40,7 @@ const mockRevealVoucher = vi.mocked(revealVoucher)
 
 const FLIPKART_PACK_IN_STOCK = {
   packId: 101,
+  optionId: 'flipkart:500.00',
   label: 'Five Hundred',
   faceValueInr: '500.00',
   priceInr: '495.00',
@@ -48,6 +49,7 @@ const FLIPKART_PACK_IN_STOCK = {
 }
 const FLIPKART_PACK_OUT_OF_STOCK = {
   packId: 102,
+  optionId: 'flipkart:1000.00',
   label: 'Thousand',
   faceValueInr: '1000.00',
   priceInr: '990.00',
@@ -79,6 +81,7 @@ function catalogue(overrides: Partial<Awaited<ReturnType<typeof fetchCatalogue>>
         packs: [
           {
             packId: 201,
+            optionId: 'jio-hotstar:899.00',
             label: '12 Months',
             faceValueInr: '899.00',
             priceInr: '858.06',
@@ -230,7 +233,7 @@ it('submits the exact price and USDT figures the catalogue showed on the first t
   expect(mockBuyGiftCard).toHaveBeenCalledTimes(1)
   expect(mockBuyGiftCard).toHaveBeenCalledWith(
     {
-      packId: FLIPKART_PACK_IN_STOCK.packId,
+      optionId: FLIPKART_PACK_IN_STOCK.optionId,
       shownPriceInr: FLIPKART_PACK_IN_STOCK.priceInr,
       shownUsdt: FLIPKART_PACK_IN_STOCK.usdtAmount,
     },
@@ -267,7 +270,7 @@ it('shows the price-changed screen and buys at the new price on the second tap',
   expect(mockBuyGiftCard).toHaveBeenNthCalledWith(
     1,
     {
-      packId: FLIPKART_PACK_IN_STOCK.packId,
+      optionId: FLIPKART_PACK_IN_STOCK.optionId,
       shownPriceInr: FLIPKART_PACK_IN_STOCK.priceInr,
       shownUsdt: FLIPKART_PACK_IN_STOCK.usdtAmount,
     },
@@ -276,7 +279,7 @@ it('shows the price-changed screen and buys at the new price on the second tap',
   expect(mockBuyGiftCard).toHaveBeenNthCalledWith(
     2,
     {
-      packId: FLIPKART_PACK_IN_STOCK.packId,
+      optionId: FLIPKART_PACK_IN_STOCK.optionId,
       shownPriceInr: '498.00',
       shownUsdt: '5.53',
     },
@@ -353,7 +356,7 @@ it('takes the USDT figure from a refreshed catalogue when the rupee leg refuses 
   expect(mockBuyGiftCard).toHaveBeenNthCalledWith(
     2,
     {
-      packId: FLIPKART_PACK_IN_STOCK.packId,
+      optionId: FLIPKART_PACK_IN_STOCK.optionId,
       shownPriceInr: '498.00',
       shownUsdt: '5.533333333333333333',
     },
@@ -372,6 +375,7 @@ it('renders 4 daily-rotating Top Recommended Vouchers when more than 4 brands ex
     packs: [
       {
         packId: 2000 + idx,
+        optionId: `brand_${idx + 1}:100.00`,
         label: 'One Hundred',
         faceValueInr: '100.00',
         priceInr: '99.00',
@@ -422,6 +426,7 @@ it('renders server-provided recommendedProductIds from the catalogue API', async
     packs: [
       {
         packId: 6000 + idx,
+        optionId: `brand_${idx + 1}:100.00`,
         label: 'One Hundred',
         faceValueInr: '100.00',
         priceInr: '99.00',
@@ -460,6 +465,7 @@ it('disables out-of-stock brand cards with Out of Stock label and re-enables whe
           packs: [
             {
               packId: 9101,
+              optionId: 'razer-gold-gift-cards:100.00',
               label: '₹100',
               faceValueInr: '100.00',
               priceInr: '99.00',
@@ -496,6 +502,7 @@ it('disables out-of-stock brand cards with Out of Stock label and re-enables whe
           packs: [
             {
               packId: 9101,
+              optionId: 'razer-gold-gift-cards:100.00',
               label: '₹100',
               faceValueInr: '100.00',
               priceInr: '99.00',
@@ -514,4 +521,212 @@ it('disables out-of-stock brand cards with Out of Stock label and re-enables whe
   expect(liveCard).not.toBeNull()
   expect(liveCard).toBeEnabled()
   expect(screen.getByText('Get Voucher')).toBeInTheDocument()
+})
+
+/**
+ * A game top-up asks twice. The provider cannot validate a player ID — a
+ * wrong-but-real one sends the diamonds to a stranger and nothing can pull
+ * them back — so the ID is typed, shown back on its own, and only then paid
+ * for.
+ */
+const FREE_FIRE_PACK = {
+  packId: 301,
+  optionId: 'free-fire:80.00',
+  label: '80 Diamonds',
+  faceValueInr: '80.00',
+  priceInr: '80.00',
+  inStock: true,
+  usdtAmount: '0.888888888888888888',
+}
+
+function topupCatalogue(lastGamingUid: string | null = null) {
+  const base = catalogue()
+  return {
+    ...base,
+    products: [
+      ...base.products,
+      {
+        productId: 3,
+        keyword: 'free-fire-diamonds',
+        name: 'Free Fire Diamonds',
+        category: 'Gaming',
+        requiresUid: true,
+        uidLabel: 'Free Fire Player UID',
+        lastGamingUid,
+        packs: [FREE_FIRE_PACK],
+      },
+    ],
+  }
+}
+
+async function openTopup(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByText('Free Fire Diamonds'))
+  await screen.findByText(FREE_FIRE_PACK.label)
+}
+
+it('asks for the player ID with the game’s own label', async () => {
+  const user = userEvent.setup()
+  mockFetchCatalogue.mockResolvedValue(topupCatalogue())
+  mount()
+
+  await openTopup(user)
+
+  expect(screen.getByLabelText(/Free Fire Player UID/i)).toBeInTheDocument()
+})
+
+it('asks for no player ID on a voucher', async () => {
+  const user = userEvent.setup()
+  mockFetchCatalogue.mockResolvedValue(topupCatalogue())
+  mount()
+
+  await user.click(await screen.findByText('Flipkart'))
+  await screen.findByText(FLIPKART_PACK_IN_STOCK.label)
+
+  expect(screen.queryByLabelText(/player uid/i)).toBeNull()
+})
+
+it('pre-fills the last ID the customer used for that game', async () => {
+  const user = userEvent.setup()
+  mockFetchCatalogue.mockResolvedValue(topupCatalogue('1700000001'))
+  mount()
+
+  await openTopup(user)
+
+  expect(screen.getByLabelText(/Free Fire Player UID/i)).toHaveValue('1700000001')
+})
+
+it('will not pay until the ID has been confirmed', async () => {
+  const user = userEvent.setup()
+  mockFetchCatalogue.mockResolvedValue(topupCatalogue())
+  mockBuyGiftCard.mockResolvedValue(order())
+  mount()
+
+  await openTopup(user)
+  await user.type(screen.getByLabelText(/Free Fire Player UID/i), '1700000042')
+  await user.click(screen.getByRole('button', { name: /buy free fire diamonds/i }))
+
+  // The first tap only asks the question again. Nothing has been bought.
+  expect(mockBuyGiftCard).not.toHaveBeenCalled()
+  expect(screen.getByText('1700000042')).toBeInTheDocument()
+  expect(screen.getByText(/cannot be refunded/i)).toBeInTheDocument()
+})
+
+it('sends the ID on the buy request once it is confirmed', async () => {
+  const user = userEvent.setup()
+  mockFetchCatalogue.mockResolvedValue(topupCatalogue())
+  mockBuyGiftCard.mockResolvedValue(
+    order({ productId: 3, packId: FREE_FIRE_PACK.packId, gamingUid: '1700000042' }),
+  )
+  mount()
+
+  await openTopup(user)
+  await user.type(screen.getByLabelText(/Free Fire Player UID/i), '1700000042')
+  await user.click(screen.getByRole('button', { name: /buy free fire diamonds/i }))
+  await user.click(screen.getByRole('button', { name: /confirm & pay/i }))
+
+  expect(mockBuyGiftCard).toHaveBeenCalledWith(
+    {
+      optionId: FREE_FIRE_PACK.optionId,
+      shownPriceInr: FREE_FIRE_PACK.priceInr,
+      shownUsdt: FREE_FIRE_PACK.usdtAmount,
+      gamingUid: '1700000042',
+    },
+    expect.any(String),
+  )
+})
+
+it('will not let an empty ID through', async () => {
+  const user = userEvent.setup()
+  mockFetchCatalogue.mockResolvedValue(topupCatalogue())
+  mount()
+
+  await openTopup(user)
+  await user.click(screen.getByRole('button', { name: /buy free fire diamonds/i }))
+
+  expect(mockBuyGiftCard).not.toHaveBeenCalled()
+  expect(screen.getByLabelText(/Free Fire Player UID/i)).toBeInTheDocument()
+})
+
+it('shows a delivered top-up as delivered, and never asks for a code', async () => {
+  // There is no code to reveal: the delivery was the credit to the player's
+  // account. Asking anyway gets a 409 and the screen would tell the customer
+  // their gift card is ready but its code could not be loaded — wrong twice
+  // over, about a purchase that worked.
+  const user = userEvent.setup()
+  mockFetchCatalogue.mockResolvedValue(topupCatalogue())
+  mockBuyGiftCard.mockResolvedValue(
+    order({
+      productId: 3,
+      productName: 'Free Fire Diamonds',
+      packId: FREE_FIRE_PACK.packId,
+      gamingUid: '1700000042',
+    }),
+  )
+  mount()
+
+  await openTopup(user)
+  await user.type(screen.getByLabelText(/Free Fire Player UID/i), '1700000042')
+  await user.click(screen.getByRole('button', { name: /buy free fire diamonds/i }))
+  await user.click(screen.getByRole('button', { name: /confirm & pay/i }))
+
+  expect(await screen.findByText(/delivered/i)).toBeInTheDocument()
+  expect(screen.getByText('1700000042')).toBeInTheDocument()
+  expect(mockRevealVoucher).not.toHaveBeenCalled()
+  expect(screen.queryByText(/could not be loaded/i)).toBeNull()
+})
+
+/**
+ * Store slice 3: the catalogue a customer sees is the vault and the provider
+ * merged. A denomination only the in-house vault holds carries no provider
+ * pack id at all, and nothing on the screen says where a card came from.
+ */
+it('renders a denomination only the vault holds, saying nothing about the source', async () => {
+  mockFetchCatalogue.mockResolvedValue(
+    catalogue({
+      products: [
+        {
+          productId: 1,
+          keyword: 'flipkart',
+          name: 'Flipkart',
+          category: 'Shopping',
+          requiresUid: false,
+          uidLabel: null,
+          packs: [
+            FLIPKART_PACK_IN_STOCK,
+            {
+              // Ours alone: the provider never packaged this one.
+              packId: null,
+              optionId: 'flipkart:2000.00',
+              label: 'Two Thousand',
+              faceValueInr: '2000.00',
+              priceInr: '1950.00',
+              inStock: true,
+              usdtAmount: '21.666666666666666666',
+            },
+          ],
+        },
+      ],
+    }),
+  )
+  mockFetchMyVouchers.mockResolvedValue([])
+
+  const user = userEvent.setup()
+  mount()
+
+  await user.click(await screen.findByText('Flipkart'))
+
+  // Both denominations are offered and they look the same, because they
+  // are the same to a customer.
+  await screen.findByText(FLIPKART_PACK_IN_STOCK.label)
+  expect(screen.getByText('Two Thousand')).toBeInTheDocument()
+  // Both carry a price and nothing else — no badge, no note, nothing that
+  // would let a customer tell which shelf a card came off. The words
+  // "vault" and "merchant" are deliberately not searched for: the screen's
+  // own confirmed title is "Instant Voucher Vault" and the shell navigation
+  // says "Merchant", so matching either would make this a test of the
+  // chrome rather than of the merge.
+  expect(screen.getByText('₹1,950.00')).toBeInTheDocument()
+  expect(document.body.textContent).not.toMatch(
+    /in-house|our own stock|sourced from/i,
+  )
 })

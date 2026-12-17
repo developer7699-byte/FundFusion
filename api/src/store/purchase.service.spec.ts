@@ -8,6 +8,7 @@ import { eq } from 'drizzle-orm';
 import * as schema from '../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { EmailOtpService } from '../auth/v1/email-otp.service';
+import { GoogleOauthService } from '../auth/v1/google-oauth.service';
 import { SessionService } from '../auth/v1/session.service';
 import { CapabilityService } from '../capability/capability.service';
 import { AccountService } from '../ledger/account.service';
@@ -19,12 +20,14 @@ import { RateService } from '../rates/rate.service';
 import { fixedSettings } from '../settings/platform-settings';
 import { V1Service } from '../v1/v1.service';
 import { CatalogueService } from './catalogue.service';
+import { StorefrontService } from './storefront.service';
 import type {
   Catalogue,
   FulfilmentProvider,
   PackForOrder,
   ProviderOrder,
 } from './fulfilment.port';
+import { NotificationService } from '../notifications/notification.service';
 import { PurchaseService } from './purchase.service';
 
 /**
@@ -33,7 +36,7 @@ import { PurchaseService } from './purchase.service';
  * 849.56 / 104.30 truncates to 8.145349952061361457 — the EXTERNAL leg.
  * The REVENUE leg is the subtraction of those two, never a third division.
  */
-const PACK: PackForOrder = {
+const PACK = {
   packId: 1,
   label: '₹900',
   faceValueInr: '900.00',
@@ -44,6 +47,7 @@ const PACK: PackForOrder = {
   keyword: 'flipkart',
   costInr: '849.56',
   requiresUid: false,
+  uidLabel: null,
 };
 
 /**
@@ -51,7 +55,7 @@ const PACK: PackForOrder = {
  * sequential integers, so the purchase path is reachable with one by anybody
  * who can guess — which is the point of the gate the tests below pin.
  */
-const UID_PACK: PackForOrder = {
+const UID_PACK = {
   packId: 5,
   label: '₹100',
   faceValueInr: '100.00',
@@ -62,7 +66,11 @@ const UID_PACK: PackForOrder = {
   keyword: 'free-fire',
   costInr: '96.00',
   requiresUid: true,
+  uidLabel: 'Free Fire Player UID',
 };
+
+/** An invented player ID. The client's real one never enters this repository. */
+const TOPUP_UID = '1700000001';
 
 const RATE = '104.30';
 const USDT_AMOUNT = '8.226845637583892617';
@@ -91,6 +99,28 @@ class StubProvider implements FulfilmentProvider {
               faceValueInr: PACK.faceValueInr,
               priceInr: PACK.priceInr,
               inStock: PACK.inStock,
+            },
+          ],
+        },
+        {
+          // Addressing by option id means a product must exist in the
+          // catalogue to be addressable at all — a bare pack id used to
+          // reach the provider without one. The top-up gate still lives in
+          // `buy`, so this product being listed here is not the same thing
+          // as it being on sale.
+          productId: UID_PACK.productId,
+          keyword: UID_PACK.keyword,
+          name: UID_PACK.productName,
+          category: 'Gaming',
+          requiresUid: true,
+          uidLabel: UID_PACK.uidLabel,
+          packs: [
+            {
+              packId: UID_PACK.packId,
+              label: UID_PACK.label,
+              faceValueInr: UID_PACK.faceValueInr,
+              priceInr: UID_PACK.priceInr,
+              inStock: UID_PACK.inStock,
             },
           ],
         },
@@ -124,6 +154,7 @@ let catalogue: CatalogueService;
 let rateProvider: MockRateProvider;
 let rates: RateService;
 let purchase: PurchaseService;
+let storefront: StorefrontService;
 let userId: string;
 let accountId: string;
 let strangerId: string;
@@ -143,14 +174,29 @@ function build(overrides: Record<string, string | number> = {}) {
   rateProvider.next(RATE);
   rates = new RateService(rateProvider, settings);
   catalogue = new CatalogueService(provider, rates, settings);
+  // Slice 1 and 2's behaviour is the *provider* path, so the vault is empty
+  // here and stays empty: `stockFor` answers nothing, which makes every
+  // option's `vaultBrandId` null, which is what tells the router there is
+  // nothing of ours to claim. `claim` therefore is never reached, and says
+  // so rather than returning a quiet null. `vault-sale.spec.ts` is where a
+  // stocked vault is exercised, against real PostgreSQL.
+  storefront = new StorefrontService(catalogue, {
+    stockFor: () => Promise.resolve([]),
+  });
   purchase = new PurchaseService(
     t.db,
-    catalogue,
+    storefront,
+    {
+      claim: () => {
+        throw new Error('the provider path must never reach the vault claim');
+      },
+    },
     rates,
     capabilities,
     posting,
     accounts,
     new AuditService(t.db),
+    new NotificationService(t.db),
     settings,
   );
 }
@@ -203,7 +249,7 @@ async function fund(amount: string) {
 function base(over: Partial<Parameters<PurchaseService['buy']>[0]> = {}) {
   return {
     userId,
-    packId: PACK.packId,
+    optionId: `${PACK.keyword}:${PACK.faceValueInr}`,
     shownPriceInr: PACK.priceInr,
     shownUsdt: USDT_AMOUNT,
     idempotencyKey: 'k1',
@@ -492,21 +538,24 @@ describe('the gates', () => {
   });
 
   it('refuses a pack the provider does not sell', async () => {
-    await expect(purchase.buy(base({ packId: 4242 }))).rejects.toThrow();
+    await expect(
+      purchase.buy(base({ optionId: 'nobody:4242.00' })),
+    ).rejects.toThrow();
     await expect(countOrders()).resolves.toBe(0);
   });
 
-  it('refuses a pack that needs a player UID, locking nothing', async () => {
-    // Slice 1 has no way to collect a UID, so submitting this order would
-    // leave the customer's USDT LOCKED against a provider order that can
-    // never complete. The refusal has to land before the journal.
+  it('refuses a top-up while the setting is off, locking nothing', async () => {
+    // `browse()` hides these products while `giftcard.topupsEnabled` is 0,
+    // but pack ids are small sequential integers, so the purchase path has to
+    // refuse one itself. The refusal has to land before the journal.
     await expect(
       purchase.buy(
         base({
-          packId: UID_PACK.packId,
+          optionId: `${UID_PACK.keyword}:${UID_PACK.faceValueInr}`,
           shownPriceInr: UID_PACK.priceInr,
           shownUsdt: '0.949185043144774688',
           idempotencyKey: 'uid-pack',
+          gamingUid: TOPUP_UID,
         }),
       ),
     ).rejects.toBeInstanceOf(ConflictException);
@@ -520,6 +569,76 @@ describe('the gates', () => {
     await expect(balances.balances(accountId)).resolves.toMatchObject({
       LOCKED: '0.000000000000000000',
       AVAILABLE: '100.000000000000000000',
+    });
+  });
+
+  describe('a top-up, with the setting on', () => {
+    /** Every test in here sells `UID_PACK`, which the gate now permits. */
+    beforeEach(() => build({ 'giftcard.topupsEnabled': 1 }));
+
+    function topup(over: Partial<Parameters<PurchaseService['buy']>[0]> = {}) {
+      return base({
+        optionId: `${UID_PACK.keyword}:${UID_PACK.faceValueInr}`,
+        shownPriceInr: UID_PACK.priceInr,
+        shownUsdt: '0.949185043144774688',
+        idempotencyKey: 'topup-1',
+        gamingUid: TOPUP_UID,
+        ...over,
+      });
+    }
+
+    it('refuses a top-up with no player ID, naming the game’s own label', async () => {
+      await expect(
+        purchase.buy(topup({ gamingUid: undefined })),
+      ).rejects.toThrow(UID_PACK.uidLabel);
+
+      await expect(countOrders()).resolves.toBe(0);
+      await expect(balances.balances(accountId)).resolves.toMatchObject({
+        LOCKED: '0.000000000000000000',
+      });
+    });
+
+    it('refuses a whitespace-only player ID the same way', async () => {
+      // Trimmed to nothing is nothing. Frozen as blank it would reach the
+      // engine, which answers 422, after the customer's USDT was locked.
+      await expect(purchase.buy(topup({ gamingUid: '   ' }))).rejects.toThrow(
+        UID_PACK.uidLabel,
+      );
+
+      await expect(countOrders()).resolves.toBe(0);
+    });
+
+    it('refuses a player ID sent for a pack that needs none', async () => {
+      // A voucher takes no ID. Dropping it silently would hide a client bug
+      // and leave the customer believing an account was credited.
+      await expect(
+        purchase.buy(base({ gamingUid: TOPUP_UID, idempotencyKey: 'vch-uid' })),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      await expect(countOrders()).resolves.toBe(0);
+    });
+
+    it('freezes the trimmed player ID onto the order', async () => {
+      const order = await purchase.buy(topup({ gamingUid: ` ${TOPUP_UID} ` }));
+
+      await expect(rowFor(order.id)).resolves.toMatchObject({
+        gamingUid: TOPUP_UID,
+        productKeyword: UID_PACK.keyword,
+      });
+    });
+
+    it('replays the original order when the same key arrives with a different ID', async () => {
+      const first = await purchase.buy(topup());
+
+      const replay = await purchase.buy(topup({ gamingUid: '1700000999' }));
+
+      expect(replay.id).toBe(first.id);
+      // The ID the customer confirmed is the one the engine was told. A
+      // replay that re-froze it would send diamonds to a different account.
+      await expect(rowFor(first.id)).resolves.toMatchObject({
+        gamingUid: TOPUP_UID,
+      });
+      await expect(countOrders()).resolves.toBe(1);
     });
   });
 
@@ -679,6 +798,8 @@ describe('the GIFT_CARD grant (PRD §9.3)', () => {
       new SessionService(t.db),
       new AuditService(t.db),
       new EmailOtpService(t.db),
+      new GoogleOauthService(),
+      new NotificationService(t.db),
     );
     await v1.seed();
   }
@@ -705,11 +826,15 @@ describe('the GIFT_CARD grant (PRD §9.3)', () => {
     }
   });
 
-  it('grants UTILITY to nobody, because recharge does not exist yet', async () => {
+  it('grants UTILITY to CUSTOMER and to no one else', async () => {
+    // Was "to nobody, because recharge does not exist yet" until recharge
+    // shipped. Round `recharge-a1topup-r2` Q9 settled who holds it: customers
+    // only. A merchant desk exists to provide liquidity, not to recharge
+    // phones, and the staff roles are covered by the test above.
     await runSeed();
-    const res = await t.pool.query<{ n: string }>(
-      `SELECT count(*)::text AS n FROM role_capability WHERE capability = 'UTILITY'`,
+    const res = await t.pool.query<{ role: string }>(
+      `SELECT role FROM role_capability WHERE capability = 'UTILITY' ORDER BY role`,
     );
-    expect(Number(res.rows[0].n)).toBe(0);
+    expect(res.rows.map((r) => r.role)).toEqual(['CUSTOMER']);
   });
 });

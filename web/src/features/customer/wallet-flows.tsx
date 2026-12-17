@@ -14,6 +14,11 @@ import {
 import { createQuote, confirmOrder, type QuoteSnapshot } from './orders-adapter'
 import { fetchPaymentMethods, methodDetails, type PaymentMethod } from './payment-methods-adapter'
 import { newIdempotencyKey } from '@/lib/idempotency'
+import {
+  useUsdtWithdrawal,
+  isCooling,
+  withdrawalStatusLabel,
+} from './use-usdt-withdrawal'
 import { DemoBadge } from '@/components/ui/DemoBadge'
 import { QRCodeSVG } from 'qrcode.react'
 import {
@@ -429,88 +434,37 @@ export function SendFlow() {
   return <Outbound kind="SEND" />
 }
 
-const isCooling = (usableFrom: string) => new Date(usableFrom).getTime() > Date.now()
-
-const WITHDRAWAL_STATUS_LABEL: Record<string, string> = {
-  APPROVED: 'Submitted — sending shortly',
-  QUEUED: 'Submitted — queued for review',
-  SENT: 'Sent',
-  REJECTED: 'Rejected',
-}
-
-// Unknown statuses show the raw value, never an optimistic default.
-function withdrawalStatusLabel(status: string): string {
-  return WITHDRAWAL_STATUS_LABEL[status] ?? `Status: ${status}`
-}
-
 export function WithdrawFlow() {
-  const qc = useQueryClient()
-  const list = useQuery({ queryKey: ['allowlist'], queryFn: () => fetchAllowlist(), retry: false })
   const addr = useQuery({ queryKey: ['address'], queryFn: () => fetchAddress(), retry: false })
-  const [selected, setSelected] = useState<string | null>(null)
-  const [adding, setAdding] = useState(false)
-  const [address, setAddress] = useState('')
-  const [code, setCode] = useState('')
-  const [label, setLabel] = useState('')
-  const [amount, setAmount] = useState('')
-  const [wCode, setWCode] = useState('')
   const wallet = useQuery({ queryKey: ['wallet'], queryFn: () => fetchWallet(), retry: false })
+  const [adding, setAdding] = useState(false)
 
-  // Idempotency key lifecycle. The engine returns the ORIGINAL withdrawal for a
-  // key it has seen, without comparing amount/address. So: keep the key across a
-  // retry of the same intent, regenerate it when the intent (address/amount)
-  // changes and after a success.
-  const keyRef = useRef<string>(newIdempotencyKey())
-  const keyIntentRef = useRef<string | null>(null)
-  const keyFor = (intent: string): string => {
-    if (keyIntentRef.current !== null && keyIntentRef.current !== intent) {
-      keyRef.current = newIdempotencyKey()
-    }
-    keyIntentRef.current = intent
-    return keyRef.current
-  }
-
-  const withdraw = useMutation({
-    mutationFn: (v: { address: string; amount: string; code: string; key: string }) =>
-      requestWithdrawal({ address: v.address, amount: v.amount, code: v.code }, v.key),
-    onSuccess: () => {
-      keyRef.current = newIdempotencyKey()
-      keyIntentRef.current = null
-      setAmount('')
-      setWCode('')
-      void qc.invalidateQueries({ queryKey: ['wallet'] })
-      void qc.invalidateQueries({ queryKey: ['overview'] })
-    },
-  })
-
-  const add = useMutation({
-    mutationFn: () =>
-      addAllowlistAddress({
-        address: address.trim(),
-        code,
-        ...(label.trim() ? { label: label.trim() } : {}),
-      }),
-    onSuccess: () => {
-      setAddress('')
-      setCode('')
-      setLabel('')
-      void qc.invalidateQueries({ queryKey: ['allowlist'] })
-    },
-  })
-
-  const entries = list.data ?? []
-  const anyCooling = entries.some((e) => isCooling(e.usableFrom))
-  const canSave = address.trim().length > 0 && /^\d{6}$/.test(code) && !add.isPending
-  // The destination is only ever an allowlisted, currently usable entry.
-  const selectedEntry = entries.find((e) => e.id === selected && !isCooling(e.usableFrom))
-  const canWithdraw =
-    !!selectedEntry && amount !== '' && /^\d{6}$/.test(wCode) && !withdraw.isPending
-  const submitWithdraw = () => {
-    if (!selectedEntry || !canWithdraw) return
-    const key = keyFor(`${selectedEntry.address}|${amount}`)
-    withdraw.mutate({ address: selectedEntry.address, amount, code: wCode, key })
-  }
-  const receipt = withdraw.data
+  // The allowlist, the idempotency key's lifecycle and both mutations live in
+  // the hook, shared with the merchant's modal. Only this page's markup is
+  // its own.
+  const {
+    list,
+    entries,
+    anyCooling,
+    selected,
+    setSelected,
+    address,
+    setAddress,
+    code,
+    setCode,
+    label,
+    setLabel,
+    amount,
+    setAmount,
+    wCode,
+    setWCode,
+    add,
+    canSave,
+    withdraw,
+    canWithdraw,
+    submitWithdraw,
+    receipt,
+  } = useUsdtWithdrawal()
 
   return (
     <div className="space-y-4 max-w-lg mx-auto w-full pb-4">

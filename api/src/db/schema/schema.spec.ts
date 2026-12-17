@@ -124,14 +124,32 @@ describe('scope (PRD §3)', () => {
   /**
    * The gift card store re-entered scope as phase 2
    * (docs/decisions/2026-12-05-phase-2-store-and-recharge.md), so this guard
-   * no longer bans the word outright — it names the one table that decision
-   * authorises. Anything else matching is a table nobody agreed to.
+   * no longer bans the word outright — it names the tables those decisions
+   * authorise. Anything else matching is a table nobody agreed to.
    *
-   * Utility recharge did NOT re-enter: the UTILITY capability exists and is
-   * granted to nobody, and no table backs it. That half of the guard stands
-   * exactly as PRD §3 left it.
+   * `gift_card_sourcing` is tier 3's, authorised on 2026-12-15 when the
+   * client asked for the merchant fallback and rule 12 of the 2026-12-10
+   * decision ("two tiers, not three") was changed. Adding a name here is
+   * supposed to be deliberate: if this list grows without a decision
+   * document behind the entry, the guard has stopped guarding.
+   *
+   * `recharge_order` is mobile prepaid and DTH recharge, authorised by
+   * `docs/superpowers/specs/2026-12-15-mobile-recharge-a1topup-design.md`
+   * (round `recharge-a1topup-r2`) and live against the A1Topup sandbox since
+   * 2026-12-17. It is ONE table: Q5 refused to widen `gift_card_order` with
+   * nullable recharge columns, and refused a shared order table too.
+   *
+   * What did NOT re-enter, and must not: electricity, bill payment, FASTag,
+   * postpaid, landline, gas and insurance. A1Topup publishes ~120 further
+   * operator codes, 88 of them electricity boards, and none is transcribed —
+   * there is no catalogue endpoint to validate one against, and the sandbox
+   * accepts any code at all. Those tiles stay client-side demo mock.
    */
-  const PHASE_2_TABLES = ['gift_card_order'];
+  const PHASE_2_TABLES = [
+    'gift_card_order',
+    'gift_card_sourcing',
+    'recharge_order',
+  ];
 
   it('has no gift card table beyond the one phase 2 authorises', async () => {
     const names = await tableNames();
@@ -141,9 +159,14 @@ describe('scope (PRD §3)', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('no utility table exists', async () => {
+  it('has no utility table beyond the one recharge authorises', async () => {
+    // Was "no utility table exists". `recharge_order` is authorised; anything
+    // else matching utility or recharge is a tile built out of PRD §3 scope.
     const names = await tableNames();
-    expect(names.filter((n) => /utility|recharge/i.test(n))).toEqual([]);
+    const offenders = names
+      .filter((n) => /utility|recharge/i.test(n))
+      .filter((n) => !PHASE_2_TABLES.includes(n));
+    expect(offenders).toEqual([]);
   });
 
   it('the core tables exist', async () => {
@@ -289,5 +312,128 @@ describe('payment methods', () => {
     );
     // Reference data, never money (PRD §5): no numeric columns here.
     expect(cols.filter((c) => c.data_type === 'numeric')).toEqual([]);
+  });
+});
+
+/**
+ * Store slice 3 (the vault). `vault_card` is our own stock, tried before the
+ * provider on every purchase
+ * (docs/decisions/2026-12-10-own-inventory-enters-the-store.md, rules
+ * 12-23). The brand registry (`store_brand`) is what a card belongs to; the
+ * card itself is never stock without a sealed code.
+ */
+describe('the vault', () => {
+  it('has a unique index on the vault card fingerprint', async () => {
+    const res = await client.query(
+      `SELECT indexdef FROM pg_indexes
+        WHERE tablename = 'vault_card'
+          AND indexname = 'vault_card_fingerprint_key'`,
+    );
+    expect(res.rows).toHaveLength(1);
+    const def = (res.rows[0] as { indexdef: string }).indexdef;
+    expect(def).toMatch(/unique/i);
+    expect(def).toMatch(/fingerprint/);
+  });
+
+  it('lets a vault card have no expiry', async () => {
+    const nullable = await client.query(
+      `SELECT is_nullable FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'vault_card'
+          AND column_name = 'expires_at'`,
+    );
+    expect((nullable.rows[0] as { is_nullable: string }).is_nullable).toBe(
+      'YES',
+    );
+  });
+
+  it('refuses a vault card with no sealed code', async () => {
+    const cols = await columns('vault_card');
+    const secretCols = [
+      'secret_ciphertext',
+      'secret_nonce',
+      'secret_tag',
+      'secret_key_id',
+    ];
+    const names = cols
+      .filter((c) => secretCols.includes(c.column_name))
+      .map((c) => c.column_name);
+    expect(names.sort()).toEqual(secretCols.sort());
+
+    const nullable = await client.query(
+      `SELECT column_name, is_nullable FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'vault_card'
+          AND column_name = ANY($1)`,
+      [secretCols],
+    );
+    for (const row of nullable.rows as {
+      column_name: string;
+      is_nullable: string;
+    }[]) {
+      expect(row.is_nullable).toBe('NO');
+    }
+  });
+
+  it('declares the fingerprint index as UNIQUE, not merely an index', async () => {
+    // Metadata only, by house convention: an actual insert-based duplicate
+    // rejection is Task 5's loadBatch coverage, not this file's.
+    const res = await client.query(
+      `SELECT indexdef FROM pg_indexes
+        WHERE tablename = 'vault_card'
+          AND indexname = 'vault_card_fingerprint_key'`,
+    );
+    const def = (res.rows[0] as { indexdef: string }).indexdef;
+    expect(def).toMatch(/CREATE UNIQUE INDEX/i);
+  });
+
+  it('sources an order once, enforced by the database', async () => {
+    // The uniqueness is what makes "one sourcing per order" true rather than
+    // merely intended: two broadcasts of one order would give two desks a
+    // claim on the same locked funds.
+    const res = await client.query(
+      `SELECT indexdef FROM pg_indexes
+        WHERE tablename = 'gift_card_sourcing'
+          AND indexname = 'gift_card_sourcing_order_key'`,
+    );
+    expect((res.rows[0] as { indexdef: string }).indexdef).toMatch(
+      /CREATE UNIQUE INDEX/i,
+    );
+  });
+
+  it('starts a sourcing with no merchant, which is the race’s own lock', async () => {
+    const nullable = await client.query(
+      `SELECT is_nullable FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'gift_card_sourcing'
+          AND column_name = 'merchant_user_id'`,
+    );
+    expect((nullable.rows[0] as { is_nullable: string }).is_nullable).toBe(
+      'YES',
+    );
+  });
+
+  it('carries the two states tier 3 added to a gift card order', async () => {
+    const res = await client.query(
+      `SELECT enumlabel FROM pg_enum e
+         JOIN pg_type t ON t.oid = e.enumtypid
+        WHERE t.typname = 'gift_card_order_status'`,
+    );
+    const labels = (res.rows as { enumlabel: string }[]).map(
+      (r) => r.enumlabel,
+    );
+    expect(labels).toEqual(expect.arrayContaining(['SOURCING', 'CANCELLED']));
+  });
+
+  it('accepts a gift card order with no pack id and no product id', async () => {
+    const nullable = await client.query(
+      `SELECT column_name, is_nullable FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'gift_card_order'
+          AND column_name IN ('pack_id', 'product_id')`,
+    );
+    const byName = new Map(
+      (nullable.rows as { column_name: string; is_nullable: string }[]).map(
+        (r) => [r.column_name, r.is_nullable],
+      ),
+    );
+    expect(byName.get('pack_id')).toBe('YES');
+    expect(byName.get('product_id')).toBe('YES');
   });
 });

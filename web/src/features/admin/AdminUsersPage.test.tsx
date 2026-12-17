@@ -10,6 +10,19 @@ vi.mock('@/lib/api', async () => {
 
 import { AdminUsers } from './AdminUsersPage'
 import { api } from '@/lib/api'
+import { AuthContext, type AuthContextValue } from '@/lib/auth'
+import { MemoryRouter } from 'react-router-dom'
+/** A signed-in SUPER_ADMIN, which is who these screens are for. */
+const ADMIN_AUTH = {
+  user: {
+    id: 'admin-1',
+    email: 'admin@example.test',
+    displayName: 'Admin',
+    roles: ['SUPER_ADMIN'],
+    status: 'ACTIVE',
+  },
+} as unknown as AuthContextValue
+
 
 const mockApi = vi.mocked(api)
 
@@ -30,9 +43,16 @@ function renderUsers(rows: unknown[]) {
     return {} as never
   })
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  // These screens read the signed-in role and their own path, so they need
+  // an auth context and a router. Neither was required when this suite was
+  // written.
   return render(
     <QueryClientProvider client={qc}>
-      <AdminUsers />
+      <AuthContext.Provider value={ADMIN_AUTH}>
+        <MemoryRouter>
+          <AdminUsers />
+        </MemoryRouter>
+      </AuthContext.Provider>
     </QueryClientProvider>,
   )
 }
@@ -52,9 +72,27 @@ it('renders the live user identity and status', async () => {
   expect(screen.getAllByText('ACTIVE').length).toBeGreaterThan(0)
 })
 
-it('suspend is demo-gated and claims no success', async () => {
+/**
+ * Replaces an older test that clicked a per-row "Suspend Demo" button and
+ * asserted it claimed no success. That button is gone: the row now opens an
+ * inspector where an admin applies a real capability override, which is a
+ * deliberate redesign rather than a regression — the demo-gated control was
+ * replaced by the thing it was standing in for. What is still worth pinning
+ * is that the row reaches the inspector at all, and that opening it writes
+ * nothing.
+ */
+it('opens the capability inspector from a row without calling the API', async () => {
   renderUsers([user()])
   await waitFor(() => expect(screen.getByText('Alice')).toBeInTheDocument())
-  await userEvent.click(screen.getByRole('button', { name: /^Suspend Demo$/i }))
-  await waitFor(() => expect(screen.getByText(/Demo only/i)).toBeInTheDocument())
+  const callsBefore = mockApi.mock.calls.length
+
+  await userEvent.click(
+    screen.getByRole('button', { name: /^Inspect & Capabilities$/i }),
+  )
+
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: /GRANT/i })).toBeInTheDocument(),
+  )
+  // Opening an inspector is a read of what is already on screen.
+  expect(mockApi.mock.calls).toHaveLength(callsBefore)
 })

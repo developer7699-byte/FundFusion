@@ -85,6 +85,7 @@ const SAMPLE_PACK_FOR_ORDER: PackForOrder = {
   keyword: 'google-play',
   costInr: '487.50',
   requiresUid: false,
+  uidLabel: null,
 };
 
 /**
@@ -136,7 +137,7 @@ describe('CatalogueService', () => {
     expect(provider.catalogue).toHaveBeenCalledTimes(2);
   });
 
-  it('filters out products that require a UID', async () => {
+  it('filters out products that require a UID while top-ups are off', async () => {
     const provider = stubProvider();
     const service = new CatalogueService(provider, stubRates());
 
@@ -144,6 +145,23 @@ describe('CatalogueService', () => {
 
     expect(r.products.every((p) => !p.requiresUid)).toBe(true);
     expect(r.products).toHaveLength(1);
+  });
+
+  it('serves them, with the game’s own label, once top-ups are on', async () => {
+    const provider = stubProvider();
+    const service = new CatalogueService(
+      provider,
+      stubRates(),
+      fixedSettings({ 'giftcard.topupsEnabled': 1 }),
+    );
+
+    const r = await service.browse(t0);
+
+    expect(r.products.map((p) => p.keyword)).toContain('free-fire');
+    expect(r.products.find((p) => p.keyword === 'free-fire')).toMatchObject({
+      requiresUid: true,
+      uidLabel: 'Free Fire Player UID',
+    });
   });
 
   it('attaches an indicative USDT figure to every pack, computed off the rate feed', async () => {

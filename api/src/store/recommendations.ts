@@ -16,8 +16,18 @@ const DAY_MS = 86_400_000;
  * Returns `[]` when `minCatalogueSizeForSpotlight` is not met so small
  * catalogues don't repeat the entire grid in a spotlight strip.
  */
+/**
+ * A catalogue product the provider carries. A brand only our own vault
+ * stocks has no `productId` and no provider order history keyed on one, so
+ * it cannot be ranked here at all — it still renders as a tile, it just
+ * never takes a recommendation slot. The caller filters; this signature is
+ * what makes forgetting to a compile error rather than a `null` in the
+ * returned id list.
+ */
+export type RankableProduct = Product & { productId: number };
+
 export function selectRecommendedProductIds(
-  products: readonly Product[],
+  products: readonly RankableProduct[],
   popularity: readonly ProductPopularity[],
   opts: {
     now?: Date;
@@ -40,10 +50,7 @@ export function selectRecommendedProductIds(
   const poolById = new Map(pool.map((p) => [p.productId, p]));
   const trending = [...popularity]
     .filter((entry) => entry.orderCount > 0 && poolById.has(entry.productId))
-    .sort(
-      (a, b) =>
-        b.orderCount - a.orderCount || a.productId - b.productId,
-    );
+    .sort((a, b) => b.orderCount - a.orderCount || a.productId - b.productId);
 
   const picked: number[] = [];
   const pickedSet = new Set<number>();

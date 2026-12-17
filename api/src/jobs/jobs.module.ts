@@ -7,13 +7,23 @@ import { DeliveryService } from '../notifications/delivery.service';
 import { V1Module } from '../v1/v1.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { TimeoutService } from '../p2p/timeout.service';
+import { RechargeModule } from '../recharge/recharge.module';
+import { RechargeSettlementService } from '../recharge/recharge-settlement.service';
 import { StoreModule } from '../store/store.module';
 import { errorName, StoreSettlementService } from '../store/settlement.service';
+import { SourcingService } from '../store/sourcing.service';
+import { VaultService } from '../store/vault.service';
 import { JobsService, type JobTargets } from './jobs.service';
 
 const log = new Logger('JobsModule');
 
-/** The slice of `StoreSettlementService` `pollStoreOrders` actually needs. */
+/**
+ * The slice of a settlement service a sweep actually needs. Both
+ * `StoreSettlementService` and `RechargeSettlementService` satisfy it, which
+ * is what lets `sweepStoreOrders` serve them both — the two are different
+ * tables and different journals, but "list what is unfinished, advance each
+ * one, never let one failure cost the rest their turn" is the same loop.
+ */
 interface StoreSettlement {
   pending(limit: number): Promise<Array<{ id: string }>>;
   advance(orderId: string): Promise<unknown>;
@@ -37,6 +47,8 @@ interface StoreOrderLogger {
 export async function sweepStoreOrders(
   settlement: StoreSettlement,
   logger: StoreOrderLogger,
+  /** What the log line calls these rows. The loop is identical either way. */
+  label = 'Store order',
 ): Promise<void> {
   // Twenty, not fifty. Since the signed callback became the settling path
   // this sweep catches stragglers — an order whose webhook never arrived, or
@@ -53,7 +65,7 @@ export async function sweepStoreOrders(
       // the failure findable; the message would only make the log a second
       // home for the cost book.
       logger.error(
-        `Store order ${order.id} could not be advanced (${errorName(err)}).`,
+        `${label} ${order.id} could not be advanced (${errorName(err)}).`,
       );
     }
   }
@@ -70,6 +82,7 @@ export async function sweepStoreOrders(
     NotificationsModule,
     V1Module,
     StoreModule,
+    RechargeModule,
   ],
   providers: [
     {
@@ -80,6 +93,9 @@ export async function sweepStoreOrders(
         delivery: DeliveryService,
         otp: EmailOtpService,
         settlement: StoreSettlementService,
+        sourcing: SourcingService,
+        vault: VaultService,
+        recharges: RechargeSettlementService,
       ) => {
         const targets: JobTargets = {
           // The order clocks need no chain, and they are the ones that
@@ -87,11 +103,24 @@ export async function sweepStoreOrders(
           expireOrders: async () => {
             await timeouts.sweep();
           },
+          // Tier 3's clocks: an order nobody took, a desk that missed its
+          // window, a delivered code whose complaint window has passed.
+          sweepGiftCardSourcing: async () => {
+            await sourcing.sweep(Date.now());
+          },
+          vaultHousekeeping: async () => {
+            await vault.housekeep();
+          },
           scanDeposits: async () => {
             if (chain?.watcher) await chain.watcher.scanOnce();
           },
           sweepDeposits: async () => {
             if (chain?.sweeps) await chain.sweeps.sweepOnce();
+          },
+          // A process with no chain configured cannot broadcast, and an
+          // approved withdrawal simply waits for one that can.
+          sendPayouts: async () => {
+            if (chain?.payouts) await chain.payouts.sendApproved();
           },
           // PRD §13.1. The service logs the drift itself; a process with no
           // chain has nothing to reconcile against and stays quiet.
@@ -105,6 +134,11 @@ export async function sweepStoreOrders(
             await otp.purgeOlderThan();
           },
           pollStoreOrders: () => sweepStoreOrders(settlement, log),
+          // The same loop over a different table. Unlike the store sweep this
+          // one is the settling path rather than a safety net, because
+          // A1Topup's callback is unsigned and settles nothing.
+          pollRechargeOrders: () =>
+            sweepStoreOrders(recharges, log, 'Recharge'),
         };
         return new JobsService(targets, {
           // Off unless asked for, so a migration or a script never starts
@@ -118,6 +152,9 @@ export async function sweepStoreOrders(
         DeliveryService,
         EmailOtpService,
         StoreSettlementService,
+        SourcingService,
+        VaultService,
+        RechargeSettlementService,
       ],
     },
   ],

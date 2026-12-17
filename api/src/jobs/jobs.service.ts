@@ -6,6 +6,11 @@ export interface JobTargets {
   scanDeposits(): Promise<void>;
   expireOrders(): Promise<void>;
   sweepDeposits(): Promise<void>;
+  /**
+   * PRD §8.2. Broadcasts every withdrawal already approved. Nothing else
+   * does: approval only reserves the money, and the payout is what moves it.
+   */
+  sendPayouts(): Promise<void>;
   /** PRD §13.1. Daily, because it reads every deposit address from the chain. */
   reconcile(): Promise<void>;
   /** PRD §10. Drains the email copies the money transactions queued. */
@@ -18,6 +23,27 @@ export interface JobTargets {
    * carries the settlement for every order the sweep reads, one at a time.
    */
   pollStoreOrders(): Promise<void>;
+  /**
+   * The recharge equivalent of `pollStoreOrders`, and a harder requirement.
+   *
+   * A1Topup's callback carries no signature at all, so it is only ever a
+   * doorbell — this sweep calling `/status` is the sole authority on whether
+   * a recharge happened. Where `pollStoreOrders` is a safety net behind a
+   * signed webhook, this one is the settling path itself.
+   */
+  pollRechargeOrders(): Promise<void>;
+  /**
+   * Tier 3's three clocks: an order nobody took, a desk that missed its
+   * delivery window, and a delivered code whose complaint window has passed.
+   * Only ever refunds or releases — a clock never advances money to anyone
+   * (PRD §6.9).
+   */
+  sweepGiftCardSourcing(): Promise<void>;
+  /**
+   * The vault's daily tidy: mark stock that has gone past selling, and warn
+   * a SUPER_ADMIN before a brand runs out. Marks, never destroys (rule 19).
+   */
+  vaultHousekeeping(): Promise<void>;
 }
 
 export interface JobsConfig {
@@ -63,10 +89,43 @@ export class JobsService {
     return this.run('orders', () => this.targets.expireOrders());
   }
 
+  /**
+   * Tier 3's windows are minutes and a customer is watching one of them, so
+   * this runs at the same cadence as the P2P clocks rather than the slower
+   * housekeeping ones.
+   */
+  @Interval(30_000)
+  sweepGiftCardSourcing(): Promise<void> {
+    return this.run('giftcard-sourcing', () =>
+      this.targets.sweepGiftCardSourcing(),
+    );
+  }
+
+  /**
+   * Nobody is waiting on this. The claim query applies the expiry floor
+   * itself, so a card crossing it stops selling the same instant — this run
+   * only brings the stored status and the stock counts into line with what
+   * the claim would already do.
+   */
+  @Cron(CronExpression.EVERY_DAY_AT_2AM)
+  vaultHousekeeping(): Promise<void> {
+    return this.run('vault', () => this.targets.vaultHousekeeping());
+  }
+
   /** Sweeping is housekeeping, not a user-facing clock. */
   @Cron(CronExpression.EVERY_5_MINUTES)
   sweepDeposits(): Promise<void> {
     return this.run('sweeps', () => this.targets.sweepDeposits());
+  }
+
+  /**
+   * PRD §8.2. The only thing that broadcasts an approved withdrawal, so a
+   * user-facing cadence rather than a housekeeping one: until this runs the
+   * money is debited, locked, and going nowhere.
+   */
+  @Interval(30_000)
+  sendPayouts(): Promise<void> {
+    return this.run('payouts', () => this.targets.sendPayouts());
   }
 
   /**
@@ -106,6 +165,25 @@ export class JobsService {
   @Interval(60_000)
   pollStoreOrders(): Promise<void> {
     return this.run('store-orders', () => this.targets.pollStoreOrders());
+  }
+
+  /**
+   * Every thirty seconds, not sixty.
+   *
+   * `pollStoreOrders` can afford a minute because a signed callback settles
+   * the ordinary case within a second and the sweep only catches what the
+   * webhook missed. Recharge has no such callback — A1Topup's is unsigned and
+   * therefore believed about nothing — so this interval *is* how fast a
+   * customer learns their recharge landed, and their money sits in `LOCKED`
+   * until it does.
+   *
+   * Thirty seconds rather than fifteen because a pending recharge resolves in
+   * about a minute at the operator, so a faster clock would only mean more
+   * `/status` calls returning `Pending`.
+   */
+  @Interval(30_000)
+  pollRechargeOrders(): Promise<void> {
+    return this.run('recharge-orders', () => this.targets.pollRechargeOrders());
   }
 
   /**

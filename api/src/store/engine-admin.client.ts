@@ -32,12 +32,11 @@ export const ENGINE_ADMIN = Symbol('ENGINE_ADMIN');
 const SYNC_TIMEOUT_MS = 300_000;
 
 /**
- * The bound for a cookie import, which drives a browser for the same reason a
- * sync does: `import_cookie_detailed` writes the storage_state and then opens
- * Chromium against Rooter to confirm the session is really signed in
- * (`check_account_session`, `rooter_client.py:674`). Measured at eleven
- * seconds and over on this machine, so the ordinary ten-second bound aborted
- * every time.
+ * The bound for the two account calls that drive a browser: a cookie import
+ * and a live health check. Both end in `check_account_session`
+ * (`rooter_client.py:674`), which opens Chromium against Rooter with a
+ * 45-second navigation timeout of its own. Measured at eleven seconds and
+ * over on this machine, so the ordinary ten-second bound aborted every time.
  *
  * Aborting here is worse than a slow request. The engine does not stop when we
  * give up: it finishes the import and marks the account healthy, so the admin
@@ -45,7 +44,7 @@ const SYNC_TIMEOUT_MS = 300_000;
  * signing in an account that is already signed in. Shorter than the sync
  * bound because this is one page load, not the whole catalogue.
  */
-const IMPORT_TIMEOUT_MS = 120_000;
+const BROWSER_CALL_TIMEOUT_MS = 120_000;
 
 export interface EngineAdminClientOptions {
   baseUrl: string;
@@ -252,7 +251,33 @@ export class EngineAdminClient {
       'POST',
       `/api/v1/admin/accounts/${encodeURIComponent(String(accountId))}/cookie`,
       { cookie_or_token: cookieOrToken },
-      { timeoutMs: IMPORT_TIMEOUT_MS },
+      { timeoutMs: BROWSER_CALL_TIMEOUT_MS },
+    );
+  }
+
+  /**
+   * Reads one account's **live** Rooter wallet balance and session state.
+   *
+   * This is the only call that produces a real figure. `account_manager`'s
+   * stored `balance` is whatever was last written — a number an operator
+   * typed through `set_account_balance`, or the reading from the last check —
+   * and it drifts as orders spend against it. `refresh_account_health` opens
+   * Chromium on shop.rooter.gg, scrapes the wallet out of the header
+   * (`_extract_wallet_and_auth_state`) and writes it back
+   * (`account_manager.py:218`), so after this the stored figure is the real
+   * one as of now.
+   *
+   * It is a read of Rooter but a write of ours: a healthy result also clears
+   * the account's consecutive failures and its cooldown. That makes it the
+   * second way to revive an account the circuit breaker shut off, and the one
+   * that needs no credential to hand.
+   */
+  refreshAccountHealth(accountId: number): Promise<unknown> {
+    return this.call(
+      'POST',
+      `/api/v1/admin/accounts/${encodeURIComponent(String(accountId))}/health-check`,
+      undefined,
+      { timeoutMs: BROWSER_CALL_TIMEOUT_MS },
     );
   }
 

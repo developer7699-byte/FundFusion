@@ -24,6 +24,10 @@ const overview = {
 function renderHome() {
   mockApi.mockImplementation(async (path: string) => {
     if (path === '/admin/overview') return overview as never
+    // The dashboard grew a disputes query after this suite was written, and
+    // it filters what comes back — an object here throws before anything
+    // renders, which is what used to take the whole file down.
+    if (path === '/admin/disputes') return [] as never
     return {} as never
   })
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })

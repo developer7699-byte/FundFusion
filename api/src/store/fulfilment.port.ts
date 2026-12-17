@@ -10,7 +10,22 @@ export type ProviderOrderState =
 
 /** Browser-safe. There is deliberately no cost field on this type. */
 export interface Pack {
-  packId: number;
+  /**
+   * Null for a denomination only our own vault holds: it was never packaged
+   * by the provider, so there is no provider pack to point at. The provider
+   * call still addresses a pack by this id, which is why it stays.
+   */
+  packId: number | null;
+  /**
+   * How the storefront and the purchase path address this option —
+   * `<brandSlug>:<faceValueInr>`, built by `optionIdFor` in `vault.port.ts`.
+   *
+   * Optional here for the same reason `usdtAmount` is: an adapter returns a
+   * provider pack and knows nothing about brands, so the field is stamped on
+   * by `StorefrontService` once the pack has been placed under a brand. A
+   * pack that reached a browser always carries one.
+   */
+  optionId?: string;
   /** Our label, built from faceValueInr. Never the provider's. */
   label: string;
   faceValueInr: string;
@@ -27,7 +42,12 @@ export interface Pack {
 }
 
 export interface Product {
-  productId: number;
+  /**
+   * Null for a brand the provider has never carried, whose tile the vault
+   * alone puts on the storefront. `giftCardOrder.productId` is nullable for
+   * the same reason and says so at greater length.
+   */
+  productId: number | null;
   keyword: string;
   name: string;
   category: string;
@@ -62,6 +82,14 @@ export interface PackForOrder extends Pack {
    * one on its own rather than trust that the screen never offered it.
    */
   requiresUid: boolean;
+  /**
+   * The owning product's `uid_label` — the game's own name for the ID, like
+   * "Free Fire Player UID" or "BGMI Character ID". Carried down for the same
+   * reason as `requiresUid`: the purchase path refuses a top-up with no ID
+   * and the refusal has to name the field the customer was asked for, in the
+   * provider's words rather than ours. Null for a voucher.
+   */
+  uidLabel: string | null;
 }
 
 export interface CreateOrderRequest {

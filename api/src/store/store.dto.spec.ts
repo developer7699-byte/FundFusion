@@ -1,6 +1,6 @@
 import { type ClassConstructor, plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { ResolveHeldOrderDto, SetMarginDto } from './store.dto';
+import { BuyGiftCardDto, ResolveHeldOrderDto, SetMarginDto } from './store.dto';
 
 /**
  * The validation rules the `ValidationPipe` applies to the engine proxy's
@@ -21,19 +21,21 @@ async function errorsOn<T extends object>(
 }
 
 describe('ResolveHeldOrderDto', () => {
-  it('refuses a COMPLETED resolution with no code', async () => {
-    // Resolving as delivered with nothing to deliver debits the customer and
-    // seals nothing. The engine does NOT catch this for us:
+  it('accepts a COMPLETED resolution with no code, which the route decides on', async () => {
+    // Resolving a *voucher* as delivered with nothing to deliver debits the
+    // customer and seals nothing, and the engine does not catch it for us:
     // `resolve_manual_review` is `if code: order.encrypted_code = ...`
-    // (`order_engine.py:794`), so a missing code leaves the column null and
-    // the engine still fires its COMPLETED webhook.
+    // (`order_engine.py:794`). But a *top-up* has no code to type, so the
+    // requirement cannot be decided from the body alone — it is enforced in
+    // `StoreController.resolveHeldOrder`, where the row says which kind of
+    // order this is. Both cases are covered in `store.controller.spec.ts`.
     await expect(
       errorsOn(ResolveHeldOrderDto, {
         status: 'COMPLETED',
         note: 'delivered by hand',
         reason: 'delivered by hand',
       }),
-    ).resolves.toContain('code');
+    ).resolves.toEqual([]);
   });
 
   it('refuses a COMPLETED resolution whose code is blank', async () => {
@@ -74,6 +76,50 @@ describe('ResolveHeldOrderDto', () => {
     await expect(
       errorsOn(ResolveHeldOrderDto, { status: 'FAILED', note: 'n' }),
     ).resolves.toContain('reason');
+  });
+});
+
+describe('BuyGiftCardDto', () => {
+  /**
+   * Shape only. Whether a player ID is *required* depends on the pack, which
+   * validation cannot see — `PurchaseService.buy` enforces that, where the
+   * pack has been read.
+   */
+  const buy = {
+    optionId: 'free-fire:100.00',
+    shownPriceInr: '99.00',
+    shownUsdt: '0.94',
+  };
+
+  it('accepts a buy with no gamingUid, which is every voucher', async () => {
+    await expect(errorsOn(BuyGiftCardDto, buy)).resolves.toEqual([]);
+  });
+
+  it('accepts a plausible player ID', async () => {
+    await expect(
+      errorsOn(BuyGiftCardDto, { ...buy, gamingUid: '1700000001' }),
+    ).resolves.toEqual([]);
+  });
+
+  it('refuses a gamingUid that is blank after trimming', async () => {
+    await expect(
+      errorsOn(BuyGiftCardDto, { ...buy, gamingUid: '   ' }),
+    ).resolves.toContain('gamingUid');
+  });
+
+  it('refuses a gamingUid longer than the bound', async () => {
+    await expect(
+      errorsOn(BuyGiftCardDto, { ...buy, gamingUid: '1'.repeat(65) }),
+    ).resolves.toContain('gamingUid');
+  });
+
+  it('refuses a gamingUid carrying characters no player ID has', async () => {
+    // Both games issue digits today. The band refuses obvious nonsense —
+    // markup, quotes, spaces inside — without inventing a format the
+    // provider does not document.
+    await expect(
+      errorsOn(BuyGiftCardDto, { ...buy, gamingUid: '<script>' }),
+    ).resolves.toContain('gamingUid');
   });
 });
 

@@ -224,6 +224,14 @@ export const PLATFORM_SETTINGS = {
     description:
       "An override of last resort, and zero by default. THE FULFILMENT ENGINE OWNS THE GIFT CARD MARGIN: it computes each customer price from cost plus its own margin, global or per product, edited from the admin panel's engine controls. A non-zero figure here applies a second margin on top of that one and the two compound, which is why it is not where a price is normally set. Separate from rate.markupBps for the same reason — a gift card price already carries its margin, so P2P's rate markup on top would charge twice.",
   },
+  'giftcard.topupsEnabled': {
+    kind: 'INTEGER',
+    default: 0,
+    min: 0,
+    max: 1,
+    description:
+      "Whether game top-ups — the catalogue's `requires_uid` products, Free Fire diamonds and BGMI UC — are sold at all. Zero hides them from the catalogue entirely and refuses a purchase of one even by pack id, so it is impossible for a customer to meet a tile no screen can complete. Off by default because no real player ID has yet verified a top-up reaching COMPLETED (DEPENDENCIES.md §5.4.2), and the only proof is a real order: the provider has no endpoint that validates an ID, and a top-up sent to the wrong account cannot be refunded. One switch for visibility and buying together, by decision (round store-slice2-topups-r3 Q2).",
+  },
   'giftcard.priceToleranceBps': {
     kind: 'INTEGER',
     default: 50,
@@ -231,6 +239,81 @@ export const PLATFORM_SETTINGS = {
     max: 500,
     description:
       'How far the USDT figure the customer was shown may drift from the figure computed at submit before the purchase is refused, in basis points. The rupee price must match exactly; the USDT figure cannot because the rate moves between screen rendering and the tap.',
+  },
+  'giftcard.expiryFloorDays': {
+    kind: 'INTEGER',
+    default: 30,
+    min: 1,
+    max: 365,
+    description:
+      "Rule 20's floor: nothing within this many days of its expiry sells, " +
+      'checked by the claim query itself so a card crossing the floor ' +
+      'stops selling the instant it does, not only once a day when the ' +
+      'housekeeping job next runs. Stock that crosses the floor is marked, ' +
+      'not destroyed — it stays in the vault for an operator to void or ' +
+      'report on, the same soft-delete rule 19 already applies everywhere ' +
+      'else in the vault.',
+  },
+  'giftcard.tier3Enabled': {
+    kind: 'INTEGER',
+    default: 0,
+    min: 0,
+    max: 1,
+    description:
+      'Tier 3: when neither our own vault nor the provider has a card, offer ' +
+      'to source it from merchant desks instead of refusing the sale. Ships ' +
+      'OFF. Turning it on starts locking customer money against a promise ' +
+      'from a desk, so turn it on only once desks you trust hold ' +
+      'GIFT_CARD_SOURCE. Off, an out-of-stock card is refused exactly as it ' +
+      'always was and nothing is charged.',
+  },
+  'giftcard.tier3AcceptWindowSec': {
+    kind: 'INTEGER',
+    default: 240,
+    min: 30,
+    max: 1800,
+    description:
+      'How long every eligible desk has to take a sourcing order before it ' +
+      'is cancelled and the customer refunded in full. The customer is ' +
+      'watching a clock for this long plus the delivery window, and was ' +
+      'shown the total before agreeing, so raising it makes a promise ' +
+      'somebody already accepted longer.',
+  },
+  'giftcard.tier3DeliverWindowSec': {
+    kind: 'INTEGER',
+    default: 300,
+    min: 60,
+    max: 3600,
+    description:
+      'How long the desk that took an order has to go and buy the card and ' +
+      'hand over its code. Running out cancels the order, refunds the ' +
+      'customer in full and returns the desk its bond untouched — a missed ' +
+      'clock is not a penalty.',
+  },
+  'giftcard.tier3ComplaintWindowHours': {
+    kind: 'INTEGER',
+    default: 24,
+    min: 1,
+    max: 168,
+    description:
+      'How long after delivery a sourced code stays the supplying desk’s ' +
+      'problem. Their bond is held for this window; a customer complaint ' +
+      'inside it freezes the bond for an admin to decide, and silence past ' +
+      'it releases the bond automatically. Shorten this and a dead code ' +
+      'discovered late is paid for by the platform instead.',
+  },
+  'giftcard.tier3CommissionBps': {
+    kind: 'INTEGER',
+    default: 0,
+    min: 0,
+    max: 1000,
+    description:
+      'What the platform keeps from a tier 3 sale, in basis points; the ' +
+      'desk receives the rest. Deliberately ZERO until the client settles ' +
+      'the fee — at zero the desk receives the whole price the customer ' +
+      'paid and the platform books no revenue on tier 3 at all. The ' +
+      'settlement journal already splits on this, so setting it is one ' +
+      'number rather than a change to how the money moves.',
   },
   'reconciliation.dustToleranceUsdt': {
     kind: 'MONEY_USDT',

@@ -155,6 +155,48 @@
       "when": 1797129895679,
       "tag": "0021_chief_hulk",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797175900470,
+      "tag": "0022_aspiring_toxin",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797265001534,
+      "tag": "0023_peaceful_fabian_cortez",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797271664704,
+      "tag": "0024_unique_rick_jones",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797297894634,
+      "tag": "0025_curvy_secret_warriors",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797356695603,
+      "tag": "0026_little_mattie_franklin",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797368036875,
+      "tag": "0027_melodic_ender_wiggin",
+      "breakpoints": true
     }
   ]
 }

@@ -572,8 +572,14 @@ export type EngineAccount = {
   is_in_cooldown: boolean
   has_session_file: boolean
   health_note: string
+  /** The last figure written, minus what orders in flight have reserved. */
   available_balance: number
+  /** The last figure written, before reservations. */
+  balance: number
   consecutive_failures: number
+  /** When `balance` was last read from Rooter. `null` means never — the
+   *  figure is then whatever an operator typed, not a reading. */
+  last_health_check_at: string | null
 }
 
 export type EngineAccountsReport = {
@@ -615,6 +621,34 @@ export async function importEngineAccountCookie(input: {
   )
 }
 
+/** What `refresh_account_health` answers — the live reading, plus the session
+ *  verdict it came with. `balance` is Rooter's own figure as of this call. */
+export type EngineAccountCheck = {
+  ok: boolean
+  account_id: number
+  healthy: boolean
+  balance: number
+  available_balance: number
+  reason: string
+}
+
+/**
+ * Reads one account's **live** Rooter wallet balance.
+ *
+ * Every other balance on this screen is a stored figure that drifts as orders
+ * spend against it. This one opens the engine's browser on shop.rooter.gg and
+ * scrapes the real wallet, so it is the only number an admin can trust before
+ * a demo. It takes as long as a page load — the button says so.
+ */
+export async function checkEngineAccount(
+  accountId: number,
+): Promise<EngineAccountCheck> {
+  return api<EngineAccountCheck>(
+    `/admin/store/engine/accounts/${encodeURIComponent(String(accountId))}/health-check`,
+    { method: 'POST' },
+  )
+}
+
 /** The engine owns the gift card margin, global and per product (Q2). Our own
  *  `giftcard.markupBps` is zero so the two cannot compound. */
 export type EngineMargin = { global_margin_percent: number }
@@ -650,5 +684,175 @@ export async function setMargin(
           }
         : { marginPercent: input.marginPercent, reason },
     ),
+  })
+}
+
+/* ---------------------------------------------------------------------------
+   The vault — our own voucher stock (store slice 3).
+
+   Contract: `docs/API-ADMIN-VAULT.md`. Two rules shape every type below.
+
+   Rule 18: `costInr`, `priceInr`, `marginInr` and `totals` are attached by
+   the API **only** for a SUPER_ADMIN, and `withMoney` is not a parameter —
+   it is derived from the caller's own role, so asking for them is not
+   possible and their absence is a normal response, not an error. They are
+   optional here for exactly that reason.
+
+   PRD §5.1: every figure is a decimal string, server-computed. Nothing on
+   this screen parses one into a number, sums a column, or derives a margin.
+   --------------------------------------------------------------------------- */
+
+export type VaultCardStatus = 'AVAILABLE' | 'SOLD' | 'VOIDED' | 'EXPIRED'
+
+export type VaultCard = {
+  id: string
+  brandSlug: string
+  brandName: string
+  faceValueInr: string
+  /** Up to the first 4 characters of the code, then dashes. Never the code. */
+  codeMasked: string
+  hasPin: boolean
+  expiresAt: string | null
+  status: VaultCardStatus
+  /** Set the moment anybody revealed this code, and never cleared. */
+  exposedAt: string | null
+  soldOrderId: string | null
+  createdAt: string
+  /** SUPER_ADMIN only — see rule 18 above. */
+  costInr?: string
+  priceInr?: string
+  marginInr?: string
+}
+
+export type VaultMoneyTotals = {
+  costInr: string
+  priceInr: string
+  marginInr: string
+}
+
+/** Every row the filter matched, not the page `cards` holds. Not privileged:
+ *  face value is on every card a SUPPORT agent already reads. */
+export type VaultSummary = {
+  count: number
+  faceValueInr: string
+}
+
+export type VaultListPage = {
+  cards: VaultCard[]
+  summary: VaultSummary
+  totals?: VaultMoneyTotals
+}
+
+export type VaultBrand = {
+  id: string
+  slug: string
+  name: string
+  category: string
+  colour: string
+  productId: number | null
+  lowStockThreshold: number
+  /** What a customer could buy of this brand right now — the same predicate
+   *  the purchase claim uses, so it can never promise a card the store would
+   *  refuse. A count, not money. */
+  sellable: number
+}
+
+export type VaultFilter = {
+  brandSlug?: string
+  /** Omitted hides voided cards; it does not show everything. */
+  status?: VaultCardStatus
+  /** Brand name or slug. Never a code — codes are sealed. */
+  q?: string
+  limit?: number
+  offset?: number
+}
+
+export async function fetchVault(filter: VaultFilter): Promise<VaultListPage> {
+  const query = new URLSearchParams()
+  if (filter.brandSlug) query.set('brandSlug', filter.brandSlug)
+  if (filter.status) query.set('status', filter.status)
+  if (filter.q?.trim()) query.set('q', filter.q.trim())
+  if (filter.limit !== undefined) query.set('limit', String(filter.limit))
+  if (filter.offset !== undefined) query.set('offset', String(filter.offset))
+  const qs = query.toString()
+  return api<VaultListPage>(`/admin/store/vault${qs ? `?${qs}` : ''}`)
+}
+
+export async function fetchVaultBrands(): Promise<VaultBrand[]> {
+  return api<VaultBrand[]>('/admin/store/vault/brands')
+}
+
+/** One pasted line per code, `code` or `code,pin`. The report names the lines
+ *  that were refused and why — see `loadVaultBatch`'s caller. */
+export type VaultBatch = {
+  brandSlug: string
+  /** Used only when `brandSlug` names a brand the registry has never seen. */
+  brandName?: string
+  brandCategory?: string
+  faceValueInr: string
+  costInr: string
+  /** Omitted means rule 17's default, capped at the provider's price. */
+  priceInr?: string
+  /** Omitted means a card that does not expire. */
+  expiresAt?: string
+  codes: string
+}
+
+export type VaultLoadReport = {
+  batchId: string
+  loaded: number
+  priceInr: string
+  rejected: { line: number; reason: string }[]
+}
+
+export async function loadVaultBatch(batch: VaultBatch): Promise<VaultLoadReport> {
+  // An empty optional is dropped, never sent: the API validates `priceInr` as
+  // a number string and `expiresAt` as a date, so `''` is a 400 where absent
+  // is the documented default.
+  const body: Record<string, string> = {
+    brandSlug: batch.brandSlug,
+    faceValueInr: batch.faceValueInr,
+    costInr: batch.costInr,
+    codes: batch.codes,
+  }
+  if (batch.brandName?.trim()) body.brandName = batch.brandName.trim()
+  if (batch.brandCategory?.trim()) body.brandCategory = batch.brandCategory.trim()
+  if (batch.priceInr?.trim()) body.priceInr = batch.priceInr.trim()
+  if (batch.expiresAt?.trim()) body.expiresAt = batch.expiresAt.trim()
+  return api<VaultLoadReport>('/admin/store/vault/batches', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+/** Rule 19's soft delete: the row stays, flipped to `VOIDED` with the reason.
+ *  A sold card is a 409 — it belongs to a customer's order. */
+export async function voidVaultCard(id: string, reason: string): Promise<VaultCard> {
+  return api<VaultCard>(`/admin/store/vault/${id}/void`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  })
+}
+
+/** Rule 16. Writes an audit row, stamps `exposedAt` permanently, and hands
+ *  back the code **once** — the caller shows it and never caches it. */
+export async function revealVaultCard(
+  id: string,
+  reason: string,
+): Promise<{ code: string; pin: string | null }> {
+  return api<{ code: string; pin: string | null }>(`/admin/store/vault/${id}/reveal`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  })
+}
+
+export async function setBrandThreshold(
+  slug: string,
+  lowStockThreshold: number,
+  reason: string,
+): Promise<VaultBrand> {
+  return api<VaultBrand>(`/admin/store/vault/brands/${slug}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ lowStockThreshold, reason }),
   })
 }

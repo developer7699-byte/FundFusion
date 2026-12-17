@@ -2350,3 +2350,1047 @@ round({
 answer('store-slice2-topups-r4-2026-12-13', {
   Q1: [0, ''],
 });
+
+round({
+  id: 'giftcard-tier3-merchants-r1-2026-12-15',
+  title: 'Tier 3 — when neither the vault nor Rooter has the card, send it to merchants',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'Why do you want this now — what does a good outcome look like to you?',
+      ctx: "This was written down as a deliberate non-goal on 2026-12-10 ('Tier 3, forwarding an order to an OTC merchant desk... Nobody asked for it'), and decision rule 12 says 'Two tiers, not three'. You are now asking for it, so the rule changes — but the reason you want it decides a hundred smaller things I would otherwise guess at. If the point is never losing a sale, speed matters most and the clocks should be short. If the point is selling brands we can never stock, coverage matters most and a longer wait is acceptable. If the point is giving your merchant desks something to earn on between P2P trades, the payout matters most. Pick the closest and please correct me in the comment — your own words are more useful here than my options.",
+      o: [
+        'Never lose a sale: a customer who wants to buy should not meet an out-of-stock wall',
+        'Coverage: sell brands the vault does not hold and Rooter does not carry, at all',
+        'Give the merchant desks a second way to earn, and use them as live inventory',
+        'Make the confirmed admin screen honest — it already draws tier 3 and today it is a lie',
+      ],
+      r: 0,
+      why: "I am guessing option 1 because 'it says unavailable or gift card not found' is how you described the thing you want to remove. But this is the one question where my recommendation is worth least — tell me in the comment.",
+    },
+    {
+      id: 'Q2',
+      t: 'All merchants race for it, or one desk gets handed it?',
+      ctx: "You said 'this should show to all the merchants and give it to them' — a broadcast, first one to take it wins. The confirmed admin mock draws something different: web/src/lib/admin-store.ts picks the first ACTIVE desk ('Auto-forwarded to Merchant Desk (Orbit Desk LLP)'), and the person who types the voucher code is an ADMIN in the admin panel's fulfil modal, not the merchant. The engine already has a real race and it is proven: p2p/assignment.service.ts broadcasts, accepts under FOR UPDATE, and concurrency.spec.ts shows five merchants racing and exactly one winner. Reusing that is cheap. The mock's single-desk version is cheaper still, but it puts one of your operators in the loop on every single out-of-stock order.",
+      o: [
+        'Broadcast to every eligible merchant, first to accept wins — reuse the P2P race',
+        'Auto-assign to one desk the way the mock draws it, and an admin fulfils from the admin panel',
+        'Broadcast to merchants, and keep an admin fulfil button as the backstop when nobody takes it',
+      ],
+      r: 0,
+      why: "Option 1 is what you described and the matching machinery already exists and is tested. Option 2 does not scale past a few orders a day and makes your staff the bottleneck. Option 3 sounds safest but the backstop is a second fulfilment path with its own journal and its own way to go wrong; if nobody takes the order, the honest answer is the refund you already asked for.",
+    },
+    {
+      id: 'Q3',
+      t: 'What does the merchant get paid for the card?',
+      ctx: "This is the money question and nothing in the system answers it today. A Rooter sale locks the customer's USDT (AVAILABLE to LOCKED) and splits it at delivery into EXTERNAL (what the provider is owed) plus REVENUE (our margin). A vault sale goes straight AVAILABLE to REVENUE because we already paid for that card months ago. Tier 3 is a third shape: the locked amount splits into the merchant's own AVAILABLE balance plus our REVENUE, and something has to decide where the line falls. The customer's price is already fixed by the time we get here — they agreed to it before we knew the card was out of stock.",
+      o: [
+        'A platform setting: the merchant receives the price the customer paid less a tier-3 commission in basis points, the rest is our REVENUE',
+        'The merchant names their price when accepting; the customer’s locked amount is the ceiling and whatever is left over is our margin',
+        'The merchant receives exactly what the customer paid; we earn nothing on tier 3 and carry it to keep the sale',
+      ],
+      r: 0,
+      why: "Option 1 is one number an admin can tune, one journal shape, and the customer's price never moves. Option 2 is a second auction bolted onto the first — it needs its own screens, it slows every accept down, and a desk that lowballs still wins by being fast. Option 3 makes the path we take for every out-of-stock brand the one path that earns nothing.",
+    },
+    {
+      id: 'Q4',
+      t: 'Does a merchant have to put money down to accept one of these?',
+      ctx: "In P2P a merchant bonds USDT when they accept, so walking away costs them something real — PRD 6.10's REFUND_WITH_PENALTY draws compensation straight from that bond. You described tier 3 without a penalty: miss the clock or cancel, the order cancels and the customer is refunded, full stop. That is clean for the customer, but it means accepting an order costs a merchant nothing, so one desk can accept everything in the queue, deliver none of it, and every one of those customers waits out the full clock before getting their money back. merchant-stats.service.ts already tracks per-desk behaviour, so a miss can at least be recorded either way.",
+      o: [
+        'Bond the payout on accept, like P2P. A miss refunds the customer in full and releases the bond untouched — the bond exists only to cap how many orders one desk can sit on',
+        'No bond. Accepting is free, a miss refunds the customer and is recorded against the desk’s stats',
+        'Bond, and a miss costs the desk a slice of it as compensation (PRD 6.10 REFUND_WITH_PENALTY)',
+      ],
+      r: 0,
+      why: "Option 1 gives the queue teeth without inventing a penalty policy you have not asked for: a desk can only hold as many orders as it can fund, which is the actual defence against hoarding. Option 2 is exactly what you said and is fine if your desks are few and known to you. Option 3 is a real policy decision about punishing your own merchants and should not be smuggled in with a feature.",
+    },
+    {
+      id: 'Q5',
+      t: 'Does the customer agree to wait, or does the wait just start?',
+      ctx: "Today an out-of-stock card is an instant refusal and nothing is charged — the customer taps buy, gets told no, and still has their money. Tier 3 replaces that with an open-ended wait on a stranger, with their USDT sitting in LOCKED the whole time. The 2026-12-10 design doc names this as the main reason tier 3 was deferred: 'it changes what a purchase is — from an instant delivery to a wait on a stranger.' That change is the part a customer notices, and it is the part that generates the support ticket.",
+      o: [
+        'Ask first: the screen says we do not have it, we can source it in about N minutes, Buy anyway or Cancel. Money locks only if they say yes',
+        'Just do it: the order goes to merchants automatically and the customer watches a Sourcing state on the order',
+        'Ask first, and let the customer choose how long they are willing to wait before it auto-cancels',
+      ],
+      r: 0,
+      why: "Option 1 keeps the customer's consent attached to the thing that actually changed. Option 2 is fewer taps and the first complaint is 'my money is gone and I have no code'. Option 3 hands the customer a dial nobody asked for, and a customer who picks two minutes just creates a cancelled order.",
+    },
+    {
+      id: 'Q6',
+      t: 'The merchant-side screens for this do not exist. Where do they go?',
+      ctx: "The confirmed merchant desk UI is P2P only. web/src/features/merchant/ has nine screens — feed, orders, wallet, earnings, payees, profile, notices — and not one of them mentions gift cards. There is no feed row for a gift card order and no surface for a merchant to paste a voucher code and PIN. AGENTS.md says the confirmed UI is the source of truth and a missing control is raised, never invented, so I am raising it rather than drawing it. The admin side does have a FORWARDED tab and a manual-fulfil modal already drawn in AdminGiftCardsPage.tsx, but both run on the client-side mock.",
+      o: [
+        'Add gift card orders to the existing merchant feed as a second kind of row, and put the paste-the-code step on the order detail screen the desk already uses',
+        'New dedicated merchant screens for gift card sourcing, designed to match the existing desk style, with a mockup for you to approve before anything is built',
+        'Admin-only for now: merchants are told out of band and an operator types the code into the FORWARDED modal that is already drawn',
+      ],
+      r: 0,
+      why: "Option 1 puts the work where the desks already look all day, which is the difference between an order being seen in two minutes and in two hours. It is also the smallest build. Option 2 is the right answer only if you want gift card sourcing to feel like a separate business from P2P. Option 3 contradicts Q2's broadcast. Whichever you pick, I will send you a sketch before it is built.",
+    },
+  ],
+});
+
+answer('giftcard-tier3-merchants-r1-2026-12-15', {
+  Q1: [0, 'if rooter does not finds it will broadcast the orders to the merchant, if any merchant picks under 3-4 min (admin configured) the meerchant need to get the user same gift card cand and provide the code/pin under 5 min it wasn\'t able to provide it the order will be cancelled and user money will be refunded.'],
+  Q2: [0, ''],
+  Q3: [0, 'will discuss the free and comission in later part you just focus on operation Free & commission is important thing and tricky so will do it later after all the workflow'],
+  Q4: [0, ''],
+  Q5: [0, ''],
+  Q6: [0, ''],
+});
+
+round({
+  id: 'giftcard-tier3-merchants-r2-2026-12-15',
+  title: 'Tier 3 — the holes round 1 left open',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'A merchant hands over a code that turns out to be dead. Then what?',
+      ctx: "Nobody can check a voucher code. The desk pastes it, we seal it, the customer gets it, and an hour later they say it is dead or already spent. For our own stock this is already planned — slice 3 Task 11 replaces a dead code from the vault. Tier 3 has no stock to replace from, and under your round 1 Q4 answer the merchant's bond is released the moment they deliver, so by the time the complaint arrives there is nothing of theirs left to reach. The disputes module already exists and already knows how to freeze money and put an admin in front of it, so the machinery is not the problem — the only question is whether the desk is still on the hook when the complaint lands.",
+      o: [
+        'Hold the bond for a complaint window after delivery (admin-set, 24h to start). A complaint inside the window opens a dispute against that bond; silence releases it automatically',
+        'Release the bond at delivery as round 1 said, and a dead code becomes an ordinary support ticket — we refund the customer from our own pocket or from vault stock',
+        'Leave it for later: ship the sourcing flow, and deal with dead codes in a round of its own once you have seen how often it happens',
+      ],
+      r: 0,
+      why: "Option 1 is the only one where the person who supplied the bad code is the person who pays for it, and it costs one extra timestamp plus a sweep that already runs. Option 2 is simpler but it means a desk that hands over dead codes loses nothing and we absorb every one. Option 3 is honest about uncertainty, but 'the customer has a dead code and the merchant has been paid' is not an edge case you discover later — it is the first fraud anyone tries.",
+    },
+    {
+      id: 'Q2',
+      t: 'Can the customer change their mind while they are waiting?',
+      ctx: "They agreed to wait up to about nine minutes and their USDT is sitting in LOCKED the whole time. At minute two they may well want out. But by minute two a desk may already have accepted, bonded, and physically gone to buy the card — cancelling on them then means they are holding a voucher they bought for a sale that no longer exists, and they will stop accepting these orders.",
+      o: [
+        'Only before a desk accepts. Once somebody is out buying the card, the customer waits for the clock',
+        'Any time until the code arrives. The desk carries the risk of a cancelled order',
+        'Never. Once they tapped Buy anyway, the two clocks are the only way out',
+      ],
+      r: 0,
+      why: "Option 1 splits the wait where the risk actually changes hands: before an accept nobody has spent anything, after it somebody has. Option 2 makes accepting an order a gamble and your desks will stop taking them. Option 3 is simplest to build and leaves a customer staring at a screen with no way out, which is the support ticket.",
+    },
+    {
+      id: 'Q3',
+      t: 'Which merchants see these orders?',
+      ctx: "The GIFT_CARD capability is granted to CUSTOMER only today; the 2026-12-10 design doc says desks get it 'when somebody asks, which costs one row.' Going out and buying a real Amazon voucher is a different business from swapping USDT for INR — it needs a float, a supplier and somebody at a keyboard during the five minutes. Not every desk will want it, and a desk that does not want it still has to scroll past the rows.",
+      o: [
+        'An admin grants it per desk. Only those desks see gift card rows in the feed',
+        'Every ACTIVE desk automatically. The feed is the filter — ignore what you cannot fill',
+        'Desks switch it on themselves from their own profile screen',
+      ],
+      r: 0,
+      why: "Option 1 means you choose who is trusted to source vouchers, which matters because this path hands a stranger's money to a desk on the strength of a code nobody can verify. It is also one row in a table you already have. Option 2 fills every desk's feed with work most of them cannot do. Option 3 is option 1 without you deciding who, which is the wrong default for a path with this much trust in it.",
+    },
+    {
+      id: 'Q4',
+      t: 'Do game top-ups go to merchants too, or vouchers only?',
+      ctx: "Decision rule 13 keeps top-ups out of the vault, and for a reason that does not carry over: a top-up is an action performed on a live game account, not a string that can be held in a table. A human merchant genuinely can perform one — log into the game, send the diamonds to the player ID. So the vault's impossibility is not tier 3's. What is true for tier 3 is that the desk would be handed the customer's player ID, and 'the diamonds arrived' is a claim nobody can check afterwards — worse than a voucher code, which at least either redeems or does not.",
+      o: [
+        'Vouchers only. A top-up Rooter cannot complete is refused exactly as it is today',
+        'Top-ups as well. The desk is given the player ID and marks it done when the diamonds are sent',
+      ],
+      r: 0,
+      why: "Option 1 keeps the feature to the thing you described, and keeps the unverifiable-delivery problem down to one kind. Option 2 doubles the surface and gives a stranger a customer's game account identifier for a delivery that leaves no evidence either way. If top-up sourcing is worth having, it is worth its own round after this one works.",
+    },
+    {
+      id: 'Q5',
+      t: 'Out-of-stock cards only, or brands we do not carry at all?',
+      ctx: "A finding, not a guess: purchase.service.ts:248 refuses an out-of-stock pack AFTER the price is already known, so an out-of-stock card still has a real price to lock the customer's money against. A brand the catalogue does not carry has no product, no pack, no price and no tile — there is nothing for a customer to tap in the first place. Covering those would mean a customer naming a brand and an amount, merchants quoting it, and the customer accepting a quote: a second auction, a second set of screens, and a price nobody has agreed in advance.",
+      o: [
+        'Out-of-stock only. The product exists and is priced; nobody has stock right now',
+        'Brands we do not carry too — the customer asks for anything and merchants quote a price',
+      ],
+      r: 0,
+      why: "Option 1 is the feature you described and it reuses the price the customer has already agreed to, which is what keeps the money rules simple. Option 2 is a genuinely different product — a request-for-quote marketplace — and it should not arrive disguised as a fallback tier.",
+    },
+    {
+      id: 'Q6',
+      t: 'What does the desk see about the customer?',
+      ctx: "The admin mock puts a buyerName on every forwarded row. In P2P a merchant must know who they are dealing with, because they are matching a bank transfer against a human being. Sourcing a voucher is not that: the desk buys a card and pastes a code, and the code reaches the customer through us. They never need to know who it is for.",
+      o: [
+        'Nothing identifying: brand, denomination, what they will be paid, and the clock',
+        'The customer’s display name, the way the admin mock draws it',
+      ],
+      r: 0,
+      why: "Option 1 is less data in front of a stranger for no loss of function, and it is the easier thing to defend later. The mock shows a name because it was drawn as an admin screen, where an operator does have a reason to see one.",
+    },
+  ],
+});
+
+answer('giftcard-tier3-merchants-r2-2026-12-15', {
+  Q1: [0, ''],
+  Q2: [2, ''],
+  Q3: [0, ''],
+  Q4: [0, ''],
+  Q5: [0, ''],
+  Q6: [0, 'for voucher they give code pin and exipy date if available'],
+});
+
+round({
+  id: 'mainnet-and-flow-coverage-r1-2026-12-15',
+  title: 'Mainnet, production readiness, and the sell + withdrawal gap',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'What does "test on mainnet" mean here — a rehearsal with your own money, or real customers?',
+      ctx: 'Two separate walls sit in front of mainnet. (1) Legal: PRD §17 and DEPENDENCIES §5.2.2 say FIU-IND registration is required before any mainnet operation, and FIU wants a live demo of KYC, transaction monitoring and blockchain analytics (~$10k/yr). None of that stack is built. Operating unregistered is a PMLA violation. (2) Code: api/src/chain/chain.config.ts throws on any chain id other than 97, on purpose, so reaching mainnet is a deliberate change with a decision behind it — not a pasted env value. A rehearsal you run against yourself, with no public signups and no third-party funds, is a different thing from operating a service, and only the second is the regulated activity.',
+      o: [
+        'Rehearsal now with my own money and no public users; customers on mainnet only after the FIU-IND work lands',
+        'Rehearsal only. I am not planning customer mainnet yet',
+        'Straight to real customers on mainnet',
+        'No mainnet yet. "Production ready" means a deployed staging on testnet, soaking for the seven clean reconciliation days (PRD §15.7)'
+      ],
+      r: 0,
+      why: 'A rehearsal proves the parts that only real mainnet can prove — real gas prices, real finality, the real USDT contract, a real payout — and it involves nobody else\'s money, so the FIU gate does not bite yet. Option 3 is also real work and has to happen anyway; option 0 does not skip it, it just does not wait for it.'
+    },
+    {
+      id: 'Q2',
+      t: 'Which custody seed does the mainnet rehearsal run on?',
+      ctx: 'DEPENDENCIES §2.5 leaves three questions explicitly to you and says they are answered before mainnet: who generates the HD master seed and holds it, where cold storage lives, and who has access if that person is unavailable. Today BSC_HD_SEED and BSC_GAS_WALLET_KEY sit in api/.env as plain text. That is correct for a throwaway testnet seed and wrong for anything holding real value.',
+      o: [
+        'A fresh throwaway mainnet seed for the rehearsal only, with a small float, and the real custody policy decided before any customer money',
+        'The real seed now: you generate it offline, you hold the only backup, it goes into the host secret manager, I never see it',
+        'Generate it on the server, straight into the secret manager',
+        'A third-party custodian from the start'
+      ],
+      r: 0,
+      why: 'A rehearsal seed that only ever holds a small float can be treated as disposable, so the rehearsal does not block on a key-holding policy that deserves its own unhurried decision. Option 1 is still needed, just not to run the first test.'
+    },
+    {
+      id: 'Q3',
+      t: 'The sell and withdrawal gap is narrower than "untested". Which shape of coverage do you want?',
+      ctx: 'What already exists: api/test/p2p.e2e-spec.ts:380 completes a full sell over HTTP against real PostgreSQL and asserts the settlement journal. withdrawal.service.spec.ts and payout.service.spec.ts cover the allowlist, the cooldown, the fresh OTP, the daily and weekly caps, the fee, review, idempotency, and a failed broadcast. chain:roundtrip ran a real deposit, sweep and withdrawal on BSC testnet on 2026-11-21. What is genuinely missing: (a) no successful withdrawal over HTTP at all — wallet-v1.e2e-spec.ts exercises only the five refusals of POST /v1/wallet/withdrawals; (b) no single test that walks sell, then balance, then withdraw as one customer journey; (c) neither flow has been driven through the real browser UI.',
+      o: [
+        'All three: the HTTP success path, one sell-to-withdraw journey spec, then a browser run of both',
+        'The two API-level specs only — HTTP success path and the journey',
+        'A browser run only. I want to watch it work in the UI',
+        'A mainnet roundtrip script with a small float, and nothing else'
+      ],
+      r: 0,
+      why: 'The HTTP success path is the real hole and is cheap. The journey spec is what catches a sell that settles into a balance the withdrawal path then refuses — a seam neither existing spec crosses. The browser run is the only one that tells you the screens agree with the API.'
+    },
+    {
+      id: 'Q4',
+      t: 'Where does production run? Nothing is configured for it today.',
+      ctx: 'There are no deployment artifacts in the repo. docker-compose.yml brings up local PostgreSQL and Redis only; there is no API Dockerfile and no host. PRD §12 requires managed PostgreSQL with point-in-time recovery, not self-hosted, and says no Kubernetes. DEPENDENCIES §5.1 recommends Neon (free plan includes 6h PITR) and explicitly not Supabase, whose PITR needs Pro plus a $100/mo add-on.',
+      o: [
+        'Railway for the API and web, Neon for PostgreSQL',
+        'Render for the API and web, Neon for PostgreSQL',
+        'Fly.io for the API and web, Neon for PostgreSQL',
+        'A VPS I already have'
+      ],
+      r: 0,
+      why: 'Railway is the least ceremony for a NestJS monolith plus a Redis add-on, and PRD §12 already names it first. The database choice matters far more than the host, and Neon is the same answer on all three.'
+    },
+    {
+      id: 'Q5',
+      t: 'How much real money funds the mainnet rehearsal?',
+      ctx: 'A rehearsal needs real BNB in the gas wallet to pay for sweeps and payouts, and real USDT to move through deposit, sweep, and withdrawal. Everything above the gas is recoverable — it ends the run back in an address you control. The gas is spent.',
+      o: [
+        'About $20 of USDT and about $5 of BNB',
+        'About $100 of USDT and about $10 of BNB',
+        'About $500, so the velocity caps and the review threshold are exercised at realistic sizes',
+        'You tell me what the test needs'
+      ],
+      r: 0,
+      why: 'The chain does not care about the size. $20 proves finality crediting, the two-transaction sweep, the gas top-up and a real payout exactly as $500 would. The caps and the review threshold are configuration and are already proven against real PostgreSQL in withdrawal.service.spec.ts.'
+    }
+  ]
+});
+
+round({
+  id: 'store-slice3-close-2026-12-15',
+  title: 'Slice 3 is built — two things left that are yours, not mine',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'The admin vault screens are still on the mock. Build them now, or leave them for the UI partner?',
+      ctx: "Everything behind the INVENTORY tab exists and is tested: list with money columns and a totals strip, batch paste with a per-line rejection report, void with a reason, and the privileged reveal. The tab itself (AdminGiftCardsPage.tsx) still runs on admin-store.ts's client-side mock, so an operator cannot actually load stock without curl. You told me to build API only and hand the UI over as docs, which is why I stopped — but the vault is unusable by a human until somebody wires it, and unlike the merchant screens this one is a tab that already exists and already draws the right layout.",
+      o: [
+        'Leave it. I will have the UI partner do it from a contract document like the tier 3 one',
+        'Wire it now — it is an existing tab with the right layout, and the vault is unusable by hand until it is done',
+        'Wire just enough to load stock and void a card; leave the reveal and the totals strip for the partner',
+      ],
+      r: 0,
+      why: "Option 1 is what you already told me, and I am not reopening it without asking. The reason it is worth asking at all: this is not a new screen, it is a tab whose layout is already confirmed and already drawn, so the work is wiring rather than design — the argument that applied to the merchant screens applies less here. If you would rather keep one rule for all UI, option 1 and I will write the contract document.",
+    },
+    {
+      id: 'Q2',
+      t: 'The web test suite has 51 failures that predate all of this work. What do you want done about it?',
+      ctx: "I measured it both ways: 51 failing tests and 356 lint warnings on the web side, identical before and after everything I changed today. My own changes added none — the customer gift card screen and its tests are green. But `npm run lint` and `npx vitest run` both exit non-zero in web/, which means neither can gate anything in CI right now, and a real regression would be invisible in that noise. Most of the failures are in admin screens (admin-giftcards-held, gift-history, gift-cards-route) rather than anything slice 3 touched.",
+      o: [
+        'Leave it for now, it is known and not urgent',
+        'Spend a session triaging it — find out how many are real regressions versus stale fixtures, and report before fixing anything',
+        'Fix it as part of slice 3, before this branch merges',
+      ],
+      r: 1,
+      why: "Option 2 first because I do not yet know what those 51 are. Some will be stale fixtures from the UI rebuild and cheap to delete or update; some may be real breakage nobody noticed. Committing to fix them (option 3) before knowing which is which is committing to unknown work inside this slice. Option 1 is defensible if you already know what they are — but while they are red, the web suite cannot tell you when something actually breaks.",
+    },
+  ],
+});
+
+answer('store-slice3-close-2026-12-15', {
+  Q1: [0, ''],
+  Q2: [2, ''],
+});
+
+answer('mainnet-and-flow-coverage-r1-2026-12-15', {
+  Q1: [0, 'No FIU-IND registration. This will be done after success of the application — we cannot afford it. Ignore this legality for now. We rehearse the withdrawal locally first against mainnet, then do the same on the deployed version.'],
+  Q2: [0, ''],
+  Q3: [0, ''],
+  Q4: [0, 'Suggest based on our application and compute: which platform is cheapest and reliable, which handles the application on a smaller bill. Give a monthly budget for this application along with the engine, for the first 6 months.'],
+  Q5: [0, '']
+});
+
+round({
+  id: 'mainnet-rehearsal-approach-r2-2026-12-15',
+  title: 'How mainnet opens, the shape of the coverage work, and whether the engine deploys',
+  settled: true,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'How does mainnet get unlocked in chain.config.ts?',
+      ctx: 'api/src/chain/chain.config.ts:52 throws on any chain id other than 97, with a comment saying mainnet should be a deliberate change to that file and never a pasted env value.',
+      o: [
+        'An allowlist of {97, 56} that needs a second, separate env flag to agree before mainnet is permitted, plus a startup banner naming the chain',
+        'Drive it purely from BSC_CHAIN_ID',
+        'A separate rehearsal script that builds mainnet config directly, leaving the API guard untouched'
+      ],
+      r: 0,
+      why: 'It keeps the property the file exists for — one pasted value still cannot reach mainnet — while letting the deployed API run there, which option 2 gives up and option 3 never reaches.'
+    },
+    {
+      id: 'Q2',
+      t: 'What shape does the sell and withdrawal coverage take?',
+      ctx: 'wallet-v1.e2e-spec.ts covers only the five refusals of POST /v1/wallet/withdrawals. No test crosses sell into withdraw.',
+      o: [
+        'Extend wallet-v1.e2e-spec.ts with the success path, add a separate sell-to-withdraw journey spec, then a browser run',
+        'One combined spec covering everything'
+      ],
+      r: 0,
+      why: 'Each spec keeps one subject, and the journey spec is the only one that crosses the seam between settlement and withdrawal.'
+    },
+    {
+      id: 'Q3',
+      t: 'Does the fulfilment engine deploy alongside the API?',
+      ctx: 'RUNBOOK.md release gate 2 holds the engine at DRY_RUN=true until the Rooter shop account sessions are re-established from a fresh login, the A1Topup token is in the secret manager, and the server IP is whitelisted. Deploying it costs roughly $9/mo of Railway memory because it holds a warm Chromium.',
+      o: [
+        'Leave it local-only until the sessions are rotated',
+        'Deploy it with the API, at DRY_RUN=false'
+      ],
+      r: 0,
+      why: 'Recommended 0 at the time. The client chose 1 — see the answer comment.'
+    }
+  ]
+});
+
+answer('mainnet-rehearsal-approach-r2-2026-12-15', {
+  Q1: [0, 'sounds good'],
+  Q2: [0, 'go'],
+  Q3: [1, 'It will be deployed with our API as a dry run false.']
+});
+
+round({
+  id: 'recharge-a1topup-r1-2026-12-15',
+  title: 'Mobile recharge — the A1Topup adapter, and the screen it has to match',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'Where are the A1Topup docs? What arrived is the token page again',
+      ctx: "The screenshot is business.a1topup.com's token page: the credential, and one example URL (token / circlecode / operatorcode / number / amount / orderid / format=json). The 2026-12-05 decision doc records that the full contract was read on 2026-12-06 — six endpoints, operator and circle code tables, the Success/Failure/Pending vocabulary, five named error strings, a callback shape, and a sandbox whose last test digit picks the outcome. But that reading is second-hand prose in a decision doc; docs/vendor/ holds rooter only, and no A1Topup page, PDF or response sample is in this repository. An adapter cannot be written from a summary: the operator code table, the circle code table and the exact JSON bodies for api / status / balance are each needed verbatim.",
+      o: [
+        'Give me the docs (paste the pages, drop the PDF in docs/vendor/a1topup/, or give me the doc URL to fetch) — then the adapter is written against the real contract',
+        'Give me sandbox access instead and I probe the six endpoints first-hand, the way Rooter was probed on 2026-12-06, and write docs/vendor/a1topup/observed-api.md from what answers',
+        'Build to the second-hand summary in the decision doc and guess the operator and circle codes'
+      ],
+      r: 0,
+      why: 'Option 2 is the stronger proof and is what was done for Rooter, but it still needs the sandbox base URL and a token that works from this machine. Option 3 invents a code table that silently recharges the wrong operator, which is money leaving for nothing. The docs plus one sandbox probe is the honest combination — 0 if you have the pages, 1 if you would rather I go and find out.'
+    },
+    {
+      id: 'Q2',
+      t: 'How much of the utilities screen does this slice cover?',
+      ctx: "App.tsx routes four services into one UtilityFlow component: /customer/utilities/mobile-recharge, /dth, /electricity and /bill-payment. The dashboard's BillPaymentModal offers eight categories (mobile, electricity, DTH, broadband, piped gas, water, FASTag, game topup). You asked for mobile recharge. A1Topup's operator table is reported to carry more than mobile, but every tile beyond prepaid mobile is a different consumer-id format, a different validation, and in the bill cases a fetch-the-bill step the recharge endpoint has no equivalent of.",
+      o: [
+        'Prepaid mobile only. The other three routes stay Demo-badged mock exactly as they are today',
+        'Prepaid mobile plus DTH — both are a number, an operator and an amount, so they are the same shape',
+        'Every tile A1Topup can serve, in one slice'
+      ],
+      r: 0,
+      why: 'It is what you asked for, it is the one flow the sandbox can prove end to end, and it makes the first real money movement through a new provider as small as it can be. DTH is genuinely the same shape and is a cheap follow-on once mobile is proven; bills are not, and nothing in the current screen collects a bill.'
+    },
+    {
+      id: 'Q3',
+      t: 'Does recharge go behind the existing FulfilmentProvider port, or get its own?',
+      ctx: "Decision rule 1 (2026-12-05) says two providers, two adapters, one FulfilmentProvider port. That rule was written before the port existed in its present shape. As built, fulfilment.port.ts is pack-shaped: catalogue() returns products holding packs, packForOrder(packId) resolves a pack, and createOrder takes packId + productKeyword + amountInr. A1Topup has no catalogue endpoint at all and no pack ids — a recharge is circlecode + operatorcode + number + a free amount the customer types. Forcing it through the port means inventing synthetic pack ids for every amount a customer might enter, and a catalogue() that returns something fabricated.",
+      o: [
+        'A second, narrow RechargeProvider port beside FulfilmentProvider — operators(), createRecharge(), readRecharge() — with the mock/live selection, money rules and settlement machinery shared',
+        'Keep one FulfilmentProvider port and model each operator as a product with synthetic packs',
+        'No port — call A1Topup directly from the recharge service'
+      ],
+      r: 0,
+      why: 'Rule 1 was really protecting two things: the browser never learns which provider is behind it, and a mock sits behind the same seam for tests. Both hold with a second port. The pack abstraction is the part that does not fit, and bending a free-amount recharge into fabricated pack ids would corrupt the gift card path for a rule that was about provider-agnosticism, not about this specific interface. Option 2 is a real cost to flag: a reviewer reading rule 1 literally will ask, so the design doc records the departure and why.'
+    },
+    {
+      id: 'Q4',
+      t: 'Its own order table, or generalise gift_card_order?',
+      ctx: "gift_card_order and StoreSettlementService are tightly bound to vouchers: product_keyword, pack_id, pack_label, face_value_inr, the encrypted code, the vault source column, and a COMPLETED journal that splits LOCKED into EXTERNAL plus REVENUE using provider_cost_inr. A recharge has no code, no pack and no face value — it has an operator, a circle, a mobile number and one amount. The money path, though, is identical, and so is the migration cost of a second table.",
+      o: [
+        'A recharge_order table of its own, with its own settlement service modelled line for line on StoreSettlementService (AVAILABLE to LOCKED on submit; LOCKED to EXTERNAL plus REVENUE on success; LOCKED back to AVAILABLE on failure; Pending stays LOCKED)',
+        'Widen gift_card_order with nullable recharge columns and one status machine for both',
+        'A shared order table both features write to, migrating gift_card_order into it'
+      ],
+      r: 0,
+      why: 'Option 1 keeps each table honest — no column that is null for half the rows — and the duplicated settlement logic is about 150 lines that are easy to audit side by side, which for money is a feature. Option 2 is the cheapest migration and the worst table. Option 3 is the cleanest end state and a rewrite of a path that currently moves real money; not worth it for the second feature.'
+    },
+    {
+      id: 'Q5',
+      t: 'What does the customer pay, and where is our margin?',
+      ctx: "Gift cards charge the provider's customer_price and keep the difference from rooter_payable_price as REVENUE (rule 3). Recharge is the other way round: a 299 recharge puts exactly 299 of value on the phone, and A1Topup pays us a commission, so our cost is below 299 and the customer's price is fixed by the operator, not by us. The screen today shows USDT Required computed from the amount alone at a hardcoded 91.5.",
+      o: [
+        'Customer pays the recharge amount exactly, converted to USDT at the locked rate. Our commission from A1Topup is the REVENUE leg on COMPLETED',
+        'Customer pays the recharge amount plus a visible platform fee, like the withdrawal fee',
+        'Customer pays the amount and we take no margin in this slice'
+      ],
+      r: 0,
+      why: 'Charging more than 299 for a 299 recharge is the one thing a customer will instantly compare against every other app and lose on. The commission is already the business model here and it maps onto the existing journal without inventing a fee row. If the commission is not known until the status call returns, say so and the REVENUE leg is computed at settlement rather than at purchase.'
+    },
+    {
+      id: 'Q6',
+      t: 'The circle code the API requires is not on the screen',
+      ctx: "A1Topup's recharge URL requires circlecode as well as operatorcode. UtilityFlow (ops-pages.tsx:1288) collects an operator from four hardcoded buttons (Jio, Airtel, Vi, BSNL), a number, and an amount. There is no circle anywhere in the UI, and the 2026-12-05 ground rule says the confirmed screen is the source of truth and a disagreement with the provider gets raised rather than resolved silently in the backend's favour. This is that disagreement.",
+      o: [
+        'Add a circle picker to the screen, defaulted from the number where the operator allows it',
+        'Derive the circle server-side from the mobile number prefix and never show it — refuse the recharge if it cannot be derived',
+        'Send a fixed circle code for every recharge'
+      ],
+      r: 0,
+      why: 'A wrong circle is a failed or mis-delivered recharge, and prefix-to-circle mapping stopped being reliable in India once mobile number portability landed — a Delhi number can sit on a Karnataka circle. Showing the field, pre-filled with our best guess and correctable, puts the one piece of knowledge we cannot derive in front of the person who has it. Option 3 is wrong often enough to lose money.'
+    },
+    {
+      id: 'Q7',
+      t: 'What happens to the money while a recharge is Pending?',
+      ctx: "A1Topup answers Success, Failure or Pending, and a pending recharge can sit for minutes — the operator is the slow part. There is a callback (txid, status, opid) and a status endpoint. Decision rule 6 settled the equivalent for gift cards: on MANUAL_REVIEW the money stays LOCKED, shown as held, never auto-refunded, until a human resolves it. Rule 9 settled that an unverified public endpoint must never be able to mark an order COMPLETED, so webhook and polling both exist.",
+      o: [
+        'Mirror rule 6 exactly: Pending holds the funds LOCKED and shows as held; the poll sweep and the callback both settle it; no automatic refund on any timeout',
+        'Refund automatically after a timeout and reconcile later if the recharge lands',
+        'Treat Pending as success and credit the customer optimistically'
+      ],
+      r: 0,
+      why: 'The callback is a query string with no signature in the documented shape, so on its own it can never be allowed to settle money — the sweep calling the status endpoint is the authority and the callback only wakes it early. An automatic refund on a recharge that later succeeds pays for the recharge twice, which is the exact failure rule 6 exists to prevent.'
+    },
+    {
+      id: 'Q8',
+      t: 'Who gets the UTILITY capability? (carried over from 2026-12-05)',
+      ctx: "The UTILITY capability key already exists in the capability_key enum and is deliberately granted to nobody — v1.service.ts:72 says so in a comment, and purchase.service.spec.ts asserts the role_capability table holds no UTILITY row. The 2026-12-05 doc left the same question open for GIFT_CARD and marked it carried to the next round. Staff roles get neither; staff do not buy.",
+      o: [
+        'CUSTOMER only',
+        'CUSTOMER and MERCHANT, matching GIFT_CARD',
+        'Granted to nobody and enabled per user by hand while it is proven'
+      ],
+      r: 0,
+      why: 'A merchant desk exists to provide liquidity, not to recharge phones, and nobody has asked for it. Per-user DENY already works in CapabilityService, so a risk hold needs no new machinery either way. Option 2 if you expect merchants to use the consumer side of the app like anyone else.'
+    }
+  ]
+});
+
+round({
+  id: 'recharge-a1topup-r1b-2026-12-15',
+  title: 'Mobile recharge — amendment: backend only, another team wires the screen',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'Scope narrowed mid-round: we build the API, another team wires the UI',
+      ctx: "Round recharge-a1topup-r1 was written assuming one team did both halves. You have since said the UI integration goes to another team, so nothing under web/ is touched by this work and UtilityFlow stays exactly as it is, Demo-badged. Q1 through Q5, Q7 and Q8 of that round are unaffected — they are all backend decisions. Q6 changes: the circle is no longer a question about whether a picker appears on a screen we control, it is a question about what our request body requires of whoever calls it. Q2 changes from which screens to which endpoints.",
+      o: [
+        'Confirmed — backend only. The deliverable is the routes, the adapter, the order table, the settlement path, and a written contract the other team builds against',
+        'Backend plus a thin web/ adapter function (like store-adapter.ts) so the other team has typed calls ready, but no screen changes'
+      ],
+      r: 0,
+      why: 'Taking you at your word. Option 1 is the clean seam: they get an OpenAPI-shaped document in docs/ and own everything in the browser. Option 1 with a caveat worth naming — a written contract is only as good as its examples, so the deliverable includes a real sandbox request and response for each route, not just field tables.'
+    },
+    {
+      id: 'Q2',
+      t: 'Revised Q6 — the circle code, now that it is a request field rather than a screen field',
+      ctx: "A1Topup requires circlecode alongside operatorcode. Since the screen is not ours, the question is what POST /v1/recharge/orders demands. Mobile number portability means a number's prefix no longer reliably tells you its circle, so deriving it server-side is a guess that fails in the direction of a mis-delivered recharge. Whatever is chosen, the other team must be told, because today's screen collects no circle at all.",
+      o: [
+        'circleCode is a required field on the request. We publish GET /v1/recharge/operators returning the operator and circle tables so their picker is server-driven, never hardcoded',
+        'circleCode is optional; when absent we derive it from the number prefix and refuse the order if we cannot',
+        'We derive it always and never expose it'
+      ],
+      r: 0,
+      why: 'A required field is the honest contract: we cannot know the circle, the caller can ask the customer, and a server-driven operator list means their picker never drifts from the provider table the way the four hardcoded buttons on the current screen already have. It does mean a screen change is unavoidable on their side, which is worth telling them now rather than at integration.'
+    }
+  ]
+});
+
+round({
+  id: 'recharge-a1topup-r1c-2026-12-15',
+  title: 'Mobile recharge — the contract is in, and the token does not work',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'Round r1 Q1 is closed — I went and got the documentation',
+      ctx: "The vendor publishes a full integration guide at a1topup.com/api/recharge-api-integration. It is now transcribed into docs/vendor/a1topup/OBSERVED-API.md: both base prefixes, five endpoints, every parameter, the JSON bodies, the Success/Failure/Pending vocabulary, the five error strings, the callback shape, the sandbox digit rules, the dispute API, and the operator and circle tables. I also probed the host read-only — no recharge placed, no money moved — and the endpoints answer with exactly the documented error strings, typo included. A separate GitHub sample repo from the vendor contradicts the guide on four points (username/password auth, no sandbox, optional circlecode); the guide matches your token page and the live host, so the repo is recorded as stale and ignored.",
+      o: [
+        'Noted — no action needed, the blocker is closed',
+        'Ask the vendor to confirm the guide supersedes their GitHub samples before building'
+      ],
+      r: 0,
+      why: 'Your own token page says "Send only token — remove username and pwd", which settles the only contradiction that could have cost real money. Worth mentioning to them in passing, but not worth waiting on.'
+    },
+    {
+      id: 'Q2',
+      t: 'The token in the screenshot does not authenticate',
+      ctx: "Probed read-only on 2026-12-15. Both /sandbox/balance and /recharge/balance, and both status endpoints, answer 'Authentication fail! Invalid token' — the identical string the host returns for a token I invented for the test. A missing token gives a different reply ('Paramenter is missing'), so the token is being read and rejected rather than ignored. The IP whitelist is not the cause: sandbox needs no whitelist, and an unwhitelisted IP answers 'Invalid IP', not 'Invalid token'. The vendor's guide says generating a new token invalidates the previous one immediately, so the likeliest story is that the screenshot captured a token a later one has replaced. Nothing beyond the two reads can be exercised until this is fixed — the sandbox is the whole test strategy.",
+      o: [
+        'Generate a fresh token in Developer > API Token and send it; I check it against /sandbox/balance (a working one answers 10000.00) before building anything on it',
+        'I build the adapter against the documented contract now and we discover whether it works when a token arrives',
+        'Ask the vendor why this token is rejected before generating another'
+      ],
+      r: 0,
+      why: 'One curl answers it in seconds, and a wrong assumption here is not visible until the first recharge. Option 2 is not unreasonable — the contract is complete enough to build against, and the sandbox digit rules mean the tests can be written now — but it means the adapter has never once spoken to the real host, which is exactly the gap that made the Rooter probes worth doing. Option 3 only if a fresh token is also rejected. Whichever way: the new token goes in the hosting secret manager and not into a chat window, since this one is burned either way.'
+    },
+    {
+      id: 'Q3',
+      t: 'Revised again — circlecode accepts 0 for unknown, so no picker is forced',
+      ctx: "Round r1 Q6, and its revision in r1b Q2, both assumed the circle had to come from somewhere and recommended a required field plus a server-driven operator list. The guide says circlecode is required but that 0 is accepted and means unknown, and the vendor resolves it. That is strictly better than any guess we could make: mobile number portability broke prefix-to-circle mapping years ago, so our best derivation would be wrong some of the time and wrong in the direction of a mis-delivered recharge. One real constraint survives for the other team: the operator list cannot be the four hardcoded buttons on the current screen. BSNL is two codes (BT for top-up, BR for special tariff), and Vodafone and Idea are still separate codes years after the merger into Vi.",
+      o: [
+        'circleCode optional on our request, defaulting to 0; we publish GET /v1/recharge/operators so their picker is server-driven and the BSNL and Vi splits are handled in one place',
+        'circleCode required from the caller, as previously recommended',
+        'Always send 0 and never expose circle at all'
+      ],
+      r: 0,
+      why: 'It asks the customer for nothing we cannot already handle, while leaving the field open for a caller who does know. Option 3 is nearly as good and simpler, but a customer who knows their circle gets a marginally better routing by saying so, and the field costs one nullable column. The operator endpoint is the part that matters either way — without it the other team hardcodes four buttons and silently cannot recharge a BSNL STV.'
+    }
+  ]
+});
+
+/* Consolidated into recharge-a1topup-r2 below. Split across three rounds the
+   page renders only the last of as open, which made them awkward to answer;
+   every still-live question is carried forward verbatim, and the two that
+   were overtaken (the missing docs, the circle picker) are closed on their
+   own terms. */
+settle('recharge-a1topup-r1-2026-12-15', 'Consolidated into recharge-a1topup-r2-2026-12-15. Q1 closed by fetching the vendor guide; Q6 superseded once circlecode=0 turned out to be accepted. The other six are carried forward.');
+settle('recharge-a1topup-r1b-2026-12-15', 'Consolidated into recharge-a1topup-r2-2026-12-15.');
+settle('recharge-a1topup-r1c-2026-12-15', 'Consolidated into recharge-a1topup-r2-2026-12-15.');
+
+round({
+  id: 'recharge-a1topup-r2-2026-12-15',
+  title: 'Mobile recharge on A1Topup — every open question, in one round',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'The token does not authenticate — the one blocking item',
+      ctx: "Probed read-only on 2026-12-15, no recharge placed. Both /sandbox and /recharge, both /balance and /status, all answer 'Authentication fail! Invalid token' — the identical string the host gives for a token invented for the test. Omitting the token entirely gives a different reply ('Paramenter is missing'), so it is being read and rejected rather than ignored. The IP whitelist is not the cause: the sandbox needs none, and an un-whitelisted IP answers 'Invalid IP'. The vendor's guide says generating a new token invalidates the old one at once, so the screenshot most likely caught one that has since been replaced. docs/vendor/a1topup/probe.sh runs the check.",
+      o: [
+        'Generate a fresh token in Developer > API Token and send it; I verify it against /sandbox/balance (10000.00 means working) before anything else',
+        'Carry on against the mock and find out when a token eventually arrives',
+        'Ask the vendor why this specific token is rejected before generating another'
+      ],
+      r: 0,
+      why: 'One curl settles it. Everything else is already built and testable without it, but the adapter has never once spoken to the real host — the Rooter integration found two wire-shape assumptions wrong only by probing, and this one has not had that chance. The new token goes in the hosting secret manager, not a chat window: this one is burned either way.'
+    },
+    {
+      id: 'Q2',
+      t: 'Backend only, with the UI going to another team — confirming',
+      ctx: "You said the UI integration goes to another team, so nothing under web/ has been touched and UtilityFlow keeps its Demo badge. The deliverable is the routes, the adapter, the order table, the settlement path, and a contract document they build against.",
+      o: [
+        'Confirmed — backend plus a written contract with real request and response examples',
+        'Also add a thin typed web/ adapter function (like store-adapter.ts) so they have ready-made calls, still no screen changes'
+      ],
+      r: 0,
+      why: 'Built this way. Option 1 is a small addition if they would rather not hand-roll the fetch calls.'
+    },
+    {
+      id: 'Q3',
+      t: 'How much of the utilities screen does this cover?',
+      ctx: "App.tsx routes four services into one UtilityFlow component (mobile-recharge, dth, electricity, bill-payment) and the dashboard modal offers eight tiles. A1Topup's operator table covers DTH, postpaid, landline, gas, about seventy electricity boards, fourteen FASTag banks and insurance. Every tile beyond prepaid mobile is a different consumer-id format and a different validation; the bill tiles also need a fetch-the-bill step the recharge endpoint has no equivalent of. Built as mobile prepaid only.",
+      o: [
+        'Prepaid mobile only; the other routes stay Demo-badged mock',
+        'Prepaid mobile plus DTH — both are a number, an operator and an amount',
+        'Every tile A1Topup can serve'
+      ],
+      r: 0,
+      why: 'What you asked for, and the one flow the sandbox proves end to end. DTH is genuinely the same shape and is a cheap follow-on. A seventy-row electricity table copied by hand is seventy chances to mistype a code that sends money to the wrong board.'
+    },
+    {
+      id: 'Q4',
+      t: 'A second port, or the existing FulfilmentProvider?',
+      ctx: "Decision rule 1 (2026-12-05) says two providers, two adapters, one FulfilmentProvider port — written before that port existed in its present shape. As built it is pack-shaped: catalogue() returns products holding packs, packForOrder(packId), createOrder({packId, productKeyword, amountInr}). A1Topup has no catalogue endpoint and no packs; a recharge is an operator, a circle, a number and a free amount. Built as a second RechargeProvider port, which is a deliberate departure from a written rule and the main thing worth challenging here.",
+      o: [
+        'A second RechargeProvider port beside FulfilmentProvider, sharing the money rules, the mock-by-environment seam and the settlement machinery',
+        'One port, modelling each operator as a product with synthetic packs per amount',
+        'No port — call A1Topup from the service'
+      ],
+      r: 0,
+      why: 'Rule 1 was protecting two properties — the browser never learns which provider is behind a purchase, and a mock sits behind the same seam for every test. Both survive a second port. Option 1 means fabricating a pack id for every rupee amount and a catalogue() that invents its return value, which damages the gift card path to honour the letter of the rule.'
+    },
+    {
+      id: 'Q5',
+      t: 'Its own order table, or widen gift_card_order?',
+      ctx: "gift_card_order carries product_keyword, pack_id, pack_label, face_value_inr, four secret_* columns and a vault source. A recharge has none of them and brings an operator code, a circle code and a number instead. Built as its own recharge_order table with its own settlement service, modelled line for line on StoreSettlementService.",
+      o: [
+        'Its own recharge_order table and its own settlement service',
+        'Widen gift_card_order with nullable recharge columns, one status machine for both',
+        'One shared order table, migrating gift_card_order into it'
+      ],
+      r: 0,
+      why: 'Option 1 keeps both tables honest — no column that is null for half the rows. The duplicated settlement logic is about 150 lines, and for money code two journals that can be read side by side is closer to a feature than a cost. Option 2 is the cheapest migration and the worst table.'
+    },
+    {
+      id: 'Q6',
+      t: 'What does the customer pay, and where is the margin?',
+      ctx: "Recharge inverts the gift card economics. A gift card is bought below face value and sold at a marked-up customer_price. A 299 recharge puts exactly 299 on the phone — the operator fixes the price, not us — and A1Topup pays us a commission out of it, so our cost is below what the customer pays and there is no markup anywhere. Their commission=1 parameter returns 'debited' on the same response that places the recharge, so the cost is known at purchase without any catalogue.",
+      o: [
+        'Customer pays the recharge amount exactly, converted at the locked rate; the commission is the REVENUE leg on success',
+        'Customer pays the amount plus a visible platform fee, like the withdrawal fee',
+        'Customer pays the amount and we take no margin in this slice'
+      ],
+      r: 0,
+      why: 'Charging more than 299 for a 299 recharge is instantly comparable against every other app in India, on the one screen where comparison is easiest. The commission is already the business model and maps onto the existing journal with no fee row invented.'
+    },
+    {
+      id: 'Q7',
+      t: 'What happens to the money while a recharge is Pending?',
+      ctx: "A1Topup answers Success, Failure or Pending, and their guidance for Pending is explicitly 'do not resend'. A pending recharge can sit for minutes. There is a callback and a status endpoint. Decision rule 6 settled the equivalent for gift cards: the money stays LOCKED, shown as held, never auto-refunded. Their callback is a bare query string — ?txid=&status=&opid= — with no signature, no secret and no timestamp, and txid is our order id despite the name, so anyone who guesses an order id could post a Success.",
+      o: [
+        'Mirror rule 6: Pending holds the funds LOCKED; the callback only wakes the poller early and /status is the sole authority; no automatic refund on any timeout',
+        'Refund automatically after a timeout and reconcile later if the recharge lands',
+        'Treat Pending as success'
+      ],
+      r: 0,
+      why: 'Refunding a recharge that later succeeds pays for it twice, and that is the single most expensive mistake available here. The unsigned callback can never be allowed to settle money on its own — it is weaker than Rooter, where HMAC over the raw body is verified, and that cannot be fixed from our side. What can be fixed is never trusting it.'
+    },
+    {
+      id: 'Q8',
+      t: 'The circle code',
+      ctx: "A1Topup requires circlecode alongside operatorcode, but accepts 0 meaning unknown and resolves it themselves. Mobile number portability broke prefix-to-circle mapping years ago, so a Delhi number can sit on a Karnataka circle and any derivation of ours would be wrong some of the time — wrong in the direction of a mis-delivered recharge. Separately, the operator list cannot be the four hardcoded buttons the current screen has: BSNL is two codes (BT top-up, BR special tariff) and Vi is still two codes (V Vodafone, I Idea) years after the merger.",
+      o: [
+        'circleCode optional, defaulting to 0, and GET /v1/recharge/operators serves the operator and circle tables so the other team picker is server-driven',
+        'circleCode required from the caller',
+        'Always send 0 and never expose circle at all'
+      ],
+      r: 0,
+      why: 'It asks the customer for nothing we cannot already handle while leaving the field open for one who does know. Option 2 is nearly as good and simpler. The operator endpoint is the part that matters either way — without it they hardcode four buttons and silently cannot recharge a BSNL special tariff.'
+    },
+    {
+      id: 'Q9',
+      t: 'Who gets the UTILITY capability?',
+      ctx: "UTILITY already exists in the capability_key enum and is deliberately granted to nobody — v1.service.ts says so in a comment and a test asserts the role_capability table holds no UTILITY row. The 2026-12-05 doc left the same question open for GIFT_CARD and marked it carried forward. Staff roles get neither; staff do not buy. Per-user DENY overrides already work in CapabilityService, so a risk hold needs no new machinery whichever is chosen.",
+      o: [
+        'CUSTOMER only',
+        'CUSTOMER and MERCHANT, matching GIFT_CARD',
+        'Nobody by default; enabled per user by hand while it is proven'
+      ],
+      r: 0,
+      why: 'A merchant desk exists to provide liquidity, not to recharge phones, and nobody has asked for it. Option 1 if you expect merchants to use the consumer side of the app like anyone else.'
+    },
+    {
+      id: 'Q10',
+      t: 'Their GitHub samples contradict their own guide',
+      ctx: "The vendor publishes code samples at github.com/A1topup/a1topup-recharge-api that disagree with their integration guide on four points: username+pwd auth rather than token, 'no separate sandbox exists, test with live 10-rupee recharges', circlecode optional, and six extra endpoints. Your own token page settles the first — 'Send only token, remove username and pwd' — and the guide matches the endpoints that actually answer, so the repo is recorded as stale in docs/vendor/a1topup/OBSERVED-API.md and ignored.",
+      o: [
+        'Noted — no action needed',
+        'Mention it to the vendor so they fix or retire the samples'
+      ],
+      r: 0,
+      why: 'Following those samples would have meant building username/password auth and testing against live with real money. Worth telling them in passing, not worth waiting on.'
+    }
+  ]
+});
+
+/* Repair, 2026-12-15 — the page stopped rendering partway down.
+
+   `mainnet-rehearsal-approach-r2-2026-12-15` was written with `settled: true`.
+   The renderer treats `settled` as a *note string* — `if (r.settled) ...
+   esc(r.settled)` — and `esc` is `s => s.replace(...)`, so a boolean passes
+   the truthiness guard and then throws `s.replace is not a function`. That
+   kills the whole `ROUNDS.forEach`, so every round from that one onward
+   silently vanished from the page while `copyRound` kept working, because it
+   reads ROUNDS directly and never goes through the renderer.
+
+   Normalised here rather than edited in place, because this file is
+   append-only. `delete` rather than a coerced string: `true` was never a note,
+   it was someone meaning `settled: false`, and inventing a sentence to show
+   under the heading would put words in their mouth. Dropping the key makes the
+   guard falsy and the round renders exactly as it should have all along.
+
+   Written as a sweep over every round, not a single id, so the next boolean
+   typed into this field is harmless instead of blanking the page again. */
+ROUNDS.forEach((r) => {
+  if (r.settled && typeof r.settled !== 'string') delete r.settled;
+});
+
+answer('recharge-a1topup-r2-2026-12-15', {
+  Q1: [0, 'Fresh token to be generated and sent; verified against /sandbox/balance before anything is built on it.'],
+  Q2: [0, 'Backend plus a written contract with real request and response examples.'],
+  Q3: [2, 'Every tile A1Topup can serve — NOT the recommended mobile-only slice. Widens scope to DTH, postpaid, landline, gas, ~70 electricity boards, 14 FASTag banks and insurance, and brings the value1/value2 biller fields with it.'],
+  Q4: [0, 'explain this in detail'],
+  Q5: [0, ''],
+  Q6: [0, ''],
+  Q7: [0, ''],
+  Q8: [0, ''],
+  Q9: [0, ''],
+  Q10: [0, '']
+});
+
+/* Q3 CHANGED by the client, 2026-12-15, same day. "Every tile A1Topup can
+   serve" was answered first and revised to mobile + DTH within the hour,
+   after the fallout was laid out: 131 operator codes, 88 of them electricity
+   boards that cannot be verified against anything; no bill-fetch endpoint, so
+   a customer would have to know their exact electricity bill and type it in;
+   and a policyholder's date of birth landing in the orders table for the two
+   insurance codes. Re-answered rather than edited — the first pick stays
+   visible in the comment, per the "mark it Changed, do not delete it" rule.
+   Q1 also gains the client's note that the real token arrives tomorrow and
+   the sandbox is the target until then. */
+answer('recharge-a1topup-r2-2026-12-15', {
+  Q1: [0, 'Real token arrives 2026-12-16; build and test against the sandbox until then. CHANGED from the original note — the token is promised rather than supplied.'],
+  Q2: [0, 'Backend plus a written contract with real request and response examples.'],
+  Q3: [1, 'CHANGED 2026-12-15: first answered 2 ("every tile A1Topup can serve"), revised within the hour to 1 — mobile prepaid plus DTH. The two are the same shape (a number, an operator, an amount), which is what makes them one slice. The 120 codes for postpaid, landline, gas, electricity, FASTag and insurance are not transcribed, and the value1/value2 plumbing those tiles need was removed rather than left dormant.'],
+  Q4: [0, 'explain this in detail — answered in chat: the existing FulfilmentProvider port is pack-shaped (catalogue, packForOrder, createOrder by packId) and A1Topup has no catalogue and no packs, so reuse would mean fabricating a pack id per rupee amount and a catalogue() with nothing to return. The two properties rule 1 protected — the browser never learns the provider, and a mock sits behind the same seam — both survive a second port.'],
+  Q5: [0, ''],
+  Q6: [0, ''],
+  Q7: [0, ''],
+  Q8: [0, ''],
+  Q9: [0, ''],
+  Q10: [0, '']
+});
+
+round({ id:'oauth1', title:'Google OAuth — wiring it for a real domain', settled:false, qs:[
+  { id:'Q1', t:'What is the domain, and where is the app actually served from today?',
+    ctx:'Google checks the origin exactly. One client ID needs every origin listed: the production domain, the staging domain, and http://localhost:5173 for development. I cannot guess them.',
+    o:['Apex + www of one domain, plus localhost — I will paste the exact hostnames',
+       'One subdomain only (e.g. app.example.com) plus localhost',
+       'Domain bought but nothing deployed yet — localhost only for now, add the rest later'],
+    r:2, why:'Nothing is deployed from this branch yet, so a localhost-only client is the only one you can test today. Adding origins later is a 1-minute edit in the console, no code change.' },
+
+  { id:'Q2', t:'Which Google flow?',
+    ctx:'The backend seam already verifies an ID token (google-oauth.service.ts verifyIdToken). It is wired into nothing: no module registers it, no route calls it. Either flow needs new code.',
+    o:['Google Identity Services in the browser: the button returns an ID token, the browser POSTs it to a new /v1/auth/google route. Needs Authorized JavaScript origins only. No redirect URI, no client secret in play.',
+       'Server-side authorization-code redirect: browser goes to Google, Google redirects to /api/v1/auth/google/callback, the API exchanges the code with the client secret. Needs exact redirect URIs per environment.'],
+    r:0, why:'It is what the existing service already does, it is the smaller change, and a redirect flow buys nothing here because we do not need a Google refresh token or Google API access — only the identity.' },
+
+  { id:'Q3', t:'Does Google sign-in still require the email OTP?',
+    ctx:'PRD 9.1: email + password, then a one-time code to that email, both required every time. Google already proves control of the mailbox. This is a security decision, so it is yours.',
+    o:['Google sign-in replaces the OTP step: verified Google email goes straight to a session. TOTP still gates all money.',
+       'Google sign-in still sends an email OTP. Same number of steps as password login; Google only saves typing a password.',
+       'Google sign-in is for registration only; returning users use email + password + OTP.'],
+    r:0, why:'A Google ID token with email_verified is stronger evidence than a code mailed to the same address — the OTP would be verifying the mailbox we just proved. The financial gate (TOTP, and a fresh code per withdrawal) is untouched either way.' },
+
+  { id:'Q4', t:'A Google sign-in arrives for an email that already has a password account. What happens?',
+    ctx:'This is the classic account-takeover hole if it is got wrong. The decision is whether a verified Google email is allowed to take over an existing local account.',
+    o:['Link automatically when Google says email_verified is true. One account, two ways in.',
+       'Refuse and tell them to sign in with their password first, then link Google from the profile page.',
+       'Link automatically, and email the account owner that Google was linked.'],
+    r:2, why:'Option 0 is safe only because we require email_verified, but a silent link is invisible to the owner; option 1 is the strictest and the most annoying. The notification makes the link auditable without adding a step.' },
+
+  { id:'Q5', t:'How far does this turn go?',
+    ctx:'The button in web/src/features/auth/pages.tsx is a demo mock today: on login it signs in the first DEMO_ACCOUNTS entry, on register it fills the form with a random email. Pasting GOOGLE_CLIENT_ID into .env changes nothing at all right now.',
+    o:['Full slice: backend route, user linking, session issuance, real button, tests. I supply the credentials when you ask.',
+       'Backend only: the route and its tests. The web button stays mock until later.',
+       'Console walkthrough only: tell me exactly what to click and which values to set, no code yet.'],
+    r:0, why:'A half-wired OAuth is the state we are already in, and it is the state that misleads — the button looks like it works. One slice end to end is also the only version that can be tested.' },
+
+  { id:'Q6', t:'Should the same domain also get wired into email and CORS this turn?',
+    ctx:'The domain unblocks two other unset things: MAIL_FROM for Resend (email OTP currently goes to the application log, or out as onboarding@resend.dev which only Resend accepts to your own address) and WEB_ORIGIN, which is still http://localhost:5173.',
+    o:['No — OAuth only this turn, keep the change small',
+       'Yes — document all three in .env.example and the deploy notes, but change no defaults',
+       'Yes, and set the real values now (needs the Resend DKIM/SPF records verified first)'],
+    r:1, why:'Documenting costs nothing and the three settings fail in confusingly similar ways when the domain is half-applied. Setting real values waits on DNS you may not have added yet.' }
+]});
+
+answer('oauth1', {
+  Q1:[2, ''],
+  Q2:[0, ''],
+  Q3:[0, ''],
+  Q4:[2, ''],
+  Q5:[0, ''],
+  Q6:[1, 'Will change this at deployment time'],
+});
+
+round({
+  id: 'resend-domain',
+  title: 'Resend — configuring the verified sending domain',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'Which name should FundFusion send mail from?',
+      ctx: 'Paste the actual domain in the comment box — I do not have it yet. Resend verifies a domain by asking you to publish an MX record and an SPF TXT record on the sending name, plus a DKIM TXT at resend._domainkey. That MX record is the deciding detail: if the root domain already receives mail (Google Workspace, Zoho, anything), adding Resend’s MX there fights the existing one. Code side this is one line — MAIL_FROM in api/.env. email.module.ts already falls back to onboarding@resend.dev and warns loudly whenever MAIL_FROM is unset.',
+      o: [
+        'A send-only subdomain: noreply@mail.<domain>',
+        'A send-only subdomain: noreply@send.<domain>',
+        'The root domain directly: noreply@<domain>',
+      ],
+      r: 0,
+      why: 'A dedicated subdomain keeps transactional reputation separate from whatever the root domain does, and its MX record cannot collide with inbound mail on the root. mail. is the conventional spelling and the one Resend suggests first. Only pick the root if the domain receives no mail at all and never will.',
+    },
+    {
+      id: 'Q2',
+      t: 'Which Resend region should the domain be created in?',
+      ctx: 'Chosen once, when the domain is added, and not changeable afterwards without re-verifying. It sets where the send API call is handled. Customers are in India.',
+      o: [
+        'ap-northeast-1 (Tokyo) — closest to India',
+        'us-east-1 (N. Virginia) — Resend’s default',
+        'eu-west-1 (Ireland)',
+      ],
+      r: 0,
+      why: 'Tokyo is the nearest region Resend offers to India, so the OTP send call has the shortest round trip from an India-hosted API. The difference is small but it is free, and the choice is awkward to reverse.',
+    },
+    {
+      id: 'Q3',
+      t: 'Add a DMARC record while you are in the DNS panel?',
+      ctx: 'Not required for Resend to verify. It is one more TXT record at _dmarc.<sending name>. Gmail and Yahoo require DMARC for bulk senders and increasingly weigh it for everyone; a sign-in OTP that lands in spam is a locked-out customer.',
+      o: [
+        'Yes — p=none now, tighten later once mail is flowing',
+        'Yes — p=quarantine straight away',
+        'No — skip it for v1',
+      ],
+      r: 0,
+      why: 'p=none asks receivers to report without rejecting anything, so it cannot break delivery while the domain is new. Tightening to quarantine is a one-line edit once you have seen a week of clean sends.',
+    },
+  ],
+});
+
+answer('resend-domain', {
+  Q1: [0, ''],
+  Q2: [0, ''],
+  Q3: [0, ''],
+});
+
+round({
+  id: 'resend-domain-2',
+  title: 'Resend — the one thing still missing: the domain itself',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'What is the domain you bought?',
+      ctx: 'Round resend-domain settled the shape — noreply@mail.<domain>, Tokyo, DMARC p=none — but the comment box came back empty, so I still do not have the name. Two candidates appear in the repo, both only as hardcoded demo strings in the web UI (support@fundfusion.io in the marketing and profile pages, a fundfusion.dev referral link in ops-pages.tsx). Neither proves what you actually registered, and guessing wrong puts a sender in api/.env that Resend will never verify. If it is neither, pick Other and type it in the comment.',
+      o: [
+        'fundfusion.io  →  MAIL_FROM="FundFusion <noreply@mail.fundfusion.io>"',
+        'fundfusion.dev  →  MAIL_FROM="FundFusion <noreply@mail.fundfusion.dev>"',
+      ],
+      r: 0,
+      why: 'Only a lean guess: fundfusion.io is the one the UI already treats as the real contact domain (support@fundfusion.io appears in the marketing page, the customer profile page and the pay links), while fundfusion.dev shows up once in a mock referral link. Correct me in the comment if you bought something else.',
+    },
+  ],
+});
+
+round({
+  id: 'recharge-sandbox-and-ui-2026-12-17',
+  title: 'Recharge: the sandbox integration, and the screen you asked me to build',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'The A1Topup sandbox token — do you have one that works?',
+      ctx: 'There is no A1TOPUP_TOKEN anywhere on this machine: not in api/.env, not in engine/.env, and the repo has only .env.example with the field blank. The token supplied on 2026-12-15 answered "Authentication fail! Invalid token" on every read-only probe against both the /sandbox and /recharge prefixes — the same string the host returns for a token invented for the test, so it is parsed and rejected, not ignored. The client was due to supply the real one on 2026-12-16, which was yesterday. Without a token I can point the config at the sandbox and wire everything, but I cannot run a single real call, so "integrated against the sandbox" would still mean "integrated against the mock". The sandbox needs no IP whitelist and moves no real money, so one working token unblocks the whole thing: docs/vendor/a1topup/probe.sh is one curl.',
+      o: [
+        'I have a token — I will paste it, you put it in api/.env and probe',
+        'No token yet — chase the client, and meanwhile build the UI against the mock',
+        'No token yet — build the UI against the mock and do not chase anyone',
+      ],
+      r: 0,
+      why: 'A working token is the only thing that turns a documented contract into an observed one. The Rooter integration found two wire-shape assumptions wrong purely by probing, and this adapter has never once spoken to A1Topup. Everything else I can build either way, so the token is the only item on this page that is genuinely blocked.',
+    },
+    {
+      id: 'Q2',
+      t: 'How does the recharge screen show "₹299 ≈ 3.27 USDT" before the customer taps pay?',
+      ctx: 'This is the one gap between the finished backend and a screen, and it decides what I build. A gift card screen never does arithmetic: GET /v1/store/catalogue hands back a server-computed usdtAmount for every pack, as a string. A recharge has no catalogue and no packs — the customer types any amount they like — and POST /v1/recharge/orders requires a shownUsdt figure, which it then compares against its own computation within a 50bps band. Nothing on the server today converts an arbitrary rupee amount into USDT for a screen. The web has no decimal library on purpose, and PRD 5.1 says a JavaScript number never holds money; every float division in web/ today sits in a demo mock with a hardcoded rate of 91.5 or 84.25, including the UtilityFlow screen this work replaces.',
+      o: [
+        'Add GET /v1/recharge/quote?amountInr=299 — the server returns the rupee amount, the rate and the USDT figure as strings, and the screen displays them untouched',
+        'Add a decimal library to web/ and divide in the browser against the wallet rate',
+        'Offer only fixed amounts (99, 199, 299, 499...), each quoted by the server in one call',
+      ],
+      r: 0,
+      why: 'Option 1 is about forty lines beside the existing operators route, reuses the exact referenceRate the purchase path already compares against, and keeps the money rule intact — the browser never divides, it only prints what the server computed. Option 2 would be the first money arithmetic in the browser in this codebase, and it would be in the one screen where a wrong figure is a wrong debit. Option 3 is the cheapest, but A1Topup has no plan catalogue, so the presets would be our invention and a customer who wants to put 250 on a phone could not.',
+    },
+    {
+      id: 'Q3',
+      t: 'What does the customer look at while a recharge is still pending?',
+      ctx: 'A recharge is not instant and cannot be made instant. A1Topup can answer Pending, their callback carries no signature so it is believed about nothing, and a 30-second sweep calling /status is the only thing that settles the order. Meanwhile the customer\'s USDT sits LOCKED — debited from spendable, not yet spent. So there is a real window, usually around a minute, where the honest answer is "we do not know yet". The gift card screen holds the shopper in a modal polling every 2 seconds, which works because a voucher lands in about a second and the modal has a code to reveal at the end. A recharge has no code and a longer wait.',
+      o: [
+        'Keep them on a receipt screen that polls and updates itself, with the money shown as held, and let them leave whenever they want',
+        'Close the flow immediately and show the pending recharge as a row in a history list they can check',
+        'Hold them in a blocking modal until it resolves, like the gift card flow',
+      ],
+      r: 0,
+      why: 'Option 1 tells the truth without trapping anyone: the held funds are named as held rather than silently missing from the balance, and someone who does not want to watch a spinner for a minute can walk away and come back. Option 3 is the gift card pattern, but a blocking modal over a wait that can exceed a minute reads as a hang, and the one thing worse than waiting is believing it broke and recharging again.',
+    },
+    {
+      id: 'Q4',
+      t: 'Where does a customer find a recharge they made last week?',
+      ctx: 'Gift cards have a dedicated screen at /customer/gift-cards/orders, reached from the gift card page. Recharge orders live in their own table with their own statuses, and GET /v1/recharge/orders already serves them paged. The question is only whether they get their own screen or fold into something that exists. Worth noting the wallet activity feed is built from ledger journals, so a pending recharge — which deliberately writes no journal until it settles — would be invisible there until the moment it resolves.',
+      o: [
+        'Its own screen at /customer/utilities/recharges, linked from the recharge page, mirroring gift card orders',
+        'Fold recharges into the wallet activity feed alongside everything else',
+        'No history screen for now — the receipt is the only place a recharge appears',
+      ],
+      r: 0,
+      why: 'Its own screen matches the pattern already in the app and dodges the pending-invisibility problem entirely, because it reads the order table rather than the ledger. Folding into wallet activity sounds tidier but would show a recharge only after it settled, which is exactly the period a customer most wants to look it up.',
+    },
+  ],
+});
+
+answer('recharge-sandbox-and-ui-2026-12-17', {
+  Q1: [0, 'Token supplied 2026-12-17 and it works: /sandbox/balance answers 10000.00 from this non-whitelisted machine. Sandbox needs no whitelist, as the vendor documented. Eight sandbox recharges placed the same day.'],
+});
+
+round({
+  id: 'recharge-sandbox-observed-2026-12-17',
+  title: 'The sandbox answered, and one thing it says contradicts the vendor guide',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'The sandbox never tells us our own cost. What should a successful recharge do when the commission block is missing?',
+      ctx: 'I sent commission=1 with format=json on every call. The vendor guide says that adds commission, debited and balance to the response. Not one of the eight recharges came back with any of them — not from /api, not from /status, not for mobile, not for DTH, and not in the comma-separated form either. Every body carries exactly six fields. This is load bearing: debited IS our cost, and the COMPLETED journal splits the locked USDT into EXTERNAL (the cost) plus REVENUE (the remainder). With no debited there is nothing to split on, so RechargeSettlementService writes no journal, holds the order at PROCESSING and leaves the money LOCKED. That is right for a one-off gap and a permanent hang when the field never comes — so against this sandbox, every successful recharge locks a customer\'s funds forever. The mock always returns a debited, which is why 76 tests pass against a shape this host does not produce. My read is that the sandbox is a stub with no float to take a commission from, and that live does return the block — but live is behind release gate 5.4.4 and cannot be checked.',
+      o: [
+        'Treat a missing figure as zero commission: cost = the full amount, REVENUE leg is zero, the order completes and the gap is logged loudly for reconciliation',
+        'Re-read a few times, then settle at zero commission and flag the order for an admin',
+        'Leave it exactly as it is — funds stay locked and an admin resolves each one by hand',
+      ],
+      r: 0,
+      why: 'Option 1 never overstates anything: the customer paid the amount, their phone got the amount, and we simply book no margin on it. The journal balances, the order completes, and understated revenue is recoverable later as a compensating entry — which the money rules already treat as the normal way to correct a ledger. Option 3 is what happens today, and on this sandbox it means no recharge can ever be tested end to end, with every test customer\'s funds stuck. The thing I would not do is guess a commission rate: a made-up margin in a real journal is worse than a missing one.',
+    },
+    {
+      id: 'Q2',
+      t: 'Should a "Transaction not found" read-back refund straight away, or wait first?',
+      ctx: 'Asking /status for an orderid the vendor never saw answers Failure with Transaction not found and txid "0". That string is not in the adapter\'s fault list, so it is read as a genuine rejection and the customer is refunded. That is correct when the submission never reached A1Topup. It is wrong in one narrow window: if a submission is still in flight, or has reached them but is not yet recorded, the sweep reads "not found", refunds the customer, and the recharge lands afterwards. The customer keeps the money and gets the recharge. The design document names this exact outcome as the single most expensive mistake available here, and the three-phase claim exists to prevent it.',
+      o: [
+        'Wait: treat "Transaction not found" as a fault for the first few minutes after submission, keeping funds locked, and only refund once it has stayed unknown past that',
+        'Refund straight away, as it does now — the window is narrow and the sweep only runs 30 seconds after submission',
+        'Never refund on it: hold at MANUAL_REVIEW and let an admin decide every time',
+      ],
+      r: 0,
+      why: 'A grace period costs a customer a few more minutes of held funds in the rare case where the order genuinely never arrived, and it removes the one path that can pay twice. The asymmetry decides it: waiting too long is an inconvenience, refunding too early is money gone. Option 3 is safe and does not scale — it makes an admin the settling path for an ordinary vendor hiccup.',
+    },
+    {
+      id: 'Q3',
+      t: 'The sandbox accepts any operator code at all. Does that change anything for you?',
+      ctx: 'I sent operatorcode=ZZZ, which is not a code A1Topup publishes, and the sandbox answered Success. It validates nothing about the operator. Two consequences. First, the sandbox cannot confirm that our 11 codes are the ones A1Topup actually expects, so a typo in operators.ts would pass every sandbox test and only surface on live, as a recharge delivered to the wrong product with no error from anyone. Second, this makes observed what the vendor file previously only warned about, and it is the main reason the 88 electricity codes were left out. Our own table is the only guard that exists.',
+      o: [
+        'Noted, no action — the 11 codes came straight from the guide and the table is small enough to eyeball',
+        'Have me re-verify all 11 codes against the vendor guide character by character before the UI ships',
+        'Ask the client or A1Topup support to confirm the 11 codes in writing',
+      ],
+      r: 1,
+      why: 'A second pass over 11 short strings is cheap and it is the only check available before live, since neither the sandbox nor any catalogue endpoint will do it for us. I would not call it noted-no-action: the failure mode is silent and lands on a real customer, and the sandbox has now proven it will not catch it. Written confirmation from the vendor would be better still, but it depends on someone answering.',
+    },
+  ],
+});
+
+answer('recharge-sandbox-observed-2026-12-17', {
+  Q1: [0, ''],
+  Q2: [0, ''],
+  Q3: [1, ''],
+});
+
+round({
+  id: 'recharge-ui-shape-2026-12-17',
+  title: 'Still open from earlier: the three things that decide what the recharge screen is',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'How does the recharge screen show "₹299 ≈ 3.27 USDT" before the customer taps pay?',
+      ctx: 'Carried over unanswered from round recharge-sandbox-and-ui-2026-12-17 Q2. This is the one gap between the finished backend and a screen, and nothing can be built until it is settled. A gift card screen never does arithmetic: GET /v1/store/catalogue hands back a server-computed usdtAmount per pack as a string. A recharge has no catalogue and no packs — the customer types any amount — and POST /v1/recharge/orders requires a shownUsdt it then checks within 50bps. Nothing on the server today converts an arbitrary rupee amount into USDT for a screen. The web has no decimal library on purpose, and PRD 5.1 says a JavaScript number never holds money; every float division in web/ today sits in a demo mock with a hardcoded rate of 91.5 or 84.25, including the UtilityFlow screen this work replaces.',
+      o: [
+        'Add GET /v1/recharge/quote?amountInr=299 — the server returns the amount, the rate and the USDT figure as strings, and the screen prints them untouched',
+        'Add a decimal library to web/ and divide in the browser against the wallet rate',
+        'Offer only fixed amounts (99, 199, 299, 499...), each quoted by the server in one call',
+      ],
+      r: 0,
+      why: 'Option 1 is about forty lines beside the existing operators route, reuses the exact referenceRate the purchase path already compares against, and keeps the money rule intact — the browser never divides, it only prints what the server computed. Option 2 would be the first money arithmetic in the browser in this codebase, in the one screen where a wrong figure is a wrong debit. Option 3 is cheapest but A1Topup has no plan catalogue, so the presets would be our invention and a customer wanting to put 250 on a phone could not.',
+    },
+    {
+      id: 'Q2',
+      t: 'What does the customer look at while a recharge is still pending?',
+      ctx: 'Carried over unanswered from the same round, Q3 — and the sandbox has since made it sharper. The vendor guide says a pending recharge resolves in about a minute; I watched two sit Pending for over four minutes before settling. So the waiting window is longer than the design assumed. Meanwhile the customer\'s USDT is LOCKED — debited from spendable, not yet spent — and a 30-second sweep calling /status is the only thing that settles it, because the vendor\'s callback carries no signature and is believed about nothing. The gift card screen holds the shopper in a modal polling every 2 seconds, which works because a voucher lands in about a second and there is a code to reveal at the end. A recharge has no code and a much longer wait.',
+      o: [
+        'Keep them on a receipt screen that polls and updates itself, with the money shown as held, and let them leave whenever they want',
+        'Close the flow immediately and show the pending recharge as a row in a history list they can check',
+        'Hold them in a blocking modal until it resolves, like the gift card flow',
+      ],
+      r: 0,
+      why: 'Option 1 tells the truth without trapping anyone: held funds are named as held rather than silently missing from the balance, and someone who does not want to watch a spinner can walk away and come back. Option 3 was already the weakest and the four-minute observation settles it — a blocking modal over that wait reads as a hang, and the one thing worse than waiting is believing it broke and recharging again.',
+    },
+    {
+      id: 'Q3',
+      t: 'Where does a customer find a recharge they made last week?',
+      ctx: 'Carried over unanswered from the same round, Q4. Gift cards have a dedicated screen at /customer/gift-cards/orders. Recharge orders live in their own table with their own statuses, and GET /v1/recharge/orders already serves them paged. The question is only whether they get their own screen or fold into something that exists. Worth noting the wallet activity feed is built from ledger journals, so a pending recharge — which deliberately writes no journal until it settles — would be invisible there until the moment it resolves.',
+      o: [
+        'Its own screen at /customer/utilities/recharges, linked from the recharge page, mirroring gift card orders',
+        'Fold recharges into the wallet activity feed alongside everything else',
+        'No history screen for now — the receipt is the only place a recharge appears',
+      ],
+      r: 0,
+      why: 'Its own screen matches the pattern already in the app and dodges the pending-invisibility problem entirely, because it reads the order table rather than the ledger. Folding into wallet activity sounds tidier but would show a recharge only after it settled, which is exactly the period a customer most wants to look it up.',
+    },
+  ],
+});
+
+round({
+  id: 'recharge-plans-and-operator-detect-2026-12-17',
+  title: 'Tap a number, get the operator and its plans — what I found, and what it needs from you',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'The plan APIs need a second set of credentials we do not have. Can you get them?',
+      ctx: 'You were right and our vendor file was wrong: it recorded "A1Topup has no catalogue endpoint", which is why today\'s screen makes a customer type a free amount. Four endpoints do exist and I probed all four — they are live and they validate their parameters, while a nonsense path 404s. But they are on a DIFFERENT HOST with DIFFERENT AUTH: https://a1planapi.com/planapi/*, taking username and pwd, not the token=... that business.a1topup.com takes. Our working recharge token answers "Authentication fail" against them. Same vendor though: the misspelling "Paramenter is missing" is identical on both hosts. There is also no sandbox prefix documented for the plan host, so unlike the recharge sandbox this may only exist in live — though every one of these four calls is a read that moves no money.',
+      o: [
+        'Yes — I will get the a1planapi username and pwd from A1Topup',
+        'Build it now against a mock behind the same seam, and wire the real credentials when they arrive',
+        'Hold the whole thing until the credentials are in hand',
+      ],
+      r: 0,
+      why: 'Nothing here can be verified without them, and we have just been burnt once by exactly that: the recharge adapter shipped on 2026-12-15 tested only against a mock, and the first real probe found the sandbox never returns a commission block — which would have locked every customer\'s funds forever. A mock encodes what the guide says; only a credential shows what the vendor does. Option 2 is the honest fallback and is what I would do in parallel, not instead.',
+    },
+    {
+      id: 'Q2',
+      t: 'Tapping a number cannot detect a DTH operator. Keep the manual picker for DTH?',
+      ctx: 'This is the part of your request that the vendor cannot do as described. operatorCircleFetch takes mobileno — a 10-digit Indian mobile number — and answers with the mobile operator and telecom circle. A DTH subscriber is not a phone number: Tata Play issues a Subscriber ID, Sun Direct a Smart card number, Dish TV a Viewing card number, and nothing maps those to a brand. There is no dthOperatorFetch. So "tap the number, we work out who it is" is a mobile-only feature, and for DTH the customer must still tap their provider first — after which dthPlanFetch can absolutely show that provider\'s channel packs.',
+      o: [
+        'Yes — auto-detect for mobile, keep the operator picker for DTH, then fetch packs',
+        'Show the operator picker on both, with mobile pre-selecting the detected one',
+        'Mobile only for now; leave DTH exactly as it is with a free amount',
+      ],
+      r: 1,
+      why: 'Option 1 and 2 cost the same to build and differ in one respect that matters: whether the customer can overrule the detection. Number portability means detection is occasionally wrong, and a wrong operator is a recharge delivered to the wrong network with no error from anyone. Pre-selecting rather than deciding keeps the speed you asked for while leaving the customer the last word — and it makes mobile and DTH one screen instead of two.',
+    },
+    {
+      id: 'Q3',
+      t: 'Does the free-form amount box stay, now that there are plans to tap?',
+      ctx: 'Worth settling before I build, because it decides whether the amount field survives. The recharge endpoint itself has not changed: POST /v1/recharge/orders still takes a rupee amount, so tapping a plan would simply fill that amount in. Plans are a selection aid, not a new money path — which is the good news, because nothing about the ledger, the journals or the idempotency changes. The catch is that third-party plan feeds go stale: the price a plan costs is reliable, what the operator gives you for it is the operator\'s to change, and we would be reprinting A1Topup\'s copy of it.',
+      o: [
+        'Keep both — tap a plan to fill the amount, or type any amount you like',
+        'Plans only — a customer picks from what the operator sells and nothing else',
+        'Plans only for mobile, free amount for DTH',
+      ],
+      r: 0,
+      why: 'Keeping the box costs nothing: it already exists, it already validates, and it is the only way to put an odd amount on a phone — a ₹20 top-up to make a call tonight is a real thing people do, and no plan list contains it. Removing it would also make us wholly dependent on a feed we cannot verify, so a plan API outage would take recharge down with it rather than degrading to what works today.',
+    },
+    {
+      id: 'Q4',
+      t: 'Should I also show the special offers that apply to one specific number?',
+      ctx: 'rofferCheck is the fourth endpoint and you did not ask for it, so I am flagging rather than assuming. It returns the offers A1Topup says that one subscriber qualifies for — operator-specific promotional rates, checked live against the number rather than the generic plan list. It is the same credential and the same shape of call as the others, so it is nearly free once Q1 is answered. The reason to hesitate: it is a promise about a price made on the operator\'s behalf, and if the offer does not apply when the recharge lands, the customer paid for something they did not get.',
+      o: [
+        'Not now — generic plans only, and revisit once plans are proven against the live host',
+        'Yes — show them in their own section, clearly labelled as operator offers',
+        'Yes — merge them into the main plan list',
+      ],
+      r: 0,
+      why: 'Plans first, offers second. Everything in Q1 to Q3 is unproven against the live host and this adds a second unverified surface on top, on the one screen where a wrong price is a wrong debit. I would not merge them into the plan list in any case — an offer that applies to one number and not the next looks identical to an ordinary plan once it is in the same list, and that is how a customer comes to believe a price they were never promised.',
+    },
+  ],
+});

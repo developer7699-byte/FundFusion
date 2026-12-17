@@ -60,6 +60,9 @@ it('shows the bond collateral from the v1 summary, not just locked', async () =>
 
 it('renders the vault ledger from the live wallet activity, not a mock list', async () => {
   renderWallet()
-  expect(await screen.findByText(/P2P_SETTLEMENT/)).toBeInTheDocument()
+  // The ledger humanises the kind now — "P2P SETTLEMENT", underscore
+  // replaced — so this matches the rendered label rather than the raw enum
+  // the API returns.
+  expect(await screen.findByText(/P2P.SETTLEMENT/)).toBeInTheDocument()
   expect(screen.getByText(/19\.70/)).toBeInTheDocument()
 })

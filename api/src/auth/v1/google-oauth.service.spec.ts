@@ -22,25 +22,27 @@ describe('GoogleOauthService config seam (PRD §9.1)', () => {
 
   it('treats an empty client id as unconfigured', () => {
     process.env.GOOGLE_CLIENT_ID = '';
-    process.env.GOOGLE_CLIENT_SECRET = 'secret';
     expect(service.isConfigured()).toBe(false);
   });
 
-  it('treats a whitespace-only secret as unconfigured', () => {
-    process.env.GOOGLE_CLIENT_ID = 'id';
-    process.env.GOOGLE_CLIENT_SECRET = '   ';
+  it('treats a whitespace-only client id as unconfigured', () => {
+    process.env.GOOGLE_CLIENT_ID = '   ';
     expect(service.isConfigured()).toBe(false);
   });
 
-  it('requires both the id and the secret', () => {
+  /**
+   * The browser flow (questions round oauth1, Q2) exchanges no authorization
+   * code, so no client secret is ever read. Demanding one would block sign-in
+   * on a value this code never uses.
+   */
+  it('needs no client secret', () => {
     process.env.GOOGLE_CLIENT_ID = 'id';
-    expect(service.isConfigured()).toBe(false);
-  });
-
-  it('reports itself configured once both are present', () => {
-    process.env.GOOGLE_CLIENT_ID = 'id';
-    process.env.GOOGLE_CLIENT_SECRET = 'secret';
     expect(service.isConfigured()).toBe(true);
+  });
+
+  it('hands the public client id to whoever asks', () => {
+    process.env.GOOGLE_CLIENT_ID = '  id.apps.googleusercontent.com  ';
+    expect(service.clientId()).toBe('id.apps.googleusercontent.com');
   });
 
   it('refuses sign-in with a clear message when unconfigured', async () => {

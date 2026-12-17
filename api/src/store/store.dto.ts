@@ -1,7 +1,8 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
+  IsDateString,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -9,6 +10,7 @@ import {
   IsNumberString,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -25,9 +27,29 @@ import {
  * price moved under the customer.
  */
 export class BuyGiftCardDto {
-  @ApiProperty({ example: 1 })
-  @IsInt()
-  packId!: number;
+  /**
+   * `<brandSlug>:<faceValueInr>`. Validated for shape only — whether any
+   * source actually holds this option is `PurchaseService.buy`'s question,
+   * and a DTO that tried to answer it would be reading the catalogue and
+   * the vault from a validation pipe.
+   */
+  @ApiProperty({ example: 'amazon:500.00' })
+  @IsString()
+  @Matches(/^[^:\s]+:\d+(\.\d{1,2})?$/, {
+    message:
+      'optionId must be "<brandSlug>:<faceValueInr>", for example "amazon:500.00".',
+  })
+  optionId!: string;
+
+  /**
+   * Tier 3: the customer saw `SOURCING_AVAILABLE` and agreed to wait while
+   * we ask merchant desks for this card. Absent is the ordinary purchase —
+   * their money does not move until they say yes.
+   */
+  @ApiPropertyOptional({ example: true })
+  @IsOptional()
+  @IsBoolean()
+  sourcing?: boolean;
 
   @ApiProperty({ example: '495.00' })
   @IsNumberString()
@@ -36,6 +58,36 @@ export class BuyGiftCardDto {
   @ApiProperty({ example: '5.103092783505154639' })
   @IsNumberString()
   shownUsdt!: string;
+
+  /**
+   * The player ID, for a game top-up. Absent for a voucher.
+   *
+   * Validated for **shape only**. Whether an ID is required depends on the
+   * pack — the engine's `requires_uid` — and validation has not read the
+   * pack yet, so `PurchaseService.buy` enforces the requirement where the
+   * pack is known. Refusing it here as well would mean two places deciding
+   * one rule from different facts.
+   *
+   * The band: trimmed, 4 to 64 characters, letters and digits only. Both
+   * games issue digits today (`DEFAULT_UID_KEYWORDS` in the engine's
+   * `catalog_sync.py`), but the provider documents no format and the engine
+   * passes the string into a web form, so the class refuses obvious nonsense
+   * — markup, quotes, spaces, punctuation — without inventing a format the
+   * provider never promised.
+   */
+  @ApiProperty({ required: false, example: '1700000001' })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MinLength(4)
+  @MaxLength(64)
+  @Matches(/^[A-Za-z0-9]+$/, {
+    message: 'gamingUid may contain only letters and digits.',
+  })
+  gamingUid?: string;
 }
 
 /**
@@ -141,21 +193,25 @@ export class ResolveHeldOrderDto extends EngineMutationDto {
   status!: 'COMPLETED' | 'FAILED';
 
   /**
-   * The card, for a resolution the admin is completing by hand. **Required
-   * when resolving as COMPLETED**, and enforced here rather than only on the
-   * screen.
+   * The card, for a resolution the admin is completing by hand.
    *
-   * An earlier version of this comment said the engine validated it for us.
-   * It does not: `resolve_manual_review` is
-   * `if code: order.encrypted_code = ...` (`order_engine.py:794`), so a
-   * resolution with no code leaves the column null, marks the order
+   * **Shape only here.** Whether a code is required depends on what kind of
+   * order this is, and validation has not read the row: a voucher resolved
+   * COMPLETED must carry one, a **game top-up has none to carry** — it was
+   * delivered into a player's account — and demanding one would leave a held
+   * top-up unresolvable as delivered, with the customer's USDT locked and no
+   * way out but a compensating journal. `StoreController.resolveHeldOrder`
+   * decides it, after loading the row.
+   *
+   * Why it is decided at all: the engine does not check. `resolve_manual_review`
+   * is `if code: order.encrypted_code = ...` (`order_engine.py:794`), so a
+   * voucher resolution with no code leaves the column null, marks the order
    * COMPLETED, and fires the webhook anyway. Our settlement would then debit
    * the customer, book the money as revenue, and seal `{code: null}` against
-   * an order that is terminal and so never revisited.
-   *
-   * The browser already refuses this (`AdminGiftCardsPage.tsx`), but a guard
-   * that lives only in the browser is not a guard — `curl`, a stale tab, or
-   * any regression on that screen reaches this route directly.
+   * an order that is terminal and so never revisited. The browser already
+   * refuses it (`AdminGiftCardsPage.tsx`), but a guard that lives only in the
+   * browser is not a guard — `curl`, a stale tab, or any regression on that
+   * screen reaches the route directly.
    */
   @ApiProperty({ required: false })
   // Trimmed before it is validated AND before it is forwarded: the engine
@@ -164,7 +220,7 @@ export class ResolveHeldOrderDto extends EngineMutationDto {
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
   )
-  @ValidateIf((o: ResolveHeldOrderDto) => o.status === 'COMPLETED')
+  @IsOptional()
   @IsString()
   @IsNotEmpty()
   @MaxLength(200)
@@ -182,4 +238,134 @@ export class ResolveHeldOrderDto extends EngineMutationDto {
   @IsNotEmpty()
   @MaxLength(500)
   note!: string;
+}
+
+/**
+ * Store slice 3 (the vault), Task 6: loading a batch of our own voucher
+ * stock through the HTTP surface. Shape only — `VaultService.loadBatch`
+ * itself parses and refuses a malformed figure as a 400 (PRD §5.1: money
+ * crosses the boundary as a string, `@IsNumberString()` not `@IsNumber()`),
+ * and the fixed `reason` its own audit row carries is not a client
+ * parameter.
+ */
+export class LoadVaultBatchDto {
+  @ApiProperty({ example: 'own-stock' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  brandSlug!: string;
+
+  /** Only used when `brandSlug` names a brand this registry has never seen. */
+  @ApiProperty({ required: false, example: 'Own Stock Brand' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  brandName?: string;
+
+  @ApiProperty({ required: false, example: 'Shopping' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  brandCategory?: string;
+
+  @ApiProperty({ example: '500.00' })
+  @IsNumberString()
+  faceValueInr!: string;
+
+  @ApiProperty({ example: '470.00' })
+  @IsNumberString()
+  costInr!: string;
+
+  /** Omitted means rule 17's default. */
+  @ApiProperty({ required: false, example: '495.00' })
+  @IsOptional()
+  @IsNumberString()
+  priceInr?: string;
+
+  /**
+   * ISO date. Omitted or explicitly `null` is a card with no expiry —
+   * `@IsOptional()` already treats both the same way, skipping `@IsString()`
+   * for either, so no separate `@ValidateIf` is needed here.
+   */
+  @ApiProperty({ required: false, nullable: true, example: '2027-06-30' })
+  @IsOptional()
+  @IsString()
+  expiresAt?: string | null;
+
+  /** One `code,pin` per line, pasted straight from the distributor's sheet. */
+  @ApiProperty({ example: 'CODE1,1234\nCODE2' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(2_000_000)
+  codes!: string;
+}
+
+/**
+ * Store slice 3, Task 6: rule 19's soft delete. `VaultService.voidCard`
+ * refuses a `SOLD` card and writes the audit row this reason feeds.
+ */
+export class VoidVaultCardDto extends EngineMutationDto {}
+
+/**
+ * Store slice 3, Task 6: rule 16's privileged reveal. `VaultService.reveal`
+ * refuses a blank reason and a `SOLD` card, and never logs the opened code.
+ */
+export class RevealVaultCardDto extends EngineMutationDto {}
+
+/** Store slice 3, Task 6. Mirrors `BrandRegistryService.setLowStockThreshold`'s own bound. */
+export class SetVaultBrandLowStockThresholdDto extends EngineMutationDto {
+  @ApiProperty({ example: 5 })
+  @IsInt()
+  @Min(0)
+  @Max(10_000)
+  lowStockThreshold!: number;
+}
+
+/**
+ * What a desk types when it has bought the card (round
+ * `giftcard-tier3-merchants-r2` Q6: "they give code pin and expiry date if
+ * available").
+ *
+ * The code is validated for presence and nothing else. Voucher code formats
+ * differ per brand and a guess would refuse real cards — the same decision
+ * `42eda2c` already took for the vault loader.
+ */
+export class DeliverSourcedCardDto {
+  @ApiProperty({ example: 'AMZN-4K2P-99XQ' })
+  @IsString()
+  @IsNotEmpty()
+  code!: string;
+
+  @ApiPropertyOptional({ example: '4821' })
+  @IsOptional()
+  @IsString()
+  pin?: string;
+
+  /** ISO date. Absent is a voucher that does not expire, or one whose expiry the desk was not given. */
+  @ApiPropertyOptional({ example: '2027-06-30' })
+  @IsOptional()
+  @IsDateString()
+  expiresAt?: string;
+}
+
+/** An admin deciding a complaint about a sourced code. */
+export class ResolveComplaintDto {
+  @ApiProperty({ example: 'REFUND', enum: ['REFUND', 'DISMISS'] })
+  @IsIn(['REFUND', 'DISMISS'])
+  outcome!: 'REFUND' | 'DISMISS';
+
+  @ApiProperty({ example: 'customer showed a zero balance on the voucher' })
+  @IsString()
+  @IsNotEmpty()
+  reason!: string;
+}
+
+/** An admin replacing a dead voucher code from our own stock (rule 21). */
+export class ReplaceCardDto {
+  @ApiProperty({ example: 'customer reports the code was already redeemed' })
+  @IsString()
+  @IsNotEmpty()
+  reason!: string;
 }

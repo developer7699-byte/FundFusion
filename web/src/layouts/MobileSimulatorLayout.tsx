@@ -243,7 +243,12 @@ export function MobileSimulatorLayout({
     { to: '/customer/dashboard', label: t('nav.home') || 'Home', icon: LayoutGrid },
     { to: '/customer/gift-cards', label: 'Gift Cards', icon: Gift },
     { to: '/customer/pay/scan', label: '', icon: QrCode, isCenter: true },
-    { to: '/customer/transactions', label: t('nav.transactions') || 'Orders', icon: ReceiptText },
+    // Orders, not Transactions: an order mid-flight holds the customer's USDT
+    // and expires if nobody confirms it, so it is the one destination that is
+    // time-critical. Transactions stays reachable from the dashboard tile, the
+    // wallet screen and the services menu; `/customer/orders` was reachable
+    // from nowhere at all.
+    { to: '/customer/orders', label: t('nav.orders') || 'Orders', icon: ReceiptText },
     { to: '/customer/wallet', label: 'Wallet', icon: Wallet },
   ]
 
@@ -678,7 +683,10 @@ export function MobileSimulatorLayout({
             {/* Action Bar */}
             <div className="flex items-center gap-2 pt-1">
               <Button
-                variant="outline"
+                // `ghost` is this Button's bordered variant; there is no
+                // `outline`. The call site supplies its own border colours
+                // through className, so the rendered result is unchanged.
+                variant="ghost"
                 onClick={handleCopyLink}
                 className="flex-1 py-2 text-xs font-bold rounded-xl border-slate-200 dark:border-slate-700 flex items-center justify-center gap-1.5"
               >

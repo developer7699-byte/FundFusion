@@ -241,6 +241,41 @@ describe('silence escalates, never settles (PRD §6.9)', () => {
     );
   });
 
+  /**
+   * Escalating is only half the job. The admin queue reads `FROM dispute`
+   * (`dispute.service.ts:165`) and `resolve` takes a dispute id, so an order
+   * moved to DISPUTED without a dispute row is unreachable: escrow is held
+   * correctly and for ever, with no route out of the product. Found by hand
+   * on 2026-12-15, with 122 USDT locked and 122 bonded behind it.
+   */
+  it('opens a dispute an admin can actually see', async () => {
+    const order = await broadcastSell();
+    await assignments.accept(order.id, merchantId, 'accept-key');
+    await settlement.submitUtr(order.id, merchantId, 'UTR-9700');
+
+    await timeouts.sweep(later(16));
+
+    expect(await statusOf(order.id)).toBe('DISPUTED');
+
+    const rows = await t.pool.query(
+      `SELECT status, reason, opened_by FROM dispute WHERE order_id = $1`,
+      [order.id],
+    );
+    expect(rows.rowCount).toBe(1);
+    const dispute = rows.rows[0] as {
+      status: string;
+      reason: string;
+      opened_by: string | null;
+    };
+    expect(dispute.status).toBe('OPEN');
+    // Nobody raised it, so it is attributed to no user rather than to a party.
+    expect(dispute.opened_by).toBeNull();
+    // The reason has to tell an admin that nobody complained — a dispute with
+    // no opener and no explanation reads like a party raised it and said why.
+    expect(dispute.reason).toMatch(/escalated automatically/i);
+    expect(dispute.reason).toMatch(/did not confirm/i);
+  });
+
   it('leaves a payer alone inside the window', async () => {
     const order = await broadcastSell();
     await assignments.accept(order.id, merchantId, 'accept-key');

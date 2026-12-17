@@ -13,6 +13,7 @@ import { PlatformSettingsService } from '../../settings/platform-settings.servic
 import { SettingsModule } from '../../settings/settings.module';
 import { ActivityService } from './activity.service';
 import { AllowlistService } from './allowlist.service';
+import { AdminWithdrawalController } from './admin-withdrawal.controller';
 import { WalletV1Controller } from './wallet-v1.controller';
 import { WithdrawalService } from './withdrawal.service';
 
@@ -32,7 +33,7 @@ import { WithdrawalService } from './withdrawal.service';
     SettingsModule,
     RateModule,
   ],
-  controllers: [WalletV1Controller],
+  controllers: [WalletV1Controller, AdminWithdrawalController],
   providers: [
     {
       provide: DRIZZLE,

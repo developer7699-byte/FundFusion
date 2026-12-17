@@ -10,6 +10,8 @@ vi.mock('@/lib/api', async () => {
 
 import { AdminGiftCards } from './AdminGiftCardsPage'
 import { api } from '@/lib/api'
+import { AuthContext, type AuthContextValue } from '@/lib/auth'
+import { MemoryRouter } from 'react-router-dom'
 
 const mockApi = vi.mocked(api)
 
@@ -44,12 +46,33 @@ function sentBody(call: Routed): Record<string, unknown> | undefined {
     : undefined
 }
 
+/** A signed-in SUPER_ADMIN, which is who this screen is for. */
+const ADMIN_AUTH = {
+  user: {
+    id: 'admin-1',
+    email: 'admin@example.test',
+    displayName: 'Admin',
+    roles: ['SUPER_ADMIN'],
+    status: 'ACTIVE',
+  },
+} as unknown as AuthContextValue
+
 const calls: Routed[] = []
 let resolveFails: (Error & { status?: number }) | null = null
 
 function renderGiftCards(heldRows: unknown[] = []) {
   mockApi.mockImplementation(async (path: string, init?: unknown) => {
     calls.push({ path, init: init as Routed['init'] })
+    // The vault reads fire on every tab — the stock tile above the tabs is
+    // served by them. Answered with an empty vault so this suite exercises
+    // the engine, not the vault. Guarded on the path being a string at all:
+    // this double is also reached once while React is tearing the tree down.
+    if (typeof path === 'string' && path.startsWith('/admin/store/vault/brands')) {
+      return [] as never
+    }
+    if (typeof path === 'string' && path.startsWith('/admin/store/vault')) {
+      return { cards: [], summary: { count: 0, faceValueInr: '0.00' } } as never
+    }
     if (path === '/admin/store/held') return heldRows as never
     if (path.endsWith('/resolve')) {
       if (resolveFails) throw resolveFails
@@ -58,9 +81,17 @@ function renderGiftCards(heldRows: unknown[] = []) {
     return {} as never
   })
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  // The page reads the signed-in role (to decide whether money columns are
+  // offered) and its own path (to pick the open tab), so it needs both an
+  // auth context and a router — neither of which it needed when this suite
+  // was written.
   return render(
     <QueryClientProvider client={qc}>
-      <AdminGiftCards />
+      <AuthContext.Provider value={ADMIN_AUTH}>
+        <MemoryRouter>
+          <AdminGiftCards />
+        </MemoryRouter>
+      </AuthContext.Provider>
     </QueryClientProvider>,
   )
 }

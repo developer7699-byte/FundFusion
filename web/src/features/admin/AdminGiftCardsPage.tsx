@@ -14,7 +14,6 @@ import {
   Copy,
   Check,
   Eye,
-  EyeOff,
   Trash2,
   ExternalLink,
   ShieldCheck,
@@ -30,7 +29,6 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   useAdminStore,
-  type GiftCardInventoryItem,
   type GiftCardOrderRouteLog,
 } from '@/lib/admin-store'
 import { ToastNotification } from '@/components/ui/ToastNotification'
@@ -40,6 +38,7 @@ import { cn } from '@/lib/utils'
 import { AdminModal } from './AdminModal'
 import {
   ackEngineAlert,
+  checkEngineAccount,
   engineErrorText,
   fetchEngineAccounts,
   fetchEngineAlerts,
@@ -47,6 +46,15 @@ import {
   fetchEngineStock,
   fetchHeldStoreOrders,
   fetchMargin,
+  fetchVault,
+  fetchVaultBrands,
+  loadVaultBatch,
+  revealVaultCard,
+  setBrandThreshold,
+  voidVaultCard,
+  type VaultBrand,
+  type VaultCard,
+  type VaultCardStatus,
   importEngineAccountCookie,
   MARGIN_MAX,
   MARGIN_MIN,
@@ -94,16 +102,11 @@ export function AdminGiftCards() {
   const isSuperAdmin = !!user?.roles.includes('SUPER_ADMIN')
 
   const {
-    giftCardInventory,
     giftCardApiRouter,
     giftCardRouteLogs,
-    addInventoryItem,
-    deleteInventoryItem,
     toggleApiStockAvailability,
     fulfillGiftCardOrder,
     merchantFulfillGiftCard,
-    addAuditLog,
-    availableInventoryCount,
     forwardedGiftCardsCount,
   } = useAdminStore()
 
@@ -168,6 +171,26 @@ export function AdminGiftCards() {
     },
     onError: (err: unknown) => {
       setImportingAccountId(null)
+      setAccountError(engineErrorText(err))
+    },
+  })
+
+  /** The live reading, held per account until the row re-renders with it. */
+  const [checkingAccountId, setCheckingAccountId] = useState<number | null>(null)
+
+  const checkMutation = useMutation({
+    mutationFn: (accountId: number) => checkEngineAccount(accountId),
+    onSuccess: async (result) => {
+      setCheckingAccountId(null)
+      showToast(
+        result.healthy
+          ? `Account #${result.account_id} holds ₹${grp2(dp2(String(result.balance)))} on Rooter right now.`
+          : `Account #${result.account_id} could not be read: ${result.reason}`,
+      )
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'store', 'engine'] })
+    },
+    onError: (err: unknown) => {
+      setCheckingAccountId(null)
       setAccountError(engineErrorText(err))
     },
   })
@@ -420,24 +443,47 @@ export function AdminGiftCards() {
   }, [pathname])
 
   const [searchQuery, setSearchQuery] = useState('')
-  const [selectedBrandFilter, setSelectedBrandFilter] = useState('ALL')
   const [toastMessage, setToastMessage] = useState<string | null>(null)
-  const [revealedCodes, setRevealedCodes] = useState<Record<string, boolean>>({})
-  const [exposedCodes, setExposedCodes] = useState<Record<string, boolean>>({})
-  const [revealTarget, setRevealTarget] = useState<GiftCardInventoryItem | null>(null)
-  const [revealReason, setRevealReason] = useState('')
-  const [revealError, setRevealError] = useState<string | null>(null)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
 
-  // Add Voucher Modal State
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false)
-  const [newCard, setNewCard] = useState({
-    brand: 'Amazon Pay',
-    denominationInr: 1000,
-    code: '',
-    pin: '',
-    expiryDate: '31 Dec 2027',
+  /* ---------------------------------------------------------------------
+     The vault (store slice 3). Every filter is applied by the API — the
+     browser holds one page of rows and no figure of its own.
+     --------------------------------------------------------------------- */
+  const [brandFilter, setBrandFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'' | VaultCardStatus>('')
+  const [page, setPage] = useState(0)
+  /** The search box, after it stops moving — one read per phrase, not per key. */
+  const [appliedQuery, setAppliedQuery] = useState('')
+
+  const [batchOpen, setBatchOpen] = useState(false)
+  const [batch, setBatch] = useState({
+    brandSlug: '',
+    brandName: '',
+    brandCategory: '',
+    faceValueInr: '',
+    costInr: '',
+    priceInr: '',
+    expiresAt: '',
+    codes: '',
   })
+
+  const [revealTarget, setRevealTarget] = useState<VaultCard | null>(null)
+  const [revealReason, setRevealReason] = useState('')
+  /** The opened code, held only while its window is open — never cached, and
+   *  never written anywhere a later render could read it back. */
+  const [revealedSecret, setRevealedSecret] = useState<{ code: string; pin: string | null } | null>(
+    null,
+  )
+
+  const [voidTarget, setVoidTarget] = useState<VaultCard | null>(null)
+  const [voidReason, setVoidReason] = useState('')
+
+  const [thresholdOpen, setThresholdOpen] = useState(false)
+  const [thresholdSlug, setThresholdSlug] = useState('')
+  const [thresholdValue, setThresholdValue] = useState('')
+  const [thresholdReason, setThresholdReason] = useState('')
+  const [vaultError, setVaultError] = useState<string | null>(null)
 
   // Fulfill Forwarded Order Modal
   const [selectedForwardedOrder, setSelectedForwardedOrder] = useState<GiftCardOrderRouteLog | null>(null)
@@ -461,62 +507,155 @@ export function AdminGiftCards() {
     setTimeout(() => setCopiedKey(null), 2000)
   }
 
-  const toggleReveal = (item: GiftCardInventoryItem) => {
-    if (revealedCodes[item.id]) {
-      setRevealedCodes((prev) => ({ ...prev, [item.id]: false }))
-      return
-    }
-    if (!isSuperAdmin) {
-      showToast('Revealing an unsold voucher code is SUPER_ADMIN only (Rule 16).')
-      return
-    }
-    if (exposedCodes[item.id]) {
-      setRevealedCodes((prev) => ({ ...prev, [item.id]: true }))
-      return
-    }
-    setRevealTarget(item)
-    setRevealReason('')
-    setRevealError(null)
+  /* --- the vault's live reads ------------------------------------------ */
+
+  const VAULT_PAGE = 50
+
+  const brandsQuery = useQuery({
+    queryKey: ['admin', 'store', 'vault', 'brands'],
+    queryFn: fetchVaultBrands,
+  })
+  const vaultBrands: VaultBrand[] = brandsQuery.data ?? []
+
+  // The search box reaches the API, because a voucher the browser never
+  // received cannot be found in the browser. Settled first, so a phrase costs
+  // one read rather than one per keystroke.
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setAppliedQuery(searchQuery.trim())
+      setPage(0)
+    }, 300)
+    return () => clearTimeout(id)
+  }, [searchQuery])
+
+  const vaultQuery = useQuery({
+    queryKey: ['admin', 'store', 'vault', brandFilter, statusFilter, appliedQuery, page],
+    queryFn: () =>
+      fetchVault({
+        brandSlug: brandFilter || undefined,
+        status: statusFilter || undefined,
+        q: appliedQuery || undefined,
+        limit: VAULT_PAGE,
+        offset: page * VAULT_PAGE,
+      }),
+  })
+
+  const vaultCards = vaultQuery.data?.cards ?? []
+  const vaultSummary = vaultQuery.data?.summary
+  const vaultTotals = vaultQuery.data?.totals
+  /** Rule 18: the money columns exist only because the server sent them. */
+  const showsMoney = vaultCards.some((c) => c.costInr !== undefined)
+  const lastPage = vaultSummary ? Math.max(0, Math.ceil(vaultSummary.count / VAULT_PAGE) - 1) : 0
+
+  async function refreshVault(): Promise<void> {
+    await queryClient.invalidateQueries({ queryKey: ['admin', 'store', 'vault'] })
   }
 
-  const confirmPrivilegedReveal = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!revealTarget) return
-    const trimmed = revealReason.trim()
-    if (!trimmed) {
-      setRevealError('A typed reason is mandatory before revealing an unsold code (Rule 16).')
-      return
-    }
-    addAuditLog(
-      'REVEAL_UNSOLD_VOUCHER_CODE',
-      revealTarget.id,
-      `Privileged code reveal (${revealTarget.brand} ₹${revealTarget.denominationInr}): ${trimmed}`,
-    )
-    setExposedCodes((prev) => ({ ...prev, [revealTarget.id]: true }))
-    setRevealedCodes((prev) => ({ ...prev, [revealTarget.id]: true }))
-    showToast(`Code ${revealTarget.id} revealed, flagged EXPOSED, and logged.`)
+  const batchMutation = useMutation({
+    mutationFn: () =>
+      loadVaultBatch({
+        brandSlug: batch.brandSlug.trim(),
+        brandName: batch.brandName,
+        brandCategory: batch.brandCategory,
+        faceValueInr: batch.faceValueInr.trim(),
+        costInr: batch.costInr.trim(),
+        priceInr: batch.priceInr,
+        expiresAt: batch.expiresAt,
+        codes: batch.codes,
+      }),
+    onSuccess: async () => {
+      setVaultError(null)
+      await refreshVault()
+    },
+    onError: (err: unknown) => setVaultError(engineErrorText(err)),
+  })
+
+  const revealMutation = useMutation({
+    mutationFn: (vars: { id: string; reason: string }) => revealVaultCard(vars.id, vars.reason),
+    onSuccess: async (secret) => {
+      setRevealedSecret(secret)
+      setVaultError(null)
+      // `exposedAt` is now set on the row; the marker comes from the server,
+      // never from a flag this screen remembers.
+      await refreshVault()
+    },
+    onError: (err: unknown) => setVaultError(engineErrorText(err)),
+  })
+
+  const voidMutation = useMutation({
+    mutationFn: (vars: { id: string; reason: string }) => voidVaultCard(vars.id, vars.reason),
+    onSuccess: async () => {
+      closeVoid()
+      showToast('Card voided. The row stays, flagged VOIDED with your reason (rule 19).')
+      await refreshVault()
+    },
+    onError: (err: unknown) => setVaultError(engineErrorText(err)),
+  })
+
+  const thresholdMutation = useMutation({
+    mutationFn: () =>
+      setBrandThreshold(thresholdSlug, Number(thresholdValue), thresholdReason.trim()),
+    onSuccess: async (brand) => {
+      setThresholdReason('')
+      showToast(`${brand.name} warns at or below ${brand.lowStockThreshold} sellable card(s).`)
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'store', 'vault', 'brands'] })
+    },
+    onError: (err: unknown) => setVaultError(engineErrorText(err)),
+  })
+
+  function openBatch(): void {
+    setVaultError(null)
+    batchMutation.reset()
+    setBatch({
+      brandSlug: brandFilter,
+      brandName: '',
+      brandCategory: '',
+      faceValueInr: '',
+      costInr: '',
+      priceInr: '',
+      expiresAt: '',
+      codes: '',
+    })
+    setBatchOpen(true)
+  }
+
+  function openReveal(c: VaultCard): void {
+    setVaultError(null)
+    setRevealTarget(c)
+    setRevealReason('')
+    setRevealedSecret(null)
+  }
+
+  /** Closing drops the opened code. Re-reading it is another reveal, another
+   *  reason and another audit row — which is the point of rule 16. */
+  function closeReveal(): void {
     setRevealTarget(null)
     setRevealReason('')
-    setRevealError(null)
+    setRevealedSecret(null)
   }
 
-  const handleAddSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!newCard.code.trim()) {
-      showToast('Please enter a valid voucher code')
-      return
-    }
-    addInventoryItem({
-      brand: newCard.brand,
-      denominationInr: Number(newCard.denominationInr),
-      code: newCard.code.trim(),
-      pin: newCard.pin.trim() || '—',
-      expiryDate: newCard.expiryDate,
-    })
-    showToast(`Added ₹${newCard.denominationInr} ${newCard.brand} card to in-house inventory!`)
-    setIsAddModalOpen(false)
-    setNewCard({ brand: 'Amazon Pay', denominationInr: 1000, code: '', pin: '', expiryDate: '31 Dec 2027' })
+  function openVoid(c: VaultCard): void {
+    setVaultError(null)
+    setVoidTarget(c)
+    setVoidReason('')
   }
+
+  function closeVoid(): void {
+    setVoidTarget(null)
+    setVoidReason('')
+  }
+
+  function openThreshold(): void {
+    setVaultError(null)
+    const first = vaultBrands.find((b) => b.slug === (brandFilter || vaultBrands[0]?.slug))
+    setThresholdSlug(first?.slug ?? '')
+    setThresholdValue(String(first?.lowStockThreshold ?? 0))
+    setThresholdReason('')
+    setThresholdOpen(true)
+  }
+
+  const thresholdBrand = vaultBrands.find((b) => b.slug === thresholdSlug)
+
 
   const handleManualFulfill = (e: React.FormEvent) => {
     e.preventDefault()
@@ -544,19 +683,6 @@ export function AdminGiftCards() {
     }, 600)
   }
 
-  const filteredInventory = giftCardInventory.filter((item) => {
-    if (selectedBrandFilter !== 'ALL' && item.brand !== selectedBrandFilter) return false
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase()
-      return item.brand.toLowerCase().includes(q) || item.code.toLowerCase().includes(q)
-    }
-    return true
-  })
-
-  const totalVaultValueInr = giftCardInventory
-    .filter((i) => i.status === 'AVAILABLE')
-    .reduce((sum, i) => sum + i.denominationInr, 0)
-
   const forwardedOrders = giftCardRouteLogs.filter((l) => l.status === 'FORWARDED_TO_MERCHANT')
 
   return (
@@ -583,15 +709,18 @@ export function AdminGiftCards() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Loading stock is a SUPER_ADMIN action — a SUPPORT agent reads this
+              screen and is offered nothing they would be refused. */}
+          {isSuperAdmin && (
           <button
-            type="button"
             onClick={() => setIsAddModalOpen(true)}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-black text-white shadow-sm hover:bg-emerald-500 transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-500 transition-colors"
           >
             <Plus className="h-4 w-4" />
-            Add Voucher to Vault
+            Load Stock into Vault
           </button>
+          )}
         </div>
       </div>
 
@@ -615,7 +744,9 @@ export function AdminGiftCards() {
             <div className="flex items-center gap-1.5 rounded-xl bg-nx-surface px-3 py-2 border border-nx-border whitespace-nowrap">
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
               <span className="text-nx-text font-bold">1. In-House Vault</span>
-              <span className="text-nx-muted">({availableInventoryCount} in stock)</span>
+              <span className="text-nx-muted">
+                ({vaultSummary ? `${vaultSummary.count} in stock` : 'reading…'})
+              </span>
             </div>
             <ArrowRight className="h-3.5 w-3.5 text-nx-muted shrink-0" />
             <div className="flex items-center gap-1.5 rounded-xl bg-nx-surface px-3 py-2 border border-nx-border whitespace-nowrap">
@@ -636,15 +767,13 @@ export function AdminGiftCards() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 shadow-xs min-w-0">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted flex items-center gap-1.5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-2xl border border-nx-border bg-nx-surface p-5">
+          <p className="text-xs font-semibold uppercase tracking-wider text-nx-muted flex items-center gap-1.5">
             <span>In-House Vault Stock</span>
             <DemoBadge />
           </p>
-          <p className="mt-2 text-xl sm:text-2xl font-black font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
-            {availableInventoryCount} Vouchers
-          </p>
+          <p className="mt-2 text-2xl font-bold text-emerald-400">{availableInventoryCount} Vouchers</p>
           <p className="mt-1 text-xs text-nx-muted">Face Value: ₹{totalVaultValueInr.toLocaleString('en-IN')}</p>
         </div>
 
@@ -705,7 +834,7 @@ export function AdminGiftCards() {
       {/* Navigation Tabs */}
       <div className="flex border-b border-nx-border gap-2 overflow-x-auto no-scrollbar">
         {[
-          { key: 'INVENTORY', label: 'In-House Vault (Tier 1)', count: availableInventoryCount, isMock: true },
+          { key: 'INVENTORY', label: 'In-House Vault (Tier 1)', count: vaultSummary?.count, isMock: false },
           { key: 'ROUTER', label: 'Fulfilment Engine', isMock: false },
           { key: 'FORWARDED', label: 'Merchant Forwarded (demo)', count: forwardedOrders.length, isMock: true },
           { key: 'SIMULATOR', label: '🧪 Dispatch Simulator', isMock: true },
@@ -750,12 +879,11 @@ export function AdminGiftCards() {
               {['ALL', 'Amazon Pay', 'Flipkart', 'Google Play', 'Swiggy', 'Steam Wallet', 'Apple Store'].map((brand) => (
                 <button
                   key={brand}
-                  type="button"
                   onClick={() => setSelectedBrandFilter(brand)}
                   className={cn(
-                    'rounded-xl px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+                    'rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0',
                     selectedBrandFilter === brand
-                      ? 'bg-emerald-600 text-white shadow-xs'
+                      ? 'bg-emerald-600 text-white'
                       : 'bg-nx-surface text-nx-muted border border-nx-border hover:text-nx-text'
                   )}
                 >
@@ -771,42 +899,35 @@ export function AdminGiftCards() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search brand or code..."
-                className="w-full rounded-xl border border-nx-border bg-nx-card pl-9 pr-4 py-2 text-xs font-semibold text-nx-text placeholder:text-nx-muted focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-xl border border-nx-border bg-nx-surface pl-9 pr-4 py-2 text-xs text-nx-text placeholder:text-nx-muted focus:border-emerald-500 focus:outline-none"
               />
             </div>
           </div>
 
           {/* Inventory Table */}
-          <div className="rounded-2xl border border-nx-border bg-nx-card shadow-xs overflow-hidden">
-            <div className="overflow-x-auto no-scrollbar">
-              <table className="w-full min-w-[760px] text-left text-xs">
-                <thead className="bg-nx-surface/60 text-nx-muted uppercase text-[10px] tracking-wider border-b border-nx-border">
+          <div className="rounded-2xl border border-nx-border bg-nx-surface overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-nx-base text-nx-muted uppercase text-[10px] tracking-wider border-b border-nx-border">
                   <tr>
-                    <th scope="col" className="px-5 py-3.5 font-bold">Item ID</th>
-                    <th scope="col" className="px-5 py-3.5 font-bold">Brand & Face Value</th>
-                    <th scope="col" className="px-5 py-3.5 font-bold">Voucher Code & PIN</th>
-                    <th scope="col" className="px-5 py-3.5 font-bold">Expiry Date</th>
-                    <th scope="col" className="px-5 py-3.5 font-bold">Status</th>
-                    <th scope="col" className="px-5 py-3.5 font-bold">Added Date</th>
-                    <th scope="col" className="px-5 py-3.5 text-right font-bold">Action</th>
+                    <th className="px-5 py-3.5 font-bold">Item ID</th>
+                    <th className="px-5 py-3.5 font-bold">Brand & Face Value</th>
+                    <th className="px-5 py-3.5 font-bold">Voucher Code & PIN</th>
+                    <th className="px-5 py-3.5 font-bold">Expiry Date</th>
+                    <th className="px-5 py-3.5 font-bold">Status</th>
+                    <th className="px-5 py-3.5 font-bold">Added Date</th>
+                    <th className="px-5 py-3.5 text-right font-bold">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-nx-border">
-                  {filteredInventory.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="p-10 text-center text-nx-muted">
-                        No gift card inventory matched this filter.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredInventory.map((item) => {
+                  {filteredInventory.map((item) => {
                     const isRevealed = !!revealedCodes[item.id]
                     return (
-                      <tr key={item.id} className="hover:bg-nx-surface/40 transition-colors">
+                      <tr key={item.id} className="hover:bg-nx-border/20 transition-colors">
                         <td className="px-5 py-3.5 font-mono font-bold text-nx-text">{item.id}</td>
                         <td className="px-5 py-3.5">
                           <span className="font-bold text-nx-text block">{item.brand}</span>
-                          <span className="text-emerald-600 dark:text-emerald-400 font-mono font-bold">₹{item.denominationInr.toLocaleString('en-IN')}</span>
+                          <span className="text-emerald-400 font-mono font-bold">₹{item.denominationInr.toLocaleString('en-IN')}</span>
                         </td>
                         <td className="px-5 py-3.5">
                           <div className="flex items-center gap-2 font-mono">
@@ -885,8 +1006,7 @@ export function AdminGiftCards() {
                         </td>
                       </tr>
                     )
-                  })
-                  )}
+                  })}
                 </tbody>
               </table>
             </div>
@@ -1072,6 +1192,8 @@ export function AdminGiftCards() {
                     {engineAccounts.map((acc) => {
                       const busy =
                         importingAccountId === acc.id && cookieMutation.isPending
+                      const checking =
+                        checkingAccountId === acc.id && checkMutation.isPending
                       return (
                         <div
                           key={acc.id}
@@ -1115,12 +1237,26 @@ export function AdminGiftCards() {
                                   ? 'Session on disk'
                                   : 'No session — never signed in'}
                               </p>
-                              {/* The engine cannot read the real Rooter wallet, so
-                                  this is a figure somebody typed. Saying so costs
-                                  one line and stops it being read as money. */}
-                              <p className="text-xs text-nx-muted">
-                                Notional budget &#8377;{grp2(dp2(String(acc.available_balance)))}
+                              {/* Two different things, labelled as such. The
+                                  stored figure drifts as orders spend against
+                                  it and starts life as a number somebody typed;
+                                  only a check reads the real wallet. An admin
+                                  deciding whether a demo can go ahead needs to
+                                  know which of the two they are looking at. */}
+                              <p className="text-sm font-semibold text-nx-text">
+                                &#8377;{grp2(dp2(String(acc.balance)))}
                               </p>
+                              <p className="text-[11px] text-nx-muted">
+                                {acc.last_health_check_at
+                                  ? `read from Rooter ${new Date(acc.last_health_check_at).toLocaleString()}`
+                                  : 'never read from Rooter — typed, not measured'}
+                              </p>
+                              {acc.available_balance !== acc.balance && (
+                                <p className="text-[11px] text-amber-400/90">
+                                  &#8377;{grp2(dp2(String(acc.available_balance)))} free
+                                  &mdash; the rest is reserved by an order in flight
+                                </p>
+                              )}
                             </div>
                           </div>
 
@@ -1143,10 +1279,31 @@ export function AdminGiftCards() {
                             <button
                               type="button"
                               onClick={() => importAccountCookie(acc.id)}
-                              disabled={busy}
+                              disabled={busy || checking}
                               className="shrink-0 rounded-xl bg-emerald-500 px-4 py-2 text-sm font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50"
                             >
                               {busy ? 'Checking…' : 'Sign in'}
+                            </button>
+                            {/* Only offered where it can work: with no session
+                                on disk the engine has nothing to open Rooter
+                                with, and the check returns "Session file
+                                missing" without ever reaching the browser. */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAccountError(null)
+                                setCheckingAccountId(acc.id)
+                                checkMutation.mutate(acc.id)
+                              }}
+                              disabled={busy || checking || !acc.has_session_file}
+                              title={
+                                acc.has_session_file
+                                  ? 'Opens Rooter in the engine’s browser and reads the real wallet'
+                                  : 'Sign this account in first — there is no session to read'
+                              }
+                              className="shrink-0 rounded-xl border border-nx-border px-4 py-2 text-sm font-semibold text-nx-text transition hover:border-emerald-500 disabled:opacity-40"
+                            >
+                              {checking ? 'Reading…' : 'Check balance'}
                             </button>
                           </div>
                         </div>
@@ -2077,96 +2234,101 @@ export function AdminGiftCards() {
       )}
 
       {/* =========================================================================
-          ADD VOUCHER MODAL (Accessible AdminModal)
+          ADD VOUCHER MODAL
           ========================================================================= */}
-      <AdminModal
-        open={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        title="Add Voucher to In-House Vault"
-        subtitle="Demo tier-1 local inventory item"
-        icon={<Gift className="w-4 h-4" />}
-        iconClassName="bg-emerald-500/15 text-emerald-500"
-        maxWidth="md"
-      >
-        <form onSubmit={handleAddSubmit} className="space-y-4">
-          <div className="space-y-3 text-xs">
-            <div className="space-y-1">
-              <label className="font-semibold text-nx-muted uppercase">Brand Name</label>
-              <select
-                value={newCard.brand}
-                onChange={(e) => setNewCard({ ...newCard, brand: e.target.value })}
-                className="w-full rounded-xl border border-nx-border bg-nx-bg px-3 py-2 text-sm text-nx-text focus:outline-none focus:ring-2 focus:ring-emerald-500"
+      {isAddModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <form onSubmit={handleAddSubmit} className="w-full max-w-md rounded-2xl border border-nx-border bg-nx-surface p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-nx-text">Add Voucher to In-House Vault</h3>
+              <button
+                type="button"
+                onClick={() => setIsAddModalOpen(false)}
+                className="text-nx-muted hover:text-nx-text"
               >
-                {['Amazon Pay', 'Flipkart', 'Google Play', 'Swiggy', 'Steam Wallet', 'Apple Store', 'Zomato Pro', 'BookMyShow'].map((b) => (
-                  <option key={b} value={b}>{b}</option>
-                ))}
-              </select>
+                <X className="h-5 w-5" />
+              </button>
             </div>
 
-            <div className="space-y-1">
-              <label className="font-semibold text-nx-muted uppercase">Denomination (INR)</label>
-              <select
-                value={newCard.denominationInr}
-                onChange={(e) => setNewCard({ ...newCard, denominationInr: Number(e.target.value) })}
-                className="w-full rounded-xl border border-nx-border bg-nx-bg px-3 py-2 text-sm text-nx-text focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            <div className="space-y-3 text-xs">
+              <div className="space-y-1">
+                <label className="font-semibold text-nx-muted uppercase">Brand Name</label>
+                <select
+                  value={newCard.brand}
+                  onChange={(e) => setNewCard({ ...newCard, brand: e.target.value })}
+                  className="w-full rounded-xl border border-nx-border bg-nx-base px-3 py-2 text-sm text-nx-text focus:outline-none"
+                >
+                  {['Amazon Pay', 'Flipkart', 'Google Play', 'Swiggy', 'Steam Wallet', 'Apple Store', 'Zomato Pro', 'BookMyShow'].map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-semibold text-nx-muted uppercase">Denomination (INR)</label>
+                <select
+                  value={newCard.denominationInr}
+                  onChange={(e) => setNewCard({ ...newCard, denominationInr: Number(e.target.value) })}
+                  className="w-full rounded-xl border border-nx-border bg-nx-base px-3 py-2 text-sm text-nx-text focus:outline-none"
+                >
+                  {[250, 500, 1000, 2000, 5000].map((v) => (
+                    <option key={v} value={v}>₹{v.toLocaleString('en-IN')}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-semibold text-nx-muted uppercase">Voucher Code</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. AMZN-8921-9923-LK91"
+                  value={newCard.code}
+                  onChange={(e) => setNewCard({ ...newCard, code: e.target.value })}
+                  className="w-full rounded-xl border border-nx-border bg-nx-base px-3 py-2 font-mono text-sm text-nx-text focus:outline-none"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-semibold text-nx-muted uppercase">Security PIN (Optional)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. 8829"
+                  value={newCard.pin}
+                  onChange={(e) => setNewCard({ ...newCard, pin: e.target.value })}
+                  className="w-full rounded-xl border border-nx-border bg-nx-base px-3 py-2 font-mono text-sm text-nx-text focus:outline-none"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-semibold text-nx-muted uppercase">Expiry Date</label>
+                <input
+                  type="text"
+                  value={newCard.expiryDate}
+                  onChange={(e) => setNewCard({ ...newCard, expiryDate: e.target.value })}
+                  className="w-full rounded-xl border border-nx-border bg-nx-base px-3 py-2 text-sm text-nx-text focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsAddModalOpen(false)}
+                className="rounded-xl border border-nx-border px-4 py-2 text-xs font-semibold text-nx-muted hover:text-nx-text"
               >
-                {[250, 500, 1000, 2000, 5000].map((v) => (
-                  <option key={v} value={v}>₹{v.toLocaleString('en-IN')}</option>
-                ))}
-              </select>
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-500 shadow-sm"
+              >
+                Save to Vault
+              </button>
             </div>
-
-            <div className="space-y-1">
-              <label className="font-semibold text-nx-muted uppercase">Voucher Code</label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. AMZN-8921-9923-LK91"
-                value={newCard.code}
-                onChange={(e) => setNewCard({ ...newCard, code: e.target.value })}
-                className="w-full rounded-xl border border-nx-border bg-nx-bg px-3 py-2 font-mono text-sm text-nx-text focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="font-semibold text-nx-muted uppercase">Security PIN (Optional)</label>
-              <input
-                type="text"
-                placeholder="e.g. 8829"
-                value={newCard.pin}
-                onChange={(e) => setNewCard({ ...newCard, pin: e.target.value })}
-                className="w-full rounded-xl border border-nx-border bg-nx-bg px-3 py-2 font-mono text-sm text-nx-text focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="font-semibold text-nx-muted uppercase">Expiry Date</label>
-              <input
-                type="text"
-                value={newCard.expiryDate}
-                onChange={(e) => setNewCard({ ...newCard, expiryDate: e.target.value })}
-                className="w-full rounded-xl border border-nx-border bg-nx-bg px-3 py-2 text-sm text-nx-text focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setIsAddModalOpen(false)}
-              className="rounded-xl border border-nx-border bg-nx-surface px-4 py-2 text-xs font-bold text-nx-text hover:opacity-85 cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="rounded-xl bg-emerald-600 px-5 py-2 text-xs font-black text-white hover:bg-emerald-500 shadow-sm cursor-pointer"
-            >
-              Save to Vault
-            </button>
-          </div>
-        </form>
-      </AdminModal>
+          </form>
+        </div>
+      )}
 
       {/* =========================================================================
           MANUAL FULFILL FORWARDED ORDER MODAL (Accessible AdminModal)
@@ -2231,66 +2393,112 @@ export function AdminGiftCards() {
               </button>
             </div>
           </form>
-        )}
-      </AdminModal>
+        </div>
+      )}
       {/* PRIVILEGED REVEAL CODE MODAL (Rule 16) */}
       <AdminModal
         open={!!revealTarget}
-        onClose={() => setRevealTarget(null)}
-        title="Privileged Unsold Code Reveal"
+        onClose={closeReveal}
+        title="Privileged code reveal"
         subtitle={
           revealTarget
-            ? `${revealTarget.id} • ${revealTarget.brand} (₹${revealTarget.denominationInr})`
+            ? `${revealTarget.brandName} · ₹${grp2(dp2(revealTarget.faceValueInr))} · ${revealTarget.codeMasked}`
             : undefined
         }
         icon={<Eye className="w-5 h-5 text-amber-500" />}
         iconClassName="bg-amber-500/10 text-amber-500 border border-amber-500/25"
         maxWidth="md"
       >
-        <form onSubmit={confirmPrivilegedReveal} className="space-y-4">
-          <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-nx-text">
-            Revealing an unsold bearer code flags this voucher as <strong>EXPOSED</strong> and writes an immutable entry
-            to the audit log (SUPER_ADMIN only).
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-nx-muted">
-              Typed Audit Reason (Mandatory)
-            </label>
-            <textarea
-              rows={3}
-              value={revealReason}
-              onChange={(e) => {
-                setRevealReason(e.target.value)
-                setRevealError(null)
-              }}
-              placeholder="e.g. Verifying supplier batch integrity for ticket #441 before manual replacement."
-              className="w-full rounded-xl border border-nx-border bg-nx-surface p-3 text-xs text-nx-text placeholder:text-nx-muted focus:outline-none focus:ring-2 focus:ring-amber-500"
-            />
-          </div>
-
-          {revealError && (
-            <p className="text-xs font-semibold text-rose-500 bg-rose-500/10 border border-rose-500/25 rounded-xl p-2.5">
-              {revealError}
+        {revealedSecret ? (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-nx-text">
+              This card is now flagged <strong>EXPOSED</strong>, permanently. Its balance is no
+              longer something we can assert — void it if it should not be sold.
+            </div>
+            <div className="space-y-2 rounded-xl border border-nx-border bg-nx-base p-3">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">Code</p>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-sm font-bold text-nx-text">
+                  {revealedSecret.code}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Copy the code"
+                  onClick={() => copyToClipboard(revealedSecret.code, 'vault-reveal')}
+                  className="rounded-lg p-1 text-nx-muted hover:text-nx-text cursor-pointer"
+                >
+                  {copiedKey === 'vault-reveal' ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              </div>
+              {revealedSecret.pin && (
+                <>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">PIN</p>
+                  <span className="font-mono text-sm font-bold text-nx-text">
+                    {revealedSecret.pin}
+                  </span>
+                </>
+              )}
+            </div>
+            {/* Closing drops it. Reading it again is another reveal, another
+                reason and another audit row. */}
+            <p className="text-[11px] text-nx-muted">
+              Closing this window forgets the code. Reading it again writes another audit row.
             </p>
-          )}
-
-          <div className="flex flex-col-reverse sm:flex-row gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => setRevealTarget(null)}
-              className="flex-1 rounded-xl border border-nx-border bg-nx-surface py-2.5 text-xs font-bold text-nx-text cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="flex-1 rounded-xl bg-amber-600 hover:bg-amber-500 py-2.5 text-xs font-black text-white cursor-pointer"
-            >
-              Reveal &amp; Flag Exposed
-            </button>
           </div>
-        </form>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (revealTarget) {
+                revealMutation.mutate({ id: revealTarget.id, reason: revealReason.trim() })
+              }
+            }}
+            className="space-y-4"
+          >
+            <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-nx-text">
+              Opening an unsold bearer code writes an audit row naming you and your reason, and
+              flags the card <strong>EXPOSED</strong> for good. It does not stop the card selling.
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="reveal-reason"
+                className="block text-[11px] font-bold uppercase tracking-wider text-nx-muted"
+              >
+                Reason (mandatory)
+              </label>
+              <textarea
+                id="reveal-reason"
+                rows={3}
+                value={revealReason}
+                onChange={(e) => setRevealReason(e.target.value)}
+                placeholder="e.g. customer ticket #4821, verifying the code we sent"
+                className="w-full rounded-xl border border-nx-border bg-nx-surface p-3 text-xs text-nx-text placeholder:text-nx-muted focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+            </div>
+
+            <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row">
+              <button
+                type="button"
+                onClick={closeReveal}
+                className="flex-1 rounded-xl border border-nx-border bg-nx-surface py-2.5 text-xs font-bold text-nx-text cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={!revealReason.trim() || revealMutation.isPending}
+                className="flex-1 rounded-xl bg-amber-600 py-2.5 text-xs font-black text-white hover:bg-amber-500 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+              >
+                Reveal code
+              </button>
+            </div>
+          </form>
+        )}
       </AdminModal>
     </div>
   )

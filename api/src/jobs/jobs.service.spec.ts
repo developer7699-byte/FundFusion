@@ -11,6 +11,10 @@ function targets(over: Partial<JobTargets> = {}): JobTargets & {
     notifications: 0,
     otpPurge: 0,
     storeOrders: 0,
+    rechargeOrders: 0,
+    giftcardSourcing: 0,
+    vault: 0,
+    payouts: 0,
   };
   return {
     calls,
@@ -26,12 +30,28 @@ function targets(over: Partial<JobTargets> = {}): JobTargets & {
       calls.otpPurge++;
       return Promise.resolve();
     },
+    pollRechargeOrders: () => {
+      calls.rechargeOrders++;
+      return Promise.resolve();
+    },
+    sweepGiftCardSourcing: () => {
+      calls.giftcardSourcing++;
+      return Promise.resolve();
+    },
+    vaultHousekeeping: () => {
+      calls.vault++;
+      return Promise.resolve();
+    },
     expireOrders: () => {
       calls.orders++;
       return Promise.resolve();
     },
     sweepDeposits: () => {
       calls.sweeps++;
+      return Promise.resolve();
+    },
+    sendPayouts: () => {
+      calls.payouts++;
       return Promise.resolve();
     },
     reconcile: () => {
@@ -53,6 +73,30 @@ function targets(over: Partial<JobTargets> = {}): JobTargets & {
  * sweep that stopped looks exactly like a desk with no stale orders.
  */
 describe('scheduled work', () => {
+  /**
+   * A target the scheduler never drives is the failure this guards, and it is
+   * the quietest one in the system: `PayoutService.sendApproved` shipped
+   * wired into the chain module, exported, and unit tested, with nothing
+   * calling it — so every approved withdrawal sat in LOCKED for ever while
+   * the ledger, the row and the tests all read correct.
+   *
+   * Asserted over the decorator rather than by calling the method, because
+   * calling it only proves it exists. `SCHEDULER_TYPE` is what `@Interval`
+   * and `@Cron` both leave behind, and it is the thing that was missing.
+   */
+  it('drives every declared target from a real schedule', () => {
+    const proto = JobsService.prototype as unknown as Record<string, object>;
+    const declared = Object.keys(targets()).filter((k) => k !== 'calls');
+
+    const unscheduled = declared.filter(
+      (name) =>
+        typeof proto[name] !== 'function' ||
+        !Reflect.getMetadataKeys(proto[name]).includes('SCHEDULER_TYPE'),
+    );
+
+    expect(unscheduled).toEqual([]);
+  });
+
   it('runs the deposit watcher', async () => {
     const t = targets();
     const jobs = new JobsService(t, { enabled: true });
@@ -198,6 +242,10 @@ describe('scheduled work', () => {
     await jobs.sweepDeposits();
     await jobs.reconcile();
     await jobs.pollStoreOrders();
+    await jobs.pollRechargeOrders();
+    await jobs.sweepGiftCardSourcing();
+    await jobs.vaultHousekeeping();
+    await jobs.sendPayouts();
 
     expect(t.calls).toEqual({
       deposits: 0,
@@ -207,6 +255,10 @@ describe('scheduled work', () => {
       notifications: 0,
       otpPurge: 0,
       storeOrders: 0,
+      rechargeOrders: 0,
+      giftcardSourcing: 0,
+      vault: 0,
+      payouts: 0,
     });
   });
 });

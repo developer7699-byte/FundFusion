@@ -2,6 +2,166 @@
 
 All notable project changes are recorded here.
 
+## [0.6.0] — 2026-12-15
+
+The vault, and the third tier. Our own voucher stock is tried before the
+provider on every purchase, and when neither has the card the order can be
+broadcast to merchant desks instead of refused. Phase 2; gift cards were
+never a v1 goal (PRD §3). Designs:
+[`docs/superpowers/specs/2026-12-10-gift-cards-and-the-vault-design.md`](docs/superpowers/specs/2026-12-10-gift-cards-and-the-vault-design.md)
+and
+[`docs/superpowers/specs/2026-12-15-giftcard-tier3-merchant-sourcing-design.md`](docs/superpowers/specs/2026-12-15-giftcard-tier3-merchant-sourcing-design.md);
+rounds `giftcard-tier3-merchants-r1..r2-2026-12-15`.
+
+### Added
+
+- **`store_brand` and `vault_card`** — one row per brand, one row per physical
+  code. The code never sits in a column in the clear: `SecretBox`'s
+  AES-256-GCM sealing plus `CodeFingerprint`'s keyed HMAC, the latter unique,
+  so two cards cannot carry the same code even though GCM's fresh nonce makes
+  two sealings of one code look unrelated.
+- **`GIFTCARD_FINGERPRINT_KEY`** — a second secret, separate from
+  `GIFTCARD_ENCRYPTION_KEYS` so compromising one does not compromise the
+  other. Both fail closed at construction: without them the API does not
+  start, store or no store.
+- **The claim** — `FOR UPDATE SKIP LOCKED`, earliest expiry first, nothing
+  within `giftcard.expiryFloorDays` of expiring. The floor is in the query
+  itself, not only in the daily sweep: a card crosses it at any hour, and a
+  claim trusting a once-a-day job would sell inside the floor for up to 24
+  hours.
+- **One address for every option** — `optionId` (`<brandSlug>:<faceValueInr>`)
+  replaces `packId` on the purchase path. A provider pack id cannot address a
+  denomination only our vault holds, so `packId` and `product_id` are both
+  nullable now.
+- **`StorefrontService`** — the merge. One tile per brand, the union of both
+  sources' denominations, priced by whichever will serve it and capped at the
+  provider's. `CatalogueService.browse()` deliberately stays the *provider's*
+  view, because the vault reads it to price new stock under rule 17 — a merged
+  browse would have the vault pricing itself.
+- **A vault sale settles in one journal**: `AVAILABLE → REVENUE`, no `LOCKED`
+  leg and no `EXTERNAL` leg. Nothing is owed to anybody — that card was paid
+  for outside this platform, long before it sold.
+- **Tier 3, merchant sourcing** — `gift_card_sourcing`, the `SOURCING` and
+  `CANCELLED` order states, the `GIFT_CARD_SOURCE` capability, and five
+  settings. An out-of-stock card answers `409 SOURCING_AVAILABLE` and charges
+  nothing; the customer agrees to the wait before any money moves. One desk
+  wins the race by moving `merchant_user_id` off null under `FOR UPDATE`,
+  bonds what it will be paid, and has five minutes to deliver.
+- **Three clocks, all of which only ever refund** (PRD §6.9): four minutes to
+  be accepted, five to be delivered, and a 24-hour complaint window after
+  delivery during which the supplying desk's bond stays held.
+- **Replacing a dead voucher** (rule 21) — `POST
+  /v1/admin/store/orders/:id/replace`. Our own stock only: it voids the dead
+  card and hands over the next matching one with **no journal at all**, or
+  refunds at the rate frozen on the original order when nothing matches.
+- **Daily housekeeping** — marks stock past the expiry floor `EXPIRED` and
+  warns every `SUPER_ADMIN` once per brand that has run low, going quiet until
+  stock recovers.
+
+### Rules this slice enforces
+
+- **Rule 12 changed.** "Two tiers, not three" (2026-12-10) is superseded: the
+  client asked for the merchant fallback on 2026-12-15. The reason tier 3 was
+  deferred — that it turns an instant purchase into a wait on a stranger — is
+  answered rather than ignored, because the customer is shown the wait and
+  agrees to it before anything is charged.
+- **Rule 18 holds throughout: no distributor rupees in the ledger.** What we
+  paid for a vault card is a column on the row and nothing else. It never
+  reaches a read path, never appears in an audit row, and is never posted —
+  the ledger records what a customer paid and what we kept, not what we spent
+  months earlier buying stock.
+- **Rule 19: marked, never destroyed.** A sold card is not removable and an
+  unsold one is voided rather than deleted. The expiry sweep marks `EXPIRED`;
+  an operator may still be able to return that card.
+- **Rule 1 has no exception for a correction.** The replacement refund is a
+  compensating journal, never an edit to a balance.
+
+### Deferred, deliberately
+
+- **The tier 3 commission.** `giftcard.tier3CommissionBps` defaults to `0` by
+  client instruction — the operation first, the fee later. The split exists in
+  the settlement journal, so setting it is one number rather than a re-plumb.
+  At zero the desk receives the whole price and the platform books nothing.
+- **Tier 3 ships off.** `giftcard.tier3Enabled` is `0`, and the offer also
+  refuses while no desk holds `GIFT_CARD_SOURCE` (`DEPENDENCIES.md` §5.4.8).
+- **The admin vault screens are still on their client-side mock.** The API is
+  complete; the `INVENTORY` tab has not been wired to it.
+
+## [0.5.0] — 2026-12-13
+
+Game top-ups — store slice 2. The same purchase path carries a player ID, and
+settles an order that has no code to seal, because a top-up is delivered into
+a player's game account rather than handed back as a voucher. Phase 2; gift
+cards and top-ups were never a v1 goal (PRD §3). Design:
+[`docs/superpowers/specs/2026-12-13-game-topups-design.md`](docs/superpowers/specs/2026-12-13-game-topups-design.md);
+rounds `store-slice2-topups-r1..r4-2026-12-13`.
+
+### Added
+
+- `gift_card_order.gaming_uid` — the player ID a top-up was delivered to,
+  frozen at purchase, plain text by decision (it identifies a game account; it
+  cannot be spent). **Null means a voucher**, and that null is what settlement,
+  the reveal route and the held-order resolve all read to decide whether this
+  order owes a code. Nothing re-derives it from the catalogue, which is
+  re-synced every half hour.
+- `giftcard.topupsEnabled` (INTEGER, 0 or 1, default **0**) — one switch for
+  visibility and buying together. At 0 the catalogue hides `requires_uid`
+  products *and* the purchase route refuses one by pack id, so no tile can
+  appear that no screen can complete. Off until a real player ID has verified
+  a real top-up (`DEPENDENCIES.md` §5.4.2).
+- Three refusals on the purchase path, each with a machine-readable code
+  beside its message, in the same shape as `PRICE_CHANGED`: `TOPUPS_DISABLED`,
+  `UID_REQUIRED` (naming the game's own label — "Free Fire Player UID", "BGMI
+  Character ID") and `UID_NOT_ACCEPTED` for an ID sent against a voucher.
+- `lastGamingUid` on each `requires_uid` product in the catalogue — the ID this
+  customer last used for that game, from their own **completed** orders only,
+  merged per request and never into the process-wide catalogue cache. An ID
+  that came back `INVALID_UID` is a known-bad value and is not offered back.
+- The player ID field and the confirm-twice step on the customer gift card
+  screen, labelled from the catalogue's own `uid_label`. The first tap shows
+  the ID back on its own with one line — a top-up sent to the wrong ID cannot
+  be refunded — and paying is the second tap. Nothing else on that screen
+  changed.
+- `api/scripts/rooter-e2e.sh` takes an optional player id, buys a top-up with
+  it, and asserts the order completes carrying that ID with no code and that
+  the reveal route answers 409.
+
+### Fixed
+
+- A delivered top-up would have **held forever with the customer's money
+  locked.** The guard added earlier today refuses to settle a `COMPLETED`
+  order with no voucher code — correct for a voucher, fatal for a top-up,
+  which the engine completes with `delivery_type: DIRECT_TOPUP` and
+  `code: None` (`rooter_client.py:1941`). The refusal now applies only to
+  orders that owe a code, decided from the frozen row. A top-up seals nothing:
+  all four `secret_*` columns stay null rather than holding a ciphertext that
+  decrypts to `{"code":null}`.
+- A held **top-up** could not be resolved as delivered at all: `ResolveHeldOrderDto`
+  required a code for any `COMPLETED` resolution, and a top-up has none to
+  type. The requirement moved to `StoreController.resolveHeldOrder`, which has
+  loaded the row and can tell a voucher from a top-up; a code sent for a
+  top-up is now refused rather than sealed. The audit row carries the player
+  ID, so an operator's judgement about a delivery names what was delivered to.
+- `GET /v1/store/orders/:id/code` answered "that gift card has not finished
+  settling yet" for a top-up — a lie about an order that had finished. It now
+  answers 409 naming the account the top-up went to.
+- `MockFulfilmentAdapter` handed back a voucher code for *every* completed
+  order, including its `requires_uid` product. With `ROOTER_BASE_URL` unset —
+  every developer by default — that made settlement's codeless path
+  unreachable in local runs.
+
+### Operations
+
+- `STRICT_TOPUP_MANUAL_REVIEW` stays **false**. It does not hold only the
+  uncertain top-ups: ambiguity already holds unconditionally, and turning it
+  on makes *every* top-up wait for an admin (`rooter_client.py:1940`). Round 4
+  reversed round 1 Q1 on this, which was answered on a wrong description of
+  the switch — see `docs/decisions/grilling.md`.
+- `RUNBOOK.md` §3 gains "A game top-up is held for review": the three outcomes,
+  how to establish whether the currency landed, and the rule that resolving
+  `COMPLETED` recognises the money while `FAILED` refunds it, with no undo
+  but a compensating journal.
+
 ## [0.4.0] — 2026-12-13
 
 The gift card fulfilment engine comes in-house. It was a third party's

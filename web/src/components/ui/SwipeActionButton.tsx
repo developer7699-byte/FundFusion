@@ -119,34 +119,43 @@ export function SwipeActionButton({
 
     const ratio = max > 0 ? moved / max : 0
     if (ratio >= 0.82) {
-      currentOffsetRef.current = max
-      setOffsetX(max)
-      setCompleted(true)
-      onComplete()
-      // If component remains mounted (e.g. validation/API error), bounce back cleanly
-      if (resetTimerRef.current) clearTimeout(resetTimerRef.current)
-      resetTimerRef.current = setTimeout(() => {
-        if (!loadingRef.current) {
-          setCompleted(false)
-          currentOffsetRef.current = 0
-          setOffsetX(0)
-        }
-      }, 650)
+      complete(max)
     } else {
       currentOffsetRef.current = 0
       setOffsetX(0)
     }
   }
 
+  /**
+   * Finish the gesture and fire.
+   *
+   * Shared by the drag and the keyboard paths deliberately: the bounce-back
+   * used to live only in the drag handler, so a keyboard user whose action
+   * failed was left with a slider stuck at "completed" and no way to try
+   * again. The control stays put while `loading` is true — a request still
+   * in flight has not failed — and otherwise returns to the start so the
+   * action can be repeated.
+   */
+  const complete = (max: number) => {
+    currentOffsetRef.current = max
+    setOffsetX(max)
+    setCompleted(true)
+    onComplete()
+    if (resetTimerRef.current) clearTimeout(resetTimerRef.current)
+    resetTimerRef.current = setTimeout(() => {
+      if (!loadingRef.current) {
+        setCompleted(false)
+        currentOffsetRef.current = 0
+        setOffsetX(0)
+      }
+    }, 650)
+  }
+
   const handleTrackKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (isLocked || completed) return
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
-      const max = computeMaxTravel()
-      currentOffsetRef.current = max
-      setOffsetX(max)
-      setCompleted(true)
-      onComplete()
+      complete(computeMaxTravel())
     }
   }
 

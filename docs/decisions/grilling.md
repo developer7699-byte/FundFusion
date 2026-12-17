@@ -658,3 +658,110 @@ already impossible with the switch off, and turning it on would have put an
 operator in front of every routine order — the kind of queue people learn to
 click through. The hold stays where the uncertainty is. Nothing else from
 rounds 1 to 3 is affected.
+
+## Round `giftcard-tier3-merchants-r1-2026-12-15` — tier 3, the merchant fallback
+
+| Question | Chosen answer | My comment |
+|---|---|---|
+| Q1 Why now, and what does good look like | **Never lose a sale: a customer who wants to buy should not meet an out-of-stock wall** | "if rooter does not finds it will broadcast the orders to the merchant, if any merchant picks under 3-4 min (admin configured) the meerchant need to get the user same gift card cand and provide the code/pin under 5 min it wasn't able to provide it the order will be cancelled and user money will be refunded." |
+| Q2 All merchants race, or one desk handed it | **Broadcast to every eligible merchant, first to accept wins — reuse the P2P race** | — |
+| Q3 What the merchant gets paid | **A platform setting: price less a tier-3 commission in bps, the rest our REVENUE** | "will discuss the free and comission in later part you just focus on operation Free & commission is important thing and tricky so will do it later after all the workflow" |
+| Q4 Must a merchant bond to accept | **Bond the payout on accept, like P2P. A miss refunds the customer in full and releases the bond untouched** | — |
+| Q5 Does the customer agree to wait | **Ask first: Buy anyway or Cancel. Money locks only if they say yes** | — |
+| Q6 Where the merchant screens go | **Gift card orders as a second kind of row on the existing merchant feed; paste the code on the order detail screen the desk already uses** | — |
+
+## How the answers shaped the work
+
+**Decision rule 12 is Changed.** `2026-12-10-own-inventory-enters-the-store.md`
+says "Two tiers, not three. Forwarding to an OTC merchant desk stays a demo,"
+and the design doc of the same date lists tier 3 as a non-goal because "nobody
+asked for it." Somebody has now asked. The rule is superseded, not deleted:
+tier 3 exists, and the reason it was deferred — that it turns an instant
+purchase into a wait on a stranger — is answered by Q5 rather than ignored.
+The customer is asked before any money moves.
+
+**Q1's comment is the specification of the clocks.** Two of them, not one:
+an **accept** window of 3–4 minutes (admin configured) for any desk to take
+the order, and then a **delivery** window of 5 minutes for the desk that took
+it to produce the code and PIN. Either clock running out ends the same way —
+order cancelled, customer refunded in full. This is tighter than P2P's own
+windows and deliberately so: the customer is sitting on a screen waiting.
+
+**Q3 is deferred by instruction, so the operation is built with the split in
+place and the number set to zero.** The journal shape and the setting both
+go in now; `giftcard.tier3CommissionBps` defaults to `0`, which means the
+merchant receives exactly what the customer paid and the platform books no
+revenue on tier 3 until the fee is decided. That is my call, not a decision
+taken for the client: it keeps the ledger honest today and makes the fee a
+one-number change later rather than a re-plumb of the settlement journal.
+
+**Q2 plus Q4 mean this is the P2P race, reused rather than rebuilt.**
+`assignment.service.ts` already serialises racing merchants under
+`FOR UPDATE`, refuses self-dealing, bonds the winner and is proven by
+`concurrency.spec.ts`. Q4 keeps the bond and drops the penalty — the bond caps
+how many orders one desk can sit on, and a miss releases it untouched.
+
+## Round `giftcard-tier3-merchants-r2-2026-12-15` — the holes round 1 left open
+
+| Question | Chosen answer | My comment |
+|---|---|---|
+| Q1 A dead code, after the bond is released | **Hold the bond for a complaint window after delivery (admin-set, 24h to start); a complaint inside it opens a dispute against the bond, silence releases it** | — |
+| Q2 Can the customer change their mind while waiting | **Never. Once they tapped Buy anyway, the two clocks are the only way out** | Against my recommendation — **their call** |
+| Q3 Which merchants see these orders | **An admin grants it per desk; only those desks see gift card rows in the feed** | — |
+| Q4 Top-ups too, or vouchers only | **Vouchers only. A top-up Rooter cannot complete is refused exactly as today** | — |
+| Q5 Out-of-stock only, or brands we do not carry | **Out-of-stock only. The product exists and is priced; nobody has stock right now** | — |
+| Q6 What the desk sees of the customer | **Nothing identifying: brand, denomination, payout, clock** | "for voucher they give code pin and exipy date if available" |
+
+## How the answers shaped the work
+
+**Q1 adds a third clock.** Accept (3–4 min) and deliver (5 min) were round 1's;
+this adds a **complaint window** measured from delivery, admin-set, 24 hours to
+start. The merchant's bond stays in `BONDED` for its duration. A complaint
+inside the window opens a dispute against that bond through the existing
+disputes module; silence releases it. So the bond is not released by the
+delivery journal — it is released by a sweep, the same way P2P's clocks are
+walked today.
+
+**Q2 was answered against my recommendation, and the consequence is on the
+screen.** The customer cannot cancel once they have agreed to wait. That is the
+simplest rule and it protects the desk that has already gone out and bought the
+card. It also means a customer whose desk goes silent has no way out but to
+watch a clock — so the waiting screen must show the clock honestly, name the
+refund, and the windows must stay short. Nothing here is a code change; it is a
+constraint on the screen the design doc must carry.
+
+**Q6's comment settles the fulfil form.** The desk supplies **code, PIN, and
+expiry date if the voucher has one**. The expiry is not decoration: `vault_card`
+already has an `expiresAt` column, the claim's floor already reads it, and a
+merchant-sourced card that carries its expiry can be checked against the same
+floor rather than being handed over with an unknown shelf life.
+
+**Q3, Q4 and Q5 are all scope lines, and all three narrow the build.** One new
+capability grant per desk; vouchers only, so `requiresUid` routes past tier 3
+exactly as it routes past the vault; and tier 3 is reachable only where a price
+already exists, which is what lets the customer's agreed price stand unchanged
+through the whole wait.
+
+## Round `store-slice3-close-2026-12-15` — closing the slice
+
+| Question | Chosen answer | My comment |
+|---|---|---|
+| Q1 Admin vault screens: build or hand over | **Leave it. The UI partner builds them from a contract document** | One rule for all UI, as originally instructed |
+| Q2 The 51 pre-existing web test failures | **Fix them as part of slice 3, before this branch merges** | Against my recommendation to triage first — **their call** |
+
+## How the answers shaped the work
+
+**Q1 keeps the rule consistent.** Every screen in this slice is handed over as
+a written contract rather than built: `docs/API-TIER3-MERCHANT-SOURCING.md`
+for the merchant and customer tier 3 screens, and `docs/API-ADMIN-VAULT.md`
+for the admin vault tab. The one screen that *was* touched is the customer
+gift card page, and only because the `optionId` change broke it — that was a
+repair, not new UI.
+
+**Q2 goes further than I recommended, and that is the client's call.** I
+suggested triaging first because I do not know how many of the 51 are stale
+fixtures versus real regressions. They want them fixed inside this slice. The
+work is therefore: find out what each one is, fix it, and report anything that
+turns out to be a real defect rather than a stale test — a red suite cannot
+tell anybody when something actually breaks, which is the argument for doing
+it now rather than later.
