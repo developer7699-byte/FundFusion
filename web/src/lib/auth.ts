@@ -24,6 +24,12 @@ export type AuthContextValue = {
   login: (email: string, password: string) => Promise<void>
   verifyLogin: (email: string, code: string) => Promise<SessionUser>
   register: (payload: { email: string; password: string; displayName: string }) => Promise<void>
+  /**
+   * Google sign-in is one step, not two: Google already vouched for the
+   * address, so no email code follows and this returns the signed-in user
+   * directly. The authenticator still gates money.
+   */
+  signInWithGoogle: (idToken: string) => Promise<SessionUser>
   verifyRegister: (email: string, code: string) => Promise<SessionUser>
   // Authenticator enrolment (the money gate). beginMfa returns the shared
   // secret, shown once; confirmMfa verifies a code and reloads the user.

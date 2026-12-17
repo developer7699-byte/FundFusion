@@ -27,6 +27,7 @@ import {
   DenyCapabilityDto,
   ChangeSettingDto,
   EmailCodeDto,
+  GoogleSignInDto,
   LoginDto,
   MfaCodeDto,
   RefreshDto,
@@ -108,6 +109,29 @@ export class V1Controller {
   async confirmMfa(@CurrentUser() user: AuthUser, @Body() dto: MfaCodeDto) {
     await this.mfa.confirmEnrolment(user.sub, dto.code);
     return ok({ enrolled: true });
+  }
+
+  /**
+   * Google sign-in in one step (questions round oauth1, Q2/Q3). The browser
+   * gets an ID token from Google and posts it here; a verified Google email
+   * is the mailbox proof the email code would otherwise provide, so this
+   * returns a session directly. The authenticator still gates every money
+   * operation.
+   */
+  @Post('auth/google')
+  @Throttle(CREDENTIAL_LIMIT)
+  async google(@Body() dto: GoogleSignInDto) {
+    return ok(await this.v1.signInWithGoogle(dto.idToken));
+  }
+
+  /**
+   * The public client ID, so the sign-in button knows whether Google is
+   * configured before it draws itself. Nothing secret is here: this value
+   * travels in every token request the browser makes.
+   */
+  @Get('auth/google/config')
+  googleConfig() {
+    return ok(this.v1.googleConfig());
   }
 
   @Post('auth/refresh')

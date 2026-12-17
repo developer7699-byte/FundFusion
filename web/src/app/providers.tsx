@@ -100,6 +100,21 @@ export function AppProviders({ children }: { children: ReactNode }) {
           throw err
         }
       },
+      signInWithGoogle: async (idToken: string) => {
+        const session = await api<Session>('/auth/google', {
+          method: 'POST',
+          body: JSON.stringify({ idToken }),
+        })
+        storeSession(session)
+        try {
+          const me = normalizeUser(await api<SessionUser>('/auth/me'))
+          setUser(me)
+          return me
+        } catch (err) {
+          clearSession()
+          throw err
+        }
+      },
       beginMfa: async () => {
         const { secret } = await api<{ secret: string }>('/auth/mfa/begin', {
           method: 'POST',

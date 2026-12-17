@@ -291,4 +291,45 @@ describe('v1 flow (e2e)', () => {
       .send({ refreshToken: 'definitely-not-valid' });
     expect(res.status).toBe(401);
   });
+
+  /**
+   * No test here can hold a real Google token, so what is proved is the
+   * wiring: the routes exist, they are mounted, and with no GOOGLE_CLIENT_ID
+   * set they fail in the one way an operator can act on. The sign-in
+   * behaviour itself is in `src/v1/google-sign-in.service.spec.ts`.
+   */
+  describe('12. Google sign-in (PRD §9.1)', () => {
+    // A developer machine may carry a real client id in `api/.env`. The
+    // unconfigured path is what is under test, so it is set here rather than
+    // inherited from whoever is running the suite.
+    const configured = process.env.GOOGLE_CLIENT_ID;
+    beforeAll(() => {
+      delete process.env.GOOGLE_CLIENT_ID;
+    });
+    afterAll(() => {
+      if (configured !== undefined) process.env.GOOGLE_CLIENT_ID = configured;
+    });
+
+    it('reports itself unconfigured, so the button can hide', async () => {
+      const res = await request(http)
+        .get('/api/v1/auth/google/config')
+        .expect(200);
+      expect(data<{ configured: boolean }>(res).configured).toBe(false);
+    });
+
+    it('refuses a token by naming what an operator must set', async () => {
+      const res = await request(http)
+        .post('/api/v1/auth/google')
+        .send({ idToken: 'not-a-real-token' });
+      expect(res.status).toBe(503);
+      expect(JSON.stringify(res.body)).toMatch(/GOOGLE_CLIENT_ID/);
+    });
+
+    it('rejects an empty token before it reaches Google', async () => {
+      await request(http)
+        .post('/api/v1/auth/google')
+        .send({ idToken: '' })
+        .expect(400);
+    });
+  });
 });

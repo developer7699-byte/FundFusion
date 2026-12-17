@@ -24,7 +24,14 @@ export const user = pgTable('user', {
   id: uuid('id').primaryKey().defaultRandom(),
   email: text('email').notNull().unique(),
   phone: text('phone').unique(),
-  passwordHash: text('password_hash').notNull(),
+  /**
+   * Null for an account created by Google sign-in (PRD §9.1). The account
+   * has no password at all, rather than one nobody knows: a placeholder hash
+   * would make `login` look reachable to every reader of this schema, and
+   * the only thing standing between it and a session would be the strength
+   * of whatever random string seeded it.
+   */
+  passwordHash: text('password_hash'),
   displayName: text('display_name').notNull(),
   status: userStatus('status').notNull().default('PENDING_VERIFICATION'),
   emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
@@ -46,6 +53,14 @@ export const user = pgTable('user', {
    * itself" (§8.4) exists to prevent.
    */
   mfaLastCounter: bigint('mfa_last_counter', { mode: 'bigint' }),
+  /**
+   * Google's stable subject claim. The link is keyed on this rather than on
+   * the email, because a Workspace address can be reassigned to a new person
+   * while the address itself stays the same — matching on email alone would
+   * hand that person the previous holder's account.
+   */
+  googleSub: text('google_sub').unique(),
+  googleLinkedAt: timestamp('google_linked_at', { withTimezone: true }),
   lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
   failedLoginCount: integer('failed_login_count').notNull().default(0),
   deletedAt: timestamp('deleted_at', { withTimezone: true }),

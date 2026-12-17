@@ -410,8 +410,15 @@ threshold sits — they defeat the patient attacker who withdraws just under it:
 > rule for the reasoning it carried.
 
 **Sign-in is email and password, then a one-time code sent to that email.**
-Both are required every time. Google OAuth remains as a seam but is not the
-primary path; phone sign-in is gone.
+Both are required every time. Phone sign-in is gone.
+
+> **Amended 2026-12-16** (questions round `oauth1`). Google sign-in is now a
+> real second path, and it is **one step**: a Google ID token carrying
+> `email_verified` is the mailbox proof the code exists to provide, so no
+> code follows it. The financial gate is untouched — an enrolled
+> authenticator still stands in front of every money movement, and a
+> withdrawal still needs a fresh code of its own (§8.4). See
+> [`docs/decisions/2026-12-16-google-sign-in-replaces-the-email-code.md`](decisions/2026-12-16-google-sign-in-replaces-the-email-code.md).
 
 **An enrolled TOTP authenticator is the financial gate.** Until a user has
 enrolled Google Authenticator (or any RFC 6238 app) the account has no deposit

@@ -45,7 +45,7 @@ decide how far you can go:
 | `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | placeholders | Replace with any long random strings. |
 | `JOBS_ENABLED=true` | commented out | Deposit watcher, order-timeout sweep and deposit sweep. Off by default so a migration never starts watching a chain. **Deposits are never credited without it.** |
 | `BSC_RPC_HTTP_URL`, `BSC_RPC_WS_URL`, `BSC_HD_SEED`, `USDT_CONTRACT_ADDRESS` | commented out | Custody + testnet chain. Needed for real deposits/withdrawals. Half a configuration is refused outright. See [`DEPENDENCIES.md`](DEPENDENCIES.md) §2. |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | commented out | Google sign-in reports itself unconfigured until both are set. Nothing else depends on them. |
+| `GOOGLE_CLIENT_ID` | commented out | Google sign-in. One public value, no client secret — the browser gets an ID token and the API verifies it. Unset, the button is not drawn and email sign-in is the only path. Add each front-end origin (`http://localhost:5173`) under **Authorized JavaScript origins** in the Google console; leave redirect URIs empty. |
 
 **Minimum to run the UI and the auth/ledger flow:** the example as-is (no chain
 keys). **Minimum to credit a deposit or move on-chain USDT:** `JOBS_ENABLED=true`
@@ -55,7 +55,18 @@ plus the four chain keys.
 
 ## 3. Run it
 
-Two long-lived processes, one per terminal:
+Both at once, in one terminal:
+
+```bash
+npm run dev          # or ./dev.sh
+```
+
+`dev.sh` starts PostgreSQL and Redis if they are not already up, then runs both
+dev servers, prefixing their logs `[api]` and `[web]`. Ctrl-C stops both; if one
+side dies it stops the other, so you never debug half a stack. It runs no
+migrations and builds no engine — those stay explicit.
+
+Or as two long-lived processes, one per terminal:
 
 ```bash
 npm run dev:api     # NestJS, http://localhost:3001  — Swagger at /api/docs
@@ -116,7 +127,8 @@ Run from the repo root:
 
 | Command | Does |
 |---|---|
-| `npm run dev:api` / `npm run dev:web` | Start API / web in watch mode |
+| `npm run dev` | Start API **and** web in one terminal, with the containers they need |
+| `npm run dev:api` / `npm run dev:web` | Start API / web in watch mode, one per terminal |
 | `npm run db:up` / `npm run db:down` | Start / stop the Postgres + Redis containers (`down` keeps the data) |
 | `npm run db:migrate` / `npm run db:migrate:test` | Apply migrations to the dev / test database |
 | `npm run db:reset` | Drop **both** databases, recreate, re-migrate dev + test |

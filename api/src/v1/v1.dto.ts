@@ -28,6 +28,13 @@ export class LoginDto {
   password!: string;
 }
 
+export class GoogleSignInDto {
+  /** The ID token Google Identity Services hands the browser. */
+  @IsString()
+  @IsNotEmpty()
+  idToken!: string;
+}
+
 export class EmailCodeDto {
   @IsEmail()
   email!: string;

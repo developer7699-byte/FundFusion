@@ -8,6 +8,7 @@
     "api"
   ],
   "scripts": {
+    "dev": "./dev.sh",
     "dev:web": "npm run dev --workspace web",
     "dev:api": "npm run start:dev --workspace api",
     "db:up": "docker compose up -d --wait",
