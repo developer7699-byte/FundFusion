@@ -1,0 +1,187 @@
+import {
+  EMAIL_EVENT_CATALOG,
+  renderNotificationEmail,
+  renderOtpEmail,
+  renderWelcomeEmail,
+  type NotificationEventType,
+  type OtpEmailPurpose,
+} from './email-templates';
+
+describe('email-templates (multi-event mail system)', () => {
+  it('documents every supported email event in the catalog', () => {
+    expect(EMAIL_EVENT_CATALOG).toEqual([
+      'OTP:REGISTER',
+      'OTP:LOGIN',
+      'OTP:RESET_PASSWORD',
+      'OTP:ADMIN_2FA',
+      'DEPOSIT',
+      'WITHDRAWAL',
+      'SETTLEMENT',
+      'DISPUTE',
+      'GIFT_CARD',
+      'RECHARGE',
+      'SECURITY',
+      'SYSTEM',
+      'WELCOME',
+    ]);
+  });
+
+  describe('OTP verification templates', () => {
+    const purposes: OtpEmailPurpose[] = [
+      'REGISTER',
+      'LOGIN',
+      'RESET_PASSWORD',
+      'ADMIN_2FA',
+    ];
+
+    it.each(purposes)(
+      'renders bulletproof HTML and plain text for %s',
+      (purpose) => {
+        const res = renderOtpEmail({
+          purpose,
+          code: '482913',
+          ttlMinutes: 10,
+          recipientEmail: 'user@example.com',
+          displayName: 'Aarav',
+        });
+
+        expect(res.subject).toContain('FundFusion');
+        expect(res.preheader).toContain('482913');
+        expect(res.text).toMatch(/^482913 —/);
+        expect(res.text).toContain('expires in 10 minutes');
+        expect(res.html).toContain('<!DOCTYPE html>');
+        expect(res.html).toContain('role="presentation"');
+        expect(res.html).toContain('482913');
+        expect(res.html).toContain('Hi Aarav,');
+        expect(res.html).toContain('Security Notice');
+        expect(res.html).toContain('Connect With FundFusion');
+      },
+    );
+  });
+
+  describe('transactional & operational notification templates', () => {
+    const events: {
+      type: NotificationEventType;
+      expectedBadge: string;
+      expectedPath: string;
+    }[] = [
+      {
+        type: 'DEPOSIT',
+        expectedBadge: 'DEPOSIT CREDITED',
+        expectedPath: '/customer/wallet',
+      },
+      {
+        type: 'WITHDRAWAL',
+        expectedBadge: 'WITHDRAWAL UPDATE',
+        expectedPath: '/customer/wallet',
+      },
+      {
+        type: 'SETTLEMENT',
+        expectedBadge: 'P2P SETTLEMENT',
+        expectedPath: '/customer/orders',
+      },
+      {
+        type: 'DISPUTE',
+        expectedBadge: 'DISPUTE RESOLUTION',
+        expectedPath: '/customer/orders',
+      },
+      {
+        type: 'GIFT_CARD',
+        expectedBadge: 'DIGITAL VOUCHER',
+        expectedPath: '/customer/gift-cards',
+      },
+      {
+        type: 'RECHARGE',
+        expectedBadge: 'BILL & RECHARGE',
+        expectedPath: '/customer/bills',
+      },
+      {
+        type: 'SECURITY',
+        expectedBadge: 'SECURITY ALERT',
+        expectedPath: '/customer/profile',
+      },
+      {
+        type: 'SYSTEM',
+        expectedBadge: 'PLATFORM NOTICE',
+        expectedPath: '/customer/dashboard',
+      },
+    ];
+
+    it.each(events)(
+      'renders tailored theme, badge, and CTA route for $type',
+      ({ type, expectedBadge, expectedPath }) => {
+        const res = renderNotificationEmail({
+          type,
+          title: `${type} event update`,
+          body: '250.00 USDT settled successfully.',
+          recipientEmail: 'trader@example.com',
+          displayName: 'Neha',
+          createdAt: '2026-12-18T01:30:00.000Z',
+          config: { appUrl: 'https://app.fundfusion.test' },
+        });
+
+        expect(res.subject).toBe(`${type} event update`);
+        expect(res.html).toContain(expectedBadge);
+        expect(res.html).toContain(`https://app.fundfusion.test${expectedPath}`);
+        expect(res.html).toContain('2026-12-18 01:30:00 UTC');
+        expect(res.text).toContain(`[${expectedBadge}]`);
+        expect(res.text).toContain(`https://app.fundfusion.test${expectedPath}`);
+      },
+    );
+
+    it('gracefully falls back to SYSTEM styling for unknown event types', () => {
+      const res = renderNotificationEmail({
+        type: 'CUSTOM_FUTURE_EVENT',
+        title: 'Custom alert',
+        body: 'Details here.',
+        recipientEmail: 'user@example.com',
+      });
+
+      expect(res.html).toContain('PLATFORM NOTICE');
+      expect(res.html).toContain('Hello,');
+    });
+  });
+
+  describe('footer social media icons & links', () => {
+    it('includes X, Telegram, Discord, Instagram, and LinkedIn icons and links in the bottom footer', () => {
+      const res = renderWelcomeEmail({
+        recipientEmail: 'newuser@example.com',
+        displayName: 'Rohan',
+      });
+
+      for (const network of [
+        'X',
+        'Telegram',
+        'Discord',
+        'Instagram',
+        'LinkedIn',
+      ]) {
+        expect(res.html).toContain(`aria-label="${network}"`);
+        expect(res.text).toContain(`- ${network}:`);
+      }
+
+      expect(res.html).toContain('https://x.com/fundfusion');
+      expect(res.html).toContain('https://t.me/fundfusion');
+      expect(res.html).toContain('https://discord.gg/fundfusion');
+      expect(res.html).toContain('https://instagram.com/fundfusion');
+      expect(res.html).toContain('https://linkedin.com/company/fundfusion');
+    });
+  });
+
+  describe('XSS safety', () => {
+    it('escapes HTML tags across user-controlled and event-controlled strings', () => {
+      const res = renderNotificationEmail({
+        type: 'DISPUTE',
+        title: '<script>alert(1)</script>',
+        body: 'Reason: <img src=x onerror=alert(2)>',
+        recipientEmail: 'x@example.com',
+        displayName: '<b>Admin</b>',
+      });
+
+      expect(res.html).not.toContain('<script>');
+      expect(res.html).not.toContain('<img src=x');
+      expect(res.html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+      expect(res.html).toContain('&lt;b&gt;Admin&lt;/b&gt;');
+    });
+  });
+});

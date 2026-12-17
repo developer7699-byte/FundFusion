@@ -1,0 +1,779 @@
+/**
+ * Transactional & security email template engine (PRD §10).
+ *
+ * Designed using bulletproof email HTML principles:
+ * - Table-based 600px centered container for Outlook, Gmail, Apple Mail, and mobile clients
+ * - Preheader snippet + spacer text so inbox previews show meaningful context
+ * - Inline CSS + system UI font stack with tabular monospace numerals for OTPs & money
+ * - Strict HTML escaping on every interpolated value (zero raw user HTML injection)
+ * - Plain-text counterpart returned alongside HTML for accessibility & deliverability
+ * - Footer social media icon badges that render reliably even when clients block external images
+ */
+
+export type OtpEmailPurpose =
+  | 'REGISTER'
+  | 'LOGIN'
+  | 'RESET_PASSWORD'
+  | 'ADMIN_2FA';
+
+export type NotificationEventType =
+  | 'DEPOSIT'
+  | 'WITHDRAWAL'
+  | 'SETTLEMENT'
+  | 'DISPUTE'
+  | 'GIFT_CARD'
+  | 'RECHARGE'
+  | 'SECURITY'
+  | 'SYSTEM';
+
+export interface SocialLinkItem {
+  id: 'x' | 'telegram' | 'discord' | 'instagram' | 'linkedin';
+  label: string;
+  glyph: string;
+  bgColor: string;
+  url: string;
+}
+
+export interface EmailBrandConfig {
+  platformName: string;
+  appUrl: string;
+  supportEmail: string;
+  socialLinks: SocialLinkItem[];
+}
+
+export interface RenderedEmail {
+  subject: string;
+  preheader: string;
+  text: string;
+  html: string;
+}
+
+export interface OtpEmailInput {
+  purpose: OtpEmailPurpose;
+  code: string;
+  ttlMinutes: number;
+  recipientEmail: string;
+  displayName?: string | null;
+  config?: Partial<EmailBrandConfig>;
+}
+
+export interface NotificationEmailInput {
+  type: string;
+  title: string;
+  body: string;
+  recipientEmail: string;
+  displayName?: string | null;
+  createdAt?: Date | string | null;
+  ctaLabel?: string;
+  ctaPath?: string;
+  config?: Partial<EmailBrandConfig>;
+}
+
+export interface WelcomeEmailInput {
+  recipientEmail: string;
+  displayName?: string | null;
+  config?: Partial<EmailBrandConfig>;
+}
+
+interface EventTheme {
+  badge: string;
+  accentHex: string;
+  badgeBg: string;
+  badgeText: string;
+  iconGlyph: string;
+  ctaLabel: string;
+  ctaPath: string;
+  securityNote: string;
+}
+
+export const EMAIL_EVENT_CATALOG = [
+  'OTP:REGISTER',
+  'OTP:LOGIN',
+  'OTP:RESET_PASSWORD',
+  'OTP:ADMIN_2FA',
+  'DEPOSIT',
+  'WITHDRAWAL',
+  'SETTLEMENT',
+  'DISPUTE',
+  'GIFT_CARD',
+  'RECHARGE',
+  'SECURITY',
+  'SYSTEM',
+  'WELCOME',
+] as const;
+
+const OTP_META: Record<
+  OtpEmailPurpose,
+  {
+    subject: (brand: string) => string;
+    badge: string;
+    headline: string;
+    intro: (brand: string) => string;
+    accentHex: string;
+    badgeBg: string;
+    badgeText: string;
+    securityTip: string;
+  }
+> = {
+  REGISTER: {
+    subject: (brand) => `Verify your ${brand} email address`,
+    badge: 'EMAIL VERIFICATION',
+    headline: 'Confirm your email address',
+    intro: (brand) =>
+      `Welcome to ${brand}. Enter the 6-digit verification code below to activate your account and continue setting up two-factor security.`,
+    accentHex: '#6366f1',
+    badgeBg: '#eef2ff',
+    badgeText: '#4338ca',
+    securityTip:
+      'If you did not create a new account, you can safely ignore this email — no account will be activated without this code.',
+  },
+  LOGIN: {
+    subject: (brand) => `Your ${brand} sign-in verification code`,
+    badge: 'SIGN-IN CODE',
+    headline: 'Approve your sign-in request',
+    intro: (brand) =>
+      `Use the one-time verification code below to finish signing in to your ${brand} account.`,
+    accentHex: '#f59e0b',
+    badgeBg: '#fef3c7',
+    badgeText: '#b45309',
+    securityTip:
+      'Never share this verification code with anyone, including support staff. If you did not attempt to sign in, reset your password immediately.',
+  },
+  RESET_PASSWORD: {
+    subject: (brand) => `Reset your ${brand} password`,
+    badge: 'PASSWORD RESET',
+    headline: 'Password reset verification',
+    intro: (brand) =>
+      `We received a request to reset the password on your ${brand} account. Enter the security code below to set a new password.`,
+    accentHex: '#e11d48',
+    badgeBg: '#ffe4e6',
+    badgeText: '#be123c',
+    securityTip:
+      'If you did not request a password reset, your password has not changed. Secure your mailbox and contact support if this repeats.',
+  },
+  ADMIN_2FA: {
+    subject: (brand) => `${brand} Admin Console verification code`,
+    badge: 'PRIVILEGED ACCESS',
+    headline: 'Confirm admin session access',
+    intro: (brand) =>
+      `Enter the verification code below to authenticate your ${brand} Admin Console session.`,
+    accentHex: '#7c3aed',
+    badgeBg: '#f3e8ff',
+    badgeText: '#6d28d9',
+    securityTip:
+      'Admin authentication attempts are audit-logged. If you did not initiate this request, lock the staff account immediately.',
+  },
+};
+
+const NOTIFICATION_THEMES: Record<NotificationEventType, EventTheme> = {
+  DEPOSIT: {
+    badge: 'DEPOSIT CREDITED',
+    accentHex: '#10b981',
+    badgeBg: '#d1fae5',
+    badgeText: '#047857',
+    iconGlyph: '↓',
+    ctaLabel: 'Open Wallet Vault',
+    ctaPath: '/customer/wallet',
+    securityNote:
+      'On-chain BEP-20 deposits are credited after finalized block confirmation on BNB Smart Chain.',
+  },
+  WITHDRAWAL: {
+    badge: 'WITHDRAWAL UPDATE',
+    accentHex: '#0ea5e9',
+    badgeBg: '#e0f2fe',
+    badgeText: '#0369a1',
+    iconGlyph: '↑',
+    ctaLabel: 'Check Withdrawal Status',
+    ctaPath: '/customer/wallet',
+    securityNote:
+      'Only withdraw to verified BEP-20 addresses on your allowlist. Report unrecognized withdrawal requests immediately.',
+  },
+  SETTLEMENT: {
+    badge: 'P2P SETTLEMENT',
+    accentHex: '#059669',
+    badgeBg: '#d1fae5',
+    badgeText: '#065f46',
+    iconGlyph: '⇄',
+    ctaLabel: 'View Order Receipt',
+    ctaPath: '/customer/orders',
+    securityNote:
+      'Your escrow ledger balance has updated automatically. Keep your UTR and order ID handy for accounting.',
+  },
+  DISPUTE: {
+    badge: 'DISPUTE RESOLUTION',
+    accentHex: '#e11d48',
+    badgeBg: '#ffe4e6',
+    badgeText: '#be123c',
+    iconGlyph: '⚖',
+    ctaLabel: 'Inspect Dispute Outcome',
+    ctaPath: '/customer/orders',
+    securityNote:
+      'All arbitration rulings are final, backed by ledger journals, and recorded in the platform audit trail.',
+  },
+  GIFT_CARD: {
+    badge: 'DIGITAL VOUCHER',
+    accentHex: '#6366f1',
+    badgeBg: '#eef2ff',
+    badgeText: '#4338ca',
+    iconGlyph: '🎁',
+    ctaLabel: 'View My Vouchers',
+    ctaPath: '/customer/gift-cards',
+    securityNote:
+      'For your protection, sealed gift card codes and PINs are never sent in email text — reveal them safely inside your account.',
+  },
+  RECHARGE: {
+    badge: 'BILL & RECHARGE',
+    accentHex: '#d97706',
+    badgeBg: '#fef3c7',
+    badgeText: '#b45309',
+    iconGlyph: '⚡',
+    ctaLabel: 'View Bill Receipt',
+    ctaPath: '/customer/bills',
+    securityNote:
+      'Operator reference IDs and USDT conversion rates are stored permanently in your recharge history.',
+  },
+  SECURITY: {
+    badge: 'SECURITY ALERT',
+    accentHex: '#dc2626',
+    badgeBg: '#fee2e2',
+    badgeText: '#b91c1c',
+    iconGlyph: '🛡',
+    ctaLabel: 'Review Account Security',
+    ctaPath: '/customer/profile',
+    securityNote:
+      'If you did not authorize this security event, change your password, revoke active sessions, and contact support immediately.',
+  },
+  SYSTEM: {
+    badge: 'PLATFORM NOTICE',
+    accentHex: '#4f46e5',
+    badgeBg: '#eef2ff',
+    badgeText: '#3730a3',
+    iconGlyph: '★',
+    ctaLabel: 'Open Dashboard',
+    ctaPath: '/customer/dashboard',
+    securityNote:
+      'You are receiving this operational notice because email notifications are enabled for your account.',
+  },
+};
+
+export function emailBrandConfigFrom(
+  env: Record<string, string | undefined> = process.env,
+  overrides?: Partial<EmailBrandConfig>,
+): EmailBrandConfig {
+  const platformName =
+    overrides?.platformName?.trim() ||
+    env.PLATFORM_NAME?.trim() ||
+    'FundFusion';
+  const rawAppUrl =
+    overrides?.appUrl?.trim() ||
+    env.APP_URL?.trim() ||
+    env.WEB_URL?.trim() ||
+    'https://fundfusion.app';
+  const appUrl = rawAppUrl.replace(/\/+$/, '');
+  const supportEmail =
+    overrides?.supportEmail?.trim() ||
+    env.SUPPORT_EMAIL?.trim() ||
+    'support@fundfusion.app';
+
+  const defaultSocials: SocialLinkItem[] = [
+    {
+      id: 'x',
+      label: 'X',
+      glyph: '𝕏',
+      bgColor: '#0f172a',
+      url: env.SOCIAL_X_URL?.trim() || 'https://x.com/fundfusion',
+    },
+    {
+      id: 'telegram',
+      label: 'Telegram',
+      glyph: '✈',
+      bgColor: '#229ED9',
+      url: env.SOCIAL_TELEGRAM_URL?.trim() || 'https://t.me/fundfusion',
+    },
+    {
+      id: 'discord',
+      label: 'Discord',
+      glyph: '◈',
+      bgColor: '#5865F2',
+      url: env.SOCIAL_DISCORD_URL?.trim() || 'https://discord.gg/fundfusion',
+    },
+    {
+      id: 'instagram',
+      label: 'Instagram',
+      glyph: '◎',
+      bgColor: '#E1306C',
+      url:
+        env.SOCIAL_INSTAGRAM_URL?.trim() ||
+        'https://instagram.com/fundfusion',
+    },
+    {
+      id: 'linkedin',
+      label: 'LinkedIn',
+      glyph: 'in',
+      bgColor: '#0A66C2',
+      url:
+        env.SOCIAL_LINKEDIN_URL?.trim() ||
+        'https://linkedin.com/company/fundfusion',
+    },
+  ];
+
+  return {
+    platformName,
+    appUrl,
+    supportEmail,
+    socialLinks: overrides?.socialLinks ?? defaultSocials,
+  };
+}
+
+export function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function safeHref(url: string): string {
+  const trimmed = url.trim();
+  if (/^(https?:\/\/|mailto:)/i.test(trimmed)) return escapeHtml(trimmed);
+  return '#';
+}
+
+function greetingLine(displayName?: string | null): string {
+  const clean = displayName?.trim();
+  if (!clean) return 'Hello,';
+  return `Hi ${clean},`;
+}
+
+function resolveTheme(rawType: string): EventTheme {
+  const normalized = rawType.trim().toUpperCase() as NotificationEventType;
+  return NOTIFICATION_THEMES[normalized] ?? NOTIFICATION_THEMES.SYSTEM;
+}
+
+function formatUtcTimestamp(input?: Date | string | null): string {
+  const date = input ? new Date(input) : new Date();
+  if (Number.isNaN(date.getTime())) return new Date().toISOString();
+  return `${date.toISOString().replace('T', ' ').slice(0, 19)} UTC`;
+}
+
+function renderSocialFooterHtml(brand: EmailBrandConfig): string {
+  const cells = brand.socialLinks
+    .map(
+      (item) => `
+      <td align="center" valign="top" style="padding: 0 8px;">
+        <a href="${safeHref(item.url)}" target="_blank" rel="noopener noreferrer" style="text-decoration: none; display: inline-block; text-align: center;" aria-label="${escapeHtml(item.label)}">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin: 0 auto;">
+            <tr>
+              <td align="center" valign="middle" width="36" height="36" style="width: 36px; height: 36px; border-radius: 999px; background-color: ${escapeHtml(item.bgColor)}; color: #ffffff; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 14px; font-weight: 800; line-height: 36px; text-align: center;">
+                ${escapeHtml(item.glyph)}
+              </td>
+            </tr>
+            <tr>
+              <td align="center" style="padding-top: 5px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 10px; font-weight: 600; color: #64748b; letter-spacing: 0.02em;">
+                ${escapeHtml(item.label)}
+              </td>
+            </tr>
+          </table>
+        </a>
+      </td>`,
+    )
+    .join('');
+
+  return `
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin: 0 auto;">
+      <tr>${cells}</tr>
+    </table>`;
+}
+
+function wrapEmailShell(params: {
+  brand: EmailBrandConfig;
+  subject: string;
+  preheader: string;
+  badgeText: string;
+  badgeBg: string;
+  badgeColor: string;
+  accentHex: string;
+  greeting: string;
+  headline: string;
+  intro: string;
+  centerBlockHtml: string;
+  cta?: { label: string; url: string; colorHex: string };
+  securityTip: string;
+  recipientEmail: string;
+}): string {
+  const {
+    brand,
+    subject,
+    preheader,
+    badgeText,
+    badgeBg,
+    badgeColor,
+    accentHex,
+    greeting,
+    headline,
+    intro,
+    centerBlockHtml,
+    cta,
+    securityTip,
+    recipientEmail,
+  } = params;
+
+  const year = new Date().getUTCFullYear();
+  const appHref = safeHref(brand.appUrl);
+  const supportHref = safeHref(`mailto:${brand.supportEmail}`);
+  const securityHref = safeHref(`${brand.appUrl}/customer/profile`);
+
+  const ctaHtml = cta
+    ? `
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin: 24px 0 6px 0;">
+        <tr>
+          <td align="left">
+            <a href="${safeHref(cta.url)}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background-color: ${escapeHtml(cta.colorHex)}; color: #ffffff; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 14px; font-weight: 700; line-height: 1; text-decoration: none; padding: 14px 26px; border-radius: 12px; letter-spacing: 0.01em;">
+              ${escapeHtml(cta.label)} &rarr;
+            </a>
+          </td>
+        </tr>
+      </table>`
+    : '';
+
+  return `<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="color-scheme" content="light" />
+  <meta name="supported-color-schemes" content="light" />
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: #f1f5f9; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;">
+  <!-- Hidden Preheader Text -->
+  <div style="display: none; font-size: 1px; color: #f1f5f9; line-height: 1px; max-height: 0px; max-width: 0px; opacity: 0; overflow: hidden;">
+    ${escapeHtml(preheader)}
+    &nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;
+  </div>
+
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #f1f5f9; padding: 28px 12px;">
+    <tr>
+      <td align="center" valign="top">
+        <!-- Main 600px Email Card -->
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width: 600px; background-color: #ffffff; border-radius: 20px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);">
+          <!-- Top Accent Bar -->
+          <tr>
+            <td height="5" style="height: 5px; background-color: ${escapeHtml(accentHex)}; font-size: 0; line-height: 0;">&nbsp;</td>
+          </tr>
+
+          <!-- Masthead Header -->
+          <tr>
+            <td style="background-color: #0b1020; padding: 22px 28px;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+                <tr>
+                  <td align="left" valign="middle">
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td align="center" valign="middle" width="34" height="34" style="width: 34px; height: 34px; border-radius: 10px; background-color: #f59e0b; color: #0b1020; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 15px; font-weight: 900; text-align: center;">
+                          FF
+                        </td>
+                        <td style="padding-left: 11px;">
+                          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 17px; font-weight: 800; color: #f8fafc; letter-spacing: -0.02em; line-height: 1.2;">
+                            ${escapeHtml(brand.platformName)}
+                          </div>
+                          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 11px; color: #94a3b8; letter-spacing: 0.03em;">
+                            Trusted P2P Escrow &amp; Digital Vault
+                          </div>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                  <td align="right" valign="middle">
+                    <span style="display: inline-block; padding: 5px 11px; border-radius: 999px; background-color: ${escapeHtml(badgeBg)}; color: ${escapeHtml(badgeColor)}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 10px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap;">
+                      ${escapeHtml(badgeText)}
+                    </span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Primary Content Area -->
+          <tr>
+            <td style="padding: 30px 28px 24px 28px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+              <p style="margin: 0 0 8px 0; font-size: 14px; font-weight: 600; color: #64748b;">
+                ${escapeHtml(greeting)}
+              </p>
+              <h1 style="margin: 0 0 12px 0; font-size: 22px; font-weight: 800; color: #0f172a; line-height: 1.3; letter-spacing: -0.02em;">
+                ${escapeHtml(headline)}
+              </h1>
+              <p style="margin: 0 0 22px 0; font-size: 15px; line-height: 1.6; color: #475569;">
+                ${escapeHtml(intro)}
+              </p>
+
+              ${centerBlockHtml}
+
+              ${ctaHtml}
+
+              <!-- Security & Anti-Phishing Notice -->
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top: 24px; background-color: #fffbeb; border: 1px solid #fde68a; border-radius: 12px;">
+                <tr>
+                  <td style="padding: 14px 16px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+                    <div style="font-size: 11px; font-weight: 800; color: #92400e; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px;">
+                      Security Notice
+                    </div>
+                    <p style="margin: 0; font-size: 12px; line-height: 1.55; color: #78350f;">
+                      ${escapeHtml(securityTip)}
+                    </p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Footer with Social Media Icons & Platform Links -->
+          <tr>
+            <td style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 24px 28px; text-align: center; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+              <p style="margin: 0 0 14px 0; font-size: 11px; font-weight: 800; color: #475569; text-transform: uppercase; letter-spacing: 0.08em;">
+                Connect With ${escapeHtml(brand.platformName)}
+              </p>
+
+              ${renderSocialFooterHtml(brand)}
+
+              <p style="margin: 20px 0 12px 0; font-size: 12px; color: #64748b; line-height: 1.6;">
+                <a href="${appHref}" target="_blank" rel="noopener noreferrer" style="color: #4f46e5; text-decoration: none; font-weight: 600;">Open App</a>
+                &nbsp;&middot;&nbsp;
+                <a href="${securityHref}" target="_blank" rel="noopener noreferrer" style="color: #4f46e5; text-decoration: none; font-weight: 600;">Security Center</a>
+                &nbsp;&middot;&nbsp;
+                <a href="${supportHref}" style="color: #4f46e5; text-decoration: none; font-weight: 600;">Contact Support</a>
+              </p>
+
+              <p style="margin: 0 0 6px 0; font-size: 11px; color: #94a3b8; line-height: 1.5;">
+                Sent to <span style="color: #64748b; font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;">${escapeHtml(recipientEmail)}</span> as an automated account &amp; transaction notice.
+              </p>
+              <p style="margin: 0; font-size: 11px; color: #94a3b8;">
+                &copy; ${year} ${escapeHtml(brand.platformName)}. All rights reserved.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+function buildSocialPlainTextFooter(brand: EmailBrandConfig): string {
+  const socialLines = brand.socialLinks
+    .map((s) => `  - ${s.label}: ${s.url}`)
+    .join('\n');
+  return [
+    `---`,
+    `Connect with ${brand.platformName}:`,
+    socialLines,
+    ``,
+    `App: ${brand.appUrl}`,
+    `Support: ${brand.supportEmail}`,
+  ].join('\n');
+}
+
+/**
+ * Render an OTP / authentication verification email for REGISTER, LOGIN,
+ * RESET_PASSWORD, or ADMIN_2FA.
+ */
+export function renderOtpEmail(input: OtpEmailInput): RenderedEmail {
+  const brand = emailBrandConfigFrom(process.env, input.config);
+  const meta = OTP_META[input.purpose];
+  const subject = meta.subject(brand.platformName);
+  const preheader = `Your ${brand.platformName} code is ${input.code}. Valid for ${input.ttlMinutes} minutes.`;
+  const intro = meta.intro(brand.platformName);
+
+  const centerBlockHtml = `
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #f8fafc; border: 1.5px dashed #cbd5e1; border-radius: 16px;">
+      <tr>
+        <td align="center" style="padding: 24px 20px;">
+          <div style="font-size: 11px; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 10px;">
+            One-Time Verification Code
+          </div>
+          <div style="font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace; font-size: 34px; font-weight: 900; letter-spacing: 8px; color: #0f172a; line-height: 1.2; padding-left: 8px;">
+            ${escapeHtml(input.code)}
+          </div>
+          <div style="margin-top: 12px;">
+            <span style="display: inline-block; padding: 4px 12px; border-radius: 999px; background-color: #ffffff; border: 1px solid #e2e8f0; font-size: 12px; font-weight: 700; color: #475569;">
+              Expires in ${input.ttlMinutes} minutes
+            </span>
+          </div>
+        </td>
+      </tr>
+    </table>`;
+
+  const html = wrapEmailShell({
+    brand,
+    subject,
+    preheader,
+    badgeText: meta.badge,
+    badgeBg: meta.badgeBg,
+    badgeColor: meta.badgeText,
+    accentHex: meta.accentHex,
+    greeting: greetingLine(input.displayName),
+    headline: meta.headline,
+    intro,
+    centerBlockHtml,
+    securityTip: meta.securityTip,
+    recipientEmail: input.recipientEmail,
+  });
+
+  const text = [
+    `${input.code} — it expires in ${input.ttlMinutes} minutes. If you did not ask for this, ignore it.`,
+    ``,
+    `${meta.headline}`,
+    `${intro}`,
+    ``,
+    `Security Notice: ${meta.securityTip}`,
+    ``,
+    buildSocialPlainTextFooter(brand),
+  ].join('\n');
+
+  return { subject, preheader, text, html };
+}
+
+/**
+ * Render an event notification email (DEPOSIT, WITHDRAWAL, SETTLEMENT,
+ * DISPUTE, GIFT_CARD, RECHARGE, SECURITY, SYSTEM).
+ */
+export function renderNotificationEmail(
+  input: NotificationEmailInput,
+): RenderedEmail {
+  const brand = emailBrandConfigFrom(process.env, input.config);
+  const theme = resolveTheme(input.type);
+  const subject = input.title;
+  const preheader = input.body.slice(0, 140);
+  const ctaLabel = input.ctaLabel ?? theme.ctaLabel;
+  const ctaUrl = `${brand.appUrl}${input.ctaPath ?? theme.ctaPath}`;
+  const timestamp = formatUtcTimestamp(input.createdAt);
+
+  const centerBlockHtml = `
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid ${escapeHtml(theme.accentHex)}; border-radius: 14px;">
+      <tr>
+        <td style="padding: 18px 20px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-bottom: 10px;">
+            <tr>
+              <td align="left" valign="middle">
+                <span style="display: inline-block; padding: 3px 9px; border-radius: 999px; background-color: ${escapeHtml(theme.badgeBg)}; color: ${escapeHtml(theme.badgeText)}; font-size: 10px; font-weight: 800; letter-spacing: 0.05em;">
+                  ${escapeHtml(theme.iconGlyph)}&nbsp;&nbsp;${escapeHtml(theme.badge)}
+                </span>
+              </td>
+              <td align="right" valign="middle" style="font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace; font-size: 11px; color: #64748b;">
+                ${escapeHtml(timestamp)}
+              </td>
+            </tr>
+          </table>
+          <p style="margin: 0; font-size: 15px; line-height: 1.65; font-weight: 600; color: #0f172a;">
+            ${escapeHtml(input.body)}
+          </p>
+        </td>
+      </tr>
+    </table>`;
+
+  const html = wrapEmailShell({
+    brand,
+    subject,
+    preheader,
+    badgeText: theme.badge,
+    badgeBg: theme.badgeBg,
+    badgeColor: theme.badgeText,
+    accentHex: theme.accentHex,
+    greeting: greetingLine(input.displayName),
+    headline: input.title,
+    intro: `Here is the latest update on your ${brand.platformName} account:`,
+    centerBlockHtml,
+    cta: {
+      label: ctaLabel,
+      url: ctaUrl,
+      colorHex: theme.accentHex,
+    },
+    securityTip: theme.securityNote,
+    recipientEmail: input.recipientEmail,
+  });
+
+  const text = [
+    `${greetingLine(input.displayName)}`,
+    ``,
+    `[${theme.badge}] ${input.title}`,
+    `Time: ${timestamp}`,
+    ``,
+    `${input.body}`,
+    ``,
+    `${ctaLabel}: ${ctaUrl}`,
+    ``,
+    `Note: ${theme.securityNote}`,
+    ``,
+    buildSocialPlainTextFooter(brand),
+  ].join('\n');
+
+  return { subject, preheader, text, html };
+}
+
+/**
+ * Render an onboarding welcome email once a user completes registration or
+ * Google verification.
+ */
+export function renderWelcomeEmail(input: WelcomeEmailInput): RenderedEmail {
+  const brand = emailBrandConfigFrom(process.env, input.config);
+  const subject = `Welcome to ${brand.platformName} — your account is ready`;
+  const preheader = `Start trading P2P USDT, redeeming gift cards, and managing your BEP-20 wallet.`;
+  const ctaUrl = `${brand.appUrl}/customer/dashboard`;
+
+  const centerBlockHtml = `
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px;">
+      <tr>
+        <td style="padding: 18px 20px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+          <p style="margin: 0 0 10px 0; font-size: 13px; font-weight: 800; color: #0f172a; text-transform: uppercase; letter-spacing: 0.05em;">
+            Getting Started Checklist
+          </p>
+          <p style="margin: 0 0 8px 0; font-size: 14px; color: #334155; line-height: 1.5;">
+            1. <strong>Enable Authenticator (2FA)</strong> to unlock deposits, withdrawals, and P2P escrow.
+          </p>
+          <p style="margin: 0 0 8px 0; font-size: 14px; color: #334155; line-height: 1.5;">
+            2. <strong>Deposit USDT (BEP-20)</strong> or buy instantly through verified P2P merchant desks.
+          </p>
+          <p style="margin: 0; font-size: 14px; color: #334155; line-height: 1.5;">
+            3. <strong>Explore Gift Cards &amp; Bill Pay</strong> using your live USDT balance.
+          </p>
+        </td>
+      </tr>
+    </table>`;
+
+  const html = wrapEmailShell({
+    brand,
+    subject,
+    preheader,
+    badgeText: 'WELCOME',
+    badgeBg: '#eef2ff',
+    badgeColor: '#4338ca',
+    accentHex: '#6366f1',
+    greeting: greetingLine(input.displayName),
+    headline: `Welcome to ${brand.platformName}`,
+    intro: `Your account is active. You now have access to escrow-backed P2P liquidity, a BEP-20 USDT vault, gift cards, and instant bill payments.`,
+    centerBlockHtml,
+    cta: {
+      label: `Launch ${brand.platformName}`,
+      url: ctaUrl,
+      colorHex: '#4f46e5',
+    },
+    securityTip: `Protect your funds by enrolling a TOTP authenticator app inside your Security Center before your first withdrawal.`,
+    recipientEmail: input.recipientEmail,
+  });
+
+  const text = [
+    `${greetingLine(input.displayName)}`,
+    ``,
+    `Welcome to ${brand.platformName}!`,
+    `Your account is active. Enable 2FA in Security Center to unlock full wallet and P2P escrow features.`,
+    ``,
+    `Launch ${brand.platformName}: ${ctaUrl}`,
+    ``,
+    buildSocialPlainTextFooter(brand),
+  ].join('\n');
+
+  return { subject, preheader, text, html };
+}

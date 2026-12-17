@@ -59,7 +59,12 @@ export class ResendEmailSender implements EmailSender {
     this.minIntervalMs = config.minIntervalMs ?? 550;
   }
 
-  async send(to: string, subject: string, body: string): Promise<void> {
+  async send(
+    to: string,
+    subject: string,
+    body: string,
+    html?: string,
+  ): Promise<void> {
     await this.pace();
 
     const res = await this.fetchImpl(ENDPOINT, {
@@ -74,6 +79,7 @@ export class ResendEmailSender implements EmailSender {
         to: ['ajayproject23@gmail.com'],  // since we dont have domain configration thats why resend is crashing to avoid that i hard coded this so i continue working you can ignore this but never commit this only for dev purpose. 
         subject,
         text: body,
+        ...(html ? { html } : {}),
       }),
     });
 
