@@ -25,6 +25,7 @@ import {
   buyGiftCard,
   fetchMyVouchers,
   revealVoucher,
+  isGamingProduct,
   PriceChangedError,
   type Catalogue,
   type GiftCardProduct,
@@ -137,7 +138,10 @@ export function GiftCardsPage() {
     mutationFn: (v: { input: BuyGiftCardInput; key: string }) => buyGiftCard(v.input, v.key),
   })
 
-  const products = catalogue.data?.products ?? []
+  const products = useMemo(
+    () => (catalogue.data?.products ?? []).filter((p) => !isGamingProduct(p)),
+    [catalogue.data?.products],
+  )
   const recommendedIds = catalogue.data?.recommendedProductIds
   const recommendedProducts = useMemo(() => {
     if (recommendedIds !== undefined) {
@@ -461,6 +465,28 @@ export function GiftCardsPage() {
               </div>
             )}
 
+            {/* Search Bar (pinned at top below header) */}
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search Amazon, Flipkart, Myntra, Swiggy..."
+                className="w-full pl-10 pr-9 py-2.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/90 dark:border-slate-800 text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#f7a83b]/45 shadow-xs"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
             {/* Spotlight Hero Banner */}
             <div className="rounded-[26px] bg-gradient-to-br from-[#111524] via-[#1b1812] to-[#0d121f] p-4 sm:p-5 text-white border border-[#f7a83b]/35 shadow-xl shadow-slate-950/10 relative overflow-hidden">
               <div className="absolute -top-12 -right-10 w-40 h-40 rounded-full bg-[#f7a83b]/25 blur-2xl pointer-events-none" />
@@ -592,28 +618,6 @@ export function GiftCardsPage() {
                   </div>
                 </div>
               )}
-
-            {/* Search Bar */}
-            <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search Amazon, Flipkart, Swiggy, Steam..."
-                className="w-full pl-10 pr-9 py-2.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200/90 dark:border-slate-800 text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#f7a83b]/45 shadow-xs"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="Clear search"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
 
             {/* Category Filter Chips */}
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">

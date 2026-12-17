@@ -3,7 +3,8 @@ import { AppProviders } from '@/app/providers'
 import { PrototypeBanner, SiteFooter, SiteHeader } from '@/components/layout/SiteChrome'
 import { ForgotPasswordPage, LoginPage, RegisterPage, VerifyOtpPage } from '@/features/auth/pages'
 import { MfaEnrollPage } from '@/features/auth/MfaEnrollPage'
-import { CustomerDashboard, PayHome, UtilitiesHub } from '@/features/customer/pages'
+import { CustomerDashboard, PayHome } from '@/features/customer/pages'
+import { UtilitiesHub } from '@/features/customer/UtilitiesHubPage'
 import { WalletHome } from '@/features/customer/WalletHomePage'
 import {
   AddressesFlow,
@@ -42,6 +43,7 @@ import { CustomerProfilePage } from '@/features/customer/CustomerProfilePage'
 import { CustomerScanPayPage } from '@/features/customer/CustomerScanPayPage'
 import { RequestMoneyPage } from '@/features/customer/RequestMoneyPage'
 import { GiftCardsPage } from '@/features/customer/GiftCardsPage'
+import { GameTopupPage } from '@/features/customer/GameTopupPage'
 import { RechargePage } from '@/features/customer/RechargePage'
 import { RechargeHistoryPage } from '@/features/customer/RechargeHistoryPage'
 import {
@@ -180,7 +182,9 @@ export function AppRoutes() {
           <Route path="transactions" element={<TransactionsFlow />} />
           <Route path="transactions/:transactionId" element={<TransactionDetailFlow />} />
           <Route path="gift-cards" element={<GiftCardsPage />} />
-          <Route path="gift-cards/orders" element={<GiftHistory />} />
+          <Route path="gift-cards/orders" element={<GiftHistory scope="vouchers" />} />
+          <Route path="game-topup" element={<GameTopupPage />} />
+          <Route path="game-topup/orders" element={<GiftHistory scope="gaming" />} />
           <Route path="utilities" element={<UtilitiesHub />} />
           {/* Mobile prepaid and DTH are live against A1Topup. The two below
               them stay client-side demo mock under the 2026-11-28 UI

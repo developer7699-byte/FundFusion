@@ -27,7 +27,6 @@ import { FullServicesMenu } from './components/FullServicesMenu'
 
 // Interactive Feature Modals
 import { DepositModal } from './components/DepositModal'
-import { BillPaymentModal } from './components/BillPaymentModal'
 import { OffersModal } from './components/OffersModal'
 import { LeaderboardModal } from './components/LeaderboardModal'
 import { CardlessCashModal } from './components/CardlessCashModal'
@@ -63,10 +62,6 @@ export function CustomerDashboard() {
 
   // Modal States
   const [isDepositOpen, setIsDepositOpen] = useState(false)
-  const [isBillsOpen, setIsBillsOpen] = useState(false)
-  const [selectedBillCat, setSelectedBillCat] = useState<
-    'gaming' | 'recharge' | 'electricity' | 'dth' | 'broadband' | 'gas' | 'water' | 'fastag'
-  >('recharge')
   const [isOffersOpen, setIsOffersOpen] = useState(false)
   const [isLeaderboardOpen, setIsLeaderboardOpen] = useState(false)
   const [isCashOpen, setIsCashOpen] = useState(false)
@@ -123,19 +118,33 @@ export function CustomerDashboard() {
   const totalUsdt = dp2(d?.wallet?.totalUsdt ?? '0')
   const inrEstimate = d?.wallet?.inrEstimate || ''
 
+  const openBillsDestination = (cat?: string) => {
+    if (cat === 'recharge') {
+      navigate('/customer/utilities/mobile-recharge')
+      return
+    }
+    if (cat === 'dth') {
+      navigate('/customer/utilities/dth')
+      return
+    }
+    if (cat === 'gaming') {
+      navigate('/customer/game-topup')
+      return
+    }
+    navigate(cat ? `/customer/utilities?service=${encodeURIComponent(cat)}` : '/customer/utilities')
+  }
+
   // Handle Quick Action Grid clicks
   const handleQuickAction = (actionId: string) => {
     switch (actionId) {
       case 'gaming':
-        setSelectedBillCat('gaming')
-        setIsBillsOpen(true)
+        navigate('/customer/game-topup')
         break
       case 'gifts':
         navigate('/customer/gift-cards')
         break
       case 'bills':
-        setSelectedBillCat('recharge')
-        setIsBillsOpen(true)
+        navigate('/customer/utilities')
         break
       case 'offers':
         setIsOffersOpen(true)
@@ -151,23 +160,15 @@ export function CustomerDashboard() {
   // Handle Banner action clicks
   const handleBannerAction = (type: 'gaming' | 'bills' | 'gifts' | 'p2p') => {
     if (type === 'gaming') {
-      setSelectedBillCat('gaming')
-      setIsBillsOpen(true)
-    } else if (type === 'bills') {
-      setSelectedBillCat('recharge')
-      setIsBillsOpen(true)
+      navigate('/customer/game-topup')
     } else if (type === 'gifts') {
       navigate('/customer/gift-cards')
+    } else if (type === 'bills') {
+      navigate('/customer/utilities')
     } else {
       navigate('/customer/buy')
     }
   }
-
-  // The bill-pay demo's own callback. It no longer fudges the real balance;
-  // the ledger is the only source. (INT-2) The gift card screen used to call
-  // this too, in JavaScript numbers — it is a live money flow now and does
-  // not report figures to anybody.
-  const handleDeductBalance = (_inr: number, _usdtAmount: number) => {}
 
   return (
     <div className="space-y-3.5 sm:space-y-4 max-w-5xl mx-auto w-full pb-1 overflow-x-hidden min-w-0 transition-all">
@@ -191,10 +192,7 @@ export function CustomerDashboard() {
 
           <FullServicesMenu
             onOpenDeposit={() => setIsDepositOpen(true)}
-            onOpenBills={(cat) => {
-              setSelectedBillCat(cat || 'recharge')
-              setIsBillsOpen(true)
-            }}
+            onOpenBills={(cat) => openBillsDestination(cat)}
             onOpenGifts={() => navigate('/customer/gift-cards')}
             onOpenVirtualCard={() => setIsCardsOpen(true)}
             onOpenCardlessCash={() => setIsCashOpen(true)}
@@ -321,10 +319,7 @@ export function CustomerDashboard() {
 
           {/* 4. Instant Bill Pay & Recharge (Mobile, Electricity, DTH, Broadband) + Top Gift Cards */}
           <QuickUtilitiesSection
-            onOpenBills={(cat) => {
-              setSelectedBillCat(cat)
-              setIsBillsOpen(true)
-            }}
+            onOpenBills={(cat) => openBillsDestination(cat)}
             onOpenGifts={() => navigate('/customer/gift-cards')}
           />
 
@@ -364,13 +359,6 @@ export function CustomerDashboard() {
         isOpen={isDepositOpen}
         onClose={() => setIsDepositOpen(false)}
         onDepositSuccess={() => void q.refetch()}
-      />
-
-      <BillPaymentModal
-        isOpen={isBillsOpen}
-        onClose={() => setIsBillsOpen(false)}
-        initialCategory={selectedBillCat}
-        onPaymentSuccess={handleDeductBalance}
       />
 
       <OffersModal

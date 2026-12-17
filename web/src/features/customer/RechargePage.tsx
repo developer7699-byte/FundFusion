@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useMutation } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { CheckCircle2, Loader2, AlertTriangle, Clock, Receipt } from 'lucide-react'
 import { BackButton } from '@/components/ui/BackButton'
 import { newIdempotencyKey } from '@/lib/idempotency'
@@ -68,6 +68,10 @@ const TITLE: Record<ServiceType, string> = {
 }
 
 export function RechargePage({ service }: { service: ServiceType }) {
+  const [searchParams] = useSearchParams()
+  const prefillOp = searchParams.get('op') ?? ''
+  const prefillAmount = searchParams.get('amount') ?? ''
+
   const tables = useQuery({
     queryKey: ['recharge', 'operators'],
     queryFn: fetchOperators,
@@ -83,7 +87,9 @@ export function RechargePage({ service }: { service: ServiceType }) {
 
   const [operatorCode, setOperatorCode] = useState<string | null>(null)
   const [number, setNumber] = useState('')
-  const [amount, setAmount] = useState('')
+  const [amount, setAmount] = useState(() =>
+    WHOLE_RUPEES.test(prefillAmount.trim()) ? prefillAmount.trim() : '',
+  )
   const [step, setStep] = useState<Step>('form')
   const [order, setOrder] = useState<RechargeOrder | null>(null)
   const [payError, setPayError] = useState<string | null>(null)
@@ -92,18 +98,29 @@ export function RechargePage({ service }: { service: ServiceType }) {
     operators.find((o) => o.code === operatorCode) ?? operators[0] ?? null
 
   useEffect(() => {
-    if (!operatorCode && operators.length > 0) setOperatorCode(operators[0].code)
-  }, [operators, operatorCode])
+    if (operatorCode || operators.length === 0) return
+    if (prefillOp) {
+      const q = prefillOp.toLowerCase()
+      const matched = operators.find(
+        (o) => o.code.toLowerCase() === q || o.name.toLowerCase().includes(q),
+      )
+      if (matched) {
+        setOperatorCode(matched.code)
+        return
+      }
+    }
+    setOperatorCode(operators[0].code)
+  }, [operators, operatorCode, prefillOp])
 
   // Reset when the route switches between the two services: a DTH subscriber
   // id typed against a mobile operator is not a number anyone wants sent.
   useEffect(() => {
     setOperatorCode(null)
     setNumber('')
-    setAmount('')
+    setAmount(WHOLE_RUPEES.test(prefillAmount.trim()) ? prefillAmount.trim() : '')
     setStep('form')
     setOrder(null)
-  }, [service])
+  }, [service, prefillAmount])
 
   const amountIsWhole = WHOLE_RUPEES.test(amount.trim())
   const clearsFloor =
@@ -346,21 +363,32 @@ export function RechargePage({ service }: { service: ServiceType }) {
           )}
         </div>
 
-        <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
-          <div className="flex justify-between text-xs">
-            <span className="text-slate-400">You pay</span>
-            <span className="font-mono font-black text-emerald-600 dark:text-emerald-400">
-              {quote.isSuccess ? `≈ ${dp2(quote.data.usdtAmount)} USDT` : '—'}
-            </span>
+        {/* Dark Fintech Quote Summary Card (mirrors GiftCardsPage) */}
+        <div className="rounded-2xl bg-[#0d1322] text-white p-4 border border-[#f7a83b]/30 shadow-md space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                Total USDT to Deduct
+              </span>
+              <span className="text-lg font-black font-mono text-[#ffd166]">
+                {quote.isSuccess ? `${dp2(quote.data.usdtAmount)} USDT` : '—'}
+              </span>
+            </div>
+            <div className="text-right">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                Recharge Value
+              </span>
+              <span className="text-base font-black font-mono text-white">
+                {amountIsWhole && clearsFloor ? `₹${grp2(amount.trim())}` : '—'}
+              </span>
+            </div>
           </div>
-          <div className="flex justify-between text-[11px]">
-            <span className="text-slate-400">Rate</span>
-            <span className="font-mono text-slate-500">
-              {quote.isSuccess ? `₹${quote.data.rateInr}` : '—'}
-            </span>
+          <div className="flex items-center justify-between text-[11px] pt-2 border-t border-white/10 text-slate-300 font-mono">
+            <span>Indicative Rate</span>
+            <span>{quote.isSuccess ? `1 USDT = ₹${quote.data.rateInr}` : 'Enter amount to quote'}</span>
           </div>
           {quote.isError && (
-            <p className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
+            <p className="text-[11px] font-bold text-amber-400 pt-1">
               Pricing is unavailable right now, so this cannot be paid. Your
               balance is unaffected.
             </p>

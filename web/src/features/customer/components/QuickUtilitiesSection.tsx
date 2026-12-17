@@ -65,14 +65,13 @@ export function QuickUtilitiesSection({ onOpenBills, onOpenGifts }: QuickUtiliti
               Instant Bill Pay & Recharge
             </h3>
           </div>
-          <button
-            type="button"
-            onClick={() => onOpenBills('gaming')}
+          <Link
+            to="/customer/utilities"
             className="text-[11px] font-bold text-[#f7a83b] dark:text-[#f7a83b] hover:underline flex items-center gap-0.5 cursor-pointer"
           >
             <span>All Billers</span>
             <ArrowRight className="w-3 h-3" />
-          </button>
+          </Link>
         </div>
 
         <div className="grid grid-cols-2 gap-2">

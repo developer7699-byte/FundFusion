@@ -35,6 +35,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   ArrowRight,
+  Gamepad2,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -59,7 +60,14 @@ import {
 } from './orders-adapter'
 import { canDispute, customerAction, isTerminal } from './order-actions'
 import { dp2, grp2 } from './wallet-adapter'
-import { fetchMyVouchers, revealVoucher, type GiftCardOrder } from '@/features/store/store-adapter'
+import {
+  fetchCatalogue,
+  fetchMyVouchers,
+  isGamingOrder,
+  isGamingProduct,
+  revealVoucher,
+  type GiftCardOrder,
+} from '@/features/store/store-adapter'
 import { brandAsset } from '@/features/store/brand-assets'
 
 type Order = {
@@ -1059,10 +1067,25 @@ function GiftHistoryCode({ order }: { order: GiftCardOrder }) {
   )
 }
 
-export function GiftHistory() {
+export function GiftHistory({ scope = 'vouchers' }: { scope?: 'vouchers' | 'gaming' }) {
+  const isGamingScope = scope === 'gaming'
   const [filter, setFilter] = useState<VoucherFilter>('ALL')
   const q = useQuery({ queryKey: ['store', 'orders'], queryFn: fetchMyVouchers })
-  const orders = q.data ?? []
+  const catQuery = useQuery({
+    queryKey: ['store', 'catalogue'],
+    queryFn: fetchCatalogue,
+    staleTime: 60_000,
+    retry: false,
+  })
+  const gamingProductIds = new Set(
+    (catQuery.data?.products ?? [])
+      .filter((p) => p.productId !== null && isGamingProduct(p))
+      .map((p) => p.productId as number),
+  )
+  const orders = (q.data ?? []).filter((o) => {
+    const gaming = isGamingOrder(o) || (o.productId !== null && gamingProductIds.has(o.productId))
+    return isGamingScope ? gaming : !gaming
+  })
 
   const completedCount = orders.filter((o) => o.status === 'COMPLETED').length
   const filteredOrders = orders.filter((o) => {
@@ -1072,26 +1095,30 @@ export function GiftHistory() {
     return o.status === 'PENDING' || o.status === 'PROCESSING' || o.status === 'MANUAL_REVIEW'
   })
 
+  const backTarget = isGamingScope ? '/customer/game-topup' : '/customer/gift-cards'
+
   return (
     <div className="space-y-4 max-w-lg mx-auto w-full pb-24">
       {/* Header */}
       <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-center gap-2.5 min-w-0">
-          <BackButton fallback="/customer/gift-cards" />
+          <BackButton fallback={backTarget} />
           <div className="min-w-0">
-            <h1 className="text-base font-black text-slate-900 dark:text-white truncate">
-              Purchased Vouchers
+            <h1 className="text-[15px] sm:text-base font-black text-slate-900 dark:text-white truncate">
+              {isGamingScope ? 'My Game Orders' : 'Purchased Vouchers'}
             </h1>
-            <p className="text-[11px] text-slate-500">Your digital gift codes &amp; PINs</p>
+            <p className="text-[11px] text-slate-500 truncate">
+              {isGamingScope ? 'Your UID top-ups & game keys' : 'Your digital gift codes & PINs'}
+            </p>
           </div>
         </div>
 
         <Link
-          to="/customer/gift-cards"
+          to={backTarget}
           className="px-3 py-1.5 rounded-xl text-xs font-extrabold text-slate-950 bg-gradient-to-r from-[#ffd166] to-[#f7a83b] hover:brightness-105 flex items-center gap-1 shrink-0 shadow-xs transition-all whitespace-nowrap"
         >
-          <Gift className="w-3.5 h-3.5" />
-          <span>Buy More</span>
+          {isGamingScope ? <Gamepad2 className="w-3.5 h-3.5" /> : <Gift className="w-3.5 h-3.5" />}
+          <span>{isGamingScope ? 'Top Up More' : 'Buy More'}</span>
         </Link>
       </div>
 
@@ -1103,17 +1130,30 @@ export function GiftHistory() {
             <div className="space-y-1">
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-[#f7a83b]/20 text-[#ffd166] border border-[#f7a83b]/35">
                 <Receipt className="w-2.5 h-2.5" />
-                My Voucher Vault
+                {isGamingScope ? 'My Game Vault' : 'My Voucher Vault'}
               </span>
               <p className="text-sm font-black tracking-tight">
-                {orders.length} {orders.length === 1 ? 'Voucher' : 'Vouchers'} Purchased
+                {orders.length}{' '}
+                {isGamingScope
+                  ? orders.length === 1
+                    ? 'Game Order'
+                    : 'Game Orders'
+                  : orders.length === 1
+                    ? 'Voucher Purchased'
+                    : 'Vouchers Purchased'}
               </p>
               <p className="text-[11px] text-slate-300">
-                {completedCount} ready to reveal &amp; redeem anytime
+                {isGamingScope
+                  ? `${completedCount} delivered & ready to play`
+                  : `${completedCount} ready to reveal & redeem anytime`}
               </p>
             </div>
             <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#ffd166] to-[#f7a83b] text-slate-950 flex items-center justify-center shadow-md shrink-0">
-              <ShieldCheck className="w-5 h-5 stroke-[2.2]" />
+              {isGamingScope ? (
+                <Gamepad2 className="w-5 h-5 stroke-[2.2]" />
+              ) : (
+                <ShieldCheck className="w-5 h-5 stroke-[2.2]" />
+              )}
             </div>
           </div>
         </div>
@@ -1169,21 +1209,25 @@ export function GiftHistory() {
         {!q.isLoading && !q.isError && orders.length === 0 && (
           <div className="p-8 text-center rounded-3xl bg-white dark:bg-[#111827] border border-dashed border-slate-200 dark:border-slate-800 space-y-3 shadow-xs">
             <div className="w-12 h-12 rounded-2xl bg-[#f7a83b]/15 text-[#d97706] dark:text-[#ffd166] flex items-center justify-center mx-auto">
-              <Gift className="w-6 h-6" />
+              {isGamingScope ? <Gamepad2 className="w-6 h-6" /> : <Gift className="w-6 h-6" />}
             </div>
             <div className="space-y-1">
               <p className="text-sm font-black text-slate-900 dark:text-white">
-                You haven&apos;t bought a gift card yet.
+                {isGamingScope
+                  ? "You haven't placed a game top-up yet."
+                  : "You haven't bought a gift card yet."}
               </p>
               <p className="text-[11px] text-slate-500">
-                Shop 30+ top brands directly with USDT for instant code delivery.
+                {isGamingScope
+                  ? 'Top up UID games or grab instant PC & console game keys using USDT.'
+                  : 'Shop top gift card brands directly with USDT for instant code delivery.'}
               </p>
             </div>
             <Link
-              to="/customer/gift-cards"
+              to={backTarget}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[#ffd166] to-[#f7a83b] text-slate-950 text-xs font-black shadow-sm hover:brightness-105 transition-all"
             >
-              <span>Browse Gift Cards</span>
+              <span>{isGamingScope ? 'Browse Game Top-Ups' : 'Browse Gift Cards'}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>

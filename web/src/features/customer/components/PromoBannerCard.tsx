@@ -55,7 +55,7 @@ const BANNER_SLIDES: BannerSlide[] = [
     accentLine: 'Made Easy!',
     subline: 'Top Up Your Favourite Games on FundFusion',
     cta: 'Top Up Now',
-    link: '/customer/utilities',
+    link: '/customer/game-topup',
     themeGlow:
       'from-[#09051f] via-[#1b0e48] to-[#0a0826] border-purple-500/45 shadow-[0_14px_34px_-8px_rgba(124,58,237,0.5)]',
     accentText: 'from-fuchsia-300 via-pink-200 to-amber-200',

@@ -93,6 +93,25 @@ export type GiftCardOrder = {
   updatedAt: string
 }
 
+const GAMING_NAME_PATTERN =
+  /(steam|playstation|psn|xbox|roblox|valorant|razer|pokemon|bgmi|free.?fire|cod|call.?of.?duty|google.?play|nintendo|riot|pubg|ea.?play|fortnite|minecraft|unipin|league.?of.?legends)/i
+
+/** Shared classification so Gift Cards and Game Top-Up stay mutually exclusive. */
+export function isGamingProduct(
+  product: Pick<GiftCardProduct, 'name' | 'keyword' | 'category' | 'requiresUid'>,
+): boolean {
+  if (product.requiresUid) return true
+  if (product.category.toLowerCase().includes('gam')) return true
+  return GAMING_NAME_PATTERN.test(`${product.name} ${product.keyword}`)
+}
+
+export function isGamingOrder(
+  order: Pick<GiftCardOrder, 'productName' | 'gamingUid'>,
+): boolean {
+  if (order.gamingUid) return true
+  return GAMING_NAME_PATTERN.test(order.productName)
+}
+
 /** What the screen displayed when the shopper tapped buy. Mirrors
  *  `BuyGiftCardDto` — both figures are the server-computed strings the
  *  catalogue handed back, passed through untouched. */

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   X,
   Smartphone,
@@ -10,12 +10,11 @@ import {
   Car,
   Gamepad2,
   CheckCircle2,
-  ShieldCheck,
   ArrowRight,
-  Clock,
-  Sparkles,
+  CreditCard,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { DemoBadge } from '@/components/ui/DemoBadge'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 
@@ -35,24 +34,23 @@ export function BillPaymentModal({
   initialCategory = 'electricity',
   onPaymentSuccess,
 }: BillPaymentModalProps) {
-  if (!isOpen) return null
-
   const [activeCat, setActiveCat] = useState<string>(initialCategory)
-  const [operator, setOperator] = useState(initialCategory === 'gaming' ? 'Free Fire MAX (Diamonds)' : 'Jio')
-  const [consumerId, setConsumerId] = useState(initialCategory === 'gaming' ? '2948102948' : '9876543210')
-  const [amount, setAmount] = useState(initialCategory === 'gaming' ? '240' : '299')
+  const [operator, setOperator] = useState(initialCategory === 'gaming' ? 'Free Fire MAX (Diamonds)' : 'BESCOM (Karnataka)')
+  const [consumerId, setConsumerId] = useState(initialCategory === 'gaming' ? '2948102948' : '')
+  const [amount, setAmount] = useState(initialCategory === 'gaming' ? '240' : '499')
   const [isProcessing, setIsProcessing] = useState(false)
   const [receipt, setReceipt] = useState<{ id: string; time: string } | null>(null)
 
   const categories = [
-    { id: 'gaming', label: 'Game Topup', icon: Gamepad2 },
-    { id: 'recharge', label: 'Mobile', icon: Smartphone },
     { id: 'electricity', label: 'Electricity', icon: Zap },
-    { id: 'dth', label: 'DTH TV', icon: Tv },
     { id: 'broadband', label: 'Broadband', icon: Globe },
     { id: 'gas', label: 'Piped Gas', icon: Flame },
     { id: 'water', label: 'Water Bill', icon: Droplet },
     { id: 'fastag', label: 'FASTag', icon: Car },
+    { id: 'creditcard', label: 'Credit Card', icon: CreditCard },
+    { id: 'gaming', label: 'Game Topup', icon: Gamepad2 },
+    { id: 'recharge', label: 'Mobile', icon: Smartphone },
+    { id: 'dth', label: 'DTH TV', icon: Tv },
   ] as const
 
   const operatorsByCat: Record<string, string[]> = {
@@ -70,7 +68,18 @@ export function BillPaymentModal({
     gas: ['Mahanagar Gas (MGL)', 'Indraprastha Gas (IGL)', 'Gujarat Gas', 'Adani Total Gas'],
     water: ['Delhi Jal Board', 'Bangalore BWSSB', 'MCGM Mumbai', 'Hyderabad HMWSSB'],
     fastag: ['Paytm Payments Bank', 'ICICI Bank FASTag', 'SBI FASTag', 'HDFC Bank FASTag'],
+    creditcard: ['HDFC Bank Card', 'SBI Card', 'ICICI Bank Card', 'Axis Bank Card'],
   }
+
+  useEffect(() => {
+    if (!isOpen) return
+    setActiveCat(initialCategory)
+    const ops = operatorsByCat[initialCategory] || []
+    if (ops.length > 0) setOperator(ops[0])
+    setReceipt(null)
+  }, [isOpen, initialCategory])
+
+  if (!isOpen) return null
 
   const quickPacksRecharge = [
     { inr: '199', desc: '1.5GB/day · 28 Days' },
@@ -133,22 +142,25 @@ export function BillPaymentModal({
       >
         {/* Header */}
         <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-full bg-amber-400/15 text-[#d97706] dark:text-[#ffd166] flex items-center justify-center font-bold shrink-0">
               <Zap className="w-4 h-4" />
             </div>
-            <div>
-              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                Bills & Utility Recharge
-              </h3>
-              <p className="text-[11px] text-slate-500">Pay directly with USDT · Zero extra fee</p>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                  BBPS Utility Preview
+                </h3>
+                <DemoBadge />
+              </div>
+              <p className="text-[11px] text-slate-500">Out-of-v1 preview · Mobile &amp; DTH are live</p>
             </div>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+            className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -192,7 +204,7 @@ export function BillPaymentModal({
 
             <Button
               onClick={handleReset}
-              className="w-full py-2.5 rounded-xl font-bold bg-[#22c55e] hover:bg-[#16a34a] text-white"
+              className="w-full py-2.5 rounded-xl font-black bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950"
             >
               Done
             </Button>
