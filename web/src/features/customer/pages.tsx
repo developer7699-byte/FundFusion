@@ -206,9 +206,10 @@ export function CatalogPage() {
 }
 
 export function UtilitiesHub() {
+  const navigate = useNavigate()
   const [selectedCat, setSelectedCat] = useState<
-    'recharge' | 'electricity' | 'dth' | 'broadband' | 'gas' | 'water' | 'fastag'
-  >('recharge')
+    'recharge' | 'electricity' | 'dth' | 'broadband' | 'gas' | 'water' | 'fastag' | 'creditcard'
+  >('electricity')
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
 
@@ -220,7 +221,7 @@ export function UtilitiesHub() {
     { id: 'gas', label: 'Piped Gas (PNG)', icon: Flame, color: 'text-rose-500 bg-rose-50 dark:bg-rose-950/50', badge: '' },
     { id: 'water', label: 'Water Utility', icon: Droplets, color: 'text-cyan-500 bg-cyan-50 dark:bg-cyan-950/50', badge: '' },
     { id: 'fastag', label: 'FASTag Toll', icon: Car, color: 'text-teal-500 bg-teal-50 dark:bg-teal-950/50', badge: 'Toll' },
-    { id: 'recharge', label: 'Credit Card Bill', icon: CreditCard, color: 'text-indigo-500 bg-indigo-50 dark:bg-indigo-950/50', badge: '2% Back' },
+    { id: 'creditcard', label: 'Credit Card Bill', icon: CreditCard, color: 'text-indigo-500 bg-indigo-50 dark:bg-indigo-950/50', badge: '2% Back' },
   ]
 
   const recentBills = [
@@ -229,7 +230,23 @@ export function UtilitiesHub() {
     { id: '3', title: 'Tata Play DTH', idNum: 'Sub #10029384', amount: '₹450', usdt: '4.54 USDT', date: 'Oct 15', cat: 'dth' as const },
   ]
 
-  const openService = (cat: 'recharge' | 'electricity' | 'dth' | 'broadband' | 'gas' | 'water' | 'fastag') => {
+  /**
+   * Mobile prepaid and DTH are live against A1Topup, so those two tiles leave
+   * this page entirely. Everything else still opens the client-side demo
+   * modal: PRD §3 keeps utilities out of v1 and the 2026-11-28 exception
+   * permits them as mock only.
+   */
+  const LIVE_ROUTES: Partial<Record<string, string>> = {
+    recharge: '/customer/utilities/mobile-recharge',
+    dth: '/customer/utilities/dth',
+  }
+
+  const openService = (cat: 'recharge' | 'electricity' | 'dth' | 'broadband' | 'gas' | 'water' | 'fastag' | 'creditcard') => {
+    const live = LIVE_ROUTES[cat]
+    if (live) {
+      navigate(live)
+      return
+    }
     setSelectedCat(cat)
     setIsModalOpen(true)
   }

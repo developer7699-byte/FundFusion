@@ -1285,7 +1285,23 @@ export function GiftHistory() {
 /* =========================================================================
    7. UTILITY FLOW (/customer/utilities/:service)
    ========================================================================= */
-export function UtilityFlow({ service }: { service: string }) {
+/**
+ * The remaining demo-mock utility tiles — electricity and bill payment only.
+ *
+ * Mobile prepaid and DTH left this component on 2026-12-17 for `RechargePage`,
+ * which is live against A1Topup. **The prop type is narrowed deliberately**:
+ * what this screen does to a recharge is exactly what the real one exists to
+ * prevent — four hardcoded operator buttons that cannot express BSNL's two
+ * products or Vi's two networks, and a USDT figure computed as
+ * `parseFloat(amount) / 91.5` against a rate nailed to the source. A route
+ * that tried to mount this for `MOBILE` or `DTH` again will not compile.
+ *
+ * These two stay mock under the 2026-11-28 UI exception: PRD §3 keeps
+ * utilities out of v1, and A1Topup's 88 electricity codes are deliberately
+ * untranscribed — there is no catalogue endpoint to check one against, and a
+ * mistyped code pays the wrong board with no error from the vendor.
+ */
+export function UtilityFlow({ service }: { service: 'ELECTRICITY' | 'BILL' }) {
   const navigate = useNavigate()
   const [operator, setOperator] = useState('Jio')
   const [consumerId, setConsumerId] = useState('9876543210')
