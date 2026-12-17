@@ -621,7 +621,7 @@ export function MobileSimulatorLayout({
                 <Download className="w-7 h-7" />
               </div>
               <h3 className="text-lg font-black text-slate-900 dark:text-white pt-2">
-                Get FundFusion App
+                Get RootP2P App
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed px-2">
                 Fast, secure P2P swaps & instant UPI settlements directly on your phone.

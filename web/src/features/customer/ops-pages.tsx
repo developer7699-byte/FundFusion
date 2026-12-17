@@ -1649,7 +1649,7 @@ export function SupportDesk() {
   ]
 
   const faqs = [
-    { q: 'How does FundFusion USDT Escrow protect me?', a: 'When a trade begins, the sellers USDT is locked in a cryptographic multi-sig vault. Rupee transfers are verified before release, guaranteeing zero fraud risk.' },
+    { q: 'How does RootP2P USDT Escrow protect me?', a: 'When a trade begins, the sellers USDT is locked in a cryptographic multi-sig vault. Rupee transfers are verified before release, guaranteeing zero fraud risk.' },
     { q: 'How fast do UPI & QR payments settle?', a: 'Instant! In under 45 seconds, the merchant receives verified rupees while your USDT vault is safely debited.' },
     { q: 'Can I redeem Gift Cards anywhere?', a: 'Yes, all digital vouchers are 100% genuine codes redeemable directly on the official apps like Amazon, Flipkart, Swiggy, etc.' },
   ]
@@ -1821,7 +1821,7 @@ export function TicketDetail() {
   const { ticketId } = useParams()
   const navigate = useNavigate()
   const [messages, setMessages] = useState([
-    { id: '1', from: 'agent', text: 'Hello! I am your FundFusion dispute supervisor. How can I assist you with your escrow order?', time: '14:22' },
+    { id: '1', from: 'agent', text: 'Hello! I am your RootP2P dispute supervisor. How can I assist you with your escrow order?', time: '14:22' },
     { id: '2', from: 'user', text: 'I transferred ₹4,575 via UPI to the merchant, but the status is still showing Awaiting Payment.', time: '14:24' },
     { id: '3', from: 'agent', text: 'Thank you for sharing. Please provide the 12-digit bank UTR reference number so we can auto-verify with the banking switch.', time: '14:25' },
   ])
@@ -1984,12 +1984,12 @@ export function AccountLive({
           </span>
           <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
             <span className="text-sm font-black font-mono text-emerald-600 dark:text-emerald-400 tracking-wider">
-              FUSION-VIP-99
+              ROOTP2P-VIP-99
             </span>
             <button
               type="button"
               onClick={() => {
-                navigator.clipboard?.writeText('https://fundfusion.dev/register?ref=FUSION-VIP-99')
+                navigator.clipboard?.writeText('https://rootp2p.io/register?ref=ROOTP2P-VIP-99')
                 setCopiedRef(true)
                 setTimeout(() => setCopiedRef(false), 2000)
               }}

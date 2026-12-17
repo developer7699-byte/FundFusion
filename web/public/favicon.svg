@@ -1,4 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="9" fill="#172238"/>
-  <path d="M8 22V10h3.2l5.1 7.4V10H20v12h-3.2l-5.1-7.4V22H8z" fill="#8B7CFF"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">
+  <defs>
+    <linearGradient id="bg" x1="2" y1="2" x2="34" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4F46E5"/>
+      <stop offset="55%" stop-color="#4338CA"/>
+      <stop offset="100%" stop-color="#1E1B4B"/>
+    </linearGradient>
+    <linearGradient id="mint" x1="16" y1="18" x2="26" y2="28" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6EE7B7"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+  </defs>
+  <rect width="36" height="36" rx="10" fill="url(#bg)"/>
+  <path fill-rule="evenodd" clip-rule="evenodd" d="M10 10.75C10 9.7835 10.7835 9 11.75 9H19.45C23.15 9 25.55 11.15 25.55 14.45C25.55 17.75 23.15 19.9 19.45 19.9H13.8V25.25C13.8 26.2165 13.0165 27 12.05 27H11.75C10.7835 27 10 26.2165 10 25.25V10.75ZM13.8 12.35V16.55H19.05C20.7 16.55 21.75 15.72 21.75 14.45C21.75 13.18 20.7 12.35 19.05 12.35H13.8Z" fill="#FFFFFF"/>
+  <path d="M17.25 20.55C16.82 19.9 17.29 19.05 18.06 19.05H21.3C21.66 19.05 22 19.24 22.19 19.55L25.92 25.5C26.32 26.15 25.85 27 25.08 27H21.82C21.45 27 21.11 26.81 20.92 26.49L17.25 20.55Z" fill="url(#mint)"/>
 </svg>

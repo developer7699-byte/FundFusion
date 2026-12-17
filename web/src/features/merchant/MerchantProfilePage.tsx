@@ -451,12 +451,12 @@ export function MerchantProfile() {
 
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-2">
                 <span className="font-mono font-bold text-slate-800 dark:text-slate-200 truncate">
-                  support@fundfusion.io
+                  support@rootp2p.io
                 </span>
                 <button
                   type="button"
                   onClick={() => {
-                    navigator.clipboard.writeText('support@fundfusion.io')
+                    navigator.clipboard.writeText('support@rootp2p.io')
                     showToast('Support email copied to clipboard!')
                   }}
                   className="p-1.5 rounded-lg bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 font-bold text-[10px] flex items-center gap-1 cursor-pointer border"
@@ -467,7 +467,7 @@ export function MerchantProfile() {
               </div>
 
               <a
-                href="mailto:support@fundfusion.io?subject=Merchant%20Desk%20Dispute%20-%20Orbit%20Desk%20LLP"
+                href="mailto:support@rootp2p.io?subject=Merchant%20Desk%20Dispute%20-%20Orbit%20Desk%20LLP"
                 className="w-full py-2.5 rounded-xl bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-xs flex items-center justify-center gap-2 shadow-md shadow-amber-500/20"
               >
                 <Send className="w-3.5 h-3.5" />

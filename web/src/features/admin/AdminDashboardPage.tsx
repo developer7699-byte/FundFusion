@@ -162,7 +162,7 @@ export function AdminHome() {
               ? 'Platform Ledger & Settlement Reports'
               : isAnalytics
                 ? 'Platform Volume & Liquidity Analytics'
-                : 'FundFusion Master Platform Overview'}
+                : 'RootP2P Master Platform Overview'}
           </h1>
           <p className="text-xs text-nx-muted max-w-2xl leading-relaxed">
             {isReports

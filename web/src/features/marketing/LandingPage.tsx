@@ -89,15 +89,15 @@ const faqs: FAQItem[] = [
     id: '01',
     category: 'Safety & Legal',
     type: 'YES',
-    q: 'Is FundFusion safe for P2P USDT trading in India?',
+    q: 'Is RootP2P safe for P2P USDT trading in India?',
     shortAnswer: 'YES — 100% Safe with automated trade escrow & anti-fraud telemetry.',
-    a: 'YES. FundFusion uses non-custodial automated trade matching, real-time anti-fraud telemetry, and protected trade escrow verification. Seller funds are locked in escrow and only released after bank UTR verification, protecting both buyers and sellers completely.',
+    a: 'YES. RootP2P uses non-custodial automated trade matching, real-time anti-fraud telemetry, and protected trade escrow verification. Seller funds are locked in escrow and only released after bank UTR verification, protecting both buyers and sellers completely.',
   },
   {
     id: '02',
     category: 'Trading & Speed',
     type: 'NO',
-    q: 'Do I need KYC to use FundFusion?',
+    q: 'Do I need KYC to use RootP2P?',
     shortAnswer: 'NO — Instant access for prototype exploration.',
     a: 'NO for basic exploration! You can explore live price quotes, simulate wallet transfers, and test P2P order matching instantly without mandatory upfront KYC. For high-volume merchant desk trading, a quick 1-minute automated identity check is available.',
   },
@@ -107,7 +107,7 @@ const faqs: FAQItem[] = [
     type: 'NO',
     q: 'What is the minimum amount I can trade?',
     shortAnswer: 'NO High Barrier — Start micro-trading from as low as ₹100 (~1 USDT).',
-    a: 'NO high minimum limit! FundFusion allows micro-trading starting from as low as ₹100 (approx. 1 USDT) with zero micro-order penalties, making it accessible to beginners as well as high-volume merchants.',
+    a: 'NO high minimum limit! RootP2P allows micro-trading starting from as low as ₹100 (approx. 1 USDT) with zero micro-order penalties, making it accessible to beginners as well as high-volume merchants.',
   },
   {
     id: '04',
@@ -131,15 +131,15 @@ const faqs: FAQItem[] = [
     type: 'YES',
     q: 'Is P2P USDT trading legal in India?',
     shortAnswer: 'YES — Fully legal under Indian tax & FIU guidelines.',
-    a: 'YES. Buying and selling USDT via peer-to-peer bank transfers is completely legal in India. FundFusion operates strictly within compliance frameworks adhering to FIU-IND guidance and standard 1% VDA TDS guidelines.',
+    a: 'YES. Buying and selling USDT via peer-to-peer bank transfers is completely legal in India. RootP2P operates strictly within compliance frameworks adhering to FIU-IND guidance and standard 1% VDA TDS guidelines.',
   },
   {
     id: '07',
     category: 'Safety & Legal',
     type: 'NO',
-    q: 'Does FundFusion deduct TDS or report my taxes?',
+    q: 'Does RootP2P deduct TDS or report my taxes?',
     shortAnswer: 'NO Direct Bank Deduction — Automated TDS summaries provided for easy filing.',
-    a: 'NO direct bank account deduction! FundFusion never debits your bank account directly for taxes. Instead, we generate downloadable 1% VDA TDS tax summaries so you can report your crypto transactions accurately.',
+    a: 'NO direct bank account deduction! RootP2P never debits your bank account directly for taxes. Instead, we generate downloadable 1% VDA TDS tax summaries so you can report your crypto transactions accurately.',
   },
   {
     id: '08',
@@ -147,7 +147,7 @@ const faqs: FAQItem[] = [
     type: 'YES',
     q: 'Can I spend USDT directly at UPI shops in India?',
     shortAnswer: 'YES — Instant USDT-to-INR UPI QR scanning at any merchant.',
-    a: 'YES! You can scan any standard Indian merchant UPI QR code (Google Pay, BharatPe, Paytm, PhonePe) using your FundFusion wallet. Your USDT is converted to INR in real time to pay shopkeepers instantly.',
+    a: 'YES! You can scan any standard Indian merchant UPI QR code (Google Pay, BharatPe, Paytm, PhonePe) using your RootP2P wallet. Your USDT is converted to INR in real time to pay shopkeepers instantly.',
   },
   {
     id: '09',
@@ -161,9 +161,9 @@ const faqs: FAQItem[] = [
     id: '10',
     category: 'Lifestyle & Utility',
     type: 'YES',
-    q: 'Can I buy gift cards with USDT on FundFusion?',
+    q: 'Can I buy gift cards with USDT on RootP2P?',
     shortAnswer: 'YES — Instant e-gift vouchers for 100+ top Indian brands.',
-    a: 'YES. FundFusion allows you to purchase digital e-gift vouchers for Amazon, Flipkart, Swiggy, Zomato, Myntra, Uber, and 100+ top Indian retailers directly with your USDT balance.',
+    a: 'YES. RootP2P allows you to purchase digital e-gift vouchers for Amazon, Flipkart, Swiggy, Zomato, Myntra, Uber, and 100+ top Indian retailers directly with your USDT balance.',
   },
 ]
 
@@ -369,14 +369,14 @@ export function LandingPage() {
     <div>
       <section className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 lg:grid-cols-2 lg:py-24">
         <div>
-          <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold tracking-wide bg-gradient-to-r from-indigo-500/15 via-purple-500/15 to-emerald-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/25 backdrop-blur-md">
-            <Sparkles className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 animate-pulse" />
-            <span>NEXT-GEN P2P ENGINE · SIMULATED RAILS</span>
+          <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-extrabold tracking-wide bg-gradient-to-r from-amber-500/15 via-indigo-500/15 to-emerald-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30 shadow-xs backdrop-blur-md">
+            <Sparkles className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 animate-pulse" />
+            <span>ROOTP2P ESCROW ENGINE · SUB-MINUTE RAILS</span>
           </span>
 
           <h1 className="mt-5 text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight text-slate-900 dark:text-white leading-[1.12]">
-            India's Smartest P2P Rails for{' '}
-            <span className="inline-block mt-2 sm:mt-0 font-black bg-gradient-to-r from-indigo-600 via-purple-600 to-emerald-500 bg-clip-text text-transparent">
+            India&apos;s Fastest RootP2P Rails for{' '}
+            <span className="inline-block mt-2 sm:mt-0 font-black bg-gradient-to-r from-amber-500 via-indigo-600 to-emerald-500 bg-clip-text text-transparent">
               USDT <span className="inline-block text-indigo-500 dark:text-indigo-400 mx-1 animate-pulse">⇄</span> INR
             </span>
           </h1>
@@ -667,7 +667,7 @@ export function LandingPage() {
                 <Sparkles className="w-3 h-3 text-amber-300 animate-pulse" /> BENCHMARK PERFORMANCE
               </span>
               <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-white leading-tight">
-                Why FundFusion is the Right Choice
+                Why RootP2P is the Right Choice
               </h2>
             </div>
             <p className="text-xs sm:text-sm text-indigo-100 max-w-md leading-relaxed">
@@ -1389,7 +1389,7 @@ function OneDeskShowcase() {
   }
 
   const handleBuyVoucher = () => {
-    const randomCode = `${selectedBrand.slice(0, 3).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}-FUSION-${Math.floor(10 + Math.random() * 90)}`
+    const randomCode = `${selectedBrand.slice(0, 3).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}-ROOTP2P-${Math.floor(10 + Math.random() * 90)}`
     setGeneratedVoucher(randomCode)
   }
 
@@ -1437,7 +1437,7 @@ function OneDeskShowcase() {
     USDT: { total: '₹ 1,08,219.50', available: '1,284.50 USDT', locked: '75.00 USDT', eq: '₹ 1,08,219 eq.', addr: 'TRX92f8kL1m3n9Qp042a12Xz' },
     BTC: { total: '₹ 2,84,500.00', available: '0.0450 BTC', locked: '0.0050 BTC', eq: '₹ 2,84,500 eq.', addr: 'bc1q92f8kl1m3n9qp042a12xz' },
     ETH: { total: '₹ 2,12,000.00', available: '0.8500 ETH', locked: '0.0000 ETH', eq: '₹ 2,12,000 eq.', addr: '0x92f8kL1m3n9Qp042a12Xz' },
-    INR: { total: '₹ 1,50,000.00', available: '₹ 1,35,000.00', locked: '₹ 15,000.00', eq: 'Bank Account', addr: 'VPA: fundfusion@yesbank' },
+    INR: { total: '₹ 1,50,000.00', available: '₹ 1,35,000.00', locked: '₹ 15,000.00', eq: 'Bank Account', addr: 'VPA: rootp2p@yesbank' },
   }
 
   const walletTxs = [

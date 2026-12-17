@@ -55,9 +55,9 @@ function Shell({ title, kicker, children, maxWidth = 'max-w-4xl' }: { title: str
 
 export function AboutPage() {
   return (
-    <Shell title="About FundFusion" kicker="Company">
+    <Shell title="About RootP2P" kicker="Company">
       <p>
-        FundFusion is an original product concept: a modular-monolith desk for wallets, P2P matching,
+        RootP2P is an original product concept: a modular-monolith desk for wallets, P2P matching,
         QR orchestration, catalogs, and operations. It is being built as a development prototype.
       </p>
       <p>
@@ -338,7 +338,7 @@ export function SecurityPage() {
       iconBg: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/25',
       cardBg: 'bg-emerald-500/[0.04] dark:bg-emerald-950/20 border-emerald-500/20 hover:border-emerald-500/40 shadow-xs',
       Icon: ShieldCheck,
-      desc: 'Your keys remain under your control. FundFusion does not hold or store private keys on backend servers or databases.',
+      desc: 'Your keys remain under your control. RootP2P does not hold or store private keys on backend servers or databases.',
     },
     {
       title: 'Protected Trade Escrow',
@@ -394,7 +394,7 @@ export function SecurityPage() {
       maxWidth="max-w-6xl"
     >
       <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 -mt-4 mb-10 max-w-2xl">
-        FundFusion is engineered with multi-layered security: automated trade escrow, encrypted token auth, zero key storage, and 24/7 anti-fraud monitoring.
+        RootP2P is engineered with multi-layered security: automated trade escrow, encrypted token auth, zero key storage, and 24/7 anti-fraud monitoring.
       </p>
 
       {/* Metric Highlights Banner */}
@@ -477,7 +477,7 @@ export function SecurityPage() {
           </li>
           <li className="flex items-start gap-2">
             <span className="text-emerald-500 font-bold">✓</span>
-            <span>Keep all order communication inside official FundFusion encrypted trade chat.</span>
+            <span>Keep all order communication inside official RootP2P encrypted trade chat.</span>
           </li>
           <li className="flex items-start gap-2">
             <span className="text-emerald-500 font-bold">✓</span>
@@ -520,7 +520,7 @@ const helpFaqs = [
     id: '01',
     category: 'Safety & Legal',
     type: 'YES',
-    q: 'Is FundFusion safe for USDT ⇄ INR P2P trading?',
+    q: 'Is RootP2P safe for USDT ⇄ INR P2P trading?',
     shortAnswer: 'YES — 100% automated trade escrow lock protects every order.',
     a: 'YES. Every transaction is guarded by automated trade escrow. The seller’s USDT is locked the second an order is initiated and released only after the seller confirms INR receipt via bank UTR.',
   },
@@ -528,7 +528,7 @@ const helpFaqs = [
     id: '02',
     category: 'Trading & Speed',
     type: 'YES',
-    q: 'How fast is USDT to INR settlement on FundFusion?',
+    q: 'How fast is USDT to INR settlement on RootP2P?',
     shortAnswer: 'YES — Median settlement time is under 60 seconds.',
     a: 'YES. Instant UPI QR payments and automated IMPS banking rails ensure over 92% of trades complete in under 60 seconds with live UTR verification.',
   },
@@ -538,15 +538,15 @@ const helpFaqs = [
     type: 'YES',
     q: 'Is FIU-IND compliance & 1% TDS integrated?',
     shortAnswer: 'YES — Built-in automated 1% VDA TDS reporting tools.',
-    a: 'YES. FundFusion follows FIU-IND compliance guidance and provides built-in 1% TDS ledger reporting so users and merchants remain 100% tax compliant.',
+    a: 'YES. RootP2P follows FIU-IND compliance guidance and provides built-in 1% TDS ledger reporting so users and merchants remain 100% tax compliant.',
   },
   {
     id: '04',
     category: 'Safety & Legal',
     type: 'NO',
-    q: 'Are my private wallet keys stored on FundFusion servers?',
+    q: 'Are my private wallet keys stored on RootP2P servers?',
     shortAnswer: 'NO — Non-custodial architecture with zero server key storage.',
-    a: 'NO. Your private keys never touch FundFusion backend servers or databases. All wallet keys are derived client-side under your full control.',
+    a: 'NO. Your private keys never touch RootP2P backend servers or databases. All wallet keys are derived client-side under your full control.',
   },
   {
     id: '05',
@@ -570,7 +570,7 @@ const helpFaqs = [
     type: 'YES',
     q: 'Can I pay at any merchant store using my USDT balance?',
     shortAnswer: 'YES — Scan any Google Pay, PhonePe, Paytm, or BharatPe UPI QR.',
-    a: 'YES! You can scan any standard Indian merchant UPI QR code using your FundFusion wallet. USDT converts to INR in real-time to pay shopkeepers instantly.',
+    a: 'YES! You can scan any standard Indian merchant UPI QR code using your RootP2P wallet. USDT converts to INR in real-time to pay shopkeepers instantly.',
   },
   {
     id: '08',
@@ -608,7 +608,7 @@ export function HelpPage({ defaultTab = 'faq' }: { defaultTab?: 'faq' | 'contact
   const [contactData, setContactData] = useState({
     name: '',
     email: '',
-    recipientEmail: 'support@fundfusion.io',
+    recipientEmail: 'support@rootp2p.io',
     category: 'General Inquiry',
     subject: '',
     message: '',
@@ -635,7 +635,7 @@ export function HelpPage({ defaultTab = 'faq' }: { defaultTab?: 'faq' | 'contact
     setContactData({
       name: '',
       email: '',
-      recipientEmail: 'support@fundfusion.io',
+      recipientEmail: 'support@rootp2p.io',
       category: 'General Inquiry',
       subject: '',
       message: '',
@@ -647,13 +647,13 @@ export function HelpPage({ defaultTab = 'faq' }: { defaultTab?: 'faq' | 'contact
     e.preventDefault()
     setIsSending(true)
 
-    const genTicket = `FF-${Math.floor(100000 + Math.random() * 900000)}`
+    const genTicket = `RP-${Math.floor(100000 + Math.random() * 900000)}`
     setTicketId(genTicket)
 
-    const targetEmail = contactData.recipientEmail.trim() || 'support@fundfusion.io'
+    const targetEmail = contactData.recipientEmail.trim() || 'support@rootp2p.io'
 
-    const mailSubject = `[FundFusion Support #${genTicket}] ${contactData.subject}`
-    const mailBody = `FundFusion Support Desk Ticket: #${genTicket}\n\nSender Name: ${contactData.name}\nSender Email: ${contactData.email}\nRecipient Email: ${targetEmail}\nCategory: ${contactData.category}\n\nMessage:\n${contactData.message}\n\n---\nSent via FundFusion Support Desk`
+    const mailSubject = `[RootP2P Support #${genTicket}] ${contactData.subject}`
+    const mailBody = `RootP2P Support Desk Ticket: #${genTicket}\n\nSender Name: ${contactData.name}\nSender Email: ${contactData.email}\nRecipient Email: ${targetEmail}\nCategory: ${contactData.category}\n\nMessage:\n${contactData.message}\n\n---\nSent via RootP2P Support Desk`
 
     try {
       // Direct Web3Forms submission
@@ -670,7 +670,7 @@ export function HelpPage({ defaultTab = 'faq' }: { defaultTab?: 'faq' | 'contact
           to_email: targetEmail,
           subject: mailSubject,
           message: mailBody,
-          from_name: 'FundFusion Support Desk',
+          from_name: 'RootP2P Support Desk',
         }),
       })
     } catch (err) {
@@ -682,8 +682,8 @@ export function HelpPage({ defaultTab = 'faq' }: { defaultTab?: 'faq' | 'contact
   }
 
   const copyFullMessage = () => {
-    const targetEmail = contactData.recipientEmail.trim() || 'support@fundfusion.io'
-    const fullText = `Subject: [FundFusion Support #${ticketId}] ${contactData.subject}\nTo: ${targetEmail}\nFrom: ${contactData.name} (${contactData.email})\nCategory: ${contactData.category}\n\nMessage:\n${contactData.message}`
+    const targetEmail = contactData.recipientEmail.trim() || 'support@rootp2p.io'
+    const fullText = `Subject: [RootP2P Support #${ticketId}] ${contactData.subject}\nTo: ${targetEmail}\nFrom: ${contactData.name} (${contactData.email})\nCategory: ${contactData.category}\n\nMessage:\n${contactData.message}`
     navigator.clipboard.writeText(fullText)
     setCopiedMsg(true)
     setTimeout(() => setCopiedMsg(false), 3000)
@@ -708,7 +708,7 @@ export function HelpPage({ defaultTab = 'faq' }: { defaultTab?: 'faq' | 'contact
                 &lt; 15 min SLA
               </span>
             </div>
-            <p className="text-xs font-mono text-purple-600 dark:text-purple-300 truncate">support@fundfusion.io</p>
+            <p className="text-xs font-mono text-purple-600 dark:text-purple-300 truncate">support@rootp2p.io</p>
           </div>
         </div>
 
@@ -723,7 +723,7 @@ export function HelpPage({ defaultTab = 'faq' }: { defaultTab?: 'faq' | 'contact
                 15,000+ Members
               </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">@FundFusionOfficial</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">@RootP2POfficial</p>
           </div>
         </div>
       </div>
@@ -931,7 +931,7 @@ export function HelpPage({ defaultTab = 'faq' }: { defaultTab?: 'faq' | 'contact
 
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                 Your exact message text has been processed. To send directly from your personal email client to{' '}
-                <strong className="text-indigo-600 dark:text-indigo-400 font-bold">{contactData.recipientEmail || 'support@fundfusion.io'}</strong> with zero activation steps, click <strong className="text-slate-900 dark:text-white">Send via Email App</strong> below.
+                <strong className="text-indigo-600 dark:text-indigo-400 font-bold">{contactData.recipientEmail || 'support@rootp2p.io'}</strong> with zero activation steps, click <strong className="text-slate-900 dark:text-white">Send via Email App</strong> below.
               </p>
 
               {/* Exact Formatted Message Text Display Box */}
@@ -1097,7 +1097,7 @@ const posts = [
   {
     slug: 'mock-providers-first',
     title: 'Mock providers first, credentials never in git',
-    excerpt: 'How FundFusion keeps rails behind interfaces.',
+    excerpt: 'How RootP2P keeps rails behind interfaces.',
   },
 ]
 
@@ -1124,7 +1124,7 @@ export function BlogPostPage() {
     <Shell title={post.title} kicker="Journal">
       <p>{post.excerpt}</p>
       <p>
-        This article is original FundFusion documentation. It is not financial advice and does not
+        This article is original RootP2P documentation. It is not financial advice and does not
         describe a live regulated product.
       </p>
     </Shell>
@@ -1143,7 +1143,7 @@ export function LegalPage({ title, body }: { title: string; body: string[] }) {
 
 export const legal = {
   terms: [
-    'FundFusion is provided as software in development. It is not an offer to custody assets or settle INR.',
+    'RootP2P is provided as software in development. It is not an offer to custody assets or settle INR.',
     'You must not use this prototype to process real customer funds.',
   ],
   privacy: [

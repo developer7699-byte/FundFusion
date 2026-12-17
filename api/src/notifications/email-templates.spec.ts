@@ -45,7 +45,7 @@ describe('email-templates (multi-event mail system)', () => {
           displayName: 'Aarav',
         });
 
-        expect(res.subject).toContain('FundFusion');
+        expect(res.subject).toContain('RootP2P');
         expect(res.preheader).toContain('482913');
         expect(res.text).toMatch(/^482913 —/);
         expect(res.text).toContain('expires in 10 minutes');
@@ -54,7 +54,7 @@ describe('email-templates (multi-event mail system)', () => {
         expect(res.html).toContain('482913');
         expect(res.html).toContain('Hi Aarav,');
         expect(res.html).toContain('Security Notice');
-        expect(res.html).toContain('Connect With FundFusion');
+        expect(res.html).toContain('Connect With RootP2P');
       },
     );
   });
@@ -117,15 +117,15 @@ describe('email-templates (multi-event mail system)', () => {
           recipientEmail: 'trader@example.com',
           displayName: 'Neha',
           createdAt: '2026-12-18T01:30:00.000Z',
-          config: { appUrl: 'https://app.fundfusion.test' },
+          config: { appUrl: 'https://app.rootp2p.test' },
         });
 
         expect(res.subject).toBe(`${type} event update`);
         expect(res.html).toContain(expectedBadge);
-        expect(res.html).toContain(`https://app.fundfusion.test${expectedPath}`);
+        expect(res.html).toContain(`https://app.rootp2p.test${expectedPath}`);
         expect(res.html).toContain('2026-12-18 01:30:00 UTC');
         expect(res.text).toContain(`[${expectedBadge}]`);
-        expect(res.text).toContain(`https://app.fundfusion.test${expectedPath}`);
+        expect(res.text).toContain(`https://app.rootp2p.test${expectedPath}`);
       },
     );
 
@@ -160,11 +160,11 @@ describe('email-templates (multi-event mail system)', () => {
         expect(res.text).toContain(`- ${network}:`);
       }
 
-      expect(res.html).toContain('https://x.com/fundfusion');
-      expect(res.html).toContain('https://t.me/fundfusion');
-      expect(res.html).toContain('https://discord.gg/fundfusion');
-      expect(res.html).toContain('https://instagram.com/fundfusion');
-      expect(res.html).toContain('https://linkedin.com/company/fundfusion');
+      expect(res.html).toContain('https://x.com/rootp2p');
+      expect(res.html).toContain('https://t.me/rootp2p');
+      expect(res.html).toContain('https://discord.gg/rootp2p');
+      expect(res.html).toContain('https://instagram.com/rootp2p');
+      expect(res.html).toContain('https://linkedin.com/company/rootp2p');
     });
   });
 

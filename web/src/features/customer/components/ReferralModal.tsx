@@ -12,7 +12,7 @@ export function ReferralModal({ isOpen, onClose }: ReferralModalProps) {
   const [copiedCode, setCopiedCode] = useState(false)
   const [copiedLink, setCopiedLink] = useState(false)
 
-  const referralCode = 'FUSION-VIP88'
+  const referralCode = 'ROOTP2P-VIP88'
   const referralLink = `${window.location.origin}/register?ref=${referralCode}`
 
   const copyCode = () => {

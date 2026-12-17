@@ -7,7 +7,7 @@ import {
 import { ResendEmailSender } from './resend-email-sender';
 
 /** Without a verified domain, Resend accepts only this sender. */
-const SHARED_SENDER = 'FundFusion <onboarding@resend.dev>';
+const SHARED_SENDER = 'RootP2P <onboarding@resend.dev>';
 
 export function emailSenderFrom(
   env: Record<string, string | undefined> = process.env,
