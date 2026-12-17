@@ -302,3 +302,105 @@ it('reuses the key when the identical intent is retried after a failure', async 
 
   expect(mockBuyRecharge.mock.calls[1][1]).toBe(firstKey)
 })
+
+/**
+ * The receipt — what a customer looks at while the operator decides.
+ *
+ * `RechargeReceipt` was implemented alongside the form, because the form's own
+ * idempotency-key test needs the form→receipt→"make another recharge" path to
+ * exist. These tests therefore pin behaviour that already works rather than
+ * driving it into being; each one names the production change that would make
+ * it fail, so none of them is merely describing whatever the code happens to
+ * do.
+ */
+
+/** Place a recharge and land on the receipt, with the server reporting
+ *  `status` on read-back. */
+async function receiptFor(status: string, overrides: Record<string, unknown> = {}) {
+  mockBuyRecharge.mockResolvedValue(order({ status: 'PENDING' }))
+  mockFetchRecharge.mockResolvedValue(order({ status, ...overrides }))
+  mount('MOBILE')
+  await payFor('9876543210')
+  await waitFor(() => expect(mockBuyRecharge).toHaveBeenCalled())
+}
+
+it('names the held funds while the recharge is pending', async () => {
+  // Fails if the receipt stops saying the money is held — which is the whole
+  // point of this screen. The USDT has left the spendable balance and has not
+  // been spent; a receipt silent about that reads as money gone missing.
+  await receiptFor('PENDING')
+
+  expect(await screen.findByText(/3\.26 USDT is held/i)).toBeInTheDocument()
+  expect(screen.getByText(/few minutes/i)).toBeInTheDocument()
+})
+
+it('lets the customer leave while it is still pending', async () => {
+  // Fails if the receipt ever becomes a blocking modal. The wait runs to
+  // minutes and the worst available outcome is a customer who believes it
+  // broke and recharges a second time.
+  await receiptFor('PENDING')
+
+  expect(
+    await screen.findByRole('link', { name: /view my recharges/i }),
+  ).toBeInTheDocument()
+  expect(screen.getByText(/can leave this screen/i)).toBeInTheDocument()
+})
+
+it('shows the operator reference once the recharge lands', async () => {
+  // Fails if `operatorRef` stops being rendered on success — the only proof a
+  // customer has that the operator accepted it.
+  await receiptFor('COMPLETED', { operatorRef: 'SBXAD53910259' })
+
+  expect(await screen.findByText(/successful/i)).toBeInTheDocument()
+  expect(screen.getByText(/SBXAD53910259/)).toBeInTheDocument()
+})
+
+it('states the refund on failure, and never the vendor reason', async () => {
+  // Fails if the screen starts rendering `operatorRef` on a failure. The
+  // vendor overloads that field with its own reasons — `Low Balance`,
+  // `Invalid IP` — which name our float and our infrastructure. The server
+  // withholds it; this asserts the screen does not reintroduce it.
+  await receiptFor('FAILED', {
+    errorCode: 'OPERATOR_REJECTED',
+    operatorRef: 'Low Balance',
+  })
+
+  expect(await screen.findByText(/refunded/i)).toBeInTheDocument()
+  expect(screen.getByText(/OPERATOR_REJECTED/)).toBeInTheDocument()
+  expect(screen.queryByText(/Low Balance/)).not.toBeInTheDocument()
+})
+
+it('holds, rather than refunds, when an order is under manual review', async () => {
+  // Fails if MANUAL_REVIEW starts claiming a refund. The funds stay locked
+  // pending a human, and telling the customer they have their money back
+  // would be false.
+  await receiptFor('MANUAL_REVIEW')
+
+  expect(await screen.findByText(/being checked/i)).toBeInTheDocument()
+  expect(screen.getByText(/stays held/i)).toBeInTheDocument()
+  expect(screen.queryByText(/refunded/i)).not.toBeInTheDocument()
+})
+
+it('stops polling once the order is settled', async () => {
+  // Fails if `refetchInterval` stops returning false on a terminal status —
+  // an unbounded 3-second poll against a row that can no longer change.
+  await receiptFor('COMPLETED', { operatorRef: 'SBX1' })
+  await screen.findByText(/successful/i)
+
+  const callsOnceSettled = mockFetchRecharge.mock.calls.length
+  await new Promise((r) => setTimeout(r, 3500))
+
+  expect(mockFetchRecharge.mock.calls.length).toBe(callsOnceSettled)
+}, 10000)
+
+it('shows a not-found state rather than polling an order it cannot read', async () => {
+  // Fails if a 404 leaves the receipt spinning. Someone else's id answers 404
+  // by design — the row carries a phone number, so a 403 would confirm the id
+  // exists — and the screen has to render that rather than retry forever.
+  mockBuyRecharge.mockResolvedValue(order({ status: 'PENDING' }))
+  mockFetchRecharge.mockRejectedValue(new Error('That recharge does not exist.'))
+  mount('MOBILE')
+  await payFor('9876543210')
+
+  expect(await screen.findByText(/does not exist/i)).toBeInTheDocument()
+})
