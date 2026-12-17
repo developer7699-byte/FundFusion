@@ -65,6 +65,24 @@ const NOT_TERMINAL: ReadonlyArray<RechargeOrder['status']> = [
  * journal keys (`recharge-complete:<id>`, `recharge-failed:<id>`) mean that
  * even two advances racing past that check can only post once.
  */
+/**
+ * How long an order A1Topup cannot find is given before it is called absent
+ * and refunded.
+ *
+ * `Transaction not found` is raised as a fault, not a rejection, because a
+ * submission in flight or not yet recorded reads back exactly the same as one
+ * that never arrived — and refunding the first case pays a customer whose
+ * phone is about to be credited. A fault alone, though, would hold their
+ * money forever against an order that genuinely never landed.
+ *
+ * Ten minutes: comfortably past the pending window observed on the sandbox on
+ * 2026-12-17 (the vendor documents about a minute; two orders were still
+ * `Pending` four minutes in), and still bounded. The asymmetry is what sets
+ * it — waiting too long costs a customer a few minutes of held funds,
+ * refunding too early costs the money outright.
+ */
+export const NOT_FOUND_GRACE_MS = 600_000;
+
 @Injectable()
 export class RechargeSettlementService {
   private readonly log = new Logger(RechargeSettlementService.name);
@@ -98,9 +116,14 @@ export class RechargeSettlementService {
     } catch (err) {
       if (err instanceof RechargeRejection) {
         // The vendor will refuse this request every time it is made — a
-        // rotated token, a missing parameter, an orderid they have no record
-        // of. Holding the customer's money against it forever helps nobody,
-        // so it refunds on the same path a genuine failure takes.
+        // rotated token, a missing parameter, a repeated `orderid`. Holding
+        // the customer's money against it forever helps nobody, so it refunds
+        // on the same path a genuine failure takes.
+        //
+        // An `orderid` they have *no record of* used to be listed here and no
+        // longer belongs: that one is a fault with a grace window, because it
+        // is what a submission still in flight looks like. See
+        // `NOT_FOUND_GRACE_MS`.
         this.log.error(
           `Recharge ${claim.row.id} was refused by A1Topup (${err.reason}); the customer has been refunded.`,
         );
@@ -110,6 +133,25 @@ export class RechargeSettlementService {
         });
       }
       if (err instanceof RechargeFault) {
+        // One fault is time-boxed. An order A1Topup has no record of is
+        // indistinguishable from one still in flight, so it waits rather than
+        // refunding — but only until the grace expires, because an order that
+        // genuinely never reached them would otherwise hold the customer's
+        // money forever.
+        if (
+          err.reason === 'NOT_FOUND' &&
+          claim.row.submittedAt !== null &&
+          Date.now() - claim.row.submittedAt.getTime() > NOT_FOUND_GRACE_MS
+        ) {
+          this.log.error(
+            `Recharge ${claim.row.id} has been unknown to A1Topup for more than ${NOT_FOUND_GRACE_MS / 60_000} minutes, so it never reached them; the customer has been refunded.`,
+          );
+          return this.apply(claim.row.id, {
+            kind: 'failed',
+            reason: err.reason,
+          });
+        }
+
         // Ours, not the customer's: our float, our IP, their outage, or a
         // call that timed out and may well have credited the phone. The
         // order stays exactly where it is for the next sweep.

@@ -9,13 +9,14 @@ import { RechargeFault, RechargeRejection } from './recharge.port';
 /**
  * The wire mapping, against stubbed responses.
  *
- * **These assert what the vendor's guide says, not what the vendor does.**
- * The token supplied on 2026-12-15 does not authenticate, so nothing here has
- * ever been checked against the live sandbox. Every body below is copied from
- * `docs/vendor/a1topup/OBSERVED-API.md`; when a working token arrives, run
- * `docs/vendor/a1topup/probe.sh --recharge` and reconcile these fixtures with
- * what actually comes back. The Rooter integration found two wire-shape
- * assumptions wrong exactly that way.
+ * Every body below is copied from `docs/vendor/a1topup/OBSERVED-API.md`, and
+ * as of 2026-12-17 those bodies are **observed** rather than transcribed: a
+ * working token arrived and `probe.sh --recharge` was run against the real
+ * sandbox. Reconciling the fixtures found one divergence, which
+ * `a1topup.sandbox.spec.ts` now pins against the live host — the sandbox
+ * returns **no commission block at all**, so the `debited` in the fixtures
+ * below is the published contract that live is expected to honour, not
+ * something this host has ever sent.
  */
 
 const TOKEN = 'a1t_test_token';
@@ -107,6 +108,7 @@ describe("failures that are ours, not the customer's", () => {
     ['Invalid IP 203.0.113.9', 'INVALID_IP'],
     ['Operator Down', 'OPERATOR_DOWN'],
     ['Service Unavailable', 'SERVICE_UNAVAILABLE'],
+    ['Transaction not found', 'NOT_FOUND'],
   ])(
     'treats opid %p as a fault, not a failed recharge',
     async (opid, reason) => {
@@ -117,6 +119,49 @@ describe("failures that are ours, not the customer's", () => {
       });
     },
   );
+
+  /**
+   * Observed 2026-12-17: `/status` for an `orderid` the vendor has never seen
+   * answers `Failure` with `Transaction not found` and `txid` `"0"`.
+   *
+   * It reads like a refusal and must not be treated as one. A submission
+   * still in flight, or landed but not yet recorded, read back as "not found"
+   * and refunded is the one path that pays a customer and credits their phone
+   * — the anti-goal the three-phase claim exists to prevent. Whether enough
+   * time has passed to call it genuinely absent is the settlement service's
+   * question, because `submitted_at` is its column.
+   */
+  it('raises a fault, not a rejection, for an order A1Topup has never seen', async () => {
+    stubFetch(
+      JSON.stringify({
+        txid: '0',
+        status: 'Failure',
+        opid: 'Transaction not found',
+        number: '',
+        amount: '',
+        orderid: 'never-placed',
+      }),
+    );
+    await expect(adapter().read('never-placed')).rejects.toBeInstanceOf(
+      RechargeFault,
+    );
+  });
+
+  it('still refuses a repeated orderid permanently', async () => {
+    // Our orderid is the row id, which exists exactly once. A duplicate means
+    // a resubmit `submitted_at` should already have prevented — a bug to find,
+    // not a condition to wait out. No grace for this one.
+    stubFetch(
+      JSON.stringify({
+        txid: '0',
+        status: 'Failure',
+        opid: 'Duplicate orderid',
+        orderid: PLACE.externalOrderId,
+      }),
+    );
+    const res = await adapter().place(PLACE);
+    expect(res.state).toBe('FAILURE');
+  });
 
   it('still reports a genuine operator rejection as a failure', async () => {
     // A real opid means the operator looked at it and said no. That refunds.

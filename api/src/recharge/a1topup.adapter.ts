@@ -69,6 +69,23 @@ const FAULT_REASONS: ReadonlyArray<{ match: string; reason: string }> = [
   { match: 'low balance', reason: 'LOW_BALANCE' },
   { match: 'operator down', reason: 'OPERATOR_DOWN' },
   { match: 'service unavailable', reason: 'SERVICE_UNAVAILABLE' },
+  /**
+   * Observed 2026-12-17: `/status` for an `orderid` the vendor has no record
+   * of answers `Failure` / `Transaction not found` / `txid` `"0"`.
+   *
+   * A fault rather than a rejection, and it is the most consequential entry in
+   * this table. Taken as a refusal it refunds — correct when the submission
+   * never arrived, and a double payout when it is merely in flight or not yet
+   * recorded, because the recharge then lands on a customer who has their
+   * money back. That is the single most expensive mistake this integration
+   * can make.
+   *
+   * A fault alone would hold the funds forever, so `RechargeSettlementService`
+   * time-boxes this one reason against `submitted_at` and refunds once an
+   * order has stayed unknown past `NOT_FOUND_GRACE_MS`. The clock lives there
+   * because the column does.
+   */
+  { match: 'transaction not found', reason: 'NOT_FOUND' },
 ];
 
 /** The vendor's JSON, named exactly as their keys so the mapping reads as a table. */

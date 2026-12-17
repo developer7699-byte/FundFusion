@@ -13,7 +13,10 @@ import { MockRateProvider } from '../rates/rate.provider';
 import { RateService } from '../rates/rate.service';
 import { fixedSettings } from '../settings/platform-settings';
 import { MockRechargeAdapter } from './mock-recharge.adapter';
-import { RechargeSettlementService } from './recharge-settlement.service';
+import {
+  NOT_FOUND_GRACE_MS,
+  RechargeSettlementService,
+} from './recharge-settlement.service';
 import { RechargeService } from './recharge.service';
 import type { ProviderRecharge, RechargeProvider } from './recharge.port';
 import { RechargeFault, RechargeRejection } from './recharge.port';
@@ -626,5 +629,89 @@ describe('quoting an amount before the customer commits', () => {
     await expect(withDeadFeed.quote(AMOUNT)).rejects.toBeInstanceOf(
       ServiceUnavailableException,
     );
+  });
+});
+
+/**
+ * `Transaction not found`: the refusal that must not refund straight away.
+ *
+ * Observed against the real sandbox on 2026-12-17. The adapter raises it as a
+ * fault so a submission still in flight is never refunded out from under a
+ * recharge that then lands — but a fault alone would hold the money forever,
+ * so this one reason is time-boxed against `submitted_at`.
+ */
+describe('an order A1Topup has no record of', () => {
+  /** Places as Pending — so `submitted_at` is set and the order stays
+   *  non-terminal — and then cannot find it on read-back. */
+  const amnesiac: RechargeProvider = {
+    place: () =>
+      Promise.resolve({
+        providerTxId: '9000009',
+        state: 'PENDING' as const,
+        operatorRef: null,
+        costInr: null,
+      }),
+    read: () =>
+      Promise.reject(
+        new RechargeFault(
+          'A1Topup has no record of this order.',
+          'NOT_FOUND',
+        ),
+      ),
+    balanceInr: () => Promise.resolve('10000.00'),
+  };
+
+  async function backdateSubmission(orderId: string, ms: number) {
+    await t.pool.query(
+      `UPDATE recharge_order SET submitted_at = now() - ($2::bigint * interval '1 millisecond') WHERE id = $1`,
+      [orderId, ms],
+    );
+  }
+
+  it('holds the funds locked while it is still inside the grace window', async () => {
+    build(amnesiac);
+    const order = await buy();
+    await settlement.advance(order.id); // places, Pending, submitted_at set
+    await backdateSubmission(order.id, NOT_FOUND_GRACE_MS / 2);
+
+    const held = await settlement.advance(order.id);
+
+    expect(held.status).not.toBe('FAILED');
+    expect(await bucket('LOCKED')).toBe(usdt18(USDT_AMOUNT));
+  });
+
+  it('refunds once it has stayed unknown past the grace window', async () => {
+    build(amnesiac);
+    const order = await buy();
+    await settlement.advance(order.id);
+    await backdateSubmission(order.id, NOT_FOUND_GRACE_MS + 60_000);
+
+    const settled = await settlement.advance(order.id);
+
+    expect(settled.status).toBe('FAILED');
+    expect(await bucket('LOCKED')).toBe(usdt18('0'));
+    expect(await bucket('AVAILABLE')).toBe(usdt18('100'));
+  });
+
+  it('keeps every other fault waiting indefinitely, with no grace to expire', async () => {
+    // Only NOT_FOUND is time-boxed. A low float or an unwhitelisted IP is
+    // fixed by a human in minutes and must never refund a recharge that may
+    // already have reached the operator, however long it takes.
+    const broke: RechargeProvider = {
+      ...amnesiac,
+      read: () =>
+        Promise.reject(
+          new RechargeFault('Our float is empty.', 'LOW_BALANCE'),
+        ),
+    };
+    build(broke);
+    const order = await buy();
+    await settlement.advance(order.id);
+    await backdateSubmission(order.id, NOT_FOUND_GRACE_MS * 10);
+
+    const held = await settlement.advance(order.id);
+
+    expect(held.status).not.toBe('FAILED');
+    expect(await bucket('LOCKED')).toBe(usdt18(USDT_AMOUNT));
   });
 });
