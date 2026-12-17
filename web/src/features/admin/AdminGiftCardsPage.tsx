@@ -2393,8 +2393,8 @@ export function AdminGiftCards() {
               </button>
             </div>
           </form>
-        </div>
-      )}
+        )}
+      </AdminModal>
       {/* PRIVILEGED REVEAL CODE MODAL (Rule 16) */}
       <AdminModal
         open={!!revealTarget}
