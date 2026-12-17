@@ -1,0 +1,165 @@
+import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
+import { Clock, CheckCircle2, AlertTriangle, Smartphone, Tv } from 'lucide-react'
+import { BackButton } from '@/components/ui/BackButton'
+import { cn } from '@/lib/utils'
+import {
+  fetchMyRecharges,
+  type RechargeOrder,
+} from '@/features/recharge/recharge-adapter'
+import { dp2, grp2 } from './wallet-adapter'
+
+/**
+ * The customer's own recharges.
+ *
+ * Its own screen rather than rows folded into the wallet activity feed: that
+ * feed is built from ledger journals, and a pending recharge deliberately
+ * writes no journal until it settles. It would therefore be invisible there
+ * during exactly the window a customer most wants to look it up — the minutes
+ * when their USDT is locked and the operator has not answered. This reads the
+ * order table, so a pending recharge is visible from the moment it is placed.
+ */
+
+function statusLabel(order: RechargeOrder): {
+  text: string
+  tone: string
+  icon: typeof Clock
+} {
+  switch (order.status) {
+    case 'COMPLETED':
+      return {
+        text: 'Recharged',
+        tone: 'text-emerald-600 dark:text-emerald-400',
+        icon: CheckCircle2,
+      }
+    case 'FAILED':
+      return {
+        text: 'Failed — refunded',
+        tone: 'text-rose-600 dark:text-rose-400',
+        icon: AlertTriangle,
+      }
+    case 'MANUAL_REVIEW':
+      return {
+        text: 'Held for review',
+        tone: 'text-amber-600 dark:text-amber-400',
+        icon: AlertTriangle,
+      }
+    default:
+      // PENDING and PROCESSING. The money has left the spendable balance and
+      // has not been spent; saying "held" is the only honest word for it.
+      return {
+        text: 'In progress — funds held',
+        tone: 'text-amber-600 dark:text-amber-400',
+        icon: Clock,
+      }
+  }
+}
+
+export function RechargeHistoryPage() {
+  const orders = useQuery({
+    queryKey: ['recharge', 'orders'],
+    queryFn: fetchMyRecharges,
+    retry: false,
+  })
+
+  const rows = orders.data ?? []
+
+  return (
+    <div className="space-y-4 max-w-lg mx-auto w-full pb-6">
+      <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100 dark:border-slate-800">
+        <BackButton fallback="/customer/utilities" />
+        <div>
+          <h1 className="text-base font-black text-slate-900 dark:text-white uppercase">
+            My Recharges
+          </h1>
+          <p className="text-[11px] text-slate-500">Mobile and DTH, newest first</p>
+        </div>
+      </div>
+
+      {orders.isError && (
+        <p className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-xs font-bold">
+          Your recharges could not be loaded.
+        </p>
+      )}
+
+      {orders.isSuccess && rows.length === 0 && (
+        <div className="p-6 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 text-center space-y-2">
+          <p className="text-sm font-black text-slate-900 dark:text-white">
+            No recharges yet
+          </p>
+          <p className="text-xs text-slate-500">
+            Top up a prepaid mobile or a DTH subscription straight from your
+            USDT balance.
+          </p>
+          <Link
+            to="/customer/utilities/mobile-recharge"
+            className="inline-block mt-1 px-4 py-2 rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-900 text-xs font-bold"
+          >
+            Recharge a mobile
+          </Link>
+        </div>
+      )}
+
+      {/* Server order, preserved. It already returns newest first, and
+          re-sorting here would be a second opinion that could disagree with
+          how the route pages. */}
+      <div className="space-y-2">
+        {rows.map((order) => {
+          const status = statusLabel(order)
+          const StatusIcon = status.icon
+          const ServiceIcon = order.serviceType === 'DTH' ? Tv : Smartphone
+          return (
+            <div
+              key={order.id}
+              className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 shadow-2xs space-y-1.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-xs font-black text-slate-900 dark:text-white">
+                  <ServiceIcon className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  {order.operatorName}
+                </span>
+                <span className="font-mono font-black text-sm text-slate-900 dark:text-white">
+                  ₹{grp2(order.amountInr)}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-mono text-slate-500">
+                  {order.number}
+                </span>
+                <span className="text-[11px] font-mono text-slate-400">
+                  {dp2(order.usdtAmount)} USDT
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-800">
+                <span
+                  className={cn(
+                    'flex items-center gap-1 text-[11px] font-bold',
+                    status.tone,
+                  )}
+                >
+                  <StatusIcon className="w-3 h-3 shrink-0" />
+                  {status.text}
+                </span>
+                {/* Only ever present on a completed recharge — the server
+                    withholds it otherwise, because the vendor overloads that
+                    field with reasons that name our own float and IP. */}
+                {order.operatorRef && (
+                  <span className="text-[10px] font-mono text-slate-400 truncate max-w-[45%]">
+                    {order.operatorRef}
+                  </span>
+                )}
+                {order.status === 'FAILED' && order.errorCode && (
+                  <span className="text-[10px] font-mono text-slate-400">
+                    {order.errorCode}
+                  </span>
+                )}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
