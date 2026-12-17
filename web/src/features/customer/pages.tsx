@@ -270,10 +270,13 @@ export function UtilitiesHub() {
           </div>
         </div>
 
-        <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/40 text-[10px] font-black">
-          <ShieldCheck className="w-3 h-3" />
-          <span>BBPS Verified</span>
-        </div>
+        <Link
+          to="/customer/utilities/recharges"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/40 text-[11px] font-black hover:bg-emerald-100 dark:hover:bg-emerald-950 transition-colors shrink-0"
+        >
+          <ShieldCheck className="w-3.5 h-3.5" />
+          <span>My Recharges →</span>
+        </Link>
       </div>
 
       {/* Search Input */}

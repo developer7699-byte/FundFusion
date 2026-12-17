@@ -856,3 +856,50 @@ export async function setBrandThreshold(
     body: JSON.stringify({ lowStockThreshold, reason }),
   })
 }
+
+/* ---------------------------------------------------------------------------
+   Withdrawal Review Queue (PRD §8.4, `AdminWithdrawalController`)
+   --------------------------------------------------------------------------- */
+
+export type AdminWithdrawal = {
+  id: string
+  accountId: string
+  amount: string
+  fee: string
+  address: string
+  status: 'QUEUED' | 'APPROVED' | 'SENT' | 'REJECTED' | string
+  idempotencyKey: string | null
+  txHash: string | null
+  reviewedBy: string | null
+  reviewedAt: string | null
+  reviewReason: string | null
+  createdAt: string
+  updatedAt: string
+  email: string | null
+}
+
+/** Queued withdrawals awaiting review (`StaffGuard` — SUPPORT & SUPER_ADMIN). */
+export async function fetchAdminWithdrawals(): Promise<AdminWithdrawal[]> {
+  return api<AdminWithdrawal[]>('/admin/withdrawals')
+}
+
+/** Clears a queued withdrawal for broadcast (`SUPER_ADMIN` only, PRD §9.4 reason). */
+export async function approveWithdrawal(id: string, reason: string): Promise<AdminWithdrawal> {
+  return api<AdminWithdrawal>(`/admin/withdrawals/${encodeURIComponent(id)}/approve`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  })
+}
+
+/** Returns locked funds via compensating journal (`SUPER_ADMIN` only, PRD §9.4 reason). */
+export async function rejectWithdrawal(id: string, reason: string): Promise<AdminWithdrawal> {
+  return api<AdminWithdrawal>(`/admin/withdrawals/${encodeURIComponent(id)}/reject`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  })
+}
+
+/** Live A1Topup float (`AdminGuard` — SUPER_ADMIN only). */
+export async function fetchAdminRechargeBalance(): Promise<{ balanceInr: string }> {
+  return api<{ balanceInr: string }>('/admin/recharge/balance')
+}

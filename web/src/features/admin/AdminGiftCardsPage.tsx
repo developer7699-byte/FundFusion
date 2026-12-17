@@ -710,16 +710,28 @@ export function AdminGiftCards() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Loading stock is a SUPER_ADMIN action — a SUPPORT agent reads this
-              screen and is offered nothing they would be refused. */}
+          {/* Loading stock and tuning thresholds are SUPER_ADMIN actions —
+              a SUPPORT agent reads this screen without controls they lack. */}
           {isSuperAdmin && (
-          <button
-            onClick={() => setIsAddModalOpen(true)}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-500 transition-colors"
-          >
-            <Plus className="h-4 w-4" />
-            Load Stock into Vault
-          </button>
+            <>
+              <button
+                type="button"
+                onClick={openThreshold}
+                disabled={vaultBrands.length === 0}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-nx-border bg-nx-surface px-3.5 py-2.5 text-xs font-bold text-nx-text hover:opacity-85 disabled:opacity-40 cursor-pointer transition-opacity"
+              >
+                <BellRing className="h-4 w-4 text-amber-500" />
+                Low-Stock Alerts
+              </button>
+              <button
+                type="button"
+                onClick={openBatch}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-sm hover:bg-emerald-500 cursor-pointer transition-colors"
+              >
+                <Plus className="h-4 w-4" />
+                Load Batch into Vault
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -768,13 +780,21 @@ export function AdminGiftCards() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-nx-border bg-nx-surface p-5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-nx-muted flex items-center gap-1.5">
-            <span>In-House Vault Stock</span>
-            <DemoBadge />
+        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 shadow-xs min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">
+              In-House Vault Stock
+            </p>
+            <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9px] font-black text-emerald-500 border border-emerald-500/20">
+              LIVE
+            </span>
+          </div>
+          <p className="mt-2 text-xl sm:text-2xl font-black font-mono tabular-nums text-emerald-500">
+            {vaultQuery.isPending ? '—' : `${vaultSummary?.count ?? 0} Cards`}
           </p>
-          <p className="mt-2 text-2xl font-bold text-emerald-400">{availableInventoryCount} Vouchers</p>
-          <p className="mt-1 text-xs text-nx-muted">Face Value: ₹{totalVaultValueInr.toLocaleString('en-IN')}</p>
+          <p className="mt-1 text-xs text-nx-muted font-mono truncate">
+            Face Value: ₹{vaultSummary ? grp2(dp2(vaultSummary.faceValueInr)) : '0.00'}
+          </p>
         </div>
 
         <div className="rounded-2xl border border-nx-border bg-nx-card p-5 shadow-xs min-w-0">
@@ -869,148 +889,325 @@ export function AdminGiftCards() {
       </div>
 
       {/* =========================================================================
-          TAB 1: IN-HOUSE INVENTORY VAULT (TIER 1)
+          TAB 1: IN-HOUSE INVENTORY VAULT (TIER 1 — LIVE SERVER-DRIVEN)
           ========================================================================= */}
       {activeTab === 'INVENTORY' && (
         <div className="space-y-4">
-          {/* Filters & Search */}
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          {/* SUPER_ADMIN Totals Strip (Rule 18: server-computed, never on SUPPORT) */}
+          {isSuperAdmin && vaultTotals && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div className="rounded-2xl border border-nx-border bg-nx-card p-4 space-y-0.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">
+                  Filtered Paid Cost (SUPER_ADMIN)
+                </span>
+                <p className="text-lg font-black font-mono text-nx-text">
+                  ₹{grp2(dp2(vaultTotals.costInr))}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-nx-border bg-nx-card p-4 space-y-0.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">
+                  Filtered Sell Price (SUPER_ADMIN)
+                </span>
+                <p className="text-lg font-black font-mono text-sky-500">
+                  ₹{grp2(dp2(vaultTotals.priceInr))}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-nx-border bg-nx-card p-4 space-y-0.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">
+                  Projected Margin (SUPER_ADMIN)
+                </span>
+                <p className="text-lg font-black font-mono text-nx-mint">
+                  ₹{grp2(dp2(vaultTotals.marginInr))}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Brand Filter Chips & Status + Search */}
+          <div className="space-y-3">
             <div className="flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar max-w-full gap-1.5 pb-0.5">
-              {['ALL', 'Amazon Pay', 'Flipkart', 'Google Play', 'Swiggy', 'Steam Wallet', 'Apple Store'].map((brand) => (
-                <button
-                  key={brand}
-                  onClick={() => setSelectedBrandFilter(brand)}
-                  className={cn(
-                    'rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0',
-                    selectedBrandFilter === brand
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-nx-surface text-nx-muted border border-nx-border hover:text-nx-text'
-                  )}
-                >
-                  {brand}
-                </button>
-              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setBrandFilter('')
+                  setPage(0)
+                }}
+                className={cn(
+                  'rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+                  brandFilter === ''
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-nx-surface text-nx-muted border border-nx-border hover:text-nx-text',
+                )}
+              >
+                All Brands
+              </button>
+              {vaultBrands.map((b) => {
+                const isLow = b.lowStockThreshold > 0 && b.sellable <= b.lowStockThreshold
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => {
+                      setBrandFilter(b.slug)
+                      setPage(0)
+                    }}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+                      brandFilter === b.slug
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-nx-surface text-nx-muted border border-nx-border hover:text-nx-text',
+                    )}
+                  >
+                    <span>{b.name}</span>
+                    <span
+                      className={cn(
+                        'rounded-full px-1.5 py-0.2 text-[10px] font-mono font-bold',
+                        brandFilter === b.slug
+                          ? 'bg-white/20 text-white'
+                          : isLow
+                            ? 'bg-amber-500/15 text-amber-500'
+                            : 'bg-nx-card text-nx-text',
+                      )}
+                    >
+                      {b.sellable}
+                    </span>
+                  </button>
+                )
+              })}
             </div>
 
-            <div className="relative w-full sm:w-64">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-nx-muted" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search brand or code..."
-                className="w-full rounded-xl border border-nx-border bg-nx-surface pl-9 pr-4 py-2 text-xs text-nx-text placeholder:text-nx-muted focus:border-emerald-500 focus:outline-none"
-              />
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+              <div className="flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar max-w-full p-1 rounded-2xl bg-nx-surface border border-nx-border gap-1 text-xs font-bold self-start">
+                {(
+                  [
+                    { value: '', label: 'Active / Default' },
+                    { value: 'AVAILABLE', label: 'AVAILABLE' },
+                    { value: 'SOLD', label: 'SOLD' },
+                    { value: 'VOIDED', label: 'VOIDED' },
+                    { value: 'EXPIRED', label: 'EXPIRED' },
+                  ] as const
+                ).map((st) => (
+                  <button
+                    key={st.label}
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter(st.value)
+                      setPage(0)
+                    }}
+                    className={cn(
+                      'px-3 py-1.5 rounded-xl transition-all cursor-pointer text-xs whitespace-nowrap shrink-0',
+                      statusFilter === st.value
+                        ? 'bg-nx-accent text-white shadow-xs'
+                        : 'text-nx-muted hover:text-nx-text',
+                    )}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative w-full sm:w-64">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-nx-muted" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search brand name or slug..."
+                  className="w-full rounded-xl border border-nx-border bg-nx-card pl-9 pr-4 py-2 text-xs text-nx-text placeholder:text-nx-muted focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
             </div>
           </div>
 
-          {/* Inventory Table */}
-          <div className="rounded-2xl border border-nx-border bg-nx-surface overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-nx-base text-nx-muted uppercase text-[10px] tracking-wider border-b border-nx-border">
-                  <tr>
-                    <th className="px-5 py-3.5 font-bold">Item ID</th>
-                    <th className="px-5 py-3.5 font-bold">Brand & Face Value</th>
-                    <th className="px-5 py-3.5 font-bold">Voucher Code & PIN</th>
-                    <th className="px-5 py-3.5 font-bold">Expiry Date</th>
-                    <th className="px-5 py-3.5 font-bold">Status</th>
-                    <th className="px-5 py-3.5 font-bold">Added Date</th>
-                    <th className="px-5 py-3.5 text-right font-bold">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-nx-border">
-                  {filteredInventory.map((item) => {
-                    const isRevealed = !!revealedCodes[item.id]
-                    return (
-                      <tr key={item.id} className="hover:bg-nx-border/20 transition-colors">
-                        <td className="px-5 py-3.5 font-mono font-bold text-nx-text">{item.id}</td>
-                        <td className="px-5 py-3.5">
-                          <span className="font-bold text-nx-text block">{item.brand}</span>
-                          <span className="text-emerald-400 font-mono font-bold">₹{item.denominationInr.toLocaleString('en-IN')}</span>
-                        </td>
-                        <td className="px-5 py-3.5">
-                          <div className="flex items-center gap-2 font-mono">
-                            <span className="font-bold text-nx-text">
-                              {isRevealed ? item.code : `${item.code.slice(0, 4)}-••••-••••`}
-                            </span>
-                            {isSuperAdmin ? (
-                              <button
-                                type="button"
-                                onClick={() => toggleReveal(item)}
-                                className="text-nx-muted hover:text-nx-text p-0.5 cursor-pointer"
-                                title={isRevealed ? 'Hide Code' : 'Privileged Reveal (SUPER_ADMIN + Reason)'}
-                              >
-                                {isRevealed ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                              </button>
-                            ) : (
-                              <span
-                                className="text-[10px] text-nx-muted italic"
-                                title="SUPER_ADMIN only (Rule 16)"
-                              >
-                                Restricted
-                              </span>
-                            )}
-                            {exposedCodes[item.id] && (
-                              <span className="rounded-full bg-amber-500/15 text-amber-500 border border-amber-500/30 px-1.5 py-0.2 text-[9px] font-black">
-                                EXPOSED
-                              </span>
-                            )}
-                            {isRevealed && (
-                              <button
-                                type="button"
-                                onClick={() => copyToClipboard(item.code, item.id)}
-                                className="text-nx-muted hover:text-nx-text p-0.5 cursor-pointer"
-                                title="Copy Code"
-                              >
-                                {copiedKey === item.id ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                              </button>
-                            )}
-                          </div>
-                          {item.pin && item.pin !== '—' && (
-                            <span className="text-[10px] text-nx-muted font-mono block">
-                              PIN: {isRevealed ? item.pin : '••••'}
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-5 py-3.5 text-nx-muted">{item.expiryDate}</td>
-                        <td className="px-5 py-3.5">
-                          <span className={cn(
-                            'rounded-full px-2.5 py-0.5 text-[10px] font-bold border',
-                            item.status === 'AVAILABLE'
-                              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                              : 'bg-slate-500/10 text-slate-400 border-slate-500/20'
-                          )}>
-                            {item.status}
-                          </span>
-                          {item.deliveredToOrder && (
-                            <span className="text-[10px] text-nx-muted block font-mono">Ord: {item.deliveredToOrder}</span>
-                          )}
-                        </td>
-                        <td className="px-5 py-3.5 text-nx-muted">{item.addedAt}</td>
-                        <td className="px-5 py-3.5 text-right">
-                          {item.status === 'DELIVERED' ? (
-                            <span className="text-[10px] text-nx-muted italic" title="Sold rows cannot be removed (Rule 19)">
-                              Locked
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => deleteInventoryItem(item.id)}
-                              className="text-rose-400 hover:text-rose-300 p-1 rounded-lg hover:bg-rose-500/10 cursor-pointer"
-                              title="Void Unsold Voucher"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          )}
+          {/* Live Vault Table */}
+          {vaultQuery.isError ? (
+            <AdminLoadError error={vaultQuery.error} />
+          ) : (
+            <div className="rounded-2xl border border-nx-border bg-nx-card shadow-xs overflow-hidden">
+              <div className="overflow-x-auto no-scrollbar">
+                <table className="w-full min-w-[820px] text-left text-xs">
+                  <thead className="bg-nx-surface/60 text-nx-muted uppercase text-[10px] tracking-wider border-b border-nx-border">
+                    <tr>
+                      <th scope="col" className="px-5 py-3.5 font-bold">Brand &amp; Face Value</th>
+                      <th scope="col" className="px-5 py-3.5 font-bold">Sealed Code &amp; PIN</th>
+                      {showsMoney && (
+                        <>
+                          <th scope="col" className="px-4 py-3.5 font-bold">Paid</th>
+                          <th scope="col" className="px-4 py-3.5 font-bold">Sells For</th>
+                          <th scope="col" className="px-4 py-3.5 font-bold">Margin</th>
+                        </>
+                      )}
+                      <th scope="col" className="px-4 py-3.5 font-bold">Expiry</th>
+                      <th scope="col" className="px-4 py-3.5 font-bold">Status</th>
+                      <th scope="col" className="px-4 py-3.5 font-bold">Added</th>
+                      <th scope="col" className="px-5 py-3.5 text-right font-bold">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-nx-border">
+                    {vaultQuery.isPending ? (
+                      <tr>
+                        <td colSpan={showsMoney ? 9 : 6} className="px-5 py-10 text-center text-nx-muted">
+                          Loading live vault stock…
                         </td>
                       </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
+                    ) : vaultCards.length === 0 ? (
+                      <tr>
+                        <td colSpan={showsMoney ? 9 : 6} className="px-5 py-12 text-center space-y-2">
+                          <p className="text-sm font-bold text-nx-text">No vault cards match this filter</p>
+                          <p className="text-xs text-nx-muted">
+                            {isSuperAdmin
+                              ? 'Load a batch of distributor codes or switch filters above.'
+                              : 'Switch brand or status filters above.'}
+                          </p>
+                        </td>
+                      </tr>
+                    ) : (
+                      vaultCards.map((card) => (
+                        <tr key={card.id} className="hover:bg-nx-surface/40 transition-colors">
+                          <td className="px-5 py-3.5">
+                            <span className="font-bold text-nx-text block">{card.brandName}</span>
+                            <span className="text-emerald-500 font-mono font-bold">
+                              ₹{grp2(dp2(card.faceValueInr))}
+                            </span>
+                          </td>
+
+                          <td className="px-5 py-3.5">
+                            <div className="flex items-center gap-2 font-mono flex-wrap">
+                              <span className="font-bold text-nx-text">{card.codeMasked}</span>
+                              {card.exposedAt && (
+                                <span
+                                  className="rounded-full bg-amber-500/15 text-amber-500 border border-amber-500/30 px-1.5 py-0.2 text-[9px] font-black"
+                                  title={`Revealed at ${new Date(card.exposedAt).toLocaleString('en-IN')}`}
+                                >
+                                  EXPOSED
+                                </span>
+                              )}
+                            </div>
+                            {card.hasPin && (
+                              <span className="text-[10px] text-nx-muted font-mono block">
+                                PIN sealed
+                              </span>
+                            )}
+                          </td>
+
+                          {showsMoney && (
+                            <>
+                              <td className="px-4 py-3.5 font-mono text-nx-muted">
+                                {card.costInr !== undefined ? `₹${grp2(dp2(card.costInr))}` : '—'}
+                              </td>
+                              <td className="px-4 py-3.5 font-mono font-bold text-nx-text">
+                                {card.priceInr !== undefined ? `₹${grp2(dp2(card.priceInr))}` : '—'}
+                              </td>
+                              <td className="px-4 py-3.5 font-mono font-bold text-nx-mint">
+                                {card.marginInr !== undefined ? `₹${grp2(dp2(card.marginInr))}` : '—'}
+                              </td>
+                            </>
+                          )}
+
+                          <td className="px-4 py-3.5 font-mono text-nx-muted whitespace-nowrap">
+                            {card.expiresAt
+                              ? new Date(card.expiresAt).toLocaleDateString('en-IN')
+                              : 'No expiry'}
+                          </td>
+
+                          <td className="px-4 py-3.5">
+                            <span
+                              className={cn(
+                                'rounded-full px-2.5 py-0.5 text-[10px] font-black border',
+                                card.status === 'AVAILABLE'
+                                  ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
+                                  : card.status === 'SOLD'
+                                    ? 'bg-sky-500/10 text-sky-500 border-sky-500/20'
+                                    : card.status === 'VOIDED'
+                                      ? 'bg-rose-500/10 text-rose-500 border-rose-500/20'
+                                      : 'bg-nx-surface text-nx-muted border-nx-border',
+                              )}
+                            >
+                              {card.status}
+                            </span>
+                            {card.soldOrderId && (
+                              <span className="text-[10px] text-nx-muted block font-mono mt-0.5">
+                                Ord: {card.soldOrderId.slice(0, 8)}
+                              </span>
+                            )}
+                          </td>
+
+                          <td className="px-4 py-3.5 text-nx-muted font-mono whitespace-nowrap">
+                            {new Date(card.createdAt).toLocaleDateString('en-IN')}
+                          </td>
+
+                          <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                            {!isSuperAdmin ? (
+                              <span className="text-[10px] text-nx-muted italic">
+                                SUPER_ADMIN only
+                              </span>
+                            ) : card.status === 'SOLD' ? (
+                              <span
+                                className="text-[10px] text-nx-muted italic"
+                                title="Sold cards belong to the buyer (Rules 16 & 19)"
+                              >
+                                Locked
+                              </span>
+                            ) : (
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => openReveal(card)}
+                                  className="p-1.5 rounded-lg border border-nx-border bg-nx-surface text-amber-500 hover:opacity-85 cursor-pointer"
+                                  title="Privileged Reveal (Audited · Flags EXPOSED)"
+                                  aria-label={`Reveal ${card.brandName} code`}
+                                >
+                                  <Eye className="h-3.5 w-3.5" />
+                                </button>
+                                {card.status !== 'VOIDED' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openVoid(card)}
+                                    className="p-1.5 rounded-lg border border-rose-500/25 bg-rose-500/10 text-rose-500 hover:bg-rose-500/20 cursor-pointer"
+                                    title="Soft-Void Unsold Card (Rule 19)"
+                                    aria-label={`Void ${card.brandName} card`}
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Pagination */}
+              {vaultSummary && vaultSummary.count > VAULT_PAGE && (
+                <div className="flex items-center justify-between px-5 py-3 border-t border-nx-border bg-nx-surface/40 text-xs">
+                  <span className="text-nx-muted font-mono">
+                    Showing {page * VAULT_PAGE + 1}–{Math.min((page + 1) * VAULT_PAGE, vaultSummary.count)} of {vaultSummary.count}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={page === 0}
+                      onClick={() => setPage((p) => Math.max(0, p - 1))}
+                      className="px-3 py-1 rounded-lg border border-nx-border bg-nx-card font-bold text-nx-text disabled:opacity-40 cursor-pointer"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      disabled={page >= lastPage}
+                      onClick={() => setPage((p) => Math.min(lastPage, p + 1))}
+                      className="px-3 py-1 rounded-lg border border-nx-border bg-nx-card font-bold text-nx-text disabled:opacity-40 cursor-pointer"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
-          </div>
+          )}
         </div>
       )}
 
@@ -2234,101 +2431,333 @@ export function AdminGiftCards() {
       )}
 
       {/* =========================================================================
-          ADD VOUCHER MODAL
+          BULK LOAD VAULT BATCH MODAL (LIVE — SUPER_ADMIN ONLY)
           ========================================================================= */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <form onSubmit={handleAddSubmit} className="w-full max-w-md rounded-2xl border border-nx-border bg-nx-surface p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-nx-text">Add Voucher to In-House Vault</h3>
-              <button
-                type="button"
-                onClick={() => setIsAddModalOpen(false)}
-                className="text-nx-muted hover:text-nx-text"
-              >
-                <X className="h-5 w-5" />
-              </button>
+      <AdminModal
+        open={batchOpen}
+        onClose={() => setBatchOpen(false)}
+        title="Load Voucher Batch into Vault"
+        subtitle="Paste one code per line (`code` or `code,pin`). Line-by-line rejections appear below."
+        icon={<Plus className="w-4 h-4" />}
+        iconClassName="bg-emerald-500/15 text-emerald-500"
+        maxWidth="lg"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            setVaultError(null)
+            batchMutation.mutate()
+          }}
+          className="space-y-3.5 text-xs"
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="font-semibold text-nx-muted uppercase">Brand Slug</label>
+              <input
+                type="text"
+                required
+                list="vault-brand-slugs"
+                placeholder="e.g. amazon-pay"
+                value={batch.brandSlug}
+                onChange={(e) => setBatch({ ...batch, brandSlug: e.target.value })}
+                className="w-full rounded-xl border border-nx-border bg-nx-bg px-3 py-2 font-mono text-xs text-nx-text focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+              <datalist id="vault-brand-slugs">
+                {vaultBrands.map((b) => (
+                  <option key={b.id} value={b.slug}>
+                    {b.name}
+                  </option>
+                ))}
+              </datalist>
             </div>
 
-            <div className="space-y-3 text-xs">
-              <div className="space-y-1">
-                <label className="font-semibold text-nx-muted uppercase">Brand Name</label>
-                <select
-                  value={newCard.brand}
-                  onChange={(e) => setNewCard({ ...newCard, brand: e.target.value })}
-                  className="w-full rounded-xl border border-nx-border bg-nx-base px-3 py-2 text-sm text-nx-text focus:outline-none"
-                >
-                  {['Amazon Pay', 'Flipkart', 'Google Play', 'Swiggy', 'Steam Wallet', 'Apple Store', 'Zomato Pro', 'BookMyShow'].map((b) => (
-                    <option key={b} value={b}>{b}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label className="font-semibold text-nx-muted uppercase">Denomination (INR)</label>
-                <select
-                  value={newCard.denominationInr}
-                  onChange={(e) => setNewCard({ ...newCard, denominationInr: Number(e.target.value) })}
-                  className="w-full rounded-xl border border-nx-border bg-nx-base px-3 py-2 text-sm text-nx-text focus:outline-none"
-                >
-                  {[250, 500, 1000, 2000, 5000].map((v) => (
-                    <option key={v} value={v}>₹{v.toLocaleString('en-IN')}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label className="font-semibold text-nx-muted uppercase">Voucher Code</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. AMZN-8921-9923-LK91"
-                  value={newCard.code}
-                  onChange={(e) => setNewCard({ ...newCard, code: e.target.value })}
-                  className="w-full rounded-xl border border-nx-border bg-nx-base px-3 py-2 font-mono text-sm text-nx-text focus:outline-none"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="font-semibold text-nx-muted uppercase">Security PIN (Optional)</label>
-                <input
-                  type="text"
-                  placeholder="e.g. 8829"
-                  value={newCard.pin}
-                  onChange={(e) => setNewCard({ ...newCard, pin: e.target.value })}
-                  className="w-full rounded-xl border border-nx-border bg-nx-base px-3 py-2 font-mono text-sm text-nx-text focus:outline-none"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="font-semibold text-nx-muted uppercase">Expiry Date</label>
-                <input
-                  type="text"
-                  value={newCard.expiryDate}
-                  onChange={(e) => setNewCard({ ...newCard, expiryDate: e.target.value })}
-                  className="w-full rounded-xl border border-nx-border bg-nx-base px-3 py-2 text-sm text-nx-text focus:outline-none"
-                />
-              </div>
+            <div className="space-y-1">
+              <label className="font-semibold text-nx-muted uppercase">
+                Brand Name (if new slug)
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. Amazon Pay"
+                value={batch.brandName}
+                onChange={(e) => setBatch({ ...batch, brandName: e.target.value })}
+                className="w-full rounded-xl border border-nx-border bg-nx-bg px-3 py-2 text-xs text-nx-text focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="space-y-1">
+              <label className="font-semibold text-nx-muted uppercase">Face Value (INR)</label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. 500"
+                value={batch.faceValueInr}
+                onChange={(e) => setBatch({ ...batch, faceValueInr: e.target.value })}
+                className="w-full rounded-xl border border-nx-border bg-nx-bg px-3 py-2 font-mono text-xs text-nx-text focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="font-semibold text-nx-muted uppercase">Paid Cost (INR)</label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. 482.50"
+                value={batch.costInr}
+                onChange={(e) => setBatch({ ...batch, costInr: e.target.value })}
+                className="w-full rounded-xl border border-nx-border bg-nx-bg px-3 py-2 font-mono text-xs text-nx-text focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="font-semibold text-nx-muted uppercase">
+                Sell Price Override (Optional INR)
+              </label>
+              <input
+                type="text"
+                placeholder="Defaults to provider cap (Rule 17)"
+                value={batch.priceInr}
+                onChange={(e) => setBatch({ ...batch, priceInr: e.target.value })}
+                className="w-full rounded-xl border border-nx-border bg-nx-bg px-3 py-2 font-mono text-xs text-nx-text focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="font-semibold text-nx-muted uppercase">
+                Expiry Date (Optional)
+              </label>
+              <input
+                type="date"
+                value={batch.expiresAt}
+                onChange={(e) => setBatch({ ...batch, expiresAt: e.target.value })}
+                className="w-full rounded-xl border border-nx-border bg-nx-bg px-3 py-2 font-mono text-xs text-nx-text focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <label className="font-semibold text-nx-muted uppercase">
+              Voucher Codes (`code` or `code,pin` — one per line)
+            </label>
+            <textarea
+              rows={5}
+              required
+              placeholder={'AMZN-1234-5678-ABCD,1234\nAMZN-9999-8888-WXYZ'}
+              value={batch.codes}
+              onChange={(e) => setBatch({ ...batch, codes: e.target.value })}
+              className="w-full rounded-xl border border-nx-border bg-nx-bg p-3 font-mono text-xs text-nx-text focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+
+          {vaultError && (
+            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs font-bold text-rose-500">
+              {vaultError}
+            </div>
+          )}
+
+          {batchMutation.data && (
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-2">
+              <p className="font-bold text-emerald-500">
+                Loaded {batchMutation.data.loaded} card(s) at ₹{grp2(dp2(batchMutation.data.priceInr))} sell price.
+              </p>
+              {batchMutation.data.rejected.length > 0 && (
+                <div className="space-y-1 text-[11px] text-amber-500">
+                  <p className="font-bold">Rejected lines ({batchMutation.data.rejected.length}):</p>
+                  <ul className="list-disc pl-4 space-y-0.5 max-h-28 overflow-y-auto font-mono">
+                    {batchMutation.data.rejected.map((r) => (
+                      <li key={`${r.line}-${r.reason}`}>
+                        Line {r.line}: {r.reason}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setBatchOpen(false)}
+              className="rounded-xl border border-nx-border bg-nx-surface px-4 py-2 font-bold text-nx-text hover:opacity-85 cursor-pointer"
+            >
+              Close
+            </button>
+            <button
+              type="submit"
+              disabled={batchMutation.isPending}
+              className="rounded-xl bg-emerald-600 px-5 py-2 font-black text-white hover:bg-emerald-500 disabled:opacity-50 cursor-pointer"
+            >
+              {batchMutation.isPending ? 'Sealing & Fingerprinting…' : 'Load Batch into Vault'}
+            </button>
+          </div>
+        </form>
+      </AdminModal>
+
+      {/* =========================================================================
+          SOFT-VOID VAULT CARD MODAL (Rule 19 — SUPER_ADMIN ONLY)
+          ========================================================================= */}
+      <AdminModal
+        open={!!voidTarget}
+        onClose={closeVoid}
+        title="Soft-Void Vault Card"
+        subtitle={
+          voidTarget
+            ? `${voidTarget.brandName} · ₹${grp2(dp2(voidTarget.faceValueInr))} · ${voidTarget.codeMasked}`
+            : undefined
+        }
+        icon={<Trash2 className="w-4 h-4" />}
+        iconClassName="bg-rose-500/15 text-rose-500"
+        maxWidth="md"
+      >
+        {voidTarget && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!voidReason.trim()) return
+              setVaultError(null)
+              voidMutation.mutate({ id: voidTarget.id, reason: voidReason.trim() })
+            }}
+            className="space-y-4 text-xs"
+          >
+            <p className="text-nx-muted leading-relaxed">
+              Voiding marks this unsold voucher as <strong className="text-rose-500">VOIDED</strong> so it can never be sold, while preserving the audit row (Rule 19).
+            </p>
+            <div className="space-y-1.5">
+              <label htmlFor="void-reason" className="block text-[11px] font-bold uppercase tracking-wider text-nx-muted">
+                Reason (Mandatory)
+              </label>
+              <textarea
+                id="void-reason"
+                rows={3}
+                required
+                value={voidReason}
+                onChange={(e) => setVoidReason(e.target.value)}
+                placeholder="e.g. Distributor recalled this batch / scratched PIN damaged"
+                className="w-full rounded-xl border border-nx-border bg-nx-bg p-3 text-xs text-nx-text placeholder:text-nx-muted focus:outline-none focus:ring-2 focus:ring-rose-500"
+              />
+            </div>
+
+            {vaultError && (
+              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 font-bold text-rose-500">
+                {vaultError}
+              </div>
+            )}
+
+            <div className="flex flex-col-reverse sm:flex-row gap-2">
               <button
                 type="button"
-                onClick={() => setIsAddModalOpen(false)}
-                className="rounded-xl border border-nx-border px-4 py-2 text-xs font-semibold text-nx-muted hover:text-nx-text"
+                onClick={closeVoid}
+                className="flex-1 rounded-xl border border-nx-border bg-nx-surface py-2.5 font-bold text-nx-text cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="rounded-xl bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-500 shadow-sm"
+                disabled={!voidReason.trim() || voidMutation.isPending}
+                className="flex-1 rounded-xl bg-rose-600 py-2.5 font-black text-white hover:bg-rose-500 disabled:opacity-50 cursor-pointer"
               >
-                Save to Vault
+                {voidMutation.isPending ? 'Voiding…' : 'Confirm Void'}
               </button>
             </div>
           </form>
-        </div>
-      )}
+        )}
+      </AdminModal>
+
+      {/* =========================================================================
+          BRAND LOW-STOCK THRESHOLD MODAL (SUPER_ADMIN ONLY)
+          ========================================================================= */}
+      <AdminModal
+        open={thresholdOpen}
+        onClose={() => setThresholdOpen(false)}
+        title="Brand Low-Stock Alert Threshold"
+        subtitle="Trigger admin alerts when sellable in-house cards drop to or below this count."
+        icon={<BellRing className="w-4 h-4" />}
+        iconClassName="bg-amber-500/15 text-amber-500"
+        maxWidth="md"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!thresholdSlug || !thresholdReason.trim()) return
+            setVaultError(null)
+            thresholdMutation.mutate()
+          }}
+          className="space-y-4 text-xs"
+        >
+          <div className="space-y-1.5">
+            <label className="block font-bold uppercase text-nx-muted text-[11px]">Brand</label>
+            <select
+              value={thresholdSlug}
+              onChange={(e) => {
+                const slug = e.target.value
+                setThresholdSlug(slug)
+                const match = vaultBrands.find((b) => b.slug === slug)
+                setThresholdValue(String(match?.lowStockThreshold ?? 0))
+              }}
+              className="w-full rounded-xl border border-nx-border bg-nx-bg px-3 py-2 text-xs text-nx-text focus:outline-none focus:ring-2 focus:ring-amber-500"
+            >
+              {vaultBrands.map((b) => (
+                <option key={b.id} value={b.slug}>
+                  {b.name} (sellable: {b.sellable}, alert ≤ {b.lowStockThreshold})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {thresholdBrand && (
+            <p className="text-[11px] text-nx-muted font-mono">
+              Current sellable stock for {thresholdBrand.name}: <strong className="text-nx-text">{thresholdBrand.sellable}</strong>
+            </p>
+          )}
+
+          <div className="space-y-1.5">
+            <label className="block font-bold uppercase text-nx-muted text-[11px]">Alert at or below (cards)</label>
+            <input
+              type="number"
+              min={0}
+              required
+              value={thresholdValue}
+              onChange={(e) => setThresholdValue(e.target.value)}
+              className="w-full rounded-xl border border-nx-border bg-nx-bg px-3 py-2 font-mono text-xs text-nx-text focus:outline-none focus:ring-2 focus:ring-amber-500"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block font-bold uppercase text-nx-muted text-[11px]">Reason (Mandatory)</label>
+            <input
+              type="text"
+              required
+              value={thresholdReason}
+              onChange={(e) => setThresholdReason(e.target.value)}
+              placeholder="e.g. Weekend promo expects higher Amazon Pay volume"
+              className="w-full rounded-xl border border-nx-border bg-nx-bg px-3 py-2 text-xs text-nx-text focus:outline-none focus:ring-2 focus:ring-amber-500"
+            />
+          </div>
+
+          {vaultError && (
+            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 font-bold text-rose-500">
+              {vaultError}
+            </div>
+          )}
+
+          <div className="flex flex-col-reverse sm:flex-row gap-2">
+            <button
+              type="button"
+              onClick={() => setThresholdOpen(false)}
+              className="flex-1 rounded-xl border border-nx-border bg-nx-surface py-2.5 font-bold text-nx-text cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={!thresholdReason.trim() || thresholdMutation.isPending}
+              className="flex-1 rounded-xl bg-amber-600 py-2.5 font-black text-white hover:bg-amber-500 disabled:opacity-50 cursor-pointer"
+            >
+              {thresholdMutation.isPending ? 'Saving…' : 'Save Threshold'}
+            </button>
+          </div>
+        </form>
+      </AdminModal>
 
       {/* =========================================================================
           MANUAL FULFILL FORWARDED ORDER MODAL (Accessible AdminModal)
@@ -2480,6 +2909,12 @@ export function AdminGiftCards() {
                 className="w-full rounded-xl border border-nx-border bg-nx-surface p-3 text-xs text-nx-text placeholder:text-nx-muted focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
             </div>
+
+            {vaultError && (
+              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs font-bold text-rose-500">
+                {vaultError}
+              </div>
+            )}
 
             <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row">
               <button

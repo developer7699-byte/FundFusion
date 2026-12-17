@@ -225,15 +225,15 @@ export function RechargePage({ service }: { service: ServiceType }) {
     <div className="space-y-4 max-w-lg mx-auto w-full pb-4">
       <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100 dark:border-slate-800">
         <BackButton fallback="/customer/utilities" />
-        <div className="flex-1">
-          <h1 className="text-base font-black text-slate-900 dark:text-white uppercase">
+        <div className="flex-1 min-w-0">
+          <h1 className="text-base font-black text-slate-900 dark:text-white uppercase truncate">
             {TITLE[service]}
           </h1>
-          <p className="text-[11px] text-slate-500">Paid from your USDT balance</p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">Paid instantly from your USDT balance</p>
         </div>
         <Link
           to="/customer/utilities/recharges"
-          className="flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/40 text-[11px] font-black text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-950/70 transition-colors shrink-0"
         >
           <Receipt className="w-3.5 h-3.5" />
           History
@@ -247,22 +247,22 @@ export function RechargePage({ service }: { service: ServiceType }) {
         </p>
       )}
 
-      <div className="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 space-y-4 shadow-2xs">
+      <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 space-y-4 shadow-sm">
         <div>
-          <span className="text-[10px] text-slate-400 font-bold uppercase block mb-1.5">
-            Operator
+          <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mb-2">
+            Select Operator
           </span>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {operators.map((op) => (
               <button
                 key={op.code}
                 type="button"
                 onClick={() => setOperatorCode(op.code)}
                 className={cn(
-                  'py-2 px-2 rounded-xl text-xs font-bold border transition-all cursor-pointer truncate',
+                  'py-2.5 px-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer truncate',
                   operator?.code === op.code
-                    ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 font-black'
-                    : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400',
+                    ? 'border-[#f7a83b] bg-amber-50 dark:bg-amber-950/35 text-amber-800 dark:text-amber-300 font-black shadow-2xs'
+                    : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:border-amber-300 dark:hover:border-amber-700/60',
                 )}
               >
                 {op.name}
@@ -289,7 +289,7 @@ export function RechargePage({ service }: { service: ServiceType }) {
               value={number}
               onChange={(e) => setNumber(e.target.value)}
               placeholder={operator.service === 'MOBILE' ? '98765 43210' : ''}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-sm font-mono font-bold focus:outline-none focus:border-emerald-500"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-sm font-mono font-bold focus:outline-none focus:border-[#f7a83b]"
             />
             {number.trim() !== '' && !numberValid && (
               <p className="mt-1 text-[11px] font-bold text-rose-500">
@@ -315,8 +315,25 @@ export function RechargePage({ service }: { service: ServiceType }) {
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             placeholder={`Minimum ₹${minAmountInr}`}
-            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-lg font-mono font-black focus:outline-none focus:border-emerald-500"
+            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-lg font-mono font-black focus:outline-none focus:border-[#f7a83b]"
           />
+          <div className="flex flex-wrap gap-1.5 pt-2">
+            {(service === 'MOBILE' ? ['199', '299', '499', '799'] : ['300', '500', '1000']).map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setAmount(preset)}
+                className={cn(
+                  'px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold border transition-colors cursor-pointer',
+                  amount.trim() === preset
+                    ? 'border-[#f7a83b] bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300'
+                    : 'border-slate-200 dark:border-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white',
+                )}
+              >
+                ₹{preset}
+              </button>
+            ))}
+          </div>
           {amount.trim() !== '' && !amountIsWhole && (
             <p className="mt-1 text-[11px] font-bold text-rose-500">
               A recharge is a whole number of rupees.
@@ -362,9 +379,9 @@ export function RechargePage({ service }: { service: ServiceType }) {
         disabled={!canPay}
         onClick={() => pay.mutate({ key: keyForIntent() })}
         className={cn(
-          'w-full py-3.5 rounded-2xl font-black text-xs shadow-lg transition-transform active:scale-95',
+          'w-full py-3.5 rounded-2xl font-black text-xs shadow-lg transition-all active:scale-[0.98]',
           canPay
-            ? 'bg-[#0a2316] text-white hover:bg-emerald-950 cursor-pointer'
+            ? 'bg-gradient-to-r from-[#f7a83b] to-amber-500 text-slate-950 shadow-amber-500/25 hover:brightness-105 cursor-pointer'
             : 'bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed',
         )}
       >

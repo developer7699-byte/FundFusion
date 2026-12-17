@@ -8,24 +8,35 @@ import {
   Copy,
   Check,
   CheckCircle2,
+  Smartphone,
 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { useAdminStore } from '@/lib/admin-store'
+import { useAuth } from '@/lib/auth'
 import { DemoBadge } from '@/components/ui/DemoBadge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 import { cn } from '@/lib/utils'
-import { dp2 } from '../customer/wallet-adapter'
-import { fetchOverview } from './admin-adapter'
+import { dp2, grp2 } from '../customer/wallet-adapter'
+import { fetchAdminRechargeBalance, fetchOverview } from './admin-adapter'
+import { AdminWithdrawalsSection } from './AdminWithdrawalsSection'
 
 export function AdminWallets() {
   const { pathname } = useLocation()
+  const { user } = useAuth()
+  const isSuperAdmin = !!user?.roles.includes('SUPER_ADMIN')
   const isWithdrawalsView = pathname.includes('/withdrawals')
   const isFinancialsView = pathname.includes('/financials')
 
   const { settings, addAuditLog } = useAdminStore()
   const baseUsdtRate = Number.isFinite(settings?.baseUsdtRate) ? settings.baseUsdtRate : 90
   const overview = useQuery({ queryKey: ['admin', 'overview'], queryFn: fetchOverview })
+  const rechargeFloat = useQuery({
+    queryKey: ['admin', 'recharge', 'balance'],
+    queryFn: fetchAdminRechargeBalance,
+    enabled: isSuperAdmin,
+    retry: false,
+  })
   const live = overview.data
 
   const [toastMessage, setToastMessage] = useState<string | null>(null)
@@ -111,12 +122,12 @@ export function AdminWallets() {
                   ? 'Platform Financials, Custody & Reserves'
                   : 'System Vaults, Custody & Reserves'}
             </span>
-            <DemoBadge />
+            {!isWithdrawalsView && <DemoBadge />}
           </h1>
           <p className="mt-0.5 text-xs text-nx-muted">
             {isWithdrawalsView
-              ? 'Manual withdrawal review queue requires a dedicated v1 approval route (planned §7.3). Below are live ledger totals & BEP-20 custody preview.'
-              : 'BEP-20 (BNB Smart Chain) custody overview paired with live engine ledger totals.'}
+              ? 'Live manual review queue for queued BEP-20 withdrawals (PRD §8.4) alongside authoritative engine ledger totals.'
+              : 'Authoritative engine ledger totals, live withdrawal review queue, and BEP-20 custody topology preview.'}
           </p>
         </div>
         <div className="flex items-center gap-2 self-start sm:self-auto">
@@ -138,6 +149,9 @@ export function AdminWallets() {
         </div>
       </div>
 
+      {/* Prioritise Live Withdrawal Queue at top when on /admin/withdrawals */}
+      {isWithdrawalsView && <AdminWithdrawalsSection />}
+
       {/* Live Ledger vs Demo Custody Banner */}
       <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -158,9 +172,24 @@ export function AdminWallets() {
               </p>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-lg bg-nx-card px-3 py-1.5 text-xs font-mono font-bold text-emerald-500 border border-emerald-500/25 self-start sm:self-auto">
-            <CheckCircle2 className="h-3.5 w-3.5" /> BSC Testnet Custody
-          </span>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            {isSuperAdmin && (
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-nx-card px-3 py-1.5 text-xs font-mono font-bold text-nx-text border border-nx-border">
+                <Smartphone className="h-3.5 w-3.5 text-nx-accent" />
+                <span>
+                  A1Topup Float:{' '}
+                  {rechargeFloat.isPending
+                    ? '…'
+                    : rechargeFloat.isSuccess
+                      ? `₹${grp2(rechargeFloat.data.balanceInr)}`
+                      : 'Unavailable'}
+                </span>
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-nx-card px-3 py-1.5 text-xs font-mono font-bold text-emerald-500 border border-emerald-500/25">
+              <CheckCircle2 className="h-3.5 w-3.5" /> BSC Testnet Custody
+            </span>
+          </div>
         </div>
       </div>
 
@@ -212,6 +241,9 @@ export function AdminWallets() {
           <p className="mt-1 text-xs text-nx-muted">Static preview values</p>
         </div>
       </div>
+
+      {/* Show Live Withdrawal Queue below KPI cards when viewing Wallets / Financials */}
+      {!isWithdrawalsView && <AdminWithdrawalsSection />}
 
       {/* BEP-20 Vaults Detail Table */}
       <div className="rounded-2xl border border-nx-border bg-nx-card overflow-hidden">

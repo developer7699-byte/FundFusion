@@ -21,13 +21,14 @@ import {
   Moon,
   ExternalLink,
   AlertTriangle,
+  ArrowUpRight,
 } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 import { DemoBadge } from '@/components/ui/DemoBadge'
 import { useAuth } from '@/lib/auth'
 import { useTheme } from '@/lib/theme'
 import { useAdminStore } from '@/lib/admin-store'
-import { fetchOverview } from '@/features/admin/admin-adapter'
+import { fetchAdminWithdrawals, fetchOverview } from '@/features/admin/admin-adapter'
 import { cn } from '@/lib/utils'
 
 type NavItem = {
@@ -83,6 +84,13 @@ export function AdminLayout() {
     retry: false,
   })
   const liveOpenDisputes = overview.data?.openDisputes ?? 0
+
+  const withdrawals = useQuery({
+    queryKey: ['admin', 'withdrawals'],
+    queryFn: fetchAdminWithdrawals,
+    retry: false,
+  })
+  const queuedWithdrawalsCount = withdrawals.data?.length ?? 0
 
   const {
     pendingSettlementsCount,
@@ -148,6 +156,13 @@ export function AdminLayout() {
     {
       title: 'FINANCIALS & AUDIT',
       items: [
+        {
+          to: '/admin/withdrawals',
+          label: 'Withdrawal Queue',
+          icon: ArrowUpRight,
+          badge: queuedWithdrawalsCount > 0 ? `${queuedWithdrawalsCount}` : undefined,
+          badgeColor: 'bg-amber-500 text-slate-950 font-bold animate-pulse',
+        },
         {
           to: '/admin/ledger',
           label: 'Double-Entry Ledger',

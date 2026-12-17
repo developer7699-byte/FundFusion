@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Clock, CheckCircle2, AlertTriangle, Smartphone, Tv } from 'lucide-react'
 import { BackButton } from '@/components/ui/BackButton'
+import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import {
   fetchMyRecharges,
@@ -66,15 +67,31 @@ export function RechargeHistoryPage() {
 
   return (
     <div className="space-y-4 max-w-lg mx-auto w-full pb-6">
-      <div className="flex items-center gap-2.5 pb-2 border-b border-slate-100 dark:border-slate-800">
-        <BackButton fallback="/customer/utilities" />
-        <div>
-          <h1 className="text-base font-black text-slate-900 dark:text-white uppercase">
-            My Recharges
-          </h1>
-          <p className="text-[11px] text-slate-500">Mobile and DTH, newest first</p>
+      <div className="flex items-center justify-between gap-2.5 pb-2 border-b border-slate-100 dark:border-slate-800">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <BackButton fallback="/customer/utilities" />
+          <div className="min-w-0">
+            <h1 className="text-base font-black text-slate-900 dark:text-white uppercase truncate">
+              My Recharges
+            </h1>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">Mobile and DTH, newest first</p>
+          </div>
         </div>
+        <Link
+          to="/customer/utilities/mobile-recharge"
+          className="px-3 py-1.5 rounded-full bg-gradient-to-r from-[#f7a83b] to-amber-500 text-slate-950 text-[11px] font-black shadow-xs hover:brightness-105 shrink-0"
+        >
+          + New Recharge
+        </Link>
       </div>
+
+      {orders.isPending && (
+        <div className="space-y-2">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-24 w-full rounded-2xl" />
+          ))}
+        </div>
+      )}
 
       {orders.isError && (
         <p className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-xs font-bold">
