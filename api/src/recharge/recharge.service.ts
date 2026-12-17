@@ -80,6 +80,24 @@ export function publicRechargeOrder(row: RechargeOrder): PublicRechargeOrder {
   };
 }
 
+/**
+ * What a screen needs to show a customer the cost of an amount they typed,
+ * before they commit to it.
+ *
+ * Every field is a string the server computed. A gift card screen never
+ * needs this — `GET /v1/store/catalogue` carries a `usdtAmount` per pack —
+ * but a recharge has no catalogue and no packs, so without this route a
+ * browser would have to divide money, and PRD §5.1 says a JavaScript number
+ * never holds money.
+ */
+export interface RechargeQuote {
+  amountInr: string;
+  rateInr: string;
+  usdtAmount: string;
+  /** Echoed so a caller never hardcodes the vendor's floor. */
+  minAmountInr: string;
+}
+
 export interface BuyRechargeInput {
   userId: string;
   operatorCode: string;
@@ -125,6 +143,32 @@ export class RechargeService {
     private readonly accounts: AccountService,
     private readonly audit: AuditService,
   ) {}
+
+  /**
+   * Price an amount without touching anything.
+   *
+   * Deliberately built from the same three pieces `buy()` uses —
+   * `resolveAmount`, `referenceRate`, `usdtForInr` — rather than its own
+   * arithmetic. `buy()` re-checks the figure a screen shows against its own
+   * within a 50bps band, and two implementations that merely agree today
+   * would drift into a purchase that bounces for no reason a customer can
+   * see.
+   *
+   * Nothing is stored and nothing expires: the tolerance check at purchase
+   * is what handles a rate that ticked, so a quote is a calculation, not a
+   * reservation.
+   */
+  async quote(amountInr: string): Promise<RechargeQuote> {
+    const amount = this.resolveAmount(amountInr);
+    const rate = await this.referenceRate();
+
+    return {
+      amountInr: inrString(amount),
+      rateInr: inrString(rate),
+      usdtAmount: usdtString(usdtForInr(amount, rate)),
+      minAmountInr: MIN_RECHARGE_INR,
+    };
+  }
 
   async buy(input: BuyRechargeInput): Promise<PublicRechargeOrder> {
     const now = input.now ?? Date.now();

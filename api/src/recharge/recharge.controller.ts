@@ -16,7 +16,7 @@ import { MoneyGateGuard, RequiresMoneyGate } from '../auth/v1/money-gate.guard';
 import { ok, pageOffset, pageSize } from '../common/http';
 import { IdempotencyKey } from '../common/idempotency.decorator';
 import { V1AuthGuard } from '../v1/v1-auth.guard';
-import { CIRCLES, OPERATORS } from './operators';
+import { CIRCLES, MIN_RECHARGE_INR, OPERATORS } from './operators';
 import { BuyRechargeDto } from './recharge.dto';
 import { RECHARGE_PROVIDER, type RechargeProvider } from './recharge.port';
 import { RechargeService } from './recharge.service';
@@ -63,9 +63,33 @@ export class RechargeController {
       /**
        * Echoed so a caller never has to hardcode it either. The vendor
        * refuses anything below this and so do we, before any money moves.
+       *
+       * The constant, never a literal: `RechargeService.resolveAmount` is
+       * what enforces this floor, and two places that must agree about a
+       * vendor's minimum should not be a literal and a constant.
        */
-      minAmountInr: '10',
+      minAmountInr: MIN_RECHARGE_INR,
     });
+  }
+
+  /**
+   * What an amount costs in USDT, before the customer commits to it.
+   *
+   * This route exists because a recharge has no catalogue. A gift card
+   * screen never computes anything — `GET /v1/store/catalogue` carries a
+   * server-computed `usdtAmount` on every pack — but here the customer types
+   * a free amount, so the only alternative to this route is a browser
+   * dividing money, and PRD §5.1 says a JavaScript number never holds money.
+   *
+   * Authenticated but not money-gated: it moves nothing and reads nothing
+   * belonging to the caller. The figure comes from the same
+   * `referenceRate()` that `buy()` compares `shownUsdt` against, which is the
+   * point — a second implementation that merely agreed would drift into
+   * purchases bouncing for no reason a customer can see.
+   */
+  @Get('v1/recharge/quote')
+  async quote(@Query('amountInr') amountInr: string) {
+    return ok(await this.recharges.quote(amountInr));
   }
 
   @Post('v1/recharge/orders')

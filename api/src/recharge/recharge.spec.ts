@@ -1,3 +1,4 @@
+import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import { Decimal } from '../money/money';
 import * as schema from '../db/schema';
@@ -516,4 +517,77 @@ it('reports balances at the ledger column scale, which `bucket` normalises', asy
   expect(await balances.balance(accountId, 'AVAILABLE')).toMatch(
     /^\d+\.\d{18}$/,
   );
+});
+
+/**
+ * `GET /v1/recharge/quote`. A recharge has no catalogue and no packs — the
+ * customer types a free amount — so without this a screen would have to
+ * divide money in a browser, and PRD §5.1 says a JavaScript number never
+ * holds money.
+ *
+ * The figures are not re-derived here. Every assertion is against the
+ * constants already pinned at the top of this file, because the one property
+ * worth proving is that `quote()` and `buy()` answer from a single source
+ * rather than two implementations that happen to agree.
+ */
+describe('quoting an amount before the customer commits', () => {
+  it('returns the same usdt figure buy() debits for that amount', async () => {
+    const q = await recharges.quote(AMOUNT);
+
+    // `299.00`, not `299`: the order row stores `inrString(amount)` too, so a
+    // quote that spelled the rupee amount differently would change spelling
+    // between the quote and the receipt that follows it.
+    expect(q.amountInr).toBe('299.00');
+    expect(q.rateInr).toBe(RATE);
+    expect(q.usdtAmount).toBe(USDT_AMOUNT);
+    expect(q.minAmountInr).toBe('10');
+
+    // The claim above, proven rather than asserted: the order buy() writes
+    // carries the figure the quote promised.
+    const order = await buy();
+    expect(order.usdtAmount).toBe(q.usdtAmount);
+    expect(order.rateInr).toBe(q.rateInr);
+  });
+
+  it('refuses an amount below the floor with the message buy() gives', async () => {
+    await expect(recharges.quote('9')).rejects.toThrow(
+      'The smallest recharge is ₹10.',
+    );
+  });
+
+  it('refuses a paise amount', async () => {
+    await expect(recharges.quote('99.50')).rejects.toThrow(
+      'A recharge is a whole number of rupees.',
+    );
+  });
+
+  it('answers a non-numeric amount as a 400, never a 500', async () => {
+    await expect(recharges.quote('abc')).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+  });
+
+  it('answers an empty amount as a 400', async () => {
+    await expect(recharges.quote('')).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+  });
+
+  it('reports pricing unavailable when the feed is down', async () => {
+    const deadProvider = new MockRateProvider();
+    deadProvider.next('0');
+    const deadRates = new RateService(deadProvider, fixedSettings());
+    const withDeadFeed = new RechargeService(
+      t.db,
+      deadRates,
+      capabilities,
+      posting,
+      accounts,
+      new AuditService(t.db),
+    );
+
+    await expect(withDeadFeed.quote(AMOUNT)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+  });
 });
