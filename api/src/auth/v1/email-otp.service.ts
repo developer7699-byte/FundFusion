@@ -13,6 +13,7 @@ import { and, desc, eq, isNull, lt, sql } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../../db/schema';
 import { DRIZZLE } from '../../ledger/account.service';
+import { renderOtpEmail } from '../../notifications/email-templates';
 import {
   EMAIL_SENDER,
   LoggingEmailSender,
@@ -94,11 +95,19 @@ export class EmailOtpService {
       expiresAt: new Date(Date.now() + TTL_MINUTES * 60_000),
     });
 
+    const rendered = renderOtpEmail({
+      purpose,
+      code,
+      ttlMinutes: TTL_MINUTES,
+      recipientEmail: email,
+    });
+
     try {
       await this.mail.send(
         email,
-        'Your sign-in code',
-        `${code} — it expires in ${TTL_MINUTES} minutes. If you did not ask for this, ignore it.`,
+        rendered.subject,
+        rendered.text,
+        rendered.html,
       );
     } catch (err) {
       // In non-production dev/demo setups using OTP_STATIC_DEV (blocked in

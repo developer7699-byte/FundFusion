@@ -7,7 +7,7 @@ import { Injectable, Logger } from '@nestjs/common';
 export const EMAIL_SENDER = Symbol('EMAIL_SENDER');
 
 export interface EmailSender {
-  send(to: string, subject: string, body: string): Promise<void>;
+  send(to: string, subject: string, body: string, html?: string): Promise<void>;
 }
 
 /**
@@ -44,7 +44,7 @@ export function isPermanent(err: unknown): boolean {
 export class LoggingEmailSender implements EmailSender {
   private readonly log = new Logger('Email');
 
-  send(to: string, subject: string, body: string): Promise<void> {
+  send(to: string, subject: string, body: string, _html?: string): Promise<void> {
     this.log.log(`To ${to} — ${subject}: ${body}`);
     return Promise.resolve();
   }

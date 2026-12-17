@@ -8,14 +8,18 @@ import {
 } from '../auth/v1/email-sender';
 import * as schema from '../db/schema';
 import { DRIZZLE } from '../ledger/account.service';
+import { renderNotificationEmail } from './email-templates';
 
 type Db = NodePgDatabase<typeof schema>;
 
 interface Claimed extends Record<string, unknown> {
   id: string;
   email: string;
+  type: string;
+  displayName: string | null;
   title: string;
   body: string;
+  createdAt: Date | string;
   attempts: number;
 }
 
@@ -76,7 +80,20 @@ export class DeliveryService {
 
     for (const row of claimed) {
       try {
-        await this.email.send(row.email, row.title, row.body);
+        const rendered = renderNotificationEmail({
+          type: row.type,
+          title: row.title,
+          body: row.body,
+          recipientEmail: row.email,
+          displayName: row.displayName,
+          createdAt: row.createdAt,
+        });
+        await this.email.send(
+          row.email,
+          rendered.subject,
+          rendered.text,
+          rendered.html,
+        );
         await this.db
           .update(schema.notification)
           .set({ emailState: 'SENT', deliveredAt: new Date() })
@@ -130,7 +147,14 @@ export class DeliveryService {
           FROM claimed c, "user" u
          WHERE n.id = c.id
            AND u.id = n.user_id
-        RETURNING n.id, u.email AS email, n.title, n.body, n.attempts
+        RETURNING n.id,
+                  u.email AS email,
+                  n.type AS type,
+                  u.display_name AS "displayName",
+                  n.title,
+                  n.body,
+                  n.created_at AS "createdAt",
+                  n.attempts
       `);
       return rows.rows;
     });
