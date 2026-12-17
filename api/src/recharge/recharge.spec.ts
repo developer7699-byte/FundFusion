@@ -444,9 +444,19 @@ describe('a recharge is not safely retryable', () => {
     expect(await bucket('LOCKED')).toBe(usdt18(USDT_AMOUNT));
   });
 
-  it('will not post a journal it has no cost to split, and says so', async () => {
-    // A Success with no commission block. Inventing a cost would be a lie in
-    // the ledger; the money stays locked and the next sweep re-reads.
+  it('settles at zero commission when the vendor never reports a cost', async () => {
+    // Observed against the real A1Topup sandbox on 2026-12-17: `commission=1`
+    // returns no commission block at all, on `/api` or `/status`, ever. The
+    // old behaviour here — hold at PROCESSING and wait for the next sweep to
+    // carry the figure — was correct for a one-off gap and a permanent hang
+    // against a host that never sends one, with the customer's funds locked
+    // forever.
+    //
+    // So the whole locked amount becomes the cost: EXTERNAL takes it all,
+    // REVENUE is zero and `nonZero` drops the leg. Nothing is overstated —
+    // the customer paid the amount and the phone received the amount — and
+    // understated revenue is recoverable as a compensating entry, which stuck
+    // customer funds are not.
     const costless: RechargeProvider = {
       place: () =>
         Promise.resolve({
@@ -469,8 +479,35 @@ describe('a recharge is not safely retryable', () => {
     const order = await buy();
     const settled = await settlement.advance(order.id);
 
-    expect(settled.status).toBe('PROCESSING');
-    expect(await bucket('LOCKED')).toBe(usdt18(USDT_AMOUNT));
+    expect(settled.status).toBe('COMPLETED');
+    expect(await bucket('LOCKED')).toBe(usdt18('0'));
+
+    // Left NULL rather than written as the full amount. Writing it would make
+    // "the vendor never told us" indistinguishable from a genuine
+    // zero-commission recharge, and this column is what the reconciliation
+    // query reads: status = 'COMPLETED' AND provider_cost_inr IS NULL.
+    expect((await rowFor(order.id)).providerCostInr).toBeNull();
+
+    const legs = await t.db
+      .select()
+      .from(schema.ledgerEntry)
+      .innerJoin(
+        schema.ledgerTransaction,
+        eq(schema.ledgerTransaction.id, schema.ledgerEntry.transactionId),
+      )
+      .where(
+        eq(
+          schema.ledgerTransaction.idempotency,
+          `recharge-complete:${order.id}`,
+        ),
+      );
+    const byType = Object.fromEntries(
+      legs.map((l) => [l.ledger_entry.accountType, l.ledger_entry.amount]),
+    );
+    expect(byType.LOCKED).toBe(USDT_AMOUNT);
+    expect(byType.EXTERNAL).toBe(USDT_AMOUNT);
+    // Dropped by `nonZero`, so the journal is two legs and still balances.
+    expect(byType.REVENUE).toBeUndefined();
   });
 
   it('holds for a human when the cost exceeds what the customer paid', async () => {

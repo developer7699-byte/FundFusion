@@ -261,24 +261,36 @@ export class RechargeSettlementService {
   ): Promise<RechargeOrder> {
     const costInr = observed.costInr ?? row.providerCostInr;
 
-    // A Success with no `debited` anywhere. The commission block is only
-    // returned on a resolved recharge, so this is reachable — and without it
-    // there is no figure to split LOCKED on.
+    // A Success with no `debited` anywhere.
     //
-    // Sealing it some other way would mean inventing a cost, which is a lie
-    // in the ledger. Left non-terminal with the funds locked instead, which
-    // is also how it repairs itself: the next sweep calls /status with
-    // commission=1, and that response does carry the block.
-    if (!costInr) {
+    // This was a wait-and-re-read until 2026-12-17, on the reasoning that the
+    // commission block arrives once a recharge resolves. Probing the real
+    // A1Topup sandbox killed that reasoning: `commission=1` returns no
+    // commission, no `debited` and no `balance` on any call, to `/api` or
+    // `/status`, for mobile or DTH. Waiting for a figure that never comes
+    // holds a customer's USDT in `LOCKED` forever, and against that host it
+    // would be every successful recharge.
+    //
+    // So the cost becomes the whole amount: `EXTERNAL` takes all of it and
+    // the `REVENUE` leg is zero, which `nonZero` drops. Nothing is
+    // overstated — the customer paid the amount and the phone received the
+    // amount — and we simply book no margin. Understated revenue is
+    // recoverable later as a compensating entry, which is how the money rules
+    // already say a ledger gets corrected; funds stuck in `LOCKED` are
+    // recoverable only by a human noticing.
+    //
+    // What is deliberately NOT done is inventing a commission rate. A made-up
+    // margin in a real journal is worse than a missing one.
+    const costUnreported = !costInr;
+    if (costUnreported) {
       this.log.error(
-        `Recharge ${row.id} came back Success with no commission figure, so the journal has no cost to split on. No journal has been written and the funds stay locked; the next poll reads it back with commission=1.`,
+        `Recharge ${row.id} came back Success with no commission figure. Settling at zero commission: the full ₹${row.amountInr} is booked as cost and no revenue is recognised. provider_cost_inr stays NULL — reconcile against A1Topup's own statement with: SELECT * FROM recharge_order WHERE status = 'COMPLETED' AND provider_cost_inr IS NULL;`,
       );
-      return this.statusOnly(tx, row, 'PROCESSING');
     }
 
     const total = usdt(row.usdtAmount);
     const rate = inr(row.rateInr);
-    const providerCostInr = inr(costInr);
+    const providerCostInr = inr(costInr ?? row.amountInr);
 
     // The vendor's number, so it is checked rather than trusted. A cost above
     // what the customer paid makes the revenue leg negative — `leg()` would
@@ -319,7 +331,15 @@ export class RechargeSettlementService {
         status: 'COMPLETED',
         // Frozen now that it is known. The row carried null from purchase:
         // unlike a gift card there was no catalogue to read a cost from.
-        providerCostInr: inr(costInr).toFixed(2),
+        //
+        // Stays NULL when the vendor never reported one. Writing the full
+        // amount here would settle the journal correctly and then lie about
+        // why — an unreported commission would be indistinguishable from a
+        // genuine zero-commission recharge, and this column is exactly what
+        // the reconciliation query reads.
+        ...(costUnreported
+          ? {}
+          : { providerCostInr: inr(costInr!).toFixed(2) }),
         updatedAt: new Date(),
       })
       .where(eq(schema.rechargeOrder.id, row.id))
