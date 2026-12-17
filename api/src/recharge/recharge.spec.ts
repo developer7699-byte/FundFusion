@@ -14,6 +14,7 @@ import { RateService } from '../rates/rate.service';
 import { fixedSettings } from '../settings/platform-settings';
 import { MockRechargeAdapter } from './mock-recharge.adapter';
 import {
+  customerSafeReason,
   NOT_FOUND_GRACE_MS,
   RechargeSettlementService,
 } from './recharge-settlement.service';
@@ -424,7 +425,11 @@ describe('a recharge is not safely retryable', () => {
     const settled = await settlement.advance(order.id);
 
     expect(settled.status).toBe('FAILED');
-    expect(settled.errorCode).toBe('INVALID_TOKEN');
+    // `PLATFORM_ERROR`, not `INVALID_TOKEN`: this test asserted the raw reason
+    // until 2026-12-17, which is the leak itself written down as correct.
+    // `errorCode` reaches a browser, and a rotated token of ours is not
+    // something to name on a customer's receipt. The real reason is logged.
+    expect(settled.errorCode).toBe('PLATFORM_ERROR');
     expect(await bucket('AVAILABLE')).toBe(usdt18('100'));
   });
 
@@ -713,5 +718,125 @@ describe('an order A1Topup has no record of', () => {
 
     expect(held.status).not.toBe('FAILED');
     expect(await bucket('LOCKED')).toBe(usdt18(USDT_AMOUNT));
+  });
+});
+
+/**
+ * `errorCode` is the one field on a failed recharge that a customer reads, and
+ * until 2026-12-17 it was the vendor's `opid` written verbatim.
+ *
+ * `publicRechargeOrder` withholds `operatorRef` off a COMPLETED order on the
+ * grounds that the vendor overloads it with reasons naming our float and our
+ * IP — then passed `errorCode` straight through, which on a vendor `Failure`
+ * *was* that same string. Observed values that reached a browser: `Sandbox:
+ * recharge failed at operator`, `Invalid Amount`, `Duplicate orderid`.
+ * `FAULT_REASONS` only intercepts four known strings, against a plain-text
+ * contract the vendor can change without telling anyone.
+ */
+describe('what a customer is told when a recharge fails', () => {
+  const rejectingWith = (opid: string): RechargeProvider => ({
+    place: () =>
+      Promise.resolve({
+        providerTxId: '9000010',
+        state: 'FAILURE' as const,
+        operatorRef: opid,
+        costInr: null,
+      }),
+    read: () => Promise.reject(new Error('never called')),
+    balanceInr: () => Promise.resolve('10000.00'),
+  });
+
+  it.each([
+    'Sandbox: recharge failed at operator',
+    'Invalid Amount',
+    'Duplicate orderid',
+    'Low Balance on account 44102',
+    'RJ0317161622000269New',
+  ])('never puts the vendor string %p in errorCode', async (opid) => {
+    build(rejectingWith(opid));
+    const order = await buy({ number: NUMBER_FAIL });
+    const settled = await settlement.advance(order.id);
+
+    expect(settled.status).toBe('FAILED');
+    expect(settled.errorCode).not.toBe(opid);
+    expect(settled.errorCode).toBe('OPERATOR_REJECTED');
+  });
+
+  it('does not name our own configuration to a customer', async () => {
+    // A rotated token is our problem. "INVALID_TOKEN" on a customer's receipt
+    // tells them nothing they can act on and names our infrastructure.
+    const refusing: RechargeProvider = {
+      place: () =>
+        Promise.reject(
+          new RechargeRejection('A1Topup refused the token.', 'INVALID_TOKEN'),
+        ),
+      read: () => Promise.reject(new Error('never called')),
+      balanceInr: () => Promise.resolve('10000.00'),
+    };
+    build(refusing);
+    const order = await buy();
+    const settled = await settlement.advance(order.id);
+
+    expect(settled.status).toBe('FAILED');
+    expect(settled.errorCode).not.toMatch(/token/i);
+    expect(settled.errorCode).toBe('PLATFORM_ERROR');
+  });
+
+  it('says a recharge never reached the operator when it never did', async () => {
+    expect(customerSafeReason('NOT_FOUND')).toBe('NOT_DELIVERED');
+  });
+
+  it('still refunds whatever the reason was', async () => {
+    build(rejectingWith('Duplicate orderid'));
+    const order = await buy({ number: NUMBER_FAIL });
+    await settlement.advance(order.id);
+    expect(await bucket('AVAILABLE')).toBe(usdt18('100'));
+  });
+});
+
+/**
+ * Quoting is browsing, and browsing must not move the deviation baseline.
+ *
+ * `RateService.quote('SELL')` sets `lastGood` as a side effect; that baseline
+ * is what `assertWithinBound` measures the next tick against, and it is the
+ * guard standing between a bad feed and a customer trading at a nonsense
+ * price. `catalogue.service.ts` carries an explicit comment that it uses
+ * `indicative()` precisely so "browsing cannot move the deviation baseline a
+ * real purchase's `quote('SELL')` checks against — only a purchase itself may
+ * do that".
+ *
+ * The recharge quote is browsing — unauthenticated-adjacent, not money-gated,
+ * and fired on every debounced keystroke in an amount field. It must read the
+ * rate without ratcheting the baseline forward.
+ */
+describe('quoting does not move the rate deviation baseline', () => {
+  it('leaves the baseline where the last purchase left it', async () => {
+    // maxDeviationBps defaults to 2000 (20%).
+    const provider = new MockRateProvider();
+    provider.next('100.00');
+    const rates = new RateService(provider, fixedSettings());
+    const service = new RechargeService(
+      t.db,
+      rates,
+      capabilities,
+      posting,
+      accounts,
+      new AuditService(t.db),
+    );
+
+    // A purchase sets the baseline to 100. Only a purchase may.
+    await rates.quote('SELL');
+
+    // Quoting at 119 is inside the band from 100, so it is served...
+    provider.next('119.00');
+    expect((await service.quote(AMOUNT)).rateInr).toBe('119.00');
+
+    // ...but it must not have become the new baseline. 140 is 17.6% from 119
+    // and would pass if the quote had ratcheted it; it is 40% from 100 and
+    // must be refused.
+    provider.next('140.00');
+    await expect(rates.quote('SELL')).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
   });
 });

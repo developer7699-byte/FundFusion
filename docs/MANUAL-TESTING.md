@@ -293,6 +293,7 @@ surprises you, `api/test/v1-flow.e2e-spec.ts` is the executable version.
 
 | Not yet | Arrives in |
 |---|---|
+| Most of the web UI against v1 | Partly done — wallet, P2P, gift cards and recharge are wired to v1; utilities beyond mobile and DTH, and the other out-of-scope screens, are still client-side demo mock behind a Demo badge |
 | A recharge against A1Topup **live** | Release gate 5.4.4 — needs the token in the hosting secret manager and our egress IP whitelisted. The sandbox is fully testable today (§8b) |
 | Deposits, withdrawals, real balances | M3 — needs BSC testnet |
 | Buy / sell orders, escrow, merchants | M4 |

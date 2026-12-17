@@ -74,6 +74,10 @@ export function publicRechargeOrder(row: RechargeOrder): PublicRechargeOrder {
     // overloads this field with their own reason string, which can name our
     // float or our IP — `errorCode` carries the customer-safe version.
     operatorRef: row.status === 'COMPLETED' ? row.operatorRef : null,
+    // Safe by construction since 2026-12-17: `fail()` writes this through
+    // `customerSafeReason`, an allow-list of three codes we mint ourselves.
+    // Before that it was the vendor's `opid` verbatim — the very string the
+    // line above withholds — and this comment claimed otherwise.
     errorCode: row.errorCode,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -160,7 +164,7 @@ export class RechargeService {
    */
   async quote(amountInr: string): Promise<RechargeQuote> {
     const amount = this.resolveAmount(amountInr);
-    const rate = await this.referenceRate();
+    const rate = await this.displayRate();
 
     return {
       amountInr: inrString(amount),
@@ -420,6 +424,33 @@ export class RechargeService {
       );
     }
     return amount;
+  }
+
+  /**
+   * The same figure `referenceRate()` returns, read without the side effect.
+   *
+   * `RateService.quote('SELL')` sets `lastGood` — the baseline
+   * `assertWithinBound` measures the next tick against, and the guard between
+   * a bad feed and a customer trading at a nonsense price. A purchase is
+   * entitled to move it. **Quoting is not**: it is browsing, it is not
+   * money-gated, and it fires on every debounced keystroke in an amount
+   * field. `catalogue.service.ts` draws exactly this line for the gift card
+   * screen, and for the same reason.
+   *
+   * `indicative()` returns `inrString(mid)` and `quote('SELL')` returns
+   * `referenceRate: inrString(mid)` — the identical value from the identical
+   * source, with only the write omitted. So the design's requirement that a
+   * quote and the purchase's tolerance check come from one source still
+   * holds; what does not happen is a read ratcheting the baseline forward.
+   */
+  private async displayRate(): Promise<Decimal> {
+    const rate = inr(await this.rates.indicative());
+    if (!rate.gt(0)) {
+      throw new ServiceUnavailableException(
+        'Pricing is unavailable: the feed returned a non-positive rate.',
+      );
+    }
+    return rate;
   }
 
   private async referenceRate(): Promise<Decimal> {

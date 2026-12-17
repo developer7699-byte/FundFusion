@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
+import { ApiError } from '@/lib/api'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 vi.mock('@/features/recharge/recharge-adapter', async () => {
@@ -397,10 +398,70 @@ it('shows a not-found state rather than polling an order it cannot read', async 
   // Fails if a 404 leaves the receipt spinning. Someone else's id answers 404
   // by design — the row carries a phone number, so a 403 would confirm the id
   // exists — and the screen has to render that rather than retry forever.
+  // A real 404, which is what the route answers — a bare Error would not
+  // distinguish "gone" from "the read failed", and the screen now does.
   mockBuyRecharge.mockResolvedValue(order({ status: 'PENDING' }))
-  mockFetchRecharge.mockRejectedValue(new Error('That recharge does not exist.'))
+  mockFetchRecharge.mockRejectedValue(
+    new ApiError(404, 'NOT_FOUND', 'That recharge does not exist.'),
+  )
   mount('MOBILE')
   await payFor('9876543210')
 
   expect(await screen.findByText(/does not exist/i)).toBeInTheDocument()
 })
+
+it('rotates the idempotency key after a purchase resolves, so an identical repeat is a new recharge', async () => {
+  // The flow a customer actually has: top up ₹299 on a number, then top up
+  // the SAME number by the SAME amount again — a second month's credit, a
+  // second person's phone. Rotating only on a changed intent sends the first
+  // key again, `RechargeService.buy` replays it, and the receipt renders the
+  // FIRST order as a fresh success. No second recharge is placed, no second
+  // debit happens, and nothing tells the customer.
+  const user = userEvent.setup()
+  mount('MOBILE')
+
+  await payFor('9876543210', '299')
+  await waitFor(() => expect(mockBuyRecharge).toHaveBeenCalledTimes(1))
+  const firstKey = mockBuyRecharge.mock.calls[0][1]
+
+  await user.click(await screen.findByRole('button', { name: /another recharge/i }))
+  await payFor('9876543210', '299')
+  await waitFor(() => expect(mockBuyRecharge).toHaveBeenCalledTimes(2))
+
+  expect(mockBuyRecharge.mock.calls[1][1]).not.toBe(firstKey)
+})
+
+it('does not call a transient failure a missing recharge', async () => {
+  // The worst sentence this screen can show. A 503 or a dropped connection
+  // seconds after the customer's USDT was locked must not tell them the
+  // recharge they just paid for does not exist — their money is held and the
+  // order is fine; it is the read that failed.
+  mockBuyRecharge.mockResolvedValue(order({ status: 'PENDING' }))
+  mockFetchRecharge.mockRejectedValue(
+    new ApiError(503, 'SERVICE_UNAVAILABLE', 'Pricing is unavailable'),
+  )
+  mount('MOBILE')
+  await payFor('9876543210')
+
+  expect(await screen.findByText(/could not be loaded/i)).toBeInTheDocument()
+  expect(screen.queryByText(/does not exist/i)).not.toBeInTheDocument()
+})
+
+it('stops polling an order it cannot read', async () => {
+  // react-query keeps the last good `data` on error, and `initialData` is the
+  // PENDING order — so a status-driven interval keeps firing against a failing
+  // read forever. The interval has to consider the error state, not just the
+  // retained status.
+  mockBuyRecharge.mockResolvedValue(order({ status: 'PENDING' }))
+  mockFetchRecharge.mockRejectedValue(
+    new ApiError(404, 'NOT_FOUND', 'That recharge does not exist.'),
+  )
+  mount('MOBILE')
+  await payFor('9876543210')
+  await screen.findByText(/does not exist/i)
+
+  const callsAtError = mockFetchRecharge.mock.calls.length
+  await new Promise((r) => setTimeout(r, 7000))
+
+  expect(mockFetchRecharge.mock.calls.length).toBe(callsAtError)
+}, 15000)

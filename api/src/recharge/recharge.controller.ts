@@ -81,11 +81,16 @@ export class RechargeController {
    * a free amount, so the only alternative to this route is a browser
    * dividing money, and PRD §5.1 says a JavaScript number never holds money.
    *
-   * Authenticated but not money-gated: it moves nothing and reads nothing
-   * belonging to the caller. The figure comes from the same
-   * `referenceRate()` that `buy()` compares `shownUsdt` against, which is the
-   * point — a second implementation that merely agreed would drift into
-   * purchases bouncing for no reason a customer can see.
+   * Authenticated but not money-gated: it reads nothing belonging to the
+   * caller and, since 2026-12-17, writes nothing either — it goes through
+   * `RateService.indicative()`, which returns the same mid rate
+   * `quote('SELL')` reports as `referenceRate` **without** setting
+   * `lastGood`. Browsing must not ratchet the deviation baseline a real
+   * purchase is checked against; `catalogue.service.ts` draws the same line.
+   *
+   * The figure is still the one `buy()` compares `shownUsdt` against — same
+   * value, same source, same `usdtForInr` — so a quote and the tolerance
+   * check cannot drift apart.
    */
   @Get('v1/recharge/quote')
   async quote(@Query('amountInr') amountInr: string) {

@@ -83,6 +83,60 @@ const NOT_TERMINAL: ReadonlyArray<RechargeOrder['status']> = [
  */
 export const NOT_FOUND_GRACE_MS = 600_000;
 
+/**
+ * The customer-facing codes a failed recharge may carry. Three, deliberately:
+ * a customer can act on "the operator said no" and on "it never got there",
+ * and can act on nothing else.
+ */
+const CUSTOMER_SAFE = {
+  /** The operator looked at this and refused it — a wrong number, a closed
+   *  account. The only one that is genuinely about their recharge. */
+  OPERATOR_REJECTED: 'OPERATOR_REJECTED',
+  /** It never reached the operator at all, so nothing was attempted. */
+  NOT_DELIVERED: 'NOT_DELIVERED',
+  /** Ours: our token, our float, our IP, our parsing. Named as ours rather
+   *  than dressed up as a problem with their phone number. */
+  PLATFORM_ERROR: 'PLATFORM_ERROR',
+} as const;
+
+/** Reasons that are our own, not the customer's recharge failing. */
+const OUR_FAULT_REASONS = new Set([
+  'INVALID_TOKEN',
+  'MISSING_PARAMETER',
+  'UNPARSEABLE',
+  'UNREACHABLE',
+  'LOW_BALANCE',
+  'INVALID_IP',
+  'OPERATOR_DOWN',
+  'SERVICE_UNAVAILABLE',
+]);
+
+/**
+ * Turn whatever reason reached us into something a customer may read.
+ *
+ * **This is an allow-list, and it has to be.** On a vendor `Failure` the
+ * reason is A1Topup's `opid` written verbatim, and that field carries strings
+ * like `Sandbox: recharge failed at operator`, `Duplicate orderid` and
+ * `Low Balance` — our float, our order ids, our configuration. `errorCode` is
+ * the one field on a failed recharge a customer sees, and until 2026-12-17 it
+ * was that string unmodified: `publicRechargeOrder` withheld `operatorRef` for
+ * exactly this reason and then passed `errorCode` straight through.
+ *
+ * A deny-list would not work. The vendor's contract is plain text and
+ * undocumented beyond the four strings in `FAULT_REASONS`; anything they add
+ * tomorrow would pass a deny-list and land in a receipt. So only reasons we
+ * minted ourselves are recognised, and everything else — every raw vendor
+ * string — collapses to `OPERATOR_REJECTED`.
+ *
+ * The real reason is not lost: it goes to the log, which is where an operator
+ * reference belongs.
+ */
+export function customerSafeReason(reason: string): string {
+  if (reason === 'NOT_FOUND') return CUSTOMER_SAFE.NOT_DELIVERED;
+  if (OUR_FAULT_REASONS.has(reason)) return CUSTOMER_SAFE.PLATFORM_ERROR;
+  return CUSTOMER_SAFE.OPERATOR_REJECTED;
+}
+
 @Injectable()
 export class RechargeSettlementService {
   private readonly log = new Logger(RechargeSettlementService.name);
@@ -430,7 +484,13 @@ export class RechargeSettlementService {
 
     const [updated] = await tx
       .update(schema.rechargeOrder)
-      .set({ status: 'FAILED', errorCode: reason, updatedAt: new Date() })
+      .set({
+        status: 'FAILED',
+        // Never the vendor's own words. `reason` is their `opid` on a
+        // Failure, and it names our float, our order ids and our IP.
+        errorCode: customerSafeReason(reason),
+        updatedAt: new Date(),
+      })
       .where(eq(schema.rechargeOrder.id, row.id))
       .returning();
 

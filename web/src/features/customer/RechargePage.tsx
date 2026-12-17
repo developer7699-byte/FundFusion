@@ -5,6 +5,7 @@ import { CheckCircle2, Loader2, AlertTriangle, Clock, Receipt } from 'lucide-rea
 import { BackButton } from '@/components/ui/BackButton'
 import { newIdempotencyKey } from '@/lib/idempotency'
 import { cn } from '@/lib/utils'
+import { ApiError } from '@/lib/api'
 import {
   fetchOperators,
   fetchQuote,
@@ -140,6 +141,20 @@ export function RechargePage({ service }: { service: ServiceType }) {
     return keyRef.current
   }
 
+  /**
+   * Called once a purchase has resolved, and when the customer starts a fresh
+   * one. Without this, topping the same number up by the same amount a second
+   * time re-sends the first key: `RechargeService.buy` finds the row and
+   * replays the original order, so the receipt reports the FIRST recharge as a
+   * fresh success while no second recharge is placed and nothing is debited.
+   * Rotating on a changed intent alone cannot catch that, because the intent
+   * is identical — it is the resolution that ends the intent's life.
+   */
+  function rotateKey() {
+    keyRef.current = newIdempotencyKey()
+    keyIntentRef.current = null
+  }
+
   const pay = useMutation({
     mutationFn: (v: { key: string }) =>
       buyRecharge(
@@ -155,6 +170,9 @@ export function RechargePage({ service }: { service: ServiceType }) {
       setOrder(placed)
       setStep('receipt')
       setPayError(null)
+      // This intent is spent. The next purchase is a new one even if every
+      // field is identical.
+      rotateKey()
     },
     onError: (err: Error) => setPayError(err.message),
   })
@@ -178,6 +196,10 @@ export function RechargePage({ service }: { service: ServiceType }) {
     initialData: order ?? undefined,
     retry: false,
     refetchInterval: (q) => {
+      // `data` survives an error — and `initialData` is the PENDING order we
+      // just placed — so a status-only interval would poll a failing read
+      // every three seconds forever. The error state has to stop it.
+      if (q.state.status === 'error') return false
       const status = q.state.data?.status
       return status && !TERMINAL_STATUSES.includes(status) ? 3000 : false
     },
@@ -187,12 +209,13 @@ export function RechargePage({ service }: { service: ServiceType }) {
     return (
       <RechargeReceipt
         order={liveOrder.data ?? order}
-        notFound={liveOrder.isError}
+        readError={liveOrder.error}
         onAnother={() => {
           setStep('form')
           setOrder(null)
           setNumber('')
           setAmount('')
+          rotateKey()
         }}
       />
     )
@@ -369,22 +392,30 @@ export function RechargePage({ service }: { service: ServiceType }) {
  */
 function RechargeReceipt({
   order,
-  notFound,
+  readError,
   onAnother,
 }: {
   order: RechargeOrder
-  notFound: boolean
+  readError: unknown
   onAnother: () => void
 }) {
-  if (notFound) {
+  if (readError) {
+    // Only a 404 means the order is genuinely not there. Everything else — a
+    // 503, a dropped connection — is a failed *read* of an order that is
+    // perfectly fine, and the customer's USDT is held against it. Telling them
+    // it does not exist, seconds after they paid, is the worst thing this
+    // screen could say.
+    const missing = readError instanceof ApiError && readError.status === 404
     return (
       <div className="max-w-lg mx-auto w-full p-5 rounded-[28px] bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 text-center space-y-3">
         <AlertTriangle className="w-10 h-10 mx-auto text-amber-500" />
         <h2 className="text-base font-black text-slate-900 dark:text-white">
-          That recharge does not exist
+          {missing ? 'That recharge does not exist' : 'This recharge could not be loaded'}
         </h2>
         <p className="text-xs text-slate-500">
-          Check your recharge history for the order you are looking for.
+          {missing
+            ? 'Check your recharge history for the order you are looking for.'
+            : 'Your recharge is unaffected and any held funds stay held — only this screen failed to read it. Open your recharge history to see where it got to.'}
         </p>
         <Link
           to="/customer/utilities/recharges"
