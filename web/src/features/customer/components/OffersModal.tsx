@@ -15,7 +15,7 @@ export function OffersModal({ isOpen, onClose, onClaimPromo }: OffersModalProps)
 
   const offers = [
     {
-      code: 'FUSION100',
+      code: 'ROOT100',
       title: '100% Free Mobile Recharge',
       desc: 'Deposit 50+ USDT and get flat ₹199 mobile recharge voucher free.',
       badge: 'POPULAR',

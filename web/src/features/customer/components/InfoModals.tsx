@@ -43,7 +43,7 @@ export function AboutModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =
             </div>
             <div>
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                About FundFusion
+                About RootP2P
               </h3>
               <p className="text-[11px] text-slate-500">v2.4.0 (Build 2026.11)</p>
             </div>
@@ -60,14 +60,14 @@ export function AboutModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =
         {/* Content */}
         <div className="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
           <div className="text-center space-y-1">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-emerald-500 text-white flex items-center justify-center shadow-lg shadow-blue-500/30 mx-auto font-black text-lg">
-              F
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 via-indigo-600 to-emerald-500 text-white flex items-center justify-center shadow-lg shadow-indigo-500/30 mx-auto font-black text-lg">
+              R
             </div>
             <h4 className="text-sm font-black text-slate-900 dark:text-white pt-1">
-              Next-Gen P2P Escrow & Utility Hub
+              Next-Gen P2P Escrow &amp; Utility Hub
             </h4>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-              FundFusion enables instant crypto-fiat swaps, direct UPI settlements, BBPS bill payments, and gift vouchers at 0% extra fee.
+              RootP2P enables instant crypto-fiat swaps, direct UPI settlements, BBPS bill payments, and gift vouchers at 0% extra fee.
             </p>
           </div>
 
@@ -223,7 +223,7 @@ export function PayoutApiModal({ isOpen, onClose }: { isOpen: boolean; onClose: 
 
         <div className="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
           <p className="text-slate-500 dark:text-slate-400 text-[11px] leading-relaxed">
-            Integrate FundFusion directly into your app, gaming portal, or checkout system for sub-minute automated withdrawals.
+            Integrate RootP2P directly into your app, gaming portal, or checkout system for sub-minute automated withdrawals.
           </p>
 
           {/* Sandbox Key */}
@@ -233,7 +233,7 @@ export function PayoutApiModal({ isOpen, onClose }: { isOpen: boolean; onClose: 
               <button
                 type="button"
                 onClick={() => {
-                  navigator.clipboard?.writeText('ff_test_9920148ad8192ef0938b')
+                  navigator.clipboard?.writeText('rp_test_9920148ad8192ef0938b')
                   setCopiedKey(true)
                   setTimeout(() => setCopiedKey(false), 2000)
                 }}
@@ -243,7 +243,7 @@ export function PayoutApiModal({ isOpen, onClose }: { isOpen: boolean; onClose: 
               </button>
             </div>
             <code className="text-[11px] font-mono text-slate-900 dark:text-white block bg-slate-100 dark:bg-slate-900 p-2 rounded-xl break-all">
-              ff_test_9920148ad8192ef0938b
+              rp_test_9920148ad8192ef0938b
             </code>
           </div>
 
@@ -405,7 +405,7 @@ export function AffiliateModal({ isOpen, onClose }: { isOpen: boolean; onClose: 
               <button
                 type="button"
                 onClick={() => {
-                  navigator.clipboard?.writeText('https://fundfusion.io/ref/VIP8829')
+                  navigator.clipboard?.writeText('https://rootp2p.io/ref/VIP8829')
                   setCopiedLink(true)
                   setTimeout(() => setCopiedLink(false), 2000)
                 }}
@@ -415,7 +415,7 @@ export function AffiliateModal({ isOpen, onClose }: { isOpen: boolean; onClose: 
               </button>
             </div>
             <code className="text-xs font-mono font-bold text-slate-900 dark:text-white block bg-slate-100 dark:bg-slate-900 p-2 rounded-xl truncate">
-              https://fundfusion.io/ref/VIP8829
+              https://rootp2p.io/ref/VIP8829
             </code>
           </div>
 

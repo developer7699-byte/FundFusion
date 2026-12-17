@@ -263,17 +263,17 @@ export function emailBrandConfigFrom(
   const platformName =
     overrides?.platformName?.trim() ||
     env.PLATFORM_NAME?.trim() ||
-    'FundFusion';
+    'RootP2P';
   const rawAppUrl =
     overrides?.appUrl?.trim() ||
     env.APP_URL?.trim() ||
     env.WEB_URL?.trim() ||
-    'https://fundfusion.app';
+    'https://rootp2p.app';
   const appUrl = rawAppUrl.replace(/\/+$/, '');
   const supportEmail =
     overrides?.supportEmail?.trim() ||
     env.SUPPORT_EMAIL?.trim() ||
-    'support@fundfusion.app';
+    'support@rootp2p.app';
 
   const defaultSocials: SocialLinkItem[] = [
     {
@@ -281,21 +281,21 @@ export function emailBrandConfigFrom(
       label: 'X',
       glyph: '𝕏',
       bgColor: '#0f172a',
-      url: env.SOCIAL_X_URL?.trim() || 'https://x.com/fundfusion',
+      url: env.SOCIAL_X_URL?.trim() || 'https://x.com/rootp2p',
     },
     {
       id: 'telegram',
       label: 'Telegram',
       glyph: '✈',
       bgColor: '#229ED9',
-      url: env.SOCIAL_TELEGRAM_URL?.trim() || 'https://t.me/fundfusion',
+      url: env.SOCIAL_TELEGRAM_URL?.trim() || 'https://t.me/rootp2p',
     },
     {
       id: 'discord',
       label: 'Discord',
       glyph: '◈',
       bgColor: '#5865F2',
-      url: env.SOCIAL_DISCORD_URL?.trim() || 'https://discord.gg/fundfusion',
+      url: env.SOCIAL_DISCORD_URL?.trim() || 'https://discord.gg/rootp2p',
     },
     {
       id: 'instagram',
@@ -304,7 +304,7 @@ export function emailBrandConfigFrom(
       bgColor: '#E1306C',
       url:
         env.SOCIAL_INSTAGRAM_URL?.trim() ||
-        'https://instagram.com/fundfusion',
+        'https://instagram.com/rootp2p',
     },
     {
       id: 'linkedin',
@@ -313,7 +313,7 @@ export function emailBrandConfigFrom(
       bgColor: '#0A66C2',
       url:
         env.SOCIAL_LINKEDIN_URL?.trim() ||
-        'https://linkedin.com/company/fundfusion',
+        'https://linkedin.com/company/rootp2p',
     },
   ];
 
@@ -472,8 +472,8 @@ function wrapEmailShell(params: {
                   <td align="left" valign="middle">
                     <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                       <tr>
-                        <td align="center" valign="middle" width="34" height="34" style="width: 34px; height: 34px; border-radius: 10px; background-color: #f59e0b; color: #0b1020; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 15px; font-weight: 900; text-align: center;">
-                          FF
+                        <td align="center" valign="middle" width="34" height="34" style="width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, #f59e0b, #6366f1); background-color: #f59e0b; color: #0b1020; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 14px; font-weight: 900; text-align: center;">
+                          RP
                         </td>
                         <td style="padding-left: 11px;">
                           <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 17px; font-weight: 800; color: #f8fafc; letter-spacing: -0.02em; line-height: 1.2;">

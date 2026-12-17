@@ -36,7 +36,7 @@ export function SiteHeader() {
       )}
     >
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
-        <Link to="/" aria-label="FundFusion home">
+        <Link to="/" aria-label="RootP2P home">
           <Logo />
         </Link>
         <nav className="hidden items-center gap-6 lg:flex">
@@ -169,7 +169,7 @@ export function SiteFooter() {
         ))}
       </div>
       <p className="border-t border-nx-line px-4 py-4 text-center text-xs text-nx-muted">
-        © {new Date().getFullYear()} FundFusion · Prototype environment · Simulated balances only
+        © {new Date().getFullYear()} RootP2P · Prototype environment · Simulated balances only
       </p>
     </footer>
   )

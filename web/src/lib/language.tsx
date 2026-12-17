@@ -102,7 +102,7 @@ const translations: Record<Language, Record<string, string>> = {
     // Profile & Settings
     'profile.userCenter': 'User Center',
     'profile.verified': 'Verified',
-    'profile.siteGlobal': 'Site: FundFusion Global',
+    'profile.siteGlobal': 'Site: RootP2P Global',
     'profile.tabMyInfo': 'My info',
     'profile.tabSecurity': 'Security',
     'profile.tabPreference': 'Preference',
@@ -178,7 +178,7 @@ const translations: Record<Language, Record<string, string>> = {
     'modal.english': 'English',
     'modal.hindi': 'हिंदी (Hindi)',
     'modal.displayCurrency': 'Display Currency',
-    'modal.logoutTitle': 'Log out of FundFusion?',
+    'modal.logoutTitle': 'Log out of RootP2P?',
     'modal.logoutDesc': 'You will need to sign back in to access your wallet and active P2P trades.',
     'modal.cancel': 'Cancel',
     'modal.confirmLogout': 'Log Out',
@@ -302,7 +302,7 @@ const translations: Record<Language, Record<string, string>> = {
     'merchantEarnings.subtitle': 'P2P liquidity spread & trade rebates',
 
     // Admin Console Shell
-    'admin.consoleTitle': 'FundFusion Admin',
+    'admin.consoleTitle': 'RootP2P Admin',
     'admin.consoleSub': 'Platform Master Console v2.4',
     'admin.telemetry': 'Telemetry',
     'admin.liveConnected': 'Live API Connected',
@@ -425,7 +425,7 @@ const translations: Record<Language, Record<string, string>> = {
     // Profile & Settings
     'profile.userCenter': 'यूज़र सेंटर',
     'profile.verified': 'सत्यापित',
-    'profile.siteGlobal': 'साइट: FundFusion Global',
+    'profile.siteGlobal': 'साइट: RootP2P Global',
     'profile.tabMyInfo': 'मेरी जानकारी',
     'profile.tabSecurity': 'सुरक्षा',
     'profile.tabPreference': 'प्राथमिकताएं',
@@ -501,7 +501,7 @@ const translations: Record<Language, Record<string, string>> = {
     'modal.english': 'English',
     'modal.hindi': 'हिंदी (Hindi)',
     'modal.displayCurrency': 'मुद्रा चुनें',
-    'modal.logoutTitle': 'FundFusion से लॉग आउट करें?',
+    'modal.logoutTitle': 'RootP2P से लॉग आउट करें?',
     'modal.logoutDesc': 'अपने वॉलेट और सक्रिय P2P ट्रेड देखने के लिए आपको फिर से साइन इन करना होगा।',
     'modal.cancel': 'रद्द करें',
     'modal.confirmLogout': 'लॉग आउट',
@@ -625,7 +625,7 @@ const translations: Record<Language, Record<string, string>> = {
     'merchantEarnings.subtitle': 'P2P लिक्विडिटी स्प्रेड और ट्रेड छूट',
 
     // Admin Console Shell
-    'admin.consoleTitle': 'FundFusion एडमिन',
+    'admin.consoleTitle': 'RootP2P एडमिन',
     'admin.consoleSub': 'प्लेटफ़ॉर्म मास्टर कंसोल v2.4',
     'admin.telemetry': 'टेलीमेट्री',
     'admin.liveConnected': 'लाइव API कनेक्टेड',

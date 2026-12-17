@@ -121,7 +121,7 @@ export function CustomerProfilePage() {
   const [displayName, setDisplayName] = useState(user?.displayName || 'developer7699')
   const [nicknameInput, setNicknameInput] = useState('')
   const [totpEnabled, setTotpEnabled] = useState(true)
-  const [antiPhishingCode, setAntiPhishingCode] = useState('FUND-SAFE-92')
+  const [antiPhishingCode, setAntiPhishingCode] = useState('ROOT-SAFE-92')
   const [newAntiPhishingInput, setNewAntiPhishingInput] = useState('')
   const [currPassInput, setCurrPassInput] = useState('')
   const [newPassInput, setNewPassInput] = useState('')
@@ -131,10 +131,10 @@ export function CustomerProfilePage() {
     { id: 's2', device: 'Safari on iPhone 15 Pro', location: 'Mumbai, India', ip: '49.36.120.91', isCurrent: false, time: 'Active 2h ago' },
   ])
 
-  const userEmail = user?.email || 'customer@fundfusion.io'
+  const userEmail = user?.email || 'customer@rootp2p.io'
   const emailParts = userEmail.split('@')
   const emailPrefix = emailParts[0] || 'customer'
-  const emailDomain = emailParts[1] || 'fundfusion.io'
+  const emailDomain = emailParts[1] || 'rootp2p.io'
   const maskedPrefix = emailPrefix.length > 3
     ? `${emailPrefix.slice(0, 3)}${'*'.repeat(Math.max(4, emailPrefix.length - 3))}`
     : `${emailPrefix}***`
@@ -322,7 +322,7 @@ export function CustomerProfilePage() {
 
   const tourSlides = [
     {
-      title: 'Welcome to FundFusion',
+      title: 'Welcome to RootP2P',
       desc: 'The smartest and safest P2P crypto platform for USDT buy, sell, and instant UPI transfers.',
       icon: Sparkles,
       color: 'bg-indigo-500/20 text-indigo-400',
@@ -896,11 +896,11 @@ export function CustomerProfilePage() {
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400">FF-892019</span>
+                  <span className="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400">RP-892019</span>
                   <button
                     type="button"
                     onClick={() => {
-                      navigator.clipboard.writeText('FF-892019')
+                      navigator.clipboard.writeText('RP-892019')
                       showToast('Referral code copied to clipboard!')
                     }}
                     className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
@@ -1717,12 +1717,12 @@ export function CustomerProfilePage() {
 
                 <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-2">
                   <span className="text-xs font-mono font-bold text-slate-800 dark:text-slate-200 truncate">
-                    support@fundfusion.io
+                    support@rootp2p.io
                   </span>
                   <button
                     type="button"
                     onClick={() => {
-                      navigator.clipboard.writeText('support@fundfusion.io')
+                      navigator.clipboard.writeText('support@rootp2p.io')
                       showToast('Support email copied to clipboard!')
                     }}
                     className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold transition-all shrink-0 cursor-pointer flex items-center gap-1"
@@ -1738,7 +1738,7 @@ export function CustomerProfilePage() {
                 </p>
 
                 <a
-                  href="mailto:support@fundfusion.io?subject=Support%20Request%20-%20FundFusion%20User"
+                  href="mailto:support@rootp2p.io?subject=Support%20Request%20-%20RootP2P%20User"
                   className="w-full py-2.5 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 active:scale-95 text-white text-xs font-bold transition-all shadow-md shadow-teal-600/20 flex items-center justify-center gap-2"
                 >
                   <Send className="w-3.5 h-3.5" />
@@ -1770,7 +1770,7 @@ export function CustomerProfilePage() {
             <div className="space-y-3">
               {/* Star Rating */}
               <div className="text-center space-y-1.5">
-                <p className="text-xs font-bold text-slate-600 dark:text-slate-300">How would you rate FundFusion?</p>
+                <p className="text-xs font-bold text-slate-600 dark:text-slate-300">How would you rate RootP2P?</p>
                 <div className="flex justify-center gap-2">
                   {[1, 2, 3, 4, 5].map((star) => (
                     <button
@@ -1831,7 +1831,7 @@ export function CustomerProfilePage() {
 
               <h4 className="font-black text-slate-900 dark:text-white">2. Smart Escrow Security</h4>
               <p>
-                FundFusion P2P trades utilize non-custodial smart escrow contracts. Assets are only locked during active trade windows and released upon confirmed bank verification.
+                RootP2P P2P trades utilize non-custodial smart escrow contracts. Assets are only locked during active trade windows and released upon confirmed bank verification.
               </p>
 
               <h4 className="font-black text-slate-900 dark:text-white">3. Zero-Slippage Guarantee</h4>
@@ -2102,7 +2102,7 @@ export function CustomerProfilePage() {
 
             <div className="space-y-3 text-xs">
               <p className="text-slate-500 dark:text-slate-400 leading-relaxed">
-                Your Anti-Phishing code is included in every genuine email from FundFusion. If an email does not contain this exact code, it is fraudulent.
+                Your Anti-Phishing code is included in every genuine email from RootP2P. If an email does not contain this exact code, it is fraudulent.
               </p>
 
               <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-center space-y-1">

@@ -61,7 +61,7 @@ export function AuthLayout({
             transition={{ duration: 0.5 }}
           >
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold tracking-widest uppercase bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/25 backdrop-blur-md">
-              FUNDFUSION WALLET
+              ROOTP2P WALLET
             </span>
             <h1 className="mt-3 text-3xl xl:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
               Trade crypto instantly, anytime, anywhere.
@@ -116,10 +116,8 @@ export function AuthLayout({
                 <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">+0.12%</p>
               </div>
               <div className="text-center scale-105">
-                <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-purple-600 text-white shadow-md shadow-indigo-600/40 font-black text-lg">
-                  F
-                </div>
-                <p className="mt-1 text-[11px] font-extrabold text-indigo-600 dark:text-indigo-300">FundFusion</p>
+                <Logo compact className="mx-auto justify-center" />
+                <p className="mt-1.5 text-[11px] font-black tracking-tight text-indigo-600 dark:text-indigo-300">RootP2P</p>
                 <p className="text-[10px] text-slate-500 dark:text-slate-300">Live Rails</p>
               </div>
               <div className="text-center">
@@ -135,7 +133,7 @@ export function AuthLayout({
 
         {/* Footer info in left panel */}
         <div className="relative z-10 text-[11px] text-slate-500 dark:text-slate-400/80">
-          © {new Date().getFullYear()} FundFusion · Powered by simulated ledger engine.
+          © {new Date().getFullYear()} RootP2P · Powered by simulated ledger engine.
         </div>
       </div>
 
@@ -178,7 +176,7 @@ export function AuthLayout({
 
         {/* Mobile Footer */}
         <p className="mt-4 text-center text-[11px] text-slate-500 dark:text-slate-400 lg:hidden">
-          © {new Date().getFullYear()} FundFusion · All rights reserved.
+          © {new Date().getFullYear()} RootP2P · All rights reserved.
         </p>
       </div>
     </div>
@@ -241,7 +239,7 @@ export function LoginPage() {
   }
 
   return (
-    <AuthLayout title="Welcome back" subtitle="Sign in to your FundFusion account.">
+    <AuthLayout title="Welcome back" subtitle="Sign in to your RootP2P account.">
       {/* Drawn by Google, and only when the API has a client id. */}
       <GoogleSignInButton onError={setError} />
 
@@ -325,7 +323,7 @@ export function LoginPage() {
 
       {/* Footer link */}
       <p className="mt-5 text-center text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-        New to FundFusion?{' '}
+        New to RootP2P?{' '}
         <Link to="/register" className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
           Create an account
         </Link>

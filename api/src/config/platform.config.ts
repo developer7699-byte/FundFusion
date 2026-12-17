@@ -6,5 +6,5 @@ import { registerAs } from '@nestjs/config';
  * the codebase. An empty value is treated as unset so the UI never renders ''.
  */
 export const platformConfig = registerAs('platform', () => ({
-  platformName: process.env.PLATFORM_NAME || 'FundFusion',
+  platformName: process.env.PLATFORM_NAME || 'RootP2P',
 }));
