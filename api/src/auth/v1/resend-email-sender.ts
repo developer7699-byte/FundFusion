@@ -76,7 +76,7 @@ export class ResendEmailSender implements EmailSender {
       body: JSON.stringify({
         from: this.config.from,
         // to: [to],
-        to: ['ajayproject23@gmail.com'],  // since we dont have domain configration thats why resend is crashing to avoid that i hard coded this so i continue working you can ignore this but never commit this only for dev purpose. 
+        to: [to],
         subject,
         text: body,
         ...(html ? { html } : {}),
