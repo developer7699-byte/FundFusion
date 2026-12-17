@@ -12,14 +12,108 @@ actually answer. The GitHub sample repository
 [Contradictions](#contradictions) before trusting anything in it.
 
 > **No credential is in this file**, and none goes in this repository.
-> See [Token status](#token-status): the token supplied on 2026-12-15 does
-> not authenticate.
+> A working sandbox token arrived on 2026-12-17 and lives in `api/.env`
+> only. Every response below marked observed was read from the live
+> sandbox host with it.
 
 ---
 
-## Verified first-hand, 2026-12-15
+## Verified first-hand
 
-Read-only probes, no recharge placed, no money moved.
+### 2026-12-17 — the sandbox, with a token that works
+
+**The credential landed and the sandbox answers.** `GET /sandbox/balance`
+returns `10000.00` from a machine that is **not IP-whitelisted**, confirming
+the vendor's claim that the sandbox needs no whitelist. Everything below was
+observed against the real host; nothing here is transcribed from the guide.
+
+Eight recharges were placed against `/sandbox/api`. The sandbox spends nothing
+and its balance never moves off `10000.00`.
+
+| Probe | Result |
+|---|---|
+| `/balance` with a working token | `10000.00` |
+| `/balance` with no token | `Paramenter is missing` |
+| `/api` number ending `1`, `operatorcode=A`, ₹10 | `Success`, `opid` `SBXAD53910259` |
+| `/api` number ending `9` | `Failure`, `opid` `Sandbox: recharge failed at operator` |
+| `/api` number ending `7` | `Pending`, then **`Failure`** on read-back |
+| `/api` number ending `8` | `Pending`, then **`Success`** on read-back |
+| `/api` `operatorcode=ATV` (DTH), `circlecode=0`, ₹300 | `Success` — DTH accepted with circle `0` |
+| `/api` `amount=5` | `Failure`, `txid` `"0"`, `opid` `Invalid Amount` |
+| `/api` with an `orderid` already used | `Failure`, `txid` `"0"`, `opid` `Duplicate orderid` |
+| `/api` `operatorcode=ZZZ` (nonsense) | **`Success`** — see [the sandbox validates no operator code](#the-sandbox-validates-no-operator-code) |
+| `/status` for an `orderid` never placed | `Failure`, `txid` `"0"`, `opid` `Transaction not found` |
+| `/status` with no `orderid` | `Paramenter is missing` |
+
+Confirmed as documented: the error strings are exact literals, typo included.
+Both pending outcomes are reachable, so pending-then-success and
+pending-then-failure can both be exercised. **They take several minutes, not
+"about a minute"** — digits `7` and `8` were still `Pending` four minutes in
+and had resolved by the next read.
+
+### The commission block never arrives
+
+**The single divergence from the published guide, and it is load bearing.**
+
+`commission=1` was sent with `format=json` on every call. **No `commission`,
+`debited` or `balance` field came back on any of them** — not from `/api`, not
+from `/status`, not for mobile and not for DTH. The body carries exactly six
+fields:
+
+```json
+{"txid":"900000240","status":"Success","opid":"SBXAD53910259",
+ "number":"987654321","amount":"10","orderid":"probe-1797504108-1"}
+```
+
+The comma-separated form (`format` omitted) carries the same six columns and
+no more:
+
+```
+900000240,Success,SBXAD53910259,987654321,10,probe-1797504108-1
+```
+
+The guide's example response — reproduced under [`/api`](#api--place-a-recharge)
+below — shows `commission`, `debited` and `balance`. **That example has never
+been observed.** The likeliest reading is that the sandbox is a stub that does
+not model a float and therefore has no commission to report, and that the live
+prefix does return the block. That cannot be checked: live is held shut by
+release gate 5.4.4.
+
+Why it matters: `debited` **is** our cost, and the `COMPLETED` journal splits
+`LOCKED` into `EXTERNAL` (the cost) plus `REVENUE` (the remainder). With no
+`debited` there is no figure to split on, so `RechargeSettlementService`
+writes no journal, holds the order at `PROCESSING` and leaves the customer's
+USDT `LOCKED` — correct behaviour for a one-off gap, and a permanent hang when
+the field never comes. Against this sandbox that is **every** successful
+recharge.
+
+`MockRechargeAdapter` always produces a `debited` on a resolved success, so
+the whole test suite exercises a response shape this host does not produce.
+
+### The sandbox validates no operator code
+
+`operatorcode=ZZZ` was accepted and answered `Success`. The sandbox checks
+nothing about the operator, which means it cannot be used to verify that our
+codes are the ones A1Topup expects. `operators.ts` is the only guard, and the
+warning recorded under [operator codes](#operator-codes) — that a wrong code
+pays the wrong product with no error from the vendor — is now observed rather
+than inferred.
+
+### `Transaction not found` and the claim-then-crash path
+
+`/status` for an `orderid` the vendor never saw answers `Failure` with
+`Transaction not found` and `txid` `"0"`. It is not in `FAULT_REASONS`, so the
+adapter reads it as a genuine rejection and the customer is refunded.
+
+That is right when `place` never reached the vendor. It is wrong in one
+narrow window: if a submission is in flight or unrecorded when the sweep reads
+it back, the refund lands and the recharge lands after it — the anti-goal the
+three-phase claim exists to prevent.
+
+### 2026-12-15 — before the credential worked
+
+Read-only probes, no recharge placed. Kept because they are what proved the
+request shape was right while the token was not.
 
 | Probe | Result |
 |---|---|
@@ -30,14 +124,9 @@ Read-only probes, no recharge placed, no money moved.
 | `GET /recharge/balance?token=<supplied>` | `Authentication fail! Invalid token` |
 | `GET /recharge/status?token=<supplied>&orderid=1&format=json` | `Authentication fail! Invalid token` |
 
-Three things are settled by this. The hosts and both path prefixes exist and
-answer. The documented error strings are exact, typo included, so they can be
-matched as literals. And the supplied token is **parsed and rejected exactly
-as a string invented for the test was** — the failure is the credential, not
-the request shape.
-
-Everything an adapter needs beyond this is documented below but **not yet
-exercised**, because every remaining endpoint needs a token that works.
+The token supplied that day was **parsed and rejected exactly as a string
+invented for the test was** — the failure was the credential, not the request
+shape. The token supplied on 2026-12-17 works.
 
 Errors arrive as **HTTP 200 with a plain-text body**. An adapter that branches
 on status code sees success on every failure; it must read the body.
@@ -226,14 +315,22 @@ returns `Failure`.
 | Last digit | Immediate reply | Callback | When |
 |---|---|---|---|
 | 0–6 | `Success` | `Success` | at once |
-| 7 | `Pending` | `Failure` | ~1 minute |
-| 8 | `Pending` | `Success` | ~1 minute |
+| 7 | `Pending` | `Failure` | several minutes (observed) |
+| 8 | `Pending` | `Success` | several minutes (observed) |
 | 9 | `Failure` | `Failure` | at once |
 
 Digits 7 and 8 are the valuable ones: they are the only way to exercise the
 pending-then-settle path, which is where money sits in `LOCKED` and where the
-poller and the callback race. Every state in the adapter is reachable here
-without spending a rupee.
+poller and the callback race. Both were confirmed on 2026-12-17: `7` resolved
+to `Failure` and `8` to `Success`. The guide says about a minute; both were
+still `Pending` four minutes in, so a test that waits a minute and then
+asserts will flake.
+
+Every state in the adapter is reachable here without spending a rupee, with
+**one exception that matters**: a successful recharge carrying a cost figure.
+The sandbox never returns the commission block, so the `COMPLETED` journal's
+cost leg cannot be exercised against this host at all. See
+[the commission block never arrives](#the-commission-block-never-arrives).
 
 ---
 
@@ -242,6 +339,32 @@ without spending a rupee.
 **Mobile prepaid and DTH** — the only sets this slice needs (round
 `recharge-a1topup-r2` Q3). The remaining ~120 codes are published by the
 vendor and deliberately not transcribed; see the design doc.
+
+**Re-verified against the vendor guide 2026-12-17** (round
+`recharge-sandbox-observed-2026-12-17` Q3), after the sandbox was observed to
+accept `operatorcode=ZZZ` and answer `Success` — it validates no code, so this
+table is the only guard that exists.
+
+The check compared `api/src/recharge/operators.ts` byte for byte against the
+codes published at <https://a1topup.com/api/recharge-api-integration>, not
+against this file: comparing our table to our own transcription would only
+catch drift between two of our documents. **All 11 codes are byte-identical,
+the service split matches, and there are no extras, duplicates or
+omissions** — the vendor publishes exactly six mobile prepaid and five DTH
+codes, which is exactly what we carry.
+
+The *names* differ by design: the vendor's are internal labels, ours are what
+a customer reads. `RELIANCE - JIO` is served as "Jio", `TATASKY DTH TV` as
+"Tata Play" (the brand's current name), `SUNDIRECT DTH TV` as "Sun Direct",
+`VIDEOCON DTH TV` as "Videocon d2h". `V` and `I` are labelled "Vi (Vodafone)"
+and "Vi (Idea)" so a customer can tell the two codes apart, which the vendor's
+bare "Vodafone" / "Idea" does not help with.
+
+The same fetch re-confirmed the published commission contract: `commission=1`
+with `format=json` is documented to add `commission`, `debited` and `balance`,
+and the guide adds that `balance` is the wallet balance **at the time of the
+reply, not at the time of the recharge**. The sandbox returns none of the
+three. The divergence is the sandbox's, not a misreading of the guide.
 
 | Operator | Code |
 |---|---|
@@ -324,29 +447,31 @@ superseded by the v2 dispute API.
 
 ## Token status
 
-**The token supplied on 2026-12-15 does not authenticate.** It is rejected on
-both prefixes and on both `/balance` and `/status`, with the same string the
-host returns for a token invented for the test. The IP whitelist is not the
-cause: sandbox needs no whitelist, and an unwhitelisted IP answers
-`Invalid IP`, not `Invalid token`.
+**A working sandbox token arrived on 2026-12-17.** It answers
+`/sandbox/balance` with `10000.00` from a non-whitelisted machine, and placed
+eight sandbox recharges the same day. Everything in
+[Verified first-hand](#verified-first-hand) was read with it.
 
-The guide states that generating a new token **invalidates the previous one
-immediately**, which is the most likely explanation — the screenshot captured
-a token that a later one has since replaced.
+The token supplied on 2026-12-15 did not authenticate, and was rejected on
+both prefixes with the same string the host returns for a token invented for
+the test. The guide states that generating a new token **invalidates the
+previous one immediately**, which is the likeliest explanation — the
+screenshot had captured a token a later one replaced. Recorded because it
+cost a day and the symptom is indistinguishable from a wrong request shape.
 
-Nothing further can be exercised until a working token exists. What is needed:
+The token lives in `api/.env` and nowhere else. It is **not** in this
+repository, and it must not be: it travels in the query string, so it lands in
+access logs at every hop.
 
-1. A token that answers `/sandbox/balance` with `10000.00`.
-2. Confirmation that it is enabled for the sandbox prefix.
-3. For live only, later: our deployed server's egress IP whitelisted, and the
-   token placed in the hosting secret manager — never in this repository, and
-   never in a chat window again. This is release gate 5.4.4 in
-   `docs/RUNBOOK.md`, which already holds the live prefix closed.
+Still outstanding, for live only: our deployed server's egress IP whitelisted
+with the vendor, and the token moved into the hosting secret manager. That is
+release gate 5.4.4 in `docs/RUNBOOK.md`, which holds the live prefix closed.
 
-Read-only reproduction, with the token supplied separately:
+Read-only reproduction:
 
 ```bash
-curl -s "https://business.a1topup.com/sandbox/balance?token=$A1TOPUP_TOKEN"
+export A1TOPUP_TOKEN=...          # from api/.env, never committed
+./docs/vendor/a1topup/probe.sh    # reads only
 # working  → 10000.00
 # rejected → Authentication fail! Invalid token
 ```
