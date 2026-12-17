@@ -1,11 +1,12 @@
 import { useState, useMemo } from 'react'
-import { Search, Download, Clock, Activity, FileText } from 'lucide-react'
+import { Download, Clock, Activity, FileText, ShieldCheck } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { fetchAdminAudit } from './admin-adapter'
 import { AdminLoadError } from './AdminLoadError'
+import { AdminFilterTabs, AdminPageHeader, AdminSearchInput, AdminToolbar } from './AdminUi'
 
 function formatAuditValue(val: unknown): string {
   if (val === null || val === undefined) return '—'
@@ -116,56 +117,44 @@ export function AdminAudit() {
       {toastMessage && <ToastNotification message={toastMessage} onClose={() => setToastMessage(null)} />}
 
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between pb-3 border-b border-nx-border">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-black tracking-tight text-nx-text">
-            Security Audit Trail & Activity Logs
-          </h1>
-          <p className="mt-0.5 text-xs text-nx-muted">
-            Append-only log of arbitration rulings, capability holds, and engine setting changes (SUPER_ADMIN only).
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={exportCsv}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-nx-surface border border-nx-border px-4 py-2 text-xs font-bold text-nx-text shadow-xs hover:opacity-85 transition-opacity cursor-pointer w-full sm:w-auto"
-        >
-          <Download className="h-4 w-4" />
-          Export Audit CSV
-        </button>
-      </div>
+      <AdminPageHeader
+        icon={<ShieldCheck className="w-5 h-5" />}
+        tone="accent"
+        title="Security Audit Trail & Activity Logs"
+        subtitle="Append-only log of arbitration rulings, capability holds, and engine setting changes (SUPER_ADMIN only)."
+        right={
+          <button
+            type="button"
+            onClick={exportCsv}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-nx-surface border border-nx-border px-4 py-2 text-xs font-bold text-nx-text shadow-xs hover:opacity-85 transition-opacity cursor-pointer w-full sm:w-auto"
+          >
+            <Download className="h-4 w-4" />
+            Export Audit CSV
+          </button>
+        }
+      />
 
       {/* Filters & Search */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar max-w-full gap-1.5 pb-0.5">
-          {['ALL', 'DISPUTES', 'CAPABILITIES', 'SETTINGS', 'MERCHANTS'].map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setFilterAction(cat)}
-              className={cn(
-                'rounded-xl px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0',
-                filterAction === cat
-                  ? 'bg-nx-accent text-white'
-                  : 'bg-nx-surface text-nx-muted border border-nx-border hover:text-nx-text',
-              )}
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
-
-        <div className="relative w-full sm:w-72">
-          <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-nx-muted" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search actor, action, entity, reason..."
-            className="w-full rounded-xl border border-nx-border bg-nx-card pl-10 pr-4 py-2 text-xs font-semibold text-nx-text placeholder:text-nx-muted focus:border-nx-accent focus:outline-none"
+      <AdminToolbar
+        left={
+          <AdminFilterTabs
+            value={filterAction}
+            onChange={setFilterAction}
+            options={(['ALL', 'DISPUTES', 'CAPABILITIES', 'SETTINGS', 'MERCHANTS'] as const).map((cat) => ({
+              value: cat,
+              label: cat,
+            }))}
           />
-        </div>
-      </div>
+        }
+        right={
+          <AdminSearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Search actor, action, entity, reason..."
+            className="w-full"
+          />
+        }
+      />
 
       {/* Audit Log Stream */}
       <div className="rounded-2xl border border-nx-border bg-nx-card overflow-hidden shadow-xs">

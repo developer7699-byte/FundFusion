@@ -68,6 +68,7 @@ import {
   type EngineStockReport,
 } from './admin-adapter'
 import { AdminLoadError } from './AdminLoadError'
+import { AdminFilterTabs, AdminPageHeader, AdminToolbar } from './AdminUi'
 import { dp2, grp2 } from '../customer/wallet-adapter'
 
 /**
@@ -692,33 +693,24 @@ export function AdminGiftCards() {
       )}
 
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between pb-3 border-b border-nx-border">
-        <div>
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <Gift className="w-6 h-6 text-emerald-500 shrink-0" />
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-nx-text">
-              Gift Cards &amp; Two-Tier Fulfilment
-            </h1>
-            <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
-              Auto-Routing Active
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-nx-muted">
-            Tier 1: the in-house vault, then Tier 2: the fulfilment engine. If neither
-            has the card, it cannot be bought.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Loading stock and tuning thresholds are SUPER_ADMIN actions —
-              a SUPPORT agent reads this screen without controls they lack. */}
-          {isSuperAdmin && (
+      <AdminPageHeader
+        icon={<Gift className="w-5 h-5" />}
+        tone="emerald"
+        title="Gift Cards & Two-Tier Fulfilment"
+        badge={
+          <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
+            Auto-Routing Active
+          </span>
+        }
+        subtitle="Tier 1: the in-house vault, then Tier 2: the fulfilment engine. If neither has the card, it cannot be bought."
+        right={
+          isSuperAdmin ? (
             <>
               <button
                 type="button"
                 onClick={openThreshold}
                 disabled={vaultBrands.length === 0}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-nx-border bg-nx-surface px-3.5 py-2.5 text-xs font-bold text-nx-text hover:opacity-85 disabled:opacity-40 cursor-pointer transition-opacity"
+                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-xl border border-nx-border bg-nx-surface px-3.5 py-2.5 text-xs font-bold text-nx-text hover:opacity-85 disabled:opacity-40 cursor-pointer transition-opacity whitespace-nowrap"
               >
                 <BellRing className="h-4 w-4 text-amber-500" />
                 Low-Stock Alerts
@@ -726,15 +718,15 @@ export function AdminGiftCards() {
               <button
                 type="button"
                 onClick={openBatch}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-sm hover:bg-emerald-500 cursor-pointer transition-colors"
+                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-sm hover:bg-emerald-500 cursor-pointer transition-colors whitespace-nowrap"
               >
                 <Plus className="h-4 w-4" />
                 Load Batch into Vault
               </button>
             </>
-          )}
-        </div>
-      </div>
+          ) : undefined
+        }
+      />
 
       {/* Two-tier fulfilment flow banner */}
       <div className="rounded-2xl border border-nx-border bg-nx-card p-5 shadow-xs">
@@ -780,7 +772,7 @@ export function AdminGiftCards() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 shadow-xs min-w-0">
+        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 shadow-xs min-w-0 hover:border-nx-accent/40 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
           <div className="flex items-center justify-between gap-2">
             <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">
               In-House Vault Stock
@@ -797,7 +789,7 @@ export function AdminGiftCards() {
           </p>
         </div>
 
-        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 shadow-xs min-w-0">
+        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 shadow-xs min-w-0 hover:border-nx-accent/40 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
           <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted flex items-center gap-1.5">
             <span>API Router Preview</span>
             <DemoBadge />
@@ -811,7 +803,7 @@ export function AdminGiftCards() {
           <p className="mt-1 text-xs text-nx-muted">Secrets configured via server env (Rule 22)</p>
         </div>
 
-        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 shadow-xs min-w-0">
+        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 shadow-xs min-w-0 hover:border-nx-accent/40 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
           <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted flex items-center gap-1.5">
             <span>API Stock Simulation</span>
             <DemoBadge />
@@ -839,7 +831,7 @@ export function AdminGiftCards() {
           <p className="mt-1 text-[11px] text-nx-muted">Simulate API stock for fallback testing</p>
         </div>
 
-        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 shadow-xs min-w-0">
+        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 shadow-xs min-w-0 hover:border-nx-accent/40 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
           <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted flex items-center gap-1.5">
             <span>Forwarded to Merchants</span>
             <DemoBadge />
@@ -852,7 +844,7 @@ export function AdminGiftCards() {
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex border-b border-nx-border gap-2 overflow-x-auto no-scrollbar">
+      <div className="flex border-b border-nx-border gap-1.5 overflow-x-auto no-scrollbar">
         {[
           { key: 'INVENTORY', label: 'In-House Vault (Tier 1)', count: vaultSummary?.count, isMock: false },
           { key: 'ROUTER', label: 'Fulfilment Engine', isMock: false },
@@ -866,7 +858,7 @@ export function AdminGiftCards() {
             type="button"
             onClick={() => setActiveTab(tab.key as any)}
             className={cn(
-              'flex items-center gap-2 pb-3 pt-2 text-xs sm:text-sm font-bold border-b-2 whitespace-nowrap transition-colors px-2 cursor-pointer shrink-0',
+              'flex items-center gap-2 pb-3 pt-2 text-xs sm:text-sm font-bold border-b-2 whitespace-nowrap transition-colors px-2.5 rounded-t-xl hover:bg-nx-surface/40 cursor-pointer shrink-0',
               activeTab === tab.key
                 ? 'border-emerald-500 text-emerald-600 dark:text-emerald-400'
                 : 'border-transparent text-nx-muted hover:text-nx-text'
@@ -876,7 +868,7 @@ export function AdminGiftCards() {
             {tab.isMock && <DemoBadge />}
             {tab.count !== undefined && tab.count > 0 && (
               <span className={cn(
-                'rounded-full px-2 py-0.2 text-[10px] font-black',
+                'rounded-full px-2 py-0.5 text-[10px] font-black',
                 tab.key === 'FORWARDED'
                   ? 'bg-amber-500 text-slate-950'
                   : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
@@ -961,7 +953,7 @@ export function AdminGiftCards() {
                     <span>{b.name}</span>
                     <span
                       className={cn(
-                        'rounded-full px-1.5 py-0.2 text-[10px] font-mono font-bold',
+                        'rounded-full px-1.5 py-0.5 leading-none text-[10px] font-mono font-bold',
                         brandFilter === b.slug
                           ? 'bg-white/20 text-white'
                           : isLow
@@ -976,47 +968,36 @@ export function AdminGiftCards() {
               })}
             </div>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-              <div className="flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar max-w-full p-1 rounded-2xl bg-nx-surface border border-nx-border gap-1 text-xs font-bold self-start">
-                {(
-                  [
+            <AdminToolbar
+              left={
+                <AdminFilterTabs
+                  value={statusFilter}
+                  onChange={(next) => {
+                    setStatusFilter(next as '' | VaultCardStatus)
+                    setPage(0)
+                  }}
+                  options={[
                     { value: '', label: 'Active / Default' },
                     { value: 'AVAILABLE', label: 'AVAILABLE' },
                     { value: 'SOLD', label: 'SOLD' },
                     { value: 'VOIDED', label: 'VOIDED' },
                     { value: 'EXPIRED', label: 'EXPIRED' },
-                  ] as const
-                ).map((st) => (
-                  <button
-                    key={st.label}
-                    type="button"
-                    onClick={() => {
-                      setStatusFilter(st.value)
-                      setPage(0)
-                    }}
-                    className={cn(
-                      'px-3 py-1.5 rounded-xl transition-all cursor-pointer text-xs whitespace-nowrap shrink-0',
-                      statusFilter === st.value
-                        ? 'bg-nx-accent text-white shadow-xs'
-                        : 'text-nx-muted hover:text-nx-text',
-                    )}
-                  >
-                    {st.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="relative w-full sm:w-64">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-nx-muted" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search brand name or slug..."
-                  className="w-full rounded-xl border border-nx-border bg-nx-card pl-9 pr-4 py-2 text-xs text-nx-text placeholder:text-nx-muted focus:border-emerald-500 focus:outline-none"
+                  ]}
                 />
-              </div>
-            </div>
+              }
+              right={
+                <div className="relative w-full">
+                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-nx-muted pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search brand name or slug..."
+                    className="w-full rounded-xl border border-nx-border bg-nx-card pl-9 pr-4 py-2 text-xs font-semibold text-nx-text placeholder:text-nx-muted focus:outline-none focus:ring-2 focus:ring-nx-accent transition-shadow"
+                  />
+                </div>
+              }
+            />
           </div>
 
           {/* Live Vault Table */}

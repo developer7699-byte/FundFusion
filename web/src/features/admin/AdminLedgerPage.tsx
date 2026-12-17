@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { BookOpen, Search, ArrowDownLeft, ArrowUpRight, Filter } from 'lucide-react'
+import { BookOpen, ArrowDownLeft, ArrowUpRight, Filter, Layers } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { dp2 } from '../customer/wallet-adapter'
 import { fetchAdminLedger } from './admin-adapter'
 import { AdminLoadError } from './AdminLoadError'
+import { AdminFilterTabs, AdminPageHeader, AdminSearchInput, AdminStatCard } from './AdminUi'
 
 type AccountTypeFilter = 'ALL' | 'AVAILABLE' | 'LOCKED' | 'BONDED' | 'REVENUE' | 'EXTERNAL'
 
@@ -44,71 +45,73 @@ export function AdminLedgerPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-nx-border">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-black text-nx-text flex items-center gap-2.5">
-            <BookOpen className="w-6 h-6 text-nx-accent" />
-            <span>Double-Entry Ledger &amp; Journal Entries</span>
-          </h1>
-          <p className="text-xs text-nx-muted mt-0.5">
-            Immutable journal postings from PostgreSQL (`ledger_entry` joined to `ledger_transaction`), newest first.
-          </p>
-        </div>
-
-        <span className="px-3 py-1.5 rounded-full bg-nx-surface border border-nx-border text-xs font-mono text-nx-muted shrink-0 self-start sm:self-auto">
-          Showing {filtered.length} of up to 200 most recent ({entries.length} loaded)
-        </span>
-      </div>
+      <AdminPageHeader
+        icon={<BookOpen className="w-5 h-5" />}
+        tone="accent"
+        title="Double-Entry Ledger & Journal Entries"
+        subtitle="Immutable double-entry journal postings from the live engine ledger, newest first."
+        right={
+          <span className="px-3 py-1.5 rounded-full bg-nx-surface border border-nx-border text-xs font-mono text-nx-muted">
+            Showing {filtered.length} of up to 200 most recent ({entries.length} loaded)
+          </span>
+        }
+      />
 
       {/* Summary Counts (integer metrics only — money never summed client-side) */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-        <div className="p-4 rounded-2xl bg-nx-card border border-nx-border space-y-1">
-          <span className="text-nx-muted font-bold uppercase text-[10px]">Loaded Postings</span>
-          <p className="text-xl font-black text-nx-text font-mono">{q.isPending ? '—' : entries.length}</p>
-        </div>
-        <div className="p-4 rounded-2xl bg-nx-card border border-nx-border space-y-1">
-          <span className="text-nx-accent font-bold uppercase text-[10px]">Distinct Transactions</span>
-          <p className="text-xl font-black text-nx-accent font-mono">{q.isPending ? '—' : uniqueTxCount}</p>
-        </div>
-        <div className="p-4 rounded-2xl bg-nx-card border border-nx-border space-y-1">
-          <span className="text-emerald-500 font-bold uppercase text-[10px]">Credit Legs</span>
-          <p className="text-xl font-black text-emerald-500 font-mono">{q.isPending ? '—' : creditCount}</p>
-        </div>
-        <div className="p-4 rounded-2xl bg-nx-card border border-nx-border space-y-1">
-          <span className="text-amber-500 font-bold uppercase text-[10px]">Debit Legs</span>
-          <p className="text-xl font-black text-amber-500 font-mono">{q.isPending ? '—' : debitCount}</p>
-        </div>
+      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <AdminStatCard
+          label="Loaded Postings"
+          tone="default"
+          loading={q.isPending}
+          icon={<BookOpen className="w-4 h-4" />}
+          value={entries.length}
+        />
+        <AdminStatCard
+          label="Distinct Transactions"
+          tone="accent"
+          loading={q.isPending}
+          icon={<Layers className="w-4 h-4" />}
+          value={uniqueTxCount}
+        />
+        <AdminStatCard
+          label="Credit Legs"
+          tone="emerald"
+          loading={q.isPending}
+          icon={<ArrowDownLeft className="w-4 h-4" />}
+          value={creditCount}
+        />
+        <AdminStatCard
+          label="Debit Legs"
+          tone="amber"
+          loading={q.isPending}
+          icon={<ArrowUpRight className="w-4 h-4" />}
+          value={debitCount}
+        />
       </div>
 
       {/* Filters & Search */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-col sm:flex-row gap-2 sm:items-center min-w-0">
-          <div className="flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar max-w-full p-1 rounded-2xl bg-nx-surface border border-nx-border gap-1 text-xs font-bold self-start">
-            {(['ALL', 'AVAILABLE', 'LOCKED', 'BONDED', 'REVENUE', 'EXTERNAL'] as const).map((bucket) => (
-              <button
-                key={bucket}
-                type="button"
-                onClick={() => setAccountFilter(bucket)}
-                className={cn(
-                  'px-3 py-1.5 rounded-xl transition-all cursor-pointer text-xs whitespace-nowrap shrink-0',
-                  accountFilter === bucket
-                    ? 'bg-nx-accent text-white shadow-xs'
-                    : 'text-nx-muted hover:text-nx-text',
-                )}
-              >
-                {bucket}
-              </button>
-            ))}
-          </div>
+      <div className="space-y-3">
+        <div className="min-w-0 w-full overflow-hidden">
+          <AdminFilterTabs
+            value={accountFilter}
+            onChange={setAccountFilter}
+            options={(['ALL', 'AVAILABLE', 'LOCKED', 'BONDED', 'REVENUE', 'EXTERNAL'] as const).map((bucket) => ({
+              value: bucket,
+              label: bucket,
+              count: bucket === 'ALL' ? entries.length : entries.filter((e) => e.accountType === bucket).length,
+            }))}
+          />
+        </div>
 
-          <div className="flex p-1 rounded-2xl bg-nx-surface border border-nx-border gap-1 text-xs font-bold self-start shrink-0">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-w-0">
+          <div className="inline-flex p-1 rounded-2xl bg-nx-surface border border-nx-border gap-1 text-xs font-bold self-start shrink-0">
             {(['ALL', 'CREDIT', 'DEBIT'] as const).map((dir) => (
               <button
                 key={dir}
                 type="button"
                 onClick={() => setDirectionFilter(dir)}
                 className={cn(
-                  'px-2.5 py-1.5 rounded-xl transition-all cursor-pointer text-[11px] whitespace-nowrap',
+                  'px-3 py-1.5 rounded-xl transition-all cursor-pointer text-[11px] whitespace-nowrap',
                   directionFilter === dir
                     ? dir === 'CREDIT'
                       ? 'bg-emerald-600 text-white'
@@ -122,23 +125,82 @@ export function AdminLedgerPage() {
               </button>
             ))}
           </div>
-        </div>
 
-        <div className="relative w-full lg:w-72 shrink-0">
-          <Search className="w-4 h-4 text-nx-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
+          <AdminSearchInput
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={setSearchQuery}
             placeholder="Search tx ID, account, memo..."
-            className="w-full pl-9 pr-4 py-2 rounded-xl bg-nx-card border border-nx-border text-xs font-semibold text-nx-text placeholder:text-nx-muted focus:outline-none focus:ring-2 focus:ring-nx-accent"
+            className="w-full sm:w-72"
           />
         </div>
       </div>
 
-      {/* Ledger Table */}
+      {/* Ledger List (Mobile Cards + Desktop Table) */}
       <div className="rounded-2xl bg-nx-card border border-nx-border shadow-sm overflow-hidden">
-        <div className="overflow-x-auto no-scrollbar">
+        {/* Mobile Cards */}
+        <div className="md:hidden divide-y divide-nx-border">
+          {q.isPending ? (
+            <div className="p-4 space-y-3">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} className="h-24 rounded-2xl" />
+              ))}
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="p-10 text-center text-nx-muted">
+              <Filter className="w-7 h-7 mx-auto mb-2 opacity-40" />
+              <p className="text-xs font-semibold">No ledger entries match the active filters.</p>
+            </div>
+          ) : (
+            filtered.map((entry) => {
+              const isCredit = entry.direction === 'CREDIT'
+              return (
+                <div key={entry.id} className="p-4 space-y-2.5 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="font-mono font-bold text-nx-text block">
+                        {entry.transactionId ? `${entry.transactionId.slice(0, 12)}…` : '—'}
+                      </span>
+                      <span className="text-[10px] text-nx-muted font-mono">
+                        {entry.at ? new Date(entry.at).toLocaleString('en-IN') : '—'}
+                      </span>
+                    </div>
+                    <span
+                      className={cn(
+                        'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black border shrink-0',
+                        isCredit
+                          ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/25'
+                          : 'bg-amber-500/10 text-amber-500 border-amber-500/25',
+                      )}
+                    >
+                      {isCredit ? <ArrowDownLeft className="w-3 h-3" /> : <ArrowUpRight className="w-3 h-3" />}
+                      {entry.direction}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-nx-surface/60 border border-nx-border">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-nx-card border border-nx-border text-nx-text shrink-0">
+                        {entry.accountType}
+                      </span>
+                      <span className="font-mono text-[11px] text-nx-muted truncate">
+                        {entry.accountId ? `${entry.accountId.slice(0, 10)}…` : 'PLATFORM'}
+                      </span>
+                    </div>
+                    <span className="font-mono font-black text-nx-text shrink-0">
+                      {isCredit ? '+' : '−'}
+                      {dp2(entry.amount ?? '0')} {entry.assetSymbol}
+                    </span>
+                  </div>
+
+                  {entry.memo && <p className="text-[11px] text-nx-muted truncate">{entry.memo}</p>}
+                </div>
+              )
+            })
+          )}
+        </div>
+
+        {/* Desktop Table */}
+        <div className="hidden md:block overflow-x-auto no-scrollbar">
           <table className="w-full min-w-[820px] text-left text-xs">
             <thead>
               <tr className="border-b border-nx-border text-nx-muted font-bold uppercase text-[10px] tracking-wider bg-nx-surface/60">

@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Headphones, Search, Clock, Send } from 'lucide-react'
+import { Headphones, Clock, Send, ShieldAlert, CheckCircle2 } from 'lucide-react'
 import { useAdminStore, type AdminSupportTicket } from '@/lib/admin-store'
 import { DemoBadge } from '@/components/ui/DemoBadge'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 import { cn } from '@/lib/utils'
 import { AdminModal } from './AdminModal'
+import { AdminFilterTabs, AdminPageHeader, AdminSearchInput, AdminStatCard, AdminStatusPill, AdminToolbar } from './AdminUi'
 
 export function AdminSupport() {
   const { supportTickets, updateSupportTicket } = useAdminStore()
@@ -61,75 +62,62 @@ export function AdminSupport() {
       )}
 
       {/* Header */}
-      <div className="pb-3 border-b border-nx-border">
-        <h1 className="text-xl sm:text-2xl font-black tracking-tight text-nx-text flex flex-wrap items-center gap-2.5">
-          <Headphones className="w-6 h-6 text-sky-500" />
-          <span>Customer & Desk Support Queue</span>
-          <DemoBadge />
-        </h1>
-        <p className="mt-0.5 text-xs text-nx-muted">
-          Simulated ticket queue preview (local store) for inbound inquiries, appeals, and escalations.
-        </p>
-      </div>
+      <AdminPageHeader
+        icon={<Headphones className="w-5 h-5" />}
+        tone="sky"
+        title="Customer & Desk Support Queue"
+        badge={<DemoBadge />}
+        subtitle="Simulated ticket queue preview (local store) for inbound inquiries, appeals, and escalations."
+      />
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-nx-border bg-nx-card p-4 shadow-xs">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">Open Tickets</p>
-          <div className="mt-1.5 flex items-baseline justify-between">
-            <p className="text-xl font-black font-mono text-rose-500">{openCount}</p>
-            <span className="text-[10px] font-semibold text-rose-500">Needs Response</span>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-nx-border bg-nx-card p-4 shadow-xs">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">In Progress</p>
-          <div className="mt-1.5 flex items-baseline justify-between">
-            <p className="text-xl font-black font-mono text-sky-500">{inProgressCount}</p>
-            <span className="text-[10px] font-semibold text-sky-500">Under Review</span>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-nx-border bg-nx-card p-4 shadow-xs">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">Resolved</p>
-          <div className="mt-1.5 flex items-baseline justify-between">
-            <p className="text-xl font-black font-mono text-emerald-500">{resolvedCount}</p>
-            <span className="text-[10px] font-semibold text-emerald-500">Closed Tickets</span>
-          </div>
-        </div>
+        <AdminStatCard
+          label="Open Tickets"
+          tone="rose"
+          icon={<ShieldAlert className="w-4 h-4" />}
+          value={openCount}
+          subtext={<span className="text-[10px] font-semibold text-rose-500">Needs Response</span>}
+        />
+        <AdminStatCard
+          label="In Progress"
+          tone="sky"
+          icon={<Clock className="w-4 h-4" />}
+          value={inProgressCount}
+          subtext={<span className="text-[10px] font-semibold text-sky-500">Under Review</span>}
+        />
+        <AdminStatCard
+          label="Resolved"
+          tone="emerald"
+          icon={<CheckCircle2 className="w-4 h-4" />}
+          value={resolvedCount}
+          subtext={<span className="text-[10px] font-semibold text-emerald-500">Closed Tickets</span>}
+        />
       </div>
 
       {/* Filters & Search */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar max-w-full p-1 rounded-2xl bg-nx-surface border border-nx-border gap-1 text-xs font-bold self-start">
-          {(['ALL', 'OPEN', 'IN_PROGRESS', 'RESOLVED'] as const).map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => setFilter(tab)}
-              className={cn(
-                'rounded-xl px-3.5 py-1.5 text-xs transition-all cursor-pointer whitespace-nowrap shrink-0',
-                filter === tab
-                  ? 'bg-nx-accent text-white shadow-xs'
-                  : 'text-nx-muted hover:text-nx-text',
-              )}
-            >
-              {tab.replace('_', ' ')}
-            </button>
-          ))}
-        </div>
-
-        <div className="relative w-full sm:w-72">
-          <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-nx-muted" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search ticket, email, user..."
-            className="w-full rounded-xl border border-nx-border bg-nx-card pl-9 pr-4 py-2 text-xs font-semibold text-nx-text placeholder:text-nx-muted focus:outline-none focus:ring-2 focus:ring-nx-accent"
+      <AdminToolbar
+        left={
+          <AdminFilterTabs
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: 'ALL', label: 'ALL', count: supportTickets.length },
+              { value: 'OPEN', label: 'OPEN', count: openCount },
+              { value: 'IN_PROGRESS', label: 'IN PROGRESS', count: inProgressCount },
+              { value: 'RESOLVED', label: 'RESOLVED', count: resolvedCount },
+            ]}
           />
-        </div>
-      </div>
+        }
+        right={
+          <AdminSearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Search ticket, email, user..."
+            className="w-full"
+          />
+        }
+      />
 
       {/* Support Tickets Table */}
       <div className="rounded-2xl border border-nx-border bg-nx-card shadow-sm overflow-hidden">
@@ -177,14 +165,7 @@ export function AdminSupport() {
                   </div>
 
                   <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
-                    <span className={cn(
-                      'rounded-full px-2.5 py-0.5 text-[10px] font-black border',
-                      ticket.status === 'OPEN' ? 'bg-rose-500/10 text-rose-500 border-rose-500/25' :
-                      ticket.status === 'IN_PROGRESS' ? 'bg-sky-500/10 text-sky-500 border-sky-500/25' :
-                      'bg-emerald-500/10 text-emerald-500 border-emerald-500/25'
-                    )}>
-                      {ticket.status.replace('_', ' ')}
-                    </span>
+                    <AdminStatusPill status={ticket.status} label={ticket.status.replace('_', ' ')} />
                     <span className="text-[11px] font-mono text-nx-muted flex items-center gap-1">
                       <Clock className="h-3 w-3" />
                       {ticket.createdAt}

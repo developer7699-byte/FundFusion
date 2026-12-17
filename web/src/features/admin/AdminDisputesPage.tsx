@@ -6,7 +6,6 @@ import {
   User,
   Store,
   MessageSquare,
-  Search,
   Split,
   ShieldAlert,
 } from 'lucide-react'
@@ -21,6 +20,7 @@ import { newIdempotencyKey } from '@/lib/idempotency'
 import { fetchDisputes, resolveDispute, type AdminDispute, type DisputeOutcome } from './admin-adapter'
 import { AdminLoadError } from './AdminLoadError'
 import { AdminModal } from './AdminModal'
+import { AdminPageHeader, AdminSearchInput, AdminStatusPill } from './AdminUi'
 import { dp2, grp2 } from '../customer/wallet-adapter'
 
 const isActiveDispute = (status: string) => status === 'OPEN' || status === 'UNDER_REVIEW'
@@ -157,77 +157,71 @@ export function AdminDisputes() {
       <ToastNotification message={toastMessage} onClose={() => setToastMessage(null)} />
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-nx-border">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-black text-nx-text flex items-center gap-2.5">
-            <Scale className="w-6 h-6 text-rose-500" />
-            <span>P2P Escrow Arbitration & Dispute Resolution</span>
-          </h1>
-          <p className="text-xs text-nx-muted mt-0.5">
-            Platform judicial desk for escrow releases, refunds, partial splits, and merchant bond penalties (PRD §6.10).
-          </p>
-        </div>
-
-        <span className="px-3 py-1.5 rounded-full bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs font-black flex items-center gap-1.5 self-start sm:self-auto">
-          <span className={cn('w-2 h-2 rounded-full bg-rose-500', activeDisputesCount > 0 && 'animate-pulse')} />
-          <span>{activeDisputesCount} Active Disputes</span>
-        </span>
-      </div>
+      <AdminPageHeader
+        icon={<Scale className="w-5 h-5" />}
+        tone="rose"
+        title="P2P Escrow Arbitration & Dispute Resolution"
+        subtitle="Platform judicial desk for escrow releases, refunds, partial splits, and merchant bond penalties (PRD §6.10)."
+        right={
+          <span className="px-3 py-1.5 rounded-full bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs font-black flex items-center gap-1.5">
+            <span className={cn('w-2 h-2 rounded-full bg-rose-500', activeDisputesCount > 0 && 'animate-pulse')} />
+            <span>{activeDisputesCount} Active Disputes</span>
+          </span>
+        }
+      />
 
       {/* Filter Tabs & Search */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar max-w-full p-1 rounded-2xl bg-nx-surface border border-nx-border gap-1 text-xs font-bold self-start">
-          <button
-            type="button"
-            onClick={() => setFilter('ACTIVE')}
-            className={cn(
-              'px-4 py-2 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0',
-              filter === 'ACTIVE'
-                ? 'bg-rose-600 text-white shadow-xs'
-                : 'text-nx-muted hover:text-nx-text',
-            )}
-          >
-            <span>Active Disputes</span>
-            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-black/20 text-current">
-              {disputes.filter((d) => isActiveDispute(d.status)).length}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter('RESOLVED')}
-            className={cn(
-              'px-4 py-2 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0',
-              filter === 'RESOLVED'
-                ? 'bg-nx-accent text-white shadow-xs'
-                : 'text-nx-muted hover:text-nx-text',
-            )}
-          >
-            Resolved ({disputes.filter((d) => !isActiveDispute(d.status)).length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter('ALL')}
-            className={cn(
-              'px-4 py-2 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0',
-              filter === 'ALL'
-                ? 'bg-nx-accent text-white shadow-xs'
-                : 'text-nx-muted hover:text-nx-text',
-            )}
-          >
-            All ({disputes.length})
-          </button>
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 min-w-0">
+        <div className="min-w-0 flex-1 overflow-hidden">
+          <div className="inline-flex flex-nowrap items-center max-w-full overflow-x-auto no-scrollbar p-1 rounded-2xl bg-nx-surface border border-nx-border gap-1 text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => setFilter('ACTIVE')}
+              className={cn(
+                'px-3.5 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0',
+                filter === 'ACTIVE'
+                  ? 'bg-rose-600 text-white shadow-xs'
+                  : 'text-nx-muted hover:text-nx-text',
+              )}
+            >
+              <span>Active Disputes</span>
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] leading-none bg-black/20 text-current">
+                {disputes.filter((d) => isActiveDispute(d.status)).length}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilter('RESOLVED')}
+              className={cn(
+                'px-3.5 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0',
+                filter === 'RESOLVED'
+                  ? 'bg-nx-accent text-white shadow-xs'
+                  : 'text-nx-muted hover:text-nx-text',
+              )}
+            >
+              Resolved ({disputes.filter((d) => !isActiveDispute(d.status)).length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilter('ALL')}
+              className={cn(
+                'px-3.5 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0',
+                filter === 'ALL'
+                  ? 'bg-nx-accent text-white shadow-xs'
+                  : 'text-nx-muted hover:text-nx-text',
+              )}
+            >
+              All ({disputes.length})
+            </button>
+          </div>
         </div>
 
-        <div className="relative w-full sm:w-72">
-          <Search className="w-4 h-4 text-nx-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search dispute, order, buyer, UTR..."
-            className="w-full pl-9 pr-4 py-2 rounded-xl bg-nx-card border border-nx-border text-xs font-semibold text-nx-text placeholder:text-nx-muted focus:outline-none focus:ring-2 focus:ring-rose-500/40"
-          />
-        </div>
+        <AdminSearchInput
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder="Search dispute, order, buyer, UTR..."
+          className="w-full md:w-64 lg:w-72 shrink-0"
+        />
       </div>
 
       {/* Disputes List */}
@@ -272,18 +266,11 @@ export function AdminDisputes() {
                   </div>
                 </div>
 
-                <span
-                  className={cn(
-                    'px-3 py-1 rounded-full text-xs font-black self-start sm:self-auto',
-                    disp.status === 'OPEN' && 'bg-rose-500/15 text-rose-500 border border-rose-500/30 animate-pulse',
-                    disp.status === 'UNDER_REVIEW' && 'bg-amber-500/15 text-amber-500 border border-amber-500/30',
-                    disp.status === 'RESOLVED_CUSTOMER' && 'bg-emerald-500/15 text-emerald-500 border border-emerald-500/30',
-                    disp.status === 'RESOLVED_MERCHANT' && 'bg-amber-500/15 text-amber-500 border border-amber-500/30',
-                    disp.status === 'CLOSED' && 'bg-nx-surface text-nx-muted border border-nx-border',
-                  )}
-                >
-                  {disp.status === 'OPEN' ? 'ARBITRATION ACTIVE' : disp.status}
-                </span>
+                <AdminStatusPill
+                  status={disp.status}
+                  label={disp.status === 'OPEN' ? 'ARBITRATION ACTIVE' : disp.status}
+                  className="px-3 py-1 text-xs self-start sm:self-auto"
+                />
               </div>
 
               {/* Parties & Amounts */}

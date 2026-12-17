@@ -8,6 +8,9 @@ import {
   Copy,
   Check,
   Smartphone,
+  Wallet,
+  TrendingUp,
+  Layers,
 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { UsdtLogo } from '@/components/brand/UsdtLogo'
@@ -23,6 +26,7 @@ import { useBalanceRefresh } from '@/lib/useBalanceRefresh'
 import { dp2, grp2 } from '../customer/wallet-adapter'
 import { fetchAdminRechargeBalance, fetchOverview } from './admin-adapter'
 import { AdminWithdrawalsSection } from './AdminWithdrawalsSection'
+import { AdminPageHeader } from './AdminUi'
 
 export function AdminWallets() {
   const { t } = useLanguage()
@@ -122,42 +126,42 @@ export function AdminWallets() {
       {toastMessage && <ToastNotification message={toastMessage} onClose={() => setToastMessage(null)} />}
 
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between pb-3 border-b border-nx-border">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-black tracking-tight text-nx-text flex items-center gap-2 flex-wrap">
-            <span>
-              {isWithdrawalsView
-                ? 'Withdrawal Review & Custody Ceilings'
-                : isFinancialsView
-                  ? 'Platform Financials, Custody & Reserves'
-                  : 'System Vaults, Custody & Reserves'}
-            </span>
-            {!isWithdrawalsView && <DemoBadge />}
-          </h1>
-          <p className="mt-0.5 text-xs text-nx-muted">
-            {isWithdrawalsView
-              ? 'Live manual review queue for queued BEP-20 withdrawals (PRD §8.4) alongside authoritative engine ledger totals.'
-              : 'Authoritative engine ledger totals, live withdrawal review queue, and BEP-20 custody topology preview.'}
-          </p>
-        </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <Link
-            to="/admin/settings"
-            className="rounded-xl border border-nx-border bg-nx-surface px-3.5 py-2 text-xs font-bold text-nx-text hover:opacity-85"
-          >
-            Gas & Sweep Bounds →
-          </Link>
-          <button
-            type="button"
-            onClick={runReserveAudit}
-            disabled={isVerifyingReserves}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white shadow-xs hover:bg-emerald-500 disabled:opacity-50 cursor-pointer"
-          >
-            <RefreshCw className={cn('h-3.5 w-3.5', isVerifyingReserves && 'animate-spin')} />
-            {isVerifyingReserves ? 'Checking BSC...' : 'Run Demo Check'}
-          </button>
-        </div>
-      </div>
+      <AdminPageHeader
+        icon={<Wallet className="w-5 h-5" />}
+        tone="emerald"
+        title={
+          isWithdrawalsView
+            ? 'Withdrawal Review & Custody Ceilings'
+            : isFinancialsView
+              ? 'Platform Financials, Custody & Reserves'
+              : 'System Vaults, Custody & Reserves'
+        }
+        badge={!isWithdrawalsView ? <DemoBadge /> : undefined}
+        subtitle={
+          isWithdrawalsView
+            ? 'Live manual review queue for queued BEP-20 withdrawals (PRD §8.4) alongside authoritative engine ledger totals.'
+            : 'Authoritative engine ledger totals, live withdrawal review queue, and BEP-20 custody topology preview.'
+        }
+        right={
+          <>
+            <Link
+              to="/admin/settings"
+              className="flex-1 sm:flex-initial text-center rounded-xl border border-nx-border bg-nx-surface px-3.5 py-2 text-xs font-bold text-nx-text hover:opacity-85 whitespace-nowrap"
+            >
+              Gas & Sweep Bounds →
+            </Link>
+            <button
+              type="button"
+              onClick={runReserveAudit}
+              disabled={isVerifyingReserves}
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white shadow-xs hover:bg-emerald-500 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+            >
+              <RefreshCw className={cn('h-3.5 w-3.5', isVerifyingReserves && 'animate-spin')} />
+              {isVerifyingReserves ? 'Checking BSC...' : 'Run Demo Check'}
+            </button>
+          </>
+        }
+      />
 
       {/* Prioritise Live Withdrawal Queue at top when on /admin/withdrawals */}
       {isWithdrawalsView && <AdminWithdrawalsSection />}
@@ -234,8 +238,13 @@ export function AdminWallets() {
 
       {/* 4 KPI Cards (3 Live Ledger + 1 Demo Custody) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 min-w-0">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">Live Escrow Locked</p>
+        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 min-w-0 shadow-xs hover:border-nx-accent/40 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">Live Escrow Locked</p>
+            <div className="w-7 h-7 rounded-xl bg-amber-500/15 text-amber-500 border border-amber-500/25 flex items-center justify-center shrink-0">
+              <Lock className="w-3.5 h-3.5" />
+            </div>
+          </div>
           {overview.isPending ? (
             <Skeleton className="mt-2 h-8 w-32" />
           ) : (
@@ -252,11 +261,16 @@ export function AdminWallets() {
               )}
             </p>
           )}
-          <p className="mt-1 text-xs text-nx-muted">Authoritative `LOCKED` ledger</p>
+          <p className="mt-1 text-xs text-nx-muted">Authoritative LOCKED ledger</p>
         </div>
 
-        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 min-w-0">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">Live Merchant Bond Pool</p>
+        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 min-w-0 shadow-xs hover:border-nx-accent/40 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">Live Merchant Bond Pool</p>
+            <div className="w-7 h-7 rounded-xl bg-sky-500/15 text-sky-500 border border-sky-500/25 flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-3.5 h-3.5" />
+            </div>
+          </div>
           {overview.isPending ? (
             <Skeleton className="mt-2 h-8 w-32" />
           ) : (
@@ -274,11 +288,16 @@ export function AdminWallets() {
               )}
             </p>
           )}
-          <p className="mt-1 text-xs text-nx-muted">Authoritative `BONDED` ledger</p>
+          <p className="mt-1 text-xs text-nx-muted">Authoritative BONDED ledger</p>
         </div>
 
-        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 min-w-0">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">Live Platform Revenue</p>
+        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 min-w-0 shadow-xs hover:border-nx-accent/40 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">Live Platform Revenue</p>
+            <div className="w-7 h-7 rounded-xl bg-emerald-500/15 text-nx-mint border border-emerald-500/25 flex items-center justify-center shrink-0">
+              <TrendingUp className="w-3.5 h-3.5" />
+            </div>
+          </div>
           {overview.isPending ? (
             <Skeleton className="mt-2 h-8 w-32" />
           ) : (
@@ -296,13 +315,18 @@ export function AdminWallets() {
               )}
             </p>
           )}
-          <p className="mt-1 text-xs text-nx-muted">Authoritative `REVENUE` ledger</p>
+          <p className="mt-1 text-xs text-nx-muted">Authoritative REVENUE ledger</p>
         </div>
 
-        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 min-w-0">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted inline-flex items-center gap-1.5">
-            Sample Vault Backing <DemoBadge />
-          </p>
+        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 min-w-0 shadow-xs hover:border-nx-accent/40 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted inline-flex items-center gap-1.5">
+              Sample Vault Backing <DemoBadge />
+            </p>
+            <div className="w-7 h-7 rounded-xl bg-nx-surface text-nx-text border border-nx-border flex items-center justify-center shrink-0">
+              <Layers className="w-3.5 h-3.5" />
+            </div>
+          </div>
           <p className="mt-2 text-xl sm:text-2xl font-black font-mono tabular-nums text-nx-text break-words">
             ${totalVaultsUsdt.toLocaleString('en-US', { minimumFractionDigits: 2 })}
           </p>

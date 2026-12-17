@@ -3,6 +3,7 @@ import { Bell, CheckCheck, ShieldAlert, ArrowLeftRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useNotifications } from '@/lib/notifications'
 import { ToastNotification } from '@/components/ui/ToastNotification'
+import { AdminFilterTabs, AdminPageHeader } from './AdminUi'
 
 export function AdminNotices() {
   const { notifications, unreadCount, markAllAsRead, markAsRead } = useNotifications()
@@ -21,47 +22,39 @@ export function AdminNotices() {
     <div className="space-y-6">
       {toastMessage && <ToastNotification message={toastMessage} onClose={() => setToastMessage(null)} />}
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-nx-border">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-black text-nx-text flex items-center gap-2.5">
-            <Bell className="w-6 h-6 text-nx-accent" />
-            <span>Operator Notifications &amp; Live Alerts</span>
-          </h1>
-          <p className="text-xs text-nx-muted mt-0.5">
-            Live account security &amp; operational alerts for the signed-in operator (`GET /v1/notifications`).
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleMarkAll}
-          disabled={unreadCount === 0}
-          className={cn(
-            'inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold border transition-all cursor-pointer self-start sm:self-auto',
-            unreadCount > 0
-              ? 'bg-nx-accent text-white border-transparent hover:opacity-90'
-              : 'bg-nx-surface text-nx-muted border-nx-border opacity-60 cursor-default',
-          )}
-        >
-          <CheckCheck className="w-4 h-4" />
-          <span>{unreadCount > 0 ? `Mark ${unreadCount} Read` : 'All Caught Up'}</span>
-        </button>
-      </div>
-
-      <div className="flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar max-w-full p-1 rounded-2xl bg-nx-surface border border-nx-border gap-1 text-xs font-bold self-start">
-        {(['ALL', 'ORDERS', 'SYSTEM'] as const).map((tab) => (
+      <AdminPageHeader
+        icon={<Bell className="w-5 h-5" />}
+        tone="accent"
+        title="Operator Notifications & Live Alerts"
+        subtitle="Live account security & operational alerts for the signed-in operator."
+        right={
           <button
-            key={tab}
             type="button"
-            onClick={() => setFilter(tab)}
+            onClick={handleMarkAll}
+            disabled={unreadCount === 0}
             className={cn(
-              'px-3.5 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0',
-              filter === tab ? 'bg-nx-accent text-white shadow-xs' : 'text-nx-muted hover:text-nx-text',
+              'w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold border transition-all cursor-pointer',
+              unreadCount > 0
+                ? 'bg-nx-accent text-white border-transparent hover:opacity-90'
+                : 'bg-nx-surface text-nx-muted border-nx-border opacity-60 cursor-default',
             )}
           >
-            {tab === 'ALL' ? `All Alerts (${notifications.length})` : tab}
+            <CheckCheck className="w-4 h-4" />
+            <span>{unreadCount > 0 ? `Mark ${unreadCount} Read` : 'All Caught Up'}</span>
           </button>
-        ))}
+        }
+      />
+
+      <div className="min-w-0 overflow-hidden">
+        <AdminFilterTabs
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: 'ALL', label: 'All Alerts', count: notifications.length },
+            { value: 'ORDERS', label: 'ORDERS', count: notifications.filter((n) => n.type === 'ORDERS').length },
+            { value: 'SYSTEM', label: 'SYSTEM', count: notifications.filter((n) => n.type === 'SYSTEM').length },
+          ]}
+        />
       </div>
 
       <div className="rounded-2xl bg-nx-card border border-nx-border shadow-sm overflow-hidden">

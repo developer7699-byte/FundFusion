@@ -26,6 +26,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { fetchAdminOrders, fetchDisputes, fetchOverview } from './admin-adapter'
 import { AdminLoadError } from './AdminLoadError'
+import { AdminStatCard, AdminStatusPill } from './AdminUi'
 import { dp2, grp2 } from '../customer/wallet-adapter'
 
 type ChartRow = {
@@ -147,13 +148,14 @@ export function AdminHome() {
   return (
     <div className="space-y-6">
       {/* Hero Telemetry Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-3xl bg-nx-card border border-nx-border shadow-sm">
-        <div className="space-y-1">
+      <div className="relative overflow-hidden flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 sm:p-6 rounded-3xl bg-gradient-to-br from-nx-card via-nx-card to-nx-surface/75 border border-nx-border shadow-sm">
+        <div className="space-y-1.5 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-nx-accent/15 text-nx-accent border border-nx-accent/30 uppercase">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-nx-accent/15 text-nx-accent border border-nx-accent/30 uppercase tracking-wider">
+              <span className="w-1.5 h-1.5 rounded-full bg-nx-accent animate-pulse" />
               Live Telemetry Node
             </span>
-            <span className="text-xs text-nx-muted">Customer & Merchant Operations</span>
+            <span className="text-xs text-nx-muted font-medium">Customer &amp; Merchant Operations</span>
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-nx-text tracking-tight">
             {isReports
@@ -162,7 +164,7 @@ export function AdminHome() {
                 ? 'Platform Volume & Liquidity Analytics'
                 : 'FundFusion Master Platform Overview'}
           </h1>
-          <p className="text-xs text-nx-muted">
+          <p className="text-xs text-nx-muted max-w-2xl leading-relaxed">
             {isReports
               ? 'Reconciled ledger totals, active escrow lock counts, and fee reporting.'
               : isAnalytics
@@ -171,14 +173,14 @@ export function AdminHome() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
           <Link
             to="/admin/disputes"
             className={cn(
               'flex-1 sm:flex-initial justify-center px-4 py-2.5 rounded-2xl text-xs font-black flex items-center gap-2 transition-all shadow-sm whitespace-nowrap',
               (live?.openDisputes ?? 0) > 0
                 ? 'bg-rose-600 hover:bg-rose-500 text-white animate-pulse'
-                : 'bg-nx-surface border border-nx-border text-nx-text hover:opacity-90',
+                : 'bg-nx-surface border border-nx-border text-nx-text hover:border-nx-accent/40',
             )}
           >
             <Scale className="w-4 h-4 shrink-0" />
@@ -198,82 +200,117 @@ export function AdminHome() {
 
       {/* 4 Live Core Platform Metric Cards (spec §7.4) */}
       <div className="grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {/* 1. Orders by State */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-nx-card border border-nx-border shadow-xs space-y-2 min-w-0">
-          <div className="flex items-center justify-between text-nx-muted text-xs gap-2">
-            <span className="font-bold uppercase tracking-wider text-[10px] truncate">Total P2P Orders</span>
-            <div className="w-7 h-7 rounded-xl bg-nx-accent/15 text-nx-accent flex items-center justify-center shrink-0">
-              <ArrowLeftRight className="w-4 h-4" />
+        <AdminStatCard
+          label="Total P2P Orders"
+          tone="accent"
+          loading={overview.isPending}
+          icon={<ArrowLeftRight className="w-4 h-4" />}
+          value={live ? totalOrdersCount : '—'}
+          subtext={
+            <div className="flex items-center gap-2 text-xs font-mono text-nx-muted flex-wrap">
+              <span className="text-emerald-500 font-bold">{completedCount} Settled</span>
+              <span>·</span>
+              <span className="text-amber-500 font-bold">{inFlightCount} Active</span>
             </div>
-          </div>
-          {overview.isPending ? (
-            <Skeleton className="h-8 w-28" />
-          ) : (
-            <p className="text-xl sm:text-2xl xl:text-[26px] font-black text-nx-text font-mono tabular-nums tracking-tight">
-              {live ? totalOrdersCount : '—'}
-            </p>
-          )}
-          <div className="flex items-center gap-2 text-xs font-mono text-nx-muted flex-wrap">
-            <span className="text-emerald-500 font-bold">{completedCount} Settled</span>
-            <span>·</span>
-            <span className="text-amber-500 font-bold">{inFlightCount} Active</span>
-          </div>
-        </div>
+          }
+        />
 
-        {/* 2. Platform Net Fees (Revenue) */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-nx-card border border-nx-border shadow-xs space-y-2 min-w-0">
-          <div className="flex items-center justify-between text-nx-muted text-xs gap-2">
-            <span className="font-bold uppercase tracking-wider text-[10px] truncate">Platform Revenue</span>
-            <div className="w-7 h-7 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
-              <DollarSign className="w-4 h-4" />
-            </div>
-          </div>
-          {overview.isPending ? (
-            <Skeleton className="h-8 w-32" />
-          ) : (
-            <p className="text-xl sm:text-2xl xl:text-[26px] font-black text-nx-mint font-mono tabular-nums tracking-tight break-words">
-              {live ? `${dp2(live.revenueUsdt)} USDT` : '—'}
-            </p>
-          )}
-          <p className="text-xs text-nx-muted">Live journal balance (`REVENUE`)</p>
-        </div>
+        <AdminStatCard
+          label="Platform Revenue"
+          tone="mint"
+          loading={overview.isPending}
+          icon={<DollarSign className="w-4 h-4" />}
+          value={live ? `${dp2(live.revenueUsdt)} USDT` : '—'}
+          subtext="Live REVENUE ledger balance"
+        />
 
-        {/* 3. Active Escrows Locked */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-nx-card border border-nx-border shadow-xs space-y-2 min-w-0">
-          <div className="flex items-center justify-between text-nx-muted text-xs gap-2">
-            <span className="font-bold uppercase tracking-wider text-[10px] truncate">Escrow Locked</span>
-            <div className="w-7 h-7 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center shrink-0">
-              <Lock className="w-4 h-4" />
-            </div>
-          </div>
-          {overview.isPending ? (
-            <Skeleton className="h-8 w-32" />
-          ) : (
-            <p className="text-xl sm:text-2xl xl:text-[26px] font-black text-nx-text font-mono tabular-nums tracking-tight break-words">
-              {live ? `${dp2(live.escrowLockedUsdt)} USDT` : '—'}
-            </p>
-          )}
-          <p className="text-xs text-nx-muted">Held in `LOCKED` ledger buckets</p>
-        </div>
+        <AdminStatCard
+          label="Escrow Locked"
+          tone="amber"
+          loading={overview.isPending}
+          icon={<Lock className="w-4 h-4" />}
+          value={live ? `${dp2(live.escrowLockedUsdt)} USDT` : '—'}
+          subtext="Held in LOCKED escrow buckets"
+        />
 
-        {/* 4. Merchant Bond Collateral (PRD §6.5) */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-nx-card border border-nx-border shadow-xs space-y-2 min-w-0">
-          <div className="flex items-center justify-between text-nx-muted text-xs gap-2">
-            <span className="font-bold uppercase tracking-wider text-[10px] truncate">Merchant Bond Pool</span>
-            <div className="w-7 h-7 rounded-xl bg-sky-500/15 text-sky-500 flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-4 h-4" />
-            </div>
-          </div>
-          {overview.isPending ? (
-            <Skeleton className="h-8 w-32" />
-          ) : (
-            <p className="text-xl sm:text-2xl xl:text-[26px] font-black text-sky-500 font-mono tabular-nums tracking-tight break-words">
-              {live ? `${dp2(live.bondedUsdt)} USDT` : '—'}
-            </p>
-          )}
-          <p className="text-xs text-nx-muted">Active collateral (`BONDED`)</p>
-        </div>
+        <AdminStatCard
+          label="Merchant Bond Pool"
+          tone="sky"
+          loading={overview.isPending}
+          icon={<ShieldCheck className="w-4 h-4" />}
+          value={live ? `${dp2(live.bondedUsdt)} USDT` : '—'}
+          subtext="Active BONDED merchant collateral"
+        />
       </div>
+
+      {/* Live Order Lifecycle Distribution (spec §7.4) */}
+      {live && totalOrdersCount > 0 && (
+        <div className="p-4 sm:p-5 rounded-2xl bg-nx-card border border-nx-border shadow-xs space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-black uppercase tracking-wider text-nx-text">
+                Live Order Lifecycle Distribution
+              </span>
+              <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9px] font-black text-emerald-500 border border-emerald-500/20">
+                LIVE ENGINE
+              </span>
+            </div>
+            <Link
+              to="/admin/orders"
+              className="text-xs font-bold text-nx-accent hover:underline inline-flex items-center gap-1 self-start sm:self-auto"
+            >
+              Inspect Escrow Book <ChevronRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+
+          <div className="h-2.5 w-full rounded-full bg-nx-surface overflow-hidden flex border border-nx-border">
+            {[
+              { count: completedCount, color: 'bg-emerald-500', title: 'Completed' },
+              { count: byStatus.PAYMENT_SUBMITTED ?? 0, color: 'bg-blue-500', title: 'Payment Submitted' },
+              { count: byStatus.ACCEPTED ?? 0, color: 'bg-amber-500', title: 'Accepted / Escrow Locked' },
+              { count: byStatus.AWAITING_MERCHANT ?? 0, color: 'bg-indigo-500', title: 'Awaiting Merchant' },
+              { count: byStatus.DISPUTED ?? 0, color: 'bg-rose-500', title: 'Disputed' },
+              { count: (byStatus.REFUNDED ?? 0) + (byStatus.EXPIRED ?? 0), color: 'bg-slate-400 dark:bg-slate-600', title: 'Refunded / Expired' },
+            ]
+              .filter((s) => s.count > 0)
+              .map((seg) => (
+                <div
+                  key={seg.title}
+                  title={`${seg.title}: ${seg.count}`}
+                  style={{ width: `${(seg.count / totalOrdersCount) * 100}%` }}
+                  className={cn('h-full transition-all', seg.color)}
+                />
+              ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] font-mono text-nx-muted">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              Settled: <strong className="text-nx-text">{completedCount}</strong>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-blue-500" />
+              Paid UTR: <strong className="text-nx-text">{byStatus.PAYMENT_SUBMITTED ?? 0}</strong>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-amber-500" />
+              Escrow Locked: <strong className="text-nx-text">{byStatus.ACCEPTED ?? 0}</strong>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-indigo-500" />
+              Awaiting Desk: <strong className="text-nx-text">{byStatus.AWAITING_MERCHANT ?? 0}</strong>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-rose-500" />
+              Disputed: <strong className="text-rose-500">{byStatus.DISPUTED ?? 0}</strong>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-slate-400 dark:bg-slate-600" />
+              Refunded/Exp: <strong className="text-nx-text">{(byStatus.REFUNDED ?? 0) + (byStatus.EXPIRED ?? 0)}</strong>
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Live Priority Action Queue (Real Open Disputes) */}
       {liveDisputes.length > 0 && (
@@ -429,7 +466,7 @@ export function AdminHome() {
               <Clock className="w-5 h-5 text-blue-500 shrink-0" />
               <span>Recent Live Escrow Orders</span>
             </h2>
-            <p className="text-xs text-nx-muted">Latest P2P database orders from PostgreSQL (`GET /admin/orders`)</p>
+            <p className="text-xs text-nx-muted">Latest P2P orders synced from the live escrow engine</p>
           </div>
           <Link
             to="/admin/orders"
@@ -440,7 +477,69 @@ export function AdminHome() {
           </Link>
         </div>
 
-        <div className="overflow-x-auto no-scrollbar">
+        {/* Mobile Card Feed */}
+        <div className="md:hidden divide-y divide-nx-border">
+          {ordersQ.isPending ? (
+            <div className="space-y-3 py-2">
+              {[0, 1, 2].map((idx) => (
+                <Skeleton key={idx} className="h-24 rounded-2xl" />
+              ))}
+            </div>
+          ) : recentOrders.length === 0 ? (
+            <p className="py-8 text-center text-xs text-nx-muted">
+              No P2P orders recorded in the live database yet.
+            </p>
+          ) : (
+            recentOrders.map((o) => (
+              <div key={o.orderId} className="py-3.5 space-y-2.5 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={cn(
+                          'px-2 py-0.5 rounded-md text-[10px] font-black',
+                          o.side === 'BUY' ? 'bg-amber-500/15 text-amber-500' : 'bg-sky-500/15 text-sky-500',
+                        )}
+                      >
+                        {o.side}
+                      </span>
+                      <span className="font-mono font-bold text-nx-text truncate">
+                        {o.orderId.slice(0, 10)}…
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-nx-muted mt-0.5">
+                      {new Date(o.createdAt).toLocaleString('en-IN')}
+                    </p>
+                  </div>
+                  <AdminStatusPill status={o.status} />
+                </div>
+
+                <div className="flex items-center justify-between gap-2 bg-nx-surface/60 rounded-xl p-2.5 border border-nx-border">
+                  <div className="min-w-0">
+                    <p className="font-bold text-nx-text truncate">{o.buyerName ?? o.customerId.slice(0, 10)}</p>
+                    <p className="text-[11px] text-nx-muted truncate">
+                      Desk: {o.merchantName ?? o.merchantUserId ?? 'Unassigned'}
+                    </p>
+                  </div>
+                  <div className="text-right font-mono shrink-0">
+                    <p className="font-black text-nx-text">₹{grp2(o.inrAmount)}</p>
+                    <p className="text-[11px] text-nx-mint">{dp2(o.usdtAmount)} USDT</p>
+                  </div>
+                </div>
+
+                <Link
+                  to={`/admin/orders/${o.orderId}`}
+                  className="block w-full text-center py-2 rounded-xl bg-nx-surface border border-nx-border text-nx-text font-bold text-[11px] hover:opacity-85"
+                >
+                  Inspect Order
+                </Link>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop Table */}
+        <div className="hidden md:block overflow-x-auto no-scrollbar">
           <table className="w-full min-w-[680px] text-left text-xs">
             <thead>
               <tr className="border-b border-nx-border text-nx-muted font-bold uppercase text-[10px] tracking-wider">
@@ -494,20 +593,7 @@ export function AdminHome() {
                       <span className="text-[11px] text-nx-mint block">{dp2(o.usdtAmount)} USDT</span>
                     </td>
                     <td className="py-3">
-                      <span
-                        className={cn(
-                          'px-2.5 py-0.5 rounded-full text-[10px] font-black border',
-                          o.status === 'COMPLETED' && 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20',
-                          o.status === 'DISPUTED' && 'bg-rose-500/15 text-rose-500 border-rose-500/30 animate-pulse',
-                          o.status === 'ACCEPTED' && 'bg-amber-500/10 text-amber-500 border-amber-500/20',
-                          o.status === 'PAYMENT_SUBMITTED' && 'bg-blue-500/10 text-blue-500 border-blue-500/20',
-                          o.status === 'AWAITING_MERCHANT' && 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20',
-                          (o.status === 'REFUNDED' || o.status === 'EXPIRED') &&
-                            'bg-nx-surface text-nx-muted border-nx-border',
-                        )}
-                      >
-                        {o.status}
-                      </span>
+                      <AdminStatusPill status={o.status} />
                     </td>
                     <td className="py-3 text-right pr-2">
                       <Link

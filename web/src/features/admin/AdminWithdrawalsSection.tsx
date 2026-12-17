@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   Copy,
   ExternalLink,
-  Search,
   ShieldAlert,
   XCircle,
 } from 'lucide-react'
@@ -24,6 +23,7 @@ import {
 } from './admin-adapter'
 import { AdminLoadError } from './AdminLoadError'
 import { AdminModal } from './AdminModal'
+import { AdminSearchInput, AdminStatusPill } from './AdminUi'
 
 type ReviewDecision = 'APPROVE' | 'REJECT'
 
@@ -146,16 +146,11 @@ export function AdminWithdrawalsSection() {
             </p>
           </div>
 
-          <div className="relative w-full sm:w-72 shrink-0">
-            <Search className="w-4 h-4 text-nx-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search user email, BEP-20 address, ID..."
-              className="w-full pl-9 pr-4 py-2 rounded-xl bg-nx-bg border border-nx-border text-xs font-semibold text-nx-text placeholder:text-nx-muted focus:outline-none focus:ring-2 focus:ring-nx-accent"
-            />
-          </div>
+          <AdminSearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Search user email, BEP-20 address, ID..."
+          />
         </div>
 
         {/* Loading State */}
@@ -180,7 +175,81 @@ export function AdminWithdrawalsSection() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto no-scrollbar">
+          <>
+          {/* Mobile Cards */}
+          <div className="md:hidden divide-y divide-nx-border">
+            {filtered.map((w) => (
+              <div key={w.id} className="p-4 space-y-3 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="font-mono font-bold text-nx-text block">#{w.id.slice(0, 8)}</span>
+                    <span className="text-[10px] text-nx-muted font-mono">
+                      {new Date(w.createdAt).toLocaleString()}
+                    </span>
+                  </div>
+                  <AdminStatusPill status={w.status} />
+                </div>
+
+                <div className="p-3 rounded-xl bg-nx-surface/60 border border-nx-border space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-nx-text truncate">{w.email ?? 'Unknown email'}</span>
+                    <span className="font-mono font-black text-nx-mint shrink-0">{dp2(w.amount)} USDT</span>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] font-mono text-nx-muted gap-2">
+                    <span className="truncate">
+                      {w.address.slice(0, 8)}…{w.address.slice(-6)}
+                    </span>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => copyAddr(w.id, w.address)}
+                        aria-label="Copy destination address"
+                        className="p-1 text-nx-muted hover:text-nx-text cursor-pointer"
+                      >
+                        {copiedId === w.id ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                      </button>
+                      <a
+                        href={`https://testnet.bscscan.com/address/${w.address}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label="View address on BscScan"
+                        className="p-1 text-nx-accent"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
+                  </div>
+                </div>
+
+                {canReview ? (
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openModal(w, 'REJECT')}
+                      className="flex-1 py-2 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-500 font-bold text-[11px] cursor-pointer"
+                    >
+                      Reject
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openModal(w, 'APPROVE')}
+                      className="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[11px] cursor-pointer"
+                    >
+                      Approve
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-[10px] text-nx-muted font-semibold flex items-center gap-1">
+                    <ShieldAlert className="w-3.5 h-3.5 text-amber-500" />
+                    SUPER_ADMIN only — escalate
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop Table */}
+          <div className="hidden md:block overflow-x-auto no-scrollbar">
             <table className="w-full min-w-[780px] text-left text-xs">
               <thead>
                 <tr className="border-b border-nx-border text-nx-muted font-bold uppercase text-[10px] tracking-wider bg-nx-surface/40">
@@ -252,18 +321,7 @@ export function AdminWithdrawalsSection() {
                     </td>
 
                     <td className="py-3.5">
-                      <span
-                        className={cn(
-                          'px-2.5 py-0.5 rounded-full text-[10px] font-black border',
-                          w.status === 'QUEUED'
-                            ? 'bg-amber-500/15 text-amber-500 border-amber-500/30 animate-pulse'
-                            : w.status === 'APPROVED' || w.status === 'SENT'
-                              ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
-                              : 'bg-rose-500/10 text-rose-500 border-rose-500/20',
-                        )}
-                      >
-                        {w.status}
-                      </span>
+                      <AdminStatusPill status={w.status} />
                     </td>
 
                     <td className="py-3.5 text-right pr-5 whitespace-nowrap">
@@ -296,6 +354,7 @@ export function AdminWithdrawalsSection() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 

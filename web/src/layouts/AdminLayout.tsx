@@ -1,6 +1,6 @@
 import { Component, useState, type ReactNode } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   LayoutDashboard,
   Scale,
@@ -23,11 +23,14 @@ import {
   AlertTriangle,
   ArrowUpRight,
   Globe,
+  RefreshCw,
+  Bell,
 } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 import { DemoBadge } from '@/components/ui/DemoBadge'
 import { useAuth } from '@/lib/auth'
 import { useLanguage } from '@/lib/language'
+import { useNotifications } from '@/lib/notifications'
 import { useTheme } from '@/lib/theme'
 import { useAdminStore } from '@/lib/admin-store'
 import { fetchAdminWithdrawals, fetchOverview } from '@/features/admin/admin-adapter'
@@ -71,10 +74,26 @@ class AdminRouteErrorBoundary extends Component<
 export function AdminLayout() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+  const qc = useQueryClient()
   const { pathname } = useLocation()
   const { theme, toggle } = useTheme()
   const { language, setLanguage, t } = useLanguage()
+  const { unreadCount } = useNotifications()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [isSyncingAll, setIsSyncingAll] = useState(false)
+
+  const handleGlobalRefresh = async () => {
+    if (isSyncingAll) return
+    setIsSyncingAll(true)
+    try {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['admin'] }),
+        new Promise((r) => setTimeout(r, 500)),
+      ])
+    } finally {
+      setIsSyncingAll(false)
+    }
+  }
 
   const isSuperAdmin = !!user?.roles.includes('SUPER_ADMIN')
   const roleLabel = isSuperAdmin ? 'Super Admin' : 'Support Staff'
@@ -333,7 +352,7 @@ export function AdminLayout() {
                       {item.badge && (
                         <span
                           className={cn(
-                            'text-[10px] font-black px-1.5 py-0.2 rounded-full shrink-0 shadow-xs',
+                            'text-[10px] font-black px-1.5 py-0.5 rounded-full shrink-0 shadow-xs leading-none',
                             item.badgeColor || 'bg-nx-surface text-nx-text',
                           )}
                         >
@@ -349,9 +368,12 @@ export function AdminLayout() {
 
           {/* Operator Profile Card & Logout */}
           <div className="pt-3 border-t border-nx-border space-y-2 shrink-0">
-            <div className="p-2.5 rounded-2xl bg-nx-surface border border-nx-border flex items-center justify-between">
+            <Link
+              to="/admin/profile"
+              className="p-2.5 rounded-2xl bg-nx-surface border border-nx-border hover:border-nx-accent/40 transition-colors flex items-center justify-between group"
+            >
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-600 to-purple-600 text-white font-black text-xs flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-600 to-purple-600 text-white font-black text-xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                   {roleInitials}
                 </div>
                 <div className="min-w-0">
@@ -359,7 +381,7 @@ export function AdminLayout() {
                   <p className="text-[10px] text-nx-muted font-mono truncate">{user?.email ?? '—'}</p>
                 </div>
               </div>
-            </div>
+            </Link>
 
             <button
               type="button"
@@ -424,7 +446,7 @@ export function AdminLayout() {
                           {item.badge && (
                             <span
                               className={cn(
-                                'text-[10px] font-black px-1.5 rounded-full',
+                                'text-[10px] font-black px-1.5 py-0.5 rounded-full shrink-0 leading-none',
                                 item.badgeColor || 'bg-nx-surface text-nx-text',
                               )}
                             >
@@ -439,7 +461,11 @@ export function AdminLayout() {
               </nav>
 
               <div className="pt-3 border-t border-nx-border space-y-2 shrink-0">
-                <div className="p-2.5 rounded-2xl bg-nx-surface border border-nx-border flex items-center gap-2.5 min-w-0">
+                <Link
+                  to="/admin/profile"
+                  onClick={closeMobileMenu}
+                  className="p-2.5 rounded-2xl bg-nx-surface border border-nx-border hover:border-nx-accent/40 transition-colors flex items-center gap-2.5 min-w-0"
+                >
                   <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-600 to-purple-600 text-white font-black text-xs flex items-center justify-center shrink-0">
                     {roleInitials}
                   </div>
@@ -447,7 +473,7 @@ export function AdminLayout() {
                     <p className="text-xs font-black text-nx-text truncate">{roleLabel}</p>
                     <p className="text-[10px] text-nx-muted font-mono truncate">{user?.email ?? '—'}</p>
                   </div>
-                </div>
+                </Link>
 
                 <button
                   type="button"
@@ -466,7 +492,7 @@ export function AdminLayout() {
         )}
 
         {/* Main Content Area */}
-        <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-y-auto">
+        <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-y-auto overflow-x-hidden">
           {/* Header Bar */}
           <header className="sticky top-0 z-30 bg-nx-bg/90 backdrop-blur-md border-b border-nx-border px-3.5 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
@@ -489,7 +515,32 @@ export function AdminLayout() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <Link
+                to="/admin/notifications"
+                className="relative p-2 rounded-xl bg-nx-surface border border-nx-border text-nx-muted hover:text-nx-text transition-colors"
+                title="Operator Notifications"
+                aria-label="Operator Notifications"
+              >
+                <Bell className="w-4 h-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center shadow-xs">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
+              </Link>
+
+              <button
+                type="button"
+                onClick={() => void handleGlobalRefresh()}
+                disabled={isSyncingAll}
+                className="p-2 rounded-xl bg-nx-surface border border-nx-border text-nx-muted hover:text-nx-text transition-colors cursor-pointer disabled:opacity-60"
+                title="Refresh all console data"
+                aria-label="Refresh all console data"
+              >
+                <RefreshCw className={cn('w-4 h-4', isSyncingAll && 'animate-spin text-nx-accent')} />
+              </button>
+
               <button
                 type="button"
                 onClick={() => setLanguage(language === 'en' ? 'hi' : 'en')}
@@ -511,12 +562,16 @@ export function AdminLayout() {
                 {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
               </button>
 
-              <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-nx-surface border border-nx-border text-xs">
+              <Link
+                to="/admin/profile"
+                className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-nx-surface border border-nx-border hover:border-nx-accent/40 text-xs transition-colors"
+                title="View Operator Profile & Session"
+              >
                 <span className="text-nx-muted font-mono">{t('admin.operator')}:</span>
                 <span className="font-bold text-nx-text font-mono truncate max-w-[140px]">
                   {user?.displayName || user?.email || '—'}
                 </span>
-              </div>
+              </Link>
             </div>
           </header>
 
