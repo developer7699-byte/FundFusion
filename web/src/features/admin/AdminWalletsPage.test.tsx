@@ -217,7 +217,7 @@ it('says so when the chain is not configured, and draws no zeros', async () => {
 })
 
 it('shows the load error when the route fails', async () => {
-  renderWallets(new ApiError('nope', 500))
+  renderWallets(new ApiError(500, 'ENGINE_DOWN', 'the engine read failed'))
 
   await waitFor(() =>
     expect(screen.getByText(/Couldn't load this view/i)).toBeInTheDocument(),

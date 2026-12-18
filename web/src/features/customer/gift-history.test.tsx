@@ -6,15 +6,17 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 // Spread the real module and stub only what talks to the network. Listing
 // exports by hand means every pure helper the page later imports —
 // `isGamingProduct`, `orderOwesCode` — breaks this file instead of the code.
-vi.mock('@/features/store/store-adapter', async () => ({
+vi.mock('@/features/store/store-adapter', async () => {
   const actual =
     await vi.importActual<typeof import('@/features/store/store-adapter')>(
       '@/features/store/store-adapter',
     )
-  ...actual,
-  fetchMyVouchers: vi.fn(),
-  revealVoucher: vi.fn(),
-}))
+  return {
+    ...actual,
+    fetchMyVouchers: vi.fn(),
+    revealVoucher: vi.fn(),
+  }
+})
 
 import { GiftHistory } from './ops-pages'
 import { fetchMyVouchers, revealVoucher, type GiftCardOrder } from '@/features/store/store-adapter'
