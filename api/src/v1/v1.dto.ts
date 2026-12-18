@@ -2,6 +2,7 @@ import {
   IsDefined,
   IsEmail,
   IsNotEmpty,
+  IsOptional,
   IsString,
   MinLength,
 } from 'class-validator';
@@ -42,6 +43,44 @@ export class EmailCodeDto {
   @IsString()
   @IsNotEmpty()
   code!: string;
+}
+
+export class ForgotPasswordDto {
+  @IsEmail()
+  email!: string;
+}
+
+export class ResetPasswordDto {
+  @IsEmail()
+  email!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  code!: string;
+
+  @IsString()
+  @MinLength(8)
+  newPassword!: string;
+}
+
+export class VerifyChangePasswordOtpDto {
+  @IsString()
+  @IsNotEmpty()
+  code!: string;
+}
+
+export class ConfirmChangePasswordDto {
+  @IsString()
+  @IsNotEmpty()
+  verificationToken!: string;
+
+  @IsOptional()
+  @IsString()
+  currentPassword?: string;
+
+  @IsString()
+  @MinLength(8)
+  newPassword!: string;
 }
 
 export class MfaCodeDto {

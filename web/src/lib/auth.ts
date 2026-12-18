@@ -31,6 +31,22 @@ export type AuthContextValue = {
    */
   signInWithGoogle: (idToken: string) => Promise<SessionUser>
   verifyRegister: (email: string, code: string) => Promise<SessionUser>
+  forgotPassword: (email: string) => Promise<void>
+  resetPassword: (payload: {
+    email: string
+    code: string
+    newPassword: string
+  }) => Promise<void>
+  requestPasswordChangeOtp: () => Promise<void>
+  verifyPasswordChangeOtp: (code: string) => Promise<{
+    verificationToken: string
+    hasPassword: boolean
+  }>
+  confirmPasswordChange: (payload: {
+    verificationToken: string
+    currentPassword?: string
+    newPassword: string
+  }) => Promise<void>
   // Authenticator enrolment (the money gate). beginMfa returns the shared
   // secret, shown once; confirmMfa verifies a code and reloads the user.
   beginMfa: () => Promise<string>

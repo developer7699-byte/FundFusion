@@ -1,9 +1,11 @@
 import {
+  BadRequestException,
   ConflictException,
   Inject,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { desc, eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -33,6 +35,8 @@ function isUniqueViolation(err: unknown): boolean {
 
 @Injectable()
 export class V1Service {
+  private readonly jwt = new JwtService({});
+
   constructor(
     @Inject(DRIZZLE) private readonly db: Db,
     private readonly accounts: AccountService,
@@ -245,6 +249,274 @@ export class V1Service {
 
     const tokens = await this.sessions.issue(user.id, { userAgent: 'v1-api' });
     return { userId: user.id, ...tokens };
+  }
+
+  /**
+   * Step one of password recovery: send a 6-digit `RESET_PASSWORD` email code.
+   * Always returns `{ sent: true }` so callers cannot enumerate accounts.
+   */
+  async forgotPassword(email: string) {
+    const normalized = email.trim().toLowerCase();
+    const [user] = await this.db
+      .select({
+        id: schema.user.id,
+        email: schema.user.email,
+        status: schema.user.status,
+        deletedAt: schema.user.deletedAt,
+      })
+      .from(schema.user)
+      .where(eq(schema.user.email, normalized))
+      .limit(1);
+
+    if (
+      !user ||
+      user.deletedAt ||
+      user.status === 'SUSPENDED' ||
+      user.status === 'CLOSED'
+    ) {
+      return { sent: true as const };
+    }
+
+    await this.otp.request(user.id, user.email, 'RESET_PASSWORD');
+    return { sent: true as const };
+  }
+
+  /**
+   * Step two of password recovery: consume the `RESET_PASSWORD` OTP, store
+   * the new bcrypt hash, notify the user, and revoke all existing sessions.
+   */
+  async resetPassword(email: string, code: string, newPassword: string) {
+    const normalized = email.trim().toLowerCase();
+    const [user] = await this.db
+      .select({
+        id: schema.user.id,
+        email: schema.user.email,
+        status: schema.user.status,
+        deletedAt: schema.user.deletedAt,
+      })
+      .from(schema.user)
+      .where(eq(schema.user.email, normalized))
+      .limit(1);
+
+    if (
+      !user ||
+      user.deletedAt ||
+      user.status === 'SUSPENDED' ||
+      user.status === 'CLOSED'
+    ) {
+      throw new BadRequestException('Invalid code. Ask for a new one.');
+    }
+
+    await this.otp.consume(user.id, user.email, 'RESET_PASSWORD', code.trim());
+
+    await this.commitPasswordUpdate(
+      user.id,
+      newPassword,
+      'PASSWORD_RESET',
+      'Self-service password reset via email OTP',
+    );
+
+    return { reset: true as const };
+  }
+
+  /** Authenticated step 1: send a 6-digit OTP to the signed-in user's mailbox. */
+  async requestPasswordChangeOtp(userId: string) {
+    const [user] = await this.db
+      .select({
+        id: schema.user.id,
+        email: schema.user.email,
+        status: schema.user.status,
+        deletedAt: schema.user.deletedAt,
+      })
+      .from(schema.user)
+      .where(eq(schema.user.id, userId))
+      .limit(1);
+
+    if (
+      !user ||
+      user.deletedAt ||
+      user.status === 'SUSPENDED' ||
+      user.status === 'CLOSED'
+    ) {
+      throw new UnauthorizedException('That account is not active.');
+    }
+
+    await this.otp.request(user.id, user.email, 'RESET_PASSWORD');
+    return { sent: true as const };
+  }
+
+  /**
+   * Authenticated step 2: consume the 6-digit email OTP and mint a short-lived
+   * token authorizing step 3 (current password + new password).
+   */
+  async verifyPasswordChangeOtp(userId: string, code: string) {
+    const [user] = await this.db
+      .select({
+        id: schema.user.id,
+        email: schema.user.email,
+        passwordHash: schema.user.passwordHash,
+        status: schema.user.status,
+        deletedAt: schema.user.deletedAt,
+      })
+      .from(schema.user)
+      .where(eq(schema.user.id, userId))
+      .limit(1);
+
+    if (
+      !user ||
+      user.deletedAt ||
+      user.status === 'SUSPENDED' ||
+      user.status === 'CLOSED'
+    ) {
+      throw new UnauthorizedException('That account is not active.');
+    }
+
+    await this.otp.consume(user.id, user.email, 'RESET_PASSWORD', code.trim());
+
+    const verificationToken = await this.jwt.signAsync(
+      {
+        sub: user.id,
+        purpose: 'CHANGE_PASSWORD',
+        fp: user.passwordHash ? user.passwordHash.slice(0, 20) : 'none',
+      },
+      {
+        secret: this.passwordChangeSecret(),
+        expiresIn: 600,
+      },
+    );
+
+    return {
+      verified: true as const,
+      verificationToken,
+      hasPassword: user.passwordHash !== null,
+    };
+  }
+
+  /**
+   * Authenticated step 3: verify the short-lived OTP token + current password
+   * (when the account has a password), then set the new password.
+   */
+  async confirmPasswordChange(
+    userId: string,
+    input: {
+      verificationToken: string;
+      currentPassword?: string;
+      newPassword: string;
+    },
+  ) {
+    let payload: { sub?: string; purpose?: string; fp?: string };
+    try {
+      payload = await this.jwt.verifyAsync<{
+        sub?: string;
+        purpose?: string;
+        fp?: string;
+      }>(input.verificationToken, { secret: this.passwordChangeSecret() });
+    } catch {
+      throw new BadRequestException(
+        'OTP verification expired. Request a new email code.',
+      );
+    }
+
+    if (payload.sub !== userId || payload.purpose !== 'CHANGE_PASSWORD') {
+      throw new UnauthorizedException('Invalid password verification token.');
+    }
+
+    const [user] = await this.db
+      .select({
+        id: schema.user.id,
+        passwordHash: schema.user.passwordHash,
+        status: schema.user.status,
+        deletedAt: schema.user.deletedAt,
+      })
+      .from(schema.user)
+      .where(eq(schema.user.id, userId))
+      .limit(1);
+
+    if (
+      !user ||
+      user.deletedAt ||
+      user.status === 'SUSPENDED' ||
+      user.status === 'CLOSED'
+    ) {
+      throw new UnauthorizedException('That account is not active.');
+    }
+
+    const expectedFp = user.passwordHash ? user.passwordHash.slice(0, 20) : 'none';
+    if (payload.fp !== expectedFp) {
+      throw new BadRequestException(
+        'That verification token has already been used. Request a new email code.',
+      );
+    }
+
+    if (user.passwordHash !== null) {
+      if (!input.currentPassword) {
+        throw new BadRequestException('Current password is required.');
+      }
+      const matches = await bcrypt.compare(
+        input.currentPassword,
+        user.passwordHash,
+      );
+      if (!matches) {
+        throw new BadRequestException('Current password is incorrect.');
+      }
+    }
+
+    await this.commitPasswordUpdate(
+      user.id,
+      input.newPassword,
+      'PASSWORD_CHANGED',
+      'Authenticated password change after email OTP verification',
+    );
+
+    return { changed: true as const };
+  }
+
+  private passwordChangeSecret(): string {
+    return `${process.env.JWT_ACCESS_SECRET ?? 'development_only_access_secret'}:pw-change`;
+  }
+
+  private async commitPasswordUpdate(
+    userId: string,
+    newPassword: string,
+    action: 'PASSWORD_RESET' | 'PASSWORD_CHANGED',
+    reason: string,
+  ): Promise<void> {
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    const now = new Date();
+
+    await this.db.transaction(async (tx) => {
+      await tx
+        .update(schema.user)
+        .set({
+          passwordHash,
+          failedLoginCount: 0,
+          updatedAt: now,
+        })
+        .where(eq(schema.user.id, userId));
+
+      await this.notifications.post(
+        {
+          userId,
+          type: 'SECURITY',
+          title:
+            action === 'PASSWORD_RESET'
+              ? 'Your password was reset'
+              : 'Your password was updated',
+          body: 'Your account password was changed via email verification and all active sessions were signed out. If this was not you, contact support immediately.',
+          email: true,
+        },
+        tx,
+      );
+    });
+
+    await this.sessions.revokeAll(userId);
+    await this.audit.record({
+      actorId: userId,
+      action,
+      entity: 'user',
+      entityId: userId,
+      reason,
+    });
   }
 
   /**

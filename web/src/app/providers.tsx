@@ -100,6 +100,46 @@ export function AppProviders({ children }: { children: ReactNode }) {
           throw err
         }
       },
+      forgotPassword: async (email: string) => {
+        await api('/auth/forgot-password', {
+          method: 'POST',
+          body: JSON.stringify({ email }),
+        })
+      },
+      resetPassword: async (payload: {
+        email: string
+        code: string
+        newPassword: string
+      }) => {
+        await api('/auth/reset-password', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        })
+      },
+      requestPasswordChangeOtp: async () => {
+        await api('/auth/change-password/request', {
+          method: 'POST',
+        })
+      },
+      verifyPasswordChangeOtp: async (code: string) => {
+        return api<{ verificationToken: string; hasPassword: boolean }>(
+          '/auth/change-password/verify-otp',
+          {
+            method: 'POST',
+            body: JSON.stringify({ code }),
+          },
+        )
+      },
+      confirmPasswordChange: async (payload: {
+        verificationToken: string
+        currentPassword?: string
+        newPassword: string
+      }) => {
+        await api('/auth/change-password/confirm', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        })
+      },
       signInWithGoogle: async (idToken: string) => {
         const session = await api<Session>('/auth/google', {
           method: 'POST',

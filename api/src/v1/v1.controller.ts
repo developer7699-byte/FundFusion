@@ -24,14 +24,18 @@ import { V1AuthGuard } from './v1-auth.guard';
 import { V1Service } from './v1.service';
 import type { CapabilityKey } from '../capability/capability.types';
 import {
+  ConfirmChangePasswordDto,
   DenyCapabilityDto,
   ChangeSettingDto,
   EmailCodeDto,
+  ForgotPasswordDto,
   GoogleSignInDto,
   LoginDto,
   MfaCodeDto,
   RefreshDto,
   RegisterV1Dto,
+  ResetPasswordDto,
+  VerifyChangePasswordOtpDto,
 } from './v1.dto';
 
 /**
@@ -90,6 +94,58 @@ export class V1Controller {
   @Throttle(CREDENTIAL_LIMIT)
   async loginVerify(@Body() dto: EmailCodeDto) {
     return ok(await this.v1.loginVerify(dto.email, dto.code));
+  }
+
+  /** Step one of password recovery: sends a 6-digit RESET_PASSWORD code. */
+  @Post('auth/forgot-password')
+  @Throttle(CREDENTIAL_LIMIT)
+  async forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return ok(await this.v1.forgotPassword(dto.email));
+  }
+
+  /** Step two of password recovery: checks code, resets password, revokes sessions. */
+  @Post('auth/reset-password')
+  @Throttle(CREDENTIAL_LIMIT)
+  async resetPassword(@Body() dto: ResetPasswordDto) {
+    return ok(
+      await this.v1.resetPassword(dto.email, dto.code, dto.newPassword),
+    );
+  }
+
+  /** Authenticated password change step 1: send OTP to user's email. */
+  @Post('auth/change-password/request')
+  @Throttle(CREDENTIAL_LIMIT)
+  @UseGuards(V1AuthGuard)
+  async requestChangePasswordOtp(@CurrentUser() user: AuthUser) {
+    return ok(await this.v1.requestPasswordChangeOtp(user.sub));
+  }
+
+  /** Authenticated password change step 2: verify email OTP before password entry. */
+  @Post('auth/change-password/verify-otp')
+  @Throttle(CREDENTIAL_LIMIT)
+  @UseGuards(V1AuthGuard)
+  async verifyChangePasswordOtp(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: VerifyChangePasswordOtpDto,
+  ) {
+    return ok(await this.v1.verifyPasswordChangeOtp(user.sub, dto.code));
+  }
+
+  /** Authenticated password change step 3: verify current password + set new password. */
+  @Post('auth/change-password/confirm')
+  @Throttle(CREDENTIAL_LIMIT)
+  @UseGuards(V1AuthGuard)
+  async confirmChangePassword(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: ConfirmChangePasswordDto,
+  ) {
+    return ok(
+      await this.v1.confirmPasswordChange(user.sub, {
+        verificationToken: dto.verificationToken,
+        currentPassword: dto.currentPassword,
+        newPassword: dto.newPassword,
+      }),
+    );
   }
 
   /**

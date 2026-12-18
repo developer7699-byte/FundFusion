@@ -3,13 +3,14 @@ import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { motion } from 'framer-motion'
-import { ShieldCheck, Zap, Clock, Mail, Lock, User, ArrowLeft, ArrowRight } from 'lucide-react'
+import { motion, AnimatePresence } from 'framer-motion'
+import { ShieldCheck, Zap, Clock, Mail, Lock, User, ArrowLeft, ArrowRight, CheckCircle2, RefreshCw, KeyRound, Check, AlertCircle } from 'lucide-react'
 
 import { Logo } from '@/components/brand/Logo'
 import { ThemeToggle } from '@/components/brand/ThemeToggle'
 import { Button } from '@/components/ui/button'
 import { Input, OtpPinInput, PasswordInput } from '@/components/ui/input'
+import { ApiError } from '@/lib/api'
 import { useAuth, homeFor } from '@/lib/auth'
 import { GoogleSignInButton } from './GoogleSignInButton'
 
@@ -195,6 +196,9 @@ const loginSchema = z.object({
 export function LoginPage() {
   const { user, login } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+  const loginState =
+    (location.state as { resetSuccess?: boolean; email?: string } | null) ?? null
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -207,11 +211,18 @@ export function LoginPage() {
 
   const form = useForm({
     resolver: zodResolver(loginSchema),
-    defaultValues: { email: '', password: '' },
+    defaultValues: { email: loginState?.email ?? '', password: '' },
   })
 
   return (
     <AuthLayout title="Welcome back" subtitle="Sign in to your RootP2P account.">
+      {loginState?.resetSuccess && (
+        <div className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>Password updated. Sign in with your new password.</span>
+        </div>
+      )}
+
       {/* Drawn by Google, and only when the API has a client id. */}
       <GoogleSignInButton onError={setError} />
 
@@ -266,7 +277,11 @@ export function LoginPage() {
         )}
 
         <div className="flex items-center justify-end text-xs pt-0.5">
-          <Link to="/forgot-password" className="text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 font-medium transition">
+          <Link
+            to="/forgot-password"
+            state={{ email: form.watch('email') }}
+            className="text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 font-medium transition"
+          >
             Forgot password?
           </Link>
         </div>
@@ -408,40 +423,426 @@ export function RegisterPage() {
   )
 }
 
-export function ForgotPasswordPage() {
-  return (
-    <AuthLayout
-      title="Account recovery"
-      subtitle="Self-service password reset is not active on this v1 build."
-    >
-      <div className="space-y-4">
-        <div className="rounded-2xl border border-amber-500/25 bg-amber-500/10 p-4 space-y-2 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-          <div className="flex items-center gap-2 font-bold text-amber-700 dark:text-amber-400">
-            <ShieldCheck className="h-4 w-4 shrink-0" />
-            <span>Email OTP password reset is disabled</span>
-          </div>
-          <p>
-            If your email matches a verified Google account, return to Sign In and use{' '}
-            <strong className="text-slate-900 dark:text-white">Continue with Google</strong>. Your authenticator code still protects every fund movement.
-          </p>
-          <p className="text-slate-500 dark:text-slate-400">
-            For password-only accounts, reach out to our support team to verify ownership and rotate access.
-          </p>
-        </div>
+function passwordStrength(pw: string) {
+  let score = 0
+  if (pw.length >= 8) score += 1
+  if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score += 1
+  if (/\d/.test(pw) || /[^A-Za-z0-9]/.test(pw)) score += 1
+  if (pw.length >= 12 && score >= 2) score += 1
 
-        <div className="flex flex-col gap-2.5 pt-1">
-          <Link to="/login">
-            <Button className="w-full h-11 rounded-full font-semibold bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 text-white shadow-[0_4px_18px_rgba(99,102,241,0.35)] hover:shadow-[0_6px_22px_rgba(99,102,241,0.55)] cursor-pointer">
-              Back to Sign in
-            </Button>
-          </Link>
-          <Link
-            to="/contact"
-            className="w-full h-10 rounded-full border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0c101d] text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 flex items-center justify-center transition-colors"
+  if (!pw) return { score: 0, label: '', color: 'bg-slate-200 dark:bg-slate-800', text: 'text-slate-400' }
+  if (score <= 1) return { score: 1, label: 'Weak', color: 'bg-rose-500', text: 'text-rose-500' }
+  if (score === 2) return { score: 2, label: 'Fair', color: 'bg-amber-500', text: 'text-amber-500' }
+  if (score === 3) return { score: 3, label: 'Good', color: 'bg-indigo-500', text: 'text-indigo-500' }
+  return { score: 4, label: 'Strong', color: 'bg-emerald-500', text: 'text-emerald-500' }
+}
+
+export function ForgotPasswordPage() {
+  const { forgotPassword, resetPassword } = useAuth()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const prefilledEmail =
+    ((location.state as { email?: string } | null)?.email ?? '').trim()
+
+  const [step, setStep] = useState<'request' | 'reset' | 'done'>('request')
+  const [email, setEmail] = useState(prefilledEmail)
+  const [code, setCode] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [error, setError] = useState('')
+  const [info, setInfo] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [resending, setResending] = useState(false)
+  const [cooldown, setCooldown] = useState(0)
+
+  useEffect(() => {
+    if (cooldown <= 0) return
+    const timer = window.setInterval(() => {
+      setCooldown((c) => (c <= 1 ? 0 : c - 1))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [cooldown])
+
+  const strength = passwordStrength(newPassword)
+  const hasMinLen = newPassword.length >= 8
+  const passwordsMatch = !!confirmPassword && newPassword === confirmPassword
+
+  const handleRequestCode = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const trimmed = email.trim()
+    if (!trimmed) return
+    setError('')
+    setInfo('')
+    setLoading(true)
+    try {
+      await forgotPassword(trimmed)
+      setEmail(trimmed)
+      setStep('reset')
+      setCooldown(30)
+      setInfo(`We sent a 6-digit verification code to ${trimmed}.`)
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 404 || err.message.includes('Cannot POST'))) {
+        setError('API server needs a quick restart to load password recovery routes.')
+      } else {
+        setError(err instanceof Error ? err.message : 'Unable to send recovery code.')
+      }
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleResend = async () => {
+    if (resending || cooldown > 0 || !email.trim()) return
+    setError('')
+    setInfo('')
+    setResending(true)
+    try {
+      await forgotPassword(email.trim())
+      setCooldown(30)
+      setInfo('A fresh 6-digit verification code is on its way.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to resend verification code.')
+    } finally {
+      setResending(false)
+    }
+  }
+
+  const handleResetSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError('')
+    setInfo('')
+    if (code.length < 6) {
+      setError('Enter the 6-digit verification code from your email.')
+      return
+    }
+    if (!hasMinLen) {
+      setError('New password must be at least 8 characters.')
+      return
+    }
+    if (newPassword !== confirmPassword) {
+      setError('Passwords do not match.')
+      return
+    }
+    setLoading(true)
+    try {
+      await resetPassword({ email: email.trim(), code, newPassword })
+      setStep('done')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update password.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const stepIndex = step === 'request' ? 1 : step === 'reset' ? 2 : 3
+
+  const title =
+    step === 'done'
+      ? 'Password updated'
+      : step === 'reset'
+        ? 'Check your inbox'
+        : 'Reset your password'
+
+  const subtitle =
+    step === 'done'
+      ? 'Your account credentials have been secured.'
+      : step === 'reset'
+        ? 'Enter the 6-digit code sent to your email and set a new password.'
+        : 'Enter your account email and we will send a 6-digit verification code.'
+
+  return (
+    <AuthLayout title={title} subtitle={subtitle}>
+      {/* Clean Enterprise 3-Step Horizontal Stepper */}
+      <div className="mb-6 flex items-center justify-between gap-2">
+        {[
+          { num: 1, label: 'Email' },
+          { num: 2, label: 'Verify & Set' },
+          { num: 3, label: 'Done' },
+        ].map((item, idx) => {
+          const isComplete = stepIndex > item.num || step === 'done'
+          const isCurrent = stepIndex === item.num && step !== 'done'
+          return (
+            <div key={item.num} className="flex flex-1 items-center gap-2">
+              <div className="flex items-center gap-1.5 shrink-0">
+                <div
+                  className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold transition-all ${
+                    isComplete
+                      ? 'bg-emerald-500 text-white shadow-xs shadow-emerald-500/30'
+                      : isCurrent
+                        ? 'bg-indigo-600 text-white ring-4 ring-indigo-500/20'
+                        : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  {isComplete ? <Check className="h-3.5 w-3.5 stroke-[2.5]" /> : item.num}
+                </div>
+                <span
+                  className={`text-[11px] font-semibold whitespace-nowrap ${
+                    isComplete
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : isCurrent
+                        ? 'text-slate-900 dark:text-white'
+                        : 'text-slate-400 dark:text-slate-500'
+                  }`}
+                >
+                  {item.label}
+                </span>
+              </div>
+              {idx < 2 && (
+                <div
+                  className={`h-[2px] flex-1 rounded-full transition-colors ${
+                    stepIndex > item.num ? 'bg-emerald-500/70' : 'bg-slate-200 dark:bg-slate-800'
+                  }`}
+                />
+              )}
+            </div>
+          )
+        })}
+      </div>
+
+      <AnimatePresence mode="wait">
+        {step === 'request' && (
+          <motion.form
+            key="request"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.2 }}
+            className="space-y-4"
+            onSubmit={handleRequestCode}
           >
-            Contact Support Desk
-          </Link>
-        </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 pl-0.5 block">
+                Account email address
+              </label>
+              <div className="relative">
+                <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500" />
+                <Input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value)
+                    if (error) setError('')
+                  }}
+                  placeholder="name@example.com"
+                  className="pl-10 h-11 text-xs sm:text-sm rounded-xl bg-slate-50 dark:bg-[#0c101d] border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:border-indigo-500 transition-all"
+                />
+              </div>
+              <div className="flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500 pl-0.5 pt-0.5">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+                <span>6-digit OTP expires in 10 min • Active sessions revoke on reset</span>
+              </div>
+            </div>
+
+            {error && (
+              <div className="flex items-start gap-2 rounded-xl border border-rose-500/25 bg-rose-500/10 p-3 text-xs font-medium text-rose-600 dark:text-rose-400">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <Button
+              type="submit"
+              disabled={loading || !email.trim()}
+              className="w-full h-11 rounded-full font-semibold text-sm bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 text-white shadow-[0_4px_18px_rgba(99,102,241,0.35)] hover:shadow-[0_6px_22px_rgba(99,102,241,0.55)] cursor-pointer flex items-center justify-center gap-2"
+            >
+              <span>{loading ? 'Sending verification code...' : 'Send verification code'}</span>
+              {!loading && <ArrowRight className="h-4 w-4" />}
+            </Button>
+
+            <p className="text-center text-[11px] text-slate-500 dark:text-slate-400 pt-1">
+              Use Google Sign-In?{' '}
+              <Link to="/login" className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
+                Continue with Google
+              </Link>
+            </p>
+          </motion.form>
+        )}
+
+        {step === 'reset' && (
+          <motion.form
+            key="reset"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.2 }}
+            className="space-y-3.5"
+            onSubmit={handleResetSubmit}
+          >
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0c101d] px-3 py-2 text-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-500/15 text-indigo-500 shrink-0">
+                  <Mail className="h-3.5 w-3.5" />
+                </span>
+                <span className="truncate font-semibold text-slate-700 dark:text-slate-200">{email}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setStep('request')
+                  setCode('')
+                  setError('')
+                  setInfo('')
+                }}
+                className="shrink-0 font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+              >
+                Edit
+              </button>
+            </div>
+
+            {info && (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                <span className="flex items-center gap-1.5">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                  <span>{info}</span>
+                </span>
+                <span className="shrink-0 font-mono text-[10px] opacity-80">10m TTL</span>
+              </div>
+            )}
+
+            <OtpPinInput
+              value={code}
+              onChange={(val) => {
+                setCode(val)
+                if (error) setError('')
+              }}
+              label="6-digit verification code"
+              ariaLabelPrefix="Recovery code digit"
+              name="resetCode"
+              autoFocus={false}
+              disabled={loading}
+              showStatus
+            />
+
+            <div className="space-y-2.5">
+              <PasswordInput
+                placeholder="New password (8+ characters)"
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => {
+                  setNewPassword(e.target.value)
+                  if (error) setError('')
+                }}
+                leftIcon={<Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500 pointer-events-none" />}
+                className="pl-10 h-10 text-xs sm:text-sm rounded-xl bg-slate-50 dark:bg-[#0c101d] border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:border-indigo-500 transition-all"
+              />
+
+              {newPassword && (
+                <div className="space-y-1 px-1">
+                  <div className="grid grid-cols-4 gap-1">
+                    {[1, 2, 3, 4].map((bar) => (
+                      <div
+                        key={bar}
+                        className={`h-1 rounded-full transition-colors ${
+                          strength.score >= bar ? strength.color : 'bg-slate-200 dark:bg-slate-800'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] font-semibold">
+                    <span className={hasMinLen ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}>
+                      {hasMinLen ? '✓ 8+ characters' : 'Minimum 8 characters'}
+                    </span>
+                    <span className={strength.text}>{strength.label}</span>
+                  </div>
+                </div>
+              )}
+
+              <PasswordInput
+                placeholder="Confirm new password"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => {
+                  setConfirmPassword(e.target.value)
+                  if (error) setError('')
+                }}
+                leftIcon={<Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500 pointer-events-none" />}
+                className="pl-10 h-10 text-xs sm:text-sm rounded-xl bg-slate-50 dark:bg-[#0c101d] border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:border-indigo-500 transition-all"
+              />
+
+              {confirmPassword && (
+                <p
+                  className={`text-[10px] font-semibold pl-1 ${
+                    passwordsMatch ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'
+                  }`}
+                >
+                  {passwordsMatch ? '✓ Passwords match' : 'Passwords do not match yet'}
+                </p>
+              )}
+            </div>
+
+            {error && (
+              <div className="flex items-start gap-2 rounded-xl border border-rose-500/25 bg-rose-500/10 p-2.5 text-xs font-medium text-rose-600 dark:text-rose-400">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <Button
+              type="submit"
+              disabled={loading || code.length < 6 || !hasMinLen || !passwordsMatch}
+              className="w-full h-11 rounded-full font-semibold text-sm bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 text-white shadow-[0_4px_18px_rgba(99,102,241,0.35)] hover:shadow-[0_6px_22px_rgba(99,102,241,0.55)] cursor-pointer flex items-center justify-center gap-2"
+            >
+              <span>{loading ? 'Updating password...' : 'Reset password'}</span>
+              {!loading && <ArrowRight className="h-4 w-4" />}
+            </Button>
+
+            <div className="flex items-center justify-between text-[11px] pt-0.5 px-1">
+              <span className="text-slate-400 dark:text-slate-500">Check Spam if not in Inbox</span>
+              <button
+                type="button"
+                disabled={resending || cooldown > 0}
+                onClick={handleResend}
+                className="inline-flex items-center gap-1 font-semibold text-indigo-600 dark:text-indigo-400 hover:underline disabled:opacity-50 disabled:no-underline cursor-pointer disabled:cursor-not-allowed"
+              >
+                <RefreshCw className={`h-3 w-3 ${resending ? 'animate-spin' : ''}`} />
+                <span>
+                  {resending
+                    ? 'Sending...'
+                    : cooldown > 0
+                      ? `Resend (${cooldown}s)`
+                      : 'Resend code'}
+                </span>
+              </button>
+            </div>
+          </motion.form>
+        )}
+
+        {step === 'done' && (
+          <motion.div
+            key="done"
+            initial={{ opacity: 0, scale: 0.98 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.25 }}
+            className="space-y-4"
+          >
+            <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-4 space-y-2 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+              <div className="flex items-center gap-2 font-bold text-emerald-700 dark:text-emerald-300">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>Password reset successful</span>
+              </div>
+              <p>
+                Password for <strong className="text-slate-900 dark:text-white">{email}</strong> was updated, all prior sessions were signed out, and a security alert was mailed.
+              </p>
+            </div>
+
+            <Button
+              type="button"
+              onClick={() => navigate('/login', { replace: true, state: { resetSuccess: true, email } })}
+              className="w-full h-11 rounded-full font-semibold bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 text-white shadow-[0_4px_18px_rgba(99,102,241,0.35)] hover:shadow-[0_6px_22px_rgba(99,102,241,0.55)] cursor-pointer flex items-center justify-center gap-2"
+            >
+              <span>Continue to Sign in</span>
+              <ArrowRight className="h-4 w-4" />
+            </Button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <div className="mt-5 text-center text-sm">
+        <Link to="/login" className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
+          Back to Sign in
+        </Link>
       </div>
     </AuthLayout>
   )

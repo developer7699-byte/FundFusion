@@ -104,7 +104,13 @@ function getInitialWithdrawAddrs(): WithdrawAddress[] {
 }
 
 export function CustomerProfilePage() {
-  const { user, logout } = useAuth()
+  const {
+    user,
+    logout,
+    requestPasswordChangeOtp,
+    verifyPasswordChangeOtp,
+    confirmPasswordChange,
+  } = useAuth()
   const navigate = useNavigate()
   const { theme, toggle } = useTheme()
   const { language, setLanguage, t } = useLanguage()
@@ -124,9 +130,27 @@ export function CustomerProfilePage() {
   const [totpEnabled, setTotpEnabled] = useState(true)
   const [antiPhishingCode, setAntiPhishingCode] = useState('ROOT-SAFE-92')
   const [newAntiPhishingInput, setNewAntiPhishingInput] = useState('')
+  const [passStep, setPassStep] = useState<'request' | 'verify' | 'password'>('request')
+  const [passResetCode, setPassResetCode] = useState('')
+  const [passVerifyToken, setPassVerifyToken] = useState('')
+  const [passHasPassword, setPassHasPassword] = useState(true)
+  const [passResetBusy, setPassResetBusy] = useState(false)
+  const [passResetError, setPassResetError] = useState('')
   const [currPassInput, setCurrPassInput] = useState('')
   const [newPassInput, setNewPassInput] = useState('')
   const [confirmPassInput, setConfirmPassInput] = useState('')
+
+  const resetPasswordModalState = () => {
+    setPassStep('request')
+    setPassResetCode('')
+    setPassVerifyToken('')
+    setPassHasPassword(true)
+    setPassResetBusy(false)
+    setPassResetError('')
+    setCurrPassInput('')
+    setNewPassInput('')
+    setConfirmPassInput('')
+  }
   const [sessions, setSessions] = useState([
     { id: 's1', device: 'Chrome on Windows 11', location: 'New Delhi, India', ip: '103.212.44.18', isCurrent: true, time: 'Active now' },
     { id: 's2', device: 'Safari on iPhone 15 Pro', location: 'Mumbai, India', ip: '49.36.120.91', isCurrent: false, time: 'Active 2h ago' },
@@ -699,7 +723,10 @@ export function CustomerProfilePage() {
                 {/* 3. Login Password */}
                 <button
                   type="button"
-                  onClick={() => setActiveModal('password_modal')}
+                  onClick={() => {
+                    resetPasswordModalState()
+                    setActiveModal('password_modal')
+                  }}
                   className="w-full min-h-[60px] flex items-center justify-between gap-3 py-3 px-4 hover:bg-amber-50/40 dark:hover:bg-slate-800/40 transition-colors cursor-pointer text-left"
                 >
                   <div className="flex items-center gap-3 min-w-0">
@@ -2031,77 +2058,327 @@ export function CustomerProfilePage() {
             <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2">
                 <Lock className="w-5 h-5 text-indigo-500" />
-                <h3 className="font-extrabold text-base text-slate-900 dark:text-white">Change Password</h3>
+                <h3 className="font-extrabold text-base text-slate-900 dark:text-white">Change Login Password</h3>
               </div>
-              <button onClick={() => setActiveModal(null)} className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveModal(null)
+                  resetPasswordModalState()
+                }}
+                className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
+            {/* 3-Step Mini Progress Indicator */}
+            <div className="grid grid-cols-3 gap-1.5">
+              {[
+                { key: 'request', label: '1. Send OTP' },
+                { key: 'verify', label: '2. Verify OTP' },
+                { key: 'password', label: '3. Password' },
+              ].map((s, idx) => {
+                const curIdx = passStep === 'request' ? 0 : passStep === 'verify' ? 1 : 2
+                const done = curIdx > idx
+                const active = curIdx === idx
+                return (
+                  <div key={s.key} className="space-y-1 text-center">
+                    <div
+                      className={cn(
+                        'h-1.5 rounded-full transition-colors',
+                        done
+                          ? 'bg-emerald-500'
+                          : active
+                            ? 'bg-indigo-500'
+                            : 'bg-slate-200 dark:bg-slate-800',
+                      )}
+                    />
+                    <span
+                      className={cn(
+                        'text-[10px] font-bold block',
+                        done
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : active
+                            ? 'text-indigo-600 dark:text-indigo-400'
+                            : 'text-slate-400',
+                      )}
+                    >
+                      {s.label}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+
             <div className="space-y-3 text-xs">
-              <div className="space-y-1">
-                <label className="text-[11px] font-bold text-slate-500">Current Password</label>
-                <input
-                  type="password"
-                  value={currPassInput}
-                  onChange={(e) => setCurrPassInput(e.target.value)}
-                  placeholder="Enter current password"
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-xs"
-                />
-              </div>
+              {passStep === 'request' && (
+                <>
+                  <div className="p-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 block">
+                      Gmail / Email Verification Required
+                    </span>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                      First we will send a 6-digit OTP to{' '}
+                      <strong className="font-mono text-slate-900 dark:text-white">{user?.email ?? userEmail}</strong>. After verifying the OTP, you can enter your current and new password.
+                    </p>
+                  </div>
 
-              <div className="space-y-1">
-                <label className="text-[11px] font-bold text-slate-500">New Password</label>
-                <input
-                  type="password"
-                  value={newPassInput}
-                  onChange={(e) => setNewPassInput(e.target.value)}
-                  placeholder="Minimum 8 characters"
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-xs"
-                />
-              </div>
+                  {passResetError && (
+                    <p className="text-[11px] text-rose-500 font-semibold bg-rose-500/10 p-2 rounded-xl border border-rose-500/20">
+                      {passResetError}
+                    </p>
+                  )}
 
-              <div className="space-y-1">
-                <label className="text-[11px] font-bold text-slate-500">Confirm New Password</label>
-                <input
-                  type="password"
-                  value={confirmPassInput}
-                  onChange={(e) => setConfirmPassInput(e.target.value)}
-                  placeholder="Repeat new password"
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-xs"
-                />
-              </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveModal(null)
+                        resetPasswordModalState()
+                      }}
+                      className="flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={passResetBusy || !user?.email}
+                      onClick={async () => {
+                        setPassResetError('')
+                        setPassResetBusy(true)
+                        try {
+                          await requestPasswordChangeOtp()
+                          setPassStep('verify')
+                          showToast('6-digit OTP sent to your email!')
+                        } catch (err) {
+                          setPassResetError(err instanceof Error ? err.message : 'Unable to send OTP.')
+                        } finally {
+                          setPassResetBusy(false)
+                        }
+                      }}
+                      className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold cursor-pointer"
+                    >
+                      {passResetBusy ? 'Sending…' : 'Send Email OTP'}
+                    </button>
+                  </div>
+                </>
+              )}
 
-              <div className="flex gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setActiveModal(null)}
-                  className="flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 font-bold text-slate-600 dark:text-slate-300"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!newPassInput || newPassInput.length < 6) {
-                      showToast('Password must be at least 6 characters.')
-                      return
-                    }
-                    if (newPassInput !== confirmPassInput) {
-                      showToast('New passwords do not match.')
-                      return
-                    }
-                    setCurrPassInput('')
-                    setNewPassInput('')
-                    setConfirmPassInput('')
-                    setActiveModal(null)
-                    showToast('Login password updated successfully!')
-                  }}
-                  className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold"
-                >
-                  Update
-                </button>
-              </div>
+              {passStep === 'verify' && (
+                <>
+                  <div className="p-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 space-y-1">
+                    <p className="text-[11px] text-indigo-700 dark:text-indigo-300 leading-relaxed">
+                      Enter the 6-digit OTP sent to <strong className="font-mono">{user?.email ?? userEmail}</strong> to unlock password update.
+                    </p>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[11px] font-bold text-slate-500">6-Digit Email OTP</label>
+                      <button
+                        type="button"
+                        disabled={passResetBusy}
+                        onClick={async () => {
+                          setPassResetError('')
+                          setPassResetBusy(true)
+                          try {
+                            await requestPasswordChangeOtp()
+                            showToast('New OTP sent to your email.')
+                          } catch (err) {
+                            setPassResetError(err instanceof Error ? err.message : 'Could not resend OTP.')
+                          } finally {
+                            setPassResetBusy(false)
+                          }
+                        }}
+                        className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                      >
+                        Resend OTP
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={passResetCode}
+                      onChange={(e) => {
+                        setPassResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                        setPassResetError('')
+                      }}
+                      placeholder="••••••"
+                      className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-center font-mono text-base font-black tracking-[0.35em]"
+                    />
+                  </div>
+
+                  {passResetError && (
+                    <p className="text-[11px] text-rose-500 font-semibold bg-rose-500/10 p-2 rounded-xl border border-rose-500/20">
+                      {passResetError}
+                    </p>
+                  )}
+
+                  <div className="flex gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPassStep('request')
+                        setPassResetCode('')
+                        setPassResetError('')
+                      }}
+                      className="flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+                    >
+                      Back
+                    </button>
+                    <button
+                      type="button"
+                      disabled={passResetBusy || passResetCode.length < 6}
+                      onClick={async () => {
+                        if (passResetCode.length < 6) {
+                          setPassResetError('Enter the 6-digit OTP from your email.')
+                          return
+                        }
+                        setPassResetError('')
+                        setPassResetBusy(true)
+                        try {
+                          const res = await verifyPasswordChangeOtp(passResetCode)
+                          setPassVerifyToken(res.verificationToken)
+                          setPassHasPassword(res.hasPassword)
+                          setPassStep('password')
+                        } catch (err) {
+                          setPassResetError(err instanceof Error ? err.message : 'Invalid or expired OTP.')
+                        } finally {
+                          setPassResetBusy(false)
+                        }
+                      }}
+                      className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold cursor-pointer"
+                    >
+                      {passResetBusy ? 'Verifying…' : 'Verify OTP'}
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {passStep === 'password' && (
+                <>
+                  <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 font-bold text-[11px] flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>
+                      {passHasPassword
+                        ? 'Email OTP verified! Enter current & new password.'
+                        : 'Email OTP verified! Set a password for your account.'}
+                    </span>
+                  </div>
+
+                  {passHasPassword && (
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-bold text-slate-500">Current Password</label>
+                      <input
+                        type="password"
+                        value={currPassInput}
+                        onChange={(e) => {
+                          setCurrPassInput(e.target.value)
+                          setPassResetError('')
+                        }}
+                        placeholder="Enter current password"
+                        className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-xs"
+                      />
+                    </div>
+                  )}
+
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-slate-500">New Password</label>
+                    <input
+                      type="password"
+                      value={newPassInput}
+                      onChange={(e) => {
+                        setNewPassInput(e.target.value)
+                        setPassResetError('')
+                      }}
+                      placeholder="Minimum 8 characters"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-slate-500">Confirm New Password</label>
+                    <input
+                      type="password"
+                      value={confirmPassInput}
+                      onChange={(e) => {
+                        setConfirmPassInput(e.target.value)
+                        setPassResetError('')
+                      }}
+                      placeholder="Repeat new password"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-xs"
+                    />
+                  </div>
+
+                  {passResetError && (
+                    <p className="text-[11px] text-rose-500 font-semibold bg-rose-500/10 p-2 rounded-xl border border-rose-500/20">
+                      {passResetError}
+                    </p>
+                  )}
+
+                  <div className="flex gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveModal(null)
+                        resetPasswordModalState()
+                      }}
+                      className="flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        passResetBusy ||
+                        (passHasPassword && !currPassInput) ||
+                        newPassInput.length < 8 ||
+                        newPassInput !== confirmPassInput
+                      }
+                      onClick={async () => {
+                        if (!user?.email) return
+                        if (passHasPassword && !currPassInput) {
+                          setPassResetError('Enter your current password.')
+                          return
+                        }
+                        if (newPassInput.length < 8) {
+                          setPassResetError('New password must be at least 8 characters.')
+                          return
+                        }
+                        if (newPassInput !== confirmPassInput) {
+                          setPassResetError('New passwords do not match.')
+                          return
+                        }
+                        setPassResetError('')
+                        setPassResetBusy(true)
+                        try {
+                          await confirmPasswordChange({
+                            verificationToken: passVerifyToken,
+                            ...(passHasPassword ? { currentPassword: currPassInput } : {}),
+                            newPassword: newPassInput,
+                          })
+                          resetPasswordModalState()
+                          setActiveModal(null)
+                          await logout()
+                          navigate('/login', {
+                            replace: true,
+                            state: { resetSuccess: true, email: user.email },
+                          })
+                        } catch (err) {
+                          setPassResetError(err instanceof Error ? err.message : 'Failed to update password.')
+                        } finally {
+                          setPassResetBusy(false)
+                        }
+                      }}
+                      className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold cursor-pointer"
+                    >
+                      {passResetBusy ? 'Updating…' : 'Update Password'}
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>
