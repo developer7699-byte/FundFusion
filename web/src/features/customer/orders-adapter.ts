@@ -30,6 +30,8 @@ export type QuoteSnapshot = {
 /** One order as a party to it sees it. Mirrors the engine's `OrderDetail`. */
 export type OrderDetail = {
   orderId: string
+  /** The short readable code the server owns; what every panel shows. */
+  displayId: string
   status: string
   side: Side
   usdtAmount: string
