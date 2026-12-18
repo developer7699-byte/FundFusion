@@ -19,6 +19,7 @@ import {
 } from './p2p.dto';
 import { QuoteService } from './quote.service';
 import { SettlementService } from './settlement.service';
+import { DisplayIdPipe } from '../common/display-id.pipe';
 
 /**
  * The P2P engine over HTTP (PRD §6).
@@ -101,7 +102,7 @@ export class P2pController {
   }
 
   @Get('orders/:id')
-  async order(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+  async order(@CurrentUser() user: AuthUser, @Param('id', DisplayIdPipe) id: string) {
     return ok(await this.feed.detail(id, user.sub));
   }
 
@@ -113,7 +114,7 @@ export class P2pController {
   @Post('orders/:id/accept')
   async accept(
     @CurrentUser() user: AuthUser,
-    @Param('id') id: string,
+    @Param('id', DisplayIdPipe) id: string,
     @Body() dto: AcceptOrderDto,
     @IdempotencyKey() idempotencyKey: string,
   ) {
@@ -128,7 +129,7 @@ export class P2pController {
   @Post('orders/:id/utr')
   async utr(
     @CurrentUser() user: AuthUser,
-    @Param('id') id: string,
+    @Param('id', DisplayIdPipe) id: string,
     @Body() dto: SubmitUtrDto,
   ) {
     return ok(await this.settlement.submitUtr(id, user.sub, dto.utr));
@@ -137,7 +138,7 @@ export class P2pController {
   @Post('orders/:id/confirm')
   async confirmReceipt(
     @CurrentUser() user: AuthUser,
-    @Param('id') id: string,
+    @Param('id', DisplayIdPipe) id: string,
     @IdempotencyKey() idempotencyKey: string,
   ) {
     return ok(

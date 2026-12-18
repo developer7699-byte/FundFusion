@@ -7,6 +7,7 @@ import { ok } from '../../common/http';
 import { V1AuthGuard } from '../../v1/v1-auth.guard';
 import { ReviewWithdrawalDto } from './wallet-v1.dto';
 import { WithdrawalService } from './withdrawal.service';
+import { DisplayIdPipe } from '../../common/display-id.pipe';
 
 /**
  * The review desk for withdrawals over the auto-approve ceiling (PRD §8.4).
@@ -42,7 +43,7 @@ export class AdminWithdrawalController {
   @RequiresAdmin()
   async approve(
     @CurrentUser() user: AuthUser,
-    @Param('id') id: string,
+    @Param('id', DisplayIdPipe) id: string,
     @Body() dto: ReviewWithdrawalDto,
   ) {
     return ok(await this.withdrawals.approve(id, user.sub, dto.reason));
@@ -54,7 +55,7 @@ export class AdminWithdrawalController {
   @RequiresAdmin()
   async reject(
     @CurrentUser() user: AuthUser,
-    @Param('id') id: string,
+    @Param('id', DisplayIdPipe) id: string,
     @Body() dto: ReviewWithdrawalDto,
   ) {
     return ok(await this.withdrawals.reject(id, user.sub, dto.reason));
