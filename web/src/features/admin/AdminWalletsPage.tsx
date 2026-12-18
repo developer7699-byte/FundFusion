@@ -10,7 +10,9 @@ import {
   Smartphone,
   Wallet,
   TrendingUp,
-  Layers,
+  Flame,
+  Fuel,
+  AlertTriangle,
 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { UsdtLogo } from '@/components/brand/UsdtLogo'
@@ -24,9 +26,42 @@ import { cn } from '@/lib/utils'
 import { useLanguage } from '@/lib/language'
 import { useBalanceRefresh } from '@/lib/useBalanceRefresh'
 import { dp2, grp2 } from '../customer/wallet-adapter'
-import { fetchAdminRechargeBalance, fetchOverview } from './admin-adapter'
+import {
+  fetchAdminCustody,
+  fetchAdminRechargeBalance,
+  fetchOverview,
+} from './admin-adapter'
 import { AdminWithdrawalsSection } from './AdminWithdrawalsSection'
+import { AdminLoadError } from './AdminLoadError'
 import { AdminPageHeader } from './AdminUi'
+
+/**
+ * Four decimals, because gas is decided in the fourth: the floor defaults to
+ * 0.05 BNB and `dp2` would round a dry wallet to 0.00 and a healthy one to
+ * 0.08. String in, string out — no Number() touches it (PRD §5.1).
+ */
+function dp4(s: string): string {
+  const [whole, frac = ''] = (s || '0').split('.')
+  return `${whole}.${(frac + '0000').slice(0, 4)}`
+}
+
+/**
+ * Is the non-negative decimal `a` below `b`? Compared as digits, never through
+ * Number(). This is the one comparison the browser makes, and it makes it
+ * against the same `wallet.gasFloorBnb` the sweeper refuses at — a threshold
+ * written into CSS would drift from the one that actually halts sweeping
+ * (PRD §8.3).
+ */
+function isBelow(a: string, b: string): boolean {
+  const trim = (w: string) => w.replace(/^0+(?=\d)/, '')
+  const [aw, af = ''] = (a || '0').split('.')
+  const [bw, bf = ''] = (b || '0').split('.')
+  const [x, y] = [trim(aw), trim(bw)]
+  if (x.length !== y.length) return x.length < y.length
+  if (x !== y) return x < y
+  const width = Math.max(af.length, bf.length)
+  return af.padEnd(width, '0') < bf.padEnd(width, '0')
+}
 
 export function AdminWallets() {
   const { t } = useLanguage()
@@ -51,7 +86,17 @@ export function AdminWallets() {
     enabled: isSuperAdmin,
     retry: false,
   })
+  const custody = useQuery({
+    queryKey: ['admin', 'custody'],
+    queryFn: fetchAdminCustody,
+    enabled: isSuperAdmin,
+    retry: false,
+    // Several RPC calls per request — `check()` walks every deposit address.
+    // On load and on an explicit refresh only, never on a poll.
+    refetchOnWindowFocus: false,
+  })
   const live = overview.data
+  const vault = custody.data?.configured ? custody.data : null
 
   const [toastMessage, setToastMessage] = useState<string | null>(null)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
@@ -69,51 +114,25 @@ export function AdminWallets() {
     setTimeout(() => setCopiedKey(null), 2000)
   }
 
-  const runReserveAudit = () => {
+  // Was a 900ms timer that answered "are we solvent" with a spinner. It now
+  // refetches the custody route, which answers it with the chain.
+  const runReserveAudit = async () => {
     setIsVerifyingReserves(true)
-    setTimeout(() => {
+    try {
+      const { data } = await custody.refetch()
+      setLastAuditTimestamp(new Date().toLocaleTimeString())
+      addAuditLog('PROOF_OF_RESERVES_CHECK', 'SOLVENCY', 'Reserves checked against BSC custody and the ledger')
+      showToast(
+        data?.configured
+          ? data.reconciliation.clean
+            ? 'Reserves check complete: ledger and chain agree.'
+            : `Reserves check complete: drift of ${dp2(data.reconciliation.drift)} USDT.`
+          : 'The chain is not configured in this environment.',
+      )
+    } finally {
       setIsVerifyingReserves(false)
-      setLastAuditTimestamp('Checked locally')
-      addAuditLog('PROOF_OF_RESERVES_CHECK', 'SOLVENCY', 'Demo proof-of-reserves preview triggered on BSC custody')
-      showToast('Demo check completed (BEP-20 BSC Testnet).')
-    }, 900)
+    }
   }
-
-  // BEP-20 / BSC Testnet vault topology preview (spec §6.7)
-  const demoVaults = [
-    {
-      id: 'cold-multisig',
-      name: 'Cold Multi-Sig Vault',
-      role: 'Long-term Liquidity Reserve',
-      chain: 'BNB Smart Chain (BEP-20)',
-      address: '0x000000000000000000000000000000000000dEaD',
-      balanceUsdt: 50000.0,
-      signers: 'Multi-Sig Hardware Keys (Demo)',
-      type: 'COLD',
-    },
-    {
-      id: 'hot-escrow',
-      name: 'Hot Escrow & Sweep Vault',
-      role: 'Automated P2P Deposit & Settlement Gas Float',
-      chain: 'BNB Smart Chain (BEP-20 Testnet)',
-      address: '0x71C889e2F1d46788B2c99aF0394A723eF1000000',
-      balanceUsdt: 21620.0,
-      signers: 'BSC Signer Service (Env Managed)',
-      type: 'HOT',
-    },
-    {
-      id: 'platform-revenue',
-      name: 'Platform Fee Treasury Vault',
-      role: 'Retained Platform Margins & Penalties',
-      chain: 'BNB Smart Chain (BEP-20)',
-      address: '0x992Bcd12E8a8b191c77F142A9e89d02E1B000000',
-      balanceUsdt: 4820.0,
-      signers: 'Treasury Multi-Sig (Demo)',
-      type: 'REVENUE',
-    },
-  ]
-
-  const totalVaultsUsdt = demoVaults.reduce((acc, v) => acc + v.balanceUsdt, 0)
 
   const fiatNodalAccounts = [
     { bank: 'HDFC Bank Ltd', accNo: '••••9102', role: 'P2P Reference Rail', balance: 2500000 },
@@ -152,12 +171,12 @@ export function AdminWallets() {
             </Link>
             <button
               type="button"
-              onClick={runReserveAudit}
+              onClick={() => void runReserveAudit()}
               disabled={isVerifyingReserves}
               className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white shadow-xs hover:bg-emerald-500 disabled:opacity-50 cursor-pointer whitespace-nowrap"
             >
               <RefreshCw className={cn('h-3.5 w-3.5', isVerifyingReserves && 'animate-spin')} />
-              {isVerifyingReserves ? 'Checking BSC...' : 'Run Demo Check'}
+              {isVerifyingReserves ? 'Checking BSC...' : 'Check Reserves'}
             </button>
           </>
         }
@@ -320,110 +339,205 @@ export function AdminWallets() {
 
         <div className="rounded-2xl border border-nx-border bg-nx-card p-5 min-w-0 shadow-xs hover:border-nx-accent/40 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted inline-flex items-center gap-1.5">
-              Sample Vault Backing <DemoBadge />
-            </p>
-            <div className="w-7 h-7 rounded-xl bg-nx-surface text-nx-text border border-nx-border flex items-center justify-center shrink-0">
-              <Layers className="w-3.5 h-3.5" />
+            <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">Hot Wallet USDT</p>
+            <div className="w-7 h-7 rounded-xl bg-orange-500/15 text-orange-500 border border-orange-500/25 flex items-center justify-center shrink-0">
+              <Flame className="w-3.5 h-3.5" />
             </div>
           </div>
-          <p className="mt-2 text-xl sm:text-2xl font-black font-mono tabular-nums text-nx-text break-words">
-            ${totalVaultsUsdt.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+          {custody.isPending ? (
+            <Skeleton className="mt-2 h-8 w-32" />
+          ) : (
+            <p className="mt-2 text-xl sm:text-2xl font-black font-mono tabular-nums text-orange-500 break-words">
+              {vault ? `${dp2(vault.hot.usdt)} USDT` : '—'}
+            </p>
+          )}
+          <p className="mt-1 text-xs text-nx-muted">
+            {vault ? 'Live on-chain hot wallet' : 'Chain not configured'}
           </p>
-          <p className="mt-1 text-xs text-nx-muted">Static preview values</p>
         </div>
       </div>
 
       {/* Show Live Withdrawal Queue below KPI cards when viewing Wallets / Financials */}
       {!isWithdrawalsView && <AdminWithdrawalsSection />}
 
-      {/* BEP-20 Vaults Detail Table */}
+      {/* Real BEP-20 custody: the hot wallet, the gas wallet, and the
+          reconciliation the ledger and the chain agree (or disagree) on. */}
       <div className="rounded-2xl border border-nx-border bg-nx-card overflow-hidden">
         <div className="border-b border-nx-border px-6 py-4 bg-nx-surface/60">
           <h2 className="text-base font-bold text-nx-text flex items-center gap-2">
-            <span>On-Chain Vault Infrastructure (BEP-20)</span>
-            <DemoBadge />
+            <span>On-Chain Custody (BEP-20)</span>
+            {vault && (
+              <span className="rounded-full bg-nx-card px-2.5 py-0.5 text-[10px] font-mono font-bold text-nx-text border border-nx-border">
+                {vault.networkCode}
+              </span>
+            )}
           </h2>
           <p className="text-xs text-nx-muted mt-0.5">
-            BNB Smart Chain custody addresses and gas-sweep health placeholders
+            Live balances, read from the chain. Cold storage is topped up by hand and is not under program control (PRD §8.3).
           </p>
         </div>
 
-        <div className="divide-y divide-nx-border">
-          {demoVaults.map((vault) => (
-            <div key={vault.id} className="p-5 sm:p-6 transition-colors hover:bg-nx-surface/40">
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div className="space-y-1.5 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-bold text-nx-text">{vault.name}</span>
-                    <span
-                      className={cn(
-                        'rounded-full px-2 py-0.5 text-[10px] font-black border',
-                        vault.type === 'COLD'
-                          ? 'bg-sky-500/10 text-sky-500 border-sky-500/20'
-                          : vault.type === 'HOT'
-                          ? 'bg-amber-500/10 text-amber-500 border-amber-500/20'
-                          : 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20',
-                      )}
-                    >
-                      {vault.type}
-                    </span>
-                    <span className="text-xs text-nx-muted">({vault.chain})</span>
-                  </div>
-                  <p className="text-xs text-nx-muted">{vault.role}</p>
-                  <div className="flex items-center gap-2 text-xs font-mono text-nx-muted flex-wrap">
-                    <span className="break-all">{vault.address}</span>
-                    <button
-                      type="button"
-                      onClick={() => copyToClipboard(vault.address, vault.id)}
-                      className="p-1 text-nx-muted hover:text-nx-text cursor-pointer"
-                      title="Copy Address"
-                    >
-                      {copiedKey === vault.id ? (
-                        <Check className="h-3.5 w-3.5 text-emerald-500" />
-                      ) : (
-                        <Copy className="h-3.5 w-3.5" />
-                      )}
-                    </button>
-                    <a
-                      href={`https://testnet.bscscan.com/address/${vault.address}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-nx-accent hover:underline inline-flex items-center gap-0.5"
-                    >
-                      BscScan <ExternalLink className="h-3 w-3" />
-                    </a>
-                  </div>
-                  <div className="text-xs text-nx-muted flex items-center gap-1.5">
-                    <Lock className="h-3 w-3 text-emerald-500" />
-                    <span>Security Model: {vault.signers}</span>
-                  </div>
-                </div>
+        {custody.isPending ? (
+          <div className="p-5 sm:p-6 space-y-3">
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
+          </div>
+        ) : custody.isError ? (
+          <div className="p-5 sm:p-6">
+            <AdminLoadError error={custody.error} />
+          </div>
+        ) : !vault ? (
+          <div className="p-6 text-sm text-nx-muted">
+            The chain is not configured in this environment:{' '}
+            <span className="font-mono text-nx-text">USDT_CONTRACT_ADDRESS</span>{' '}
+            is not set, so there are no balances to read. Nothing is shown here
+            rather than zeros, which would read as a platform holding nothing.
+          </div>
+        ) : (
+          <>
+            <div className="divide-y divide-nx-border">
+              {[
+                {
+                  key: 'hot',
+                  name: 'Hot Wallet',
+                  role: 'Sweeps land here; withdrawals pay out from here',
+                  address: vault.hot.address,
+                  usdt: vault.hot.usdt,
+                  bnb: vault.hot.bnb,
+                  icon: <Flame className="h-3.5 w-3.5" />,
+                  tone: 'bg-orange-500/10 text-orange-500 border-orange-500/20',
+                },
+                {
+                  key: 'gas',
+                  name: 'Gas Wallet',
+                  role: 'Pays the BNB a deposit address needs to sweep itself',
+                  address: vault.gas.address,
+                  usdt: null,
+                  bnb: vault.gas.bnb,
+                  icon: <Fuel className="h-3.5 w-3.5" />,
+                  tone: 'bg-sky-500/10 text-sky-500 border-sky-500/20',
+                },
+              ].map((row) => {
+                // Only the gas wallet halts sweeping when it runs dry, so only
+                // it is marked against the floor.
+                const low =
+                  row.key === 'gas' &&
+                  isBelow(row.bnb, vault.thresholds.gasFloorBnb)
+                return (
+                  <div key={row.key} className="p-5 sm:p-6 transition-colors hover:bg-nx-surface/40">
+                    <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-nx-text">{row.name}</span>
+                          <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black border', row.tone)}>
+                            {row.icon}
+                            {row.key.toUpperCase()}
+                          </span>
+                        </div>
+                        <p className="text-xs text-nx-muted">{row.role}</p>
+                        <div className="flex items-center gap-2 text-xs font-mono text-nx-muted flex-wrap">
+                          <span className="break-all">{row.address}</span>
+                          <button
+                            type="button"
+                            onClick={() => copyToClipboard(row.address, row.key)}
+                            className="p-1 text-nx-muted hover:text-nx-text cursor-pointer"
+                            title="Copy Address"
+                          >
+                            {copiedKey === row.key ? (
+                              <Check className="h-3.5 w-3.5 text-emerald-500" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                          <a
+                            href={`https://testnet.bscscan.com/address/${row.address}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-nx-accent hover:underline inline-flex items-center gap-0.5"
+                          >
+                            BscScan <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </div>
+                      </div>
 
-                <div className="flex items-center justify-between lg:justify-end gap-5 shrink-0">
-                  <div className="text-right">
-                    <p className="text-lg font-black font-mono text-nx-text">
-                      {vault.balanceUsdt.toLocaleString('en-US', { minimumFractionDigits: 2 })} USDT
-                    </p>
-                    <p className="text-xs font-mono text-nx-muted">
-                      ≈ ₹{(vault.balanceUsdt * baseUsdtRate).toLocaleString('en-IN')}
-                    </p>
+                      <div className="text-right shrink-0">
+                        {row.usdt !== null && (
+                          <p className="text-lg font-black font-mono text-nx-text">
+                            {dp2(row.usdt)} USDT
+                          </p>
+                        )}
+                        <p
+                          className={cn(
+                            'text-xs font-mono',
+                            low ? 'text-rose-500 font-bold' : 'text-nx-muted',
+                          )}
+                        >
+                          {dp4(row.bnb)} BNB
+                        </p>
+                        {low && (
+                          <p className="mt-1 inline-flex items-center gap-1 rounded-lg bg-rose-500/10 px-2 py-1 text-[11px] font-bold text-rose-500 border border-rose-500/20">
+                            <AlertTriangle className="h-3 w-3" />
+                            Below the gas floor ({dp4(vault.thresholds.gasFloorBnb)} BNB)
+                          </p>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      addAuditLog('VAULT_GAS_INSPECT_DEMO', vault.name, 'Demo gas & RPC check triggered')
-                      showToast(`Demo: ${vault.name} BSC RPC health preview checked.`)
-                    }}
-                    className="rounded-xl border border-nx-border bg-nx-surface px-3.5 py-2 text-xs font-bold text-nx-text hover:opacity-85 cursor-pointer"
-                  >
-                    Check Gas & Health
-                  </button>
+                )
+              })}
+            </div>
+
+            {/* The screen's honest answer to "are we solvent". Every figure and
+                the clean state itself were computed by the server. */}
+            <div className="border-t border-nx-border bg-nx-surface/60 px-6 py-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-6">
+                  {[
+                    { label: 'Ledger', value: vault.reconciliation.ledgerUsdt },
+                    { label: 'On Chain', value: vault.reconciliation.onChainUsdt },
+                    { label: 'Drift', value: vault.reconciliation.drift },
+                  ].map((cell) => (
+                    <div key={cell.label}>
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">
+                        {cell.label}
+                      </p>
+                      <p
+                        className={cn(
+                          'font-mono font-black tabular-nums',
+                          cell.label === 'Drift' && !vault.reconciliation.clean
+                            ? 'text-rose-500'
+                            : 'text-nx-text',
+                        )}
+                      >
+                        {dp2(cell.value)} USDT
+                      </p>
+                    </div>
+                  ))}
                 </div>
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-1.5 self-start rounded-full px-3 py-1.5 text-xs font-black border sm:self-auto',
+                    vault.reconciliation.clean
+                      ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
+                      : 'bg-rose-500/10 text-rose-500 border-rose-500/20',
+                  )}
+                >
+                  {vault.reconciliation.clean ? (
+                    <>
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      Reconciled
+                    </>
+                  ) : (
+                    <>
+                      <AlertTriangle className="h-3.5 w-3.5" />
+                      Drift detected
+                    </>
+                  )}
+                </span>
               </div>
             </div>
-          ))}
-        </div>
+          </>
+        )}
       </div>
 
       {/* Fiat Nodal Banking Liquidity (Demo) */}

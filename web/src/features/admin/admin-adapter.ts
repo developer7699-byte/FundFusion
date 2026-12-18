@@ -923,3 +923,38 @@ export async function rejectWithdrawal(id: string, reason: string): Promise<Admi
 export async function fetchAdminRechargeBalance(): Promise<{ balanceInr: string }> {
   return api<{ balanceInr: string }>('/admin/recharge/balance')
 }
+
+/**
+ * Hot and gas wallet custody, live from the chain (`GET /admin/custody`,
+ * SUPER_ADMIN only). Mirrors `CustodyReport`.
+ *
+ * Every money field is a string and every comparison — the drift, the clean
+ * state — was made by the server. The screen renders; it does not decide
+ * (PRD §5.1). A discriminated union rather than a boolean flag, so a payload
+ * from an unconfigured chain has no balance fields to read zeros off.
+ */
+export type AdminCustody =
+  | {
+      configured: true
+      networkCode: string
+      hot: { address: string; usdt: string; bnb: string }
+      gas: { address: string; bnb: string }
+      thresholds: {
+        gasFloorBnb: string
+        gasTopUpBnb: string
+        sweepThresholdUsdt: string
+      }
+      reconciliation: {
+        ledgerUsdt: string
+        onChainUsdt: string
+        drift: string
+        tolerance: string
+        unbalancedJournals: string[]
+        clean: boolean
+      }
+    }
+  | { configured: false }
+
+export async function fetchAdminCustody(): Promise<AdminCustody> {
+  return api<AdminCustody>('/admin/custody')
+}

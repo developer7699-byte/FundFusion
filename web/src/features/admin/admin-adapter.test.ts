@@ -14,6 +14,7 @@ import {
   voidVaultCard,
   revealVaultCard,
   setBrandThreshold,
+  fetchAdminCustody,
 } from './admin-adapter'
 
 vi.mock('@/lib/api', () => ({ api: vi.fn() }))
@@ -191,4 +192,11 @@ it('setBrandThreshold PATCHes the brand with the threshold and a reason', async 
     lowStockThreshold: 10,
     reason: 'this brand moves faster than the default assumed',
   })
+})
+
+it('fetchAdminCustody GETs /admin/custody', async () => {
+  await fetchAdminCustody()
+  const { path, init } = callOf()
+  expect(path).toBe('/admin/custody')
+  expect(init?.method ?? 'GET').toBe('GET')
 })
