@@ -187,32 +187,6 @@ export function AuthLayout({
   )
 }
 
-const DEMO_OTP_CODE = '246810'
-
-const DEMO_ACCOUNTS = [
-  {
-    id: 'user',
-    label: 'User',
-    email: 'customer@demo.test',
-    password: 'Example!Demo1',
-    hoverClass: 'hover:bg-indigo-500/20 hover:text-indigo-500',
-  },
-  {
-    id: 'merchant',
-    label: 'Merchant',
-    email: 'merchant@demo.test',
-    password: 'Example!Demo1',
-    hoverClass: 'hover:bg-emerald-500/20 hover:text-emerald-500',
-  },
-  {
-    id: 'admin',
-    label: 'Admin',
-    email: 'admin@demo.test',
-    password: 'Example!Demo1',
-    hoverClass: 'hover:bg-purple-500/20 hover:text-purple-500',
-  },
-] as const
-
 const loginSchema = z.object({
   email: z.string().email('Please enter a valid email address'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
@@ -235,12 +209,6 @@ export function LoginPage() {
     resolver: zodResolver(loginSchema),
     defaultValues: { email: '', password: '' },
   })
-
-  const fillDemo = (email: string, pass: string) => {
-    form.setValue('email', email, { shouldValidate: true, shouldDirty: true })
-    form.setValue('password', pass, { shouldValidate: true, shouldDirty: true })
-    setError('')
-  }
 
   return (
     <AuthLayout title="Welcome back" subtitle="Sign in to your RootP2P account.">
@@ -297,23 +265,10 @@ export function LoginPage() {
           </p>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-0.5">
+        <div className="flex items-center justify-end text-xs pt-0.5">
           <Link to="/forgot-password" className="text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 font-medium transition">
             Forgot password?
           </Link>
-          <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-            <span>Demo:</span>
-            {DEMO_ACCOUNTS.map((acc) => (
-              <button
-                key={acc.id}
-                type="button"
-                onClick={() => fillDemo(acc.email, acc.password)}
-                className={`px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 ${acc.hoverClass} font-medium transition cursor-pointer`}
-              >
-                {acc.label}
-              </button>
-            ))}
-          </div>
         </div>
 
         <Button
@@ -504,10 +459,6 @@ export function VerifyOtpPage() {
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
 
-  const isDemoAccount = DEMO_ACCOUNTS.some(
-    (acc) => acc.email.toLowerCase() === email.trim().toLowerCase(),
-  )
-
   return (
     <AuthLayout title="Verify OTP Code" subtitle="Enter the code sent to your email.">
       <form
@@ -556,7 +507,6 @@ export function VerifyOtpPage() {
           autoFocus={false}
           disabled={loading}
           showStatus
-          suggestion={isDemoAccount ? DEMO_OTP_CODE : undefined}
         />
 
         {message && (
