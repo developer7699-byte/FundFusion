@@ -29,6 +29,7 @@ export class ActivityService {
       .select({
         entry: schema.ledgerEntry,
         memo: schema.ledgerTransaction.memo,
+        journalDisplayId: schema.ledgerTransaction.displayId,
         at: schema.ledgerTransaction.createdAt,
       })
       .from(schema.ledgerEntry)
@@ -55,6 +56,10 @@ export class ActivityService {
 
     return rows.map((r) => ({
       id: r.entry.id,
+      // The JOURNAL's code, not the entry's. A ledger entry is one leg of a
+      // movement; "that transaction" means the journal, and ledger_entry
+      // carries no column of its own.
+      displayId: r.journalDisplayId,
       kind: kindOf(r.memo),
       bucket: r.entry.accountType,
       direction: r.entry.direction,
@@ -68,6 +73,7 @@ export class ActivityService {
 
 export interface ActivityRow {
   id: string;
+  displayId: string;
   kind: ActivityKind;
   bucket: string;
   direction: 'DEBIT' | 'CREDIT';

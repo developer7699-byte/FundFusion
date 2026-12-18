@@ -193,7 +193,7 @@ export function OrdersList() {
                     </span>
                   </div>
                   <span className="text-[10px] text-slate-400 font-mono block">
-                    ID: {o.id}
+                    ID: {o.displayId}
                   </span>
                 </div>
               </div>
@@ -362,7 +362,7 @@ export function OrderDetail() {
           <BackButton fallback="/customer/orders" />
           <div>
             <h1 className="text-base font-black text-slate-900 dark:text-white">Order Details</h1>
-            <p className="text-[11px] text-slate-500 font-mono">{o.id}</p>
+            <p className="text-[11px] text-slate-500 font-mono">{o.displayId}</p>
           </div>
         </div>
 

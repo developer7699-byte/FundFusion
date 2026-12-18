@@ -32,6 +32,7 @@ import { SourcingService } from './sourcing.service';
 import { StorefrontService } from './storefront.service';
 import { VaultService } from './vault.service';
 import { VAULT_STOCK_READER } from './vault.port';
+import { DisplayIdModule } from '../common/display-id.module';
 
 /**
  * Selected by environment, never by build (2026-12-05 rule 2): a demo and a
@@ -86,7 +87,7 @@ function makeEngineAdminClient(): EngineAdminClient | null {
  * so there is no decorator-based alternative.
  */
 @Module({
-  imports: [
+  imports: [DisplayIdModule, 
     LedgerModule,
     CapabilityModule,
     AuditModule,

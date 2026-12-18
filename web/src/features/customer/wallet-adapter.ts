@@ -12,6 +12,8 @@ type Summary = {
 }
 
 export type ActivityRow = {
+  /** The short readable code the server owns; what every panel shows. */
+  displayId: string
   id: string
   type: string
   status: string

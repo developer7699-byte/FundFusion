@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   boolean,
   index,
@@ -36,6 +37,9 @@ export const giftCardOrder = pgTable(
   'gift_card_order',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    displayId: text('display_id')
+      .notNull()
+      .unique().default(sql`gen_display_id('GFT')`),
     userId: uuid('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
@@ -252,6 +256,9 @@ export const vaultCard = pgTable(
   'vault_card',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    displayId: text('display_id')
+      .notNull()
+      .unique().default(sql`gen_display_id('VLT')`),
     brandId: uuid('brand_id')
       .notNull()
       .references(() => storeBrand.id),
@@ -369,6 +376,9 @@ export const giftCardSourcing = pgTable(
   'gift_card_sourcing',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    displayId: text('display_id')
+      .notNull()
+      .unique().default(sql`gen_display_id('SRC')`),
     /** Unique: an order is sourced once. A second attempt is a second order. */
     orderId: uuid('order_id')
       .notNull()

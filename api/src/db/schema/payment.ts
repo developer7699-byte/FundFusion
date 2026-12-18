@@ -23,6 +23,9 @@ export const paymentMethod = pgTable(
   'payment_method',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    displayId: text('display_id')
+      .notNull()
+      .unique().default(sql`gen_display_id('PAY')`),
     userId: uuid('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),

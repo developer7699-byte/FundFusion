@@ -9,6 +9,7 @@ import { V1AuthGuard } from '../v1/v1-auth.guard';
 import { DisputeService } from './dispute.service';
 import { OpenDisputeDto, ResolveDisputeDto } from './dispute.dto';
 import { ResolutionService } from './resolution.service';
+import { DisplayIdPipe } from '../common/display-id.pipe';
 
 /**
  * Disputes over HTTP (PRD §6.10).
@@ -32,7 +33,7 @@ export class DisputeController {
   @UseGuards(V1AuthGuard)
   async open(
     @CurrentUser() user: AuthUser,
-    @Param('id') orderId: string,
+    @Param('id', DisplayIdPipe) orderId: string,
     @Body() dto: OpenDisputeDto,
   ) {
     return ok(await this.disputes.open(orderId, user.sub, dto.reason));
@@ -48,7 +49,7 @@ export class DisputeController {
   @Get('admin/disputes/:id')
   @UseGuards(V1AuthGuard, StaffGuard)
   @RequiresStaff()
-  async one(@Param('id') id: string) {
+  async one(@Param('id', DisplayIdPipe) id: string) {
     return ok(await this.disputes.get(id));
   }
 
@@ -58,7 +59,7 @@ export class DisputeController {
   @RequiresAdmin()
   async resolve(
     @CurrentUser() user: AuthUser,
-    @Param('id') id: string,
+    @Param('id', DisplayIdPipe) id: string,
     @Body() dto: ResolveDisputeDto,
     @IdempotencyKey() idempotencyKey: string,
   ) {

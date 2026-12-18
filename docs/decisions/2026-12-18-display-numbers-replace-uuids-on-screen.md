@@ -192,6 +192,15 @@ in the prefix list and stays out. Flagged only because it looks like a
 customer transaction-history table that was superseded by `ledger_transaction`
 and never removed — worth a separate look, not part of this work.
 
+**`ledger_entry` is the one excluded table whose id does reach a screen.**
+`activity.service.ts:57` returns `r.entry.id` as `ActivityRow.id` — the
+customer's wallet activity feed is keyed on the ledger *entry*, which is one
+leg of a journal. A customer saying "that transaction" means the journal, not
+the leg. So `ActivityRow` gains the journal's `TXN` code, read from the
+`ledger_transaction` row the query already joins, and `ledger_entry` itself
+stays without a column. `ActivityRow.id` stays as it is: it is a React key,
+not something anyone reads.
+
 Tables deliberately excluded because no id of theirs reaches a screen:
 `role`, `user_role`, `session`, `otp_challenge`, both profile tables, both
 capability tables, `asset`, `blockchain_network`, `wallet`, `wallet_address`,

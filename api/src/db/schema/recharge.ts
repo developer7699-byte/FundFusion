@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   index,
   pgTable,
@@ -33,6 +34,9 @@ export const rechargeOrder = pgTable(
   'recharge_order',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    displayId: text('display_id')
+      .notNull()
+      .unique().default(sql`gen_display_id('RCH')`),
     userId: uuid('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),

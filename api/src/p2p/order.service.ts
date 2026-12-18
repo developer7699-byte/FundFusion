@@ -120,6 +120,7 @@ export class OrderService {
     try {
       this.broadcaster.broadcast({
         orderId: order.id,
+        displayId: order.displayId,
         side: quote.side,
         usdtAmount: quote.usdtAmount,
         inrAmount: quote.inrAmount,

@@ -26,6 +26,7 @@ export class AdminReadService {
     return this.db
       .select({
         id: schema.user.id,
+        displayId: schema.user.displayId,
         email: schema.user.email,
         displayName: schema.user.displayName,
         status: schema.user.status,
@@ -66,6 +67,7 @@ export class AdminReadService {
 
     return rows.map((r) => ({
       orderId: r.order.id,
+      displayId: r.order.displayId,
       status: r.order.status,
       side: r.quote.side,
       usdtAmount: r.quote.usdtAmount,
@@ -101,6 +103,7 @@ export class AdminReadService {
 
     return rows.map((r) => ({
       id: r.entry.id,
+      displayId: r.transaction.displayId,
       transactionId: r.entry.transactionId,
       accountId: r.entry.accountId,
       accountType: r.entry.accountType,

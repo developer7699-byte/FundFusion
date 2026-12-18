@@ -27,6 +27,7 @@ export interface PaymentMethodInput {
 
 export interface PaymentMethodView {
   id: string;
+  displayId: string;
   type: PaymentMethodType;
   label: string;
   holderName: string;
@@ -290,6 +291,7 @@ function toView(
 ): PaymentMethodView {
   return {
     id: row.id,
+    displayId: row.displayId,
     type: row.type,
     label: row.label,
     holderName: row.holderName,

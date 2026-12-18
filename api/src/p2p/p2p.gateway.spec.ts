@@ -10,6 +10,7 @@ const SECRET = 'test_access_secret';
 function order(id = 'order-1'): BroadcastOrder {
   return {
     orderId: id,
+  displayId: 'ORD7K2M9XQPTB',
     side: 'SELL',
     usdtAmount: '100.000000000000000000',
     inrAmount: '9700.00',

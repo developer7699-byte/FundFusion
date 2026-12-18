@@ -69,6 +69,7 @@ import {
 } from './store.dto';
 import type { VaultCardStatus } from './vault.service';
 import { VaultService } from './vault.service';
+import { DisplayIdPipe } from '../common/display-id.pipe';
 
 type Db = NodePgDatabase<typeof schema>;
 
@@ -297,7 +298,7 @@ export class StoreController {
   @RequiresMoneyGate()
   async acceptSourcing(
     @CurrentUser() user: AuthUser,
-    @Param('id') id: string,
+    @Param('id', DisplayIdPipe) id: string,
     @IdempotencyKey() idempotencyKey: string,
   ) {
     await this.sourcing.accept(id, user.sub, idempotencyKey, Date.now());
@@ -309,7 +310,7 @@ export class StoreController {
   @RequiresMoneyGate()
   async deliverSourcing(
     @CurrentUser() user: AuthUser,
-    @Param('id') id: string,
+    @Param('id', DisplayIdPipe) id: string,
     @Body() dto: DeliverSourcedCardDto,
     @IdempotencyKey() idempotencyKey: string,
   ) {
@@ -331,7 +332,7 @@ export class StoreController {
   @Post('v1/merchant/giftcard/:id/cancel')
   @UseGuards(MoneyGateGuard)
   @RequiresMoneyGate()
-  async cancelSourcing(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+  async cancelSourcing(@CurrentUser() user: AuthUser, @Param('id', DisplayIdPipe) id: string) {
     await this.sourcing.cancel(id, user.sub, Date.now());
     return ok({ cancelled: id });
   }
@@ -344,7 +345,7 @@ export class StoreController {
   @Post('v1/store/orders/:id/complaint')
   @UseGuards(MoneyGateGuard)
   @RequiresMoneyGate()
-  async complain(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+  async complain(@CurrentUser() user: AuthUser, @Param('id', DisplayIdPipe) id: string) {
     await this.sourcing.complain(id, user.sub, Date.now());
     return ok({ underReview: id });
   }
@@ -374,7 +375,7 @@ export class StoreController {
   @Get('v1/store/orders/:id/code')
   @UseGuards(MoneyGateGuard)
   @RequiresMoneyGate()
-  async reveal(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+  async reveal(@CurrentUser() user: AuthUser, @Param('id', DisplayIdPipe) id: string) {
     const [row] = await this.db
       .select()
       .from(schema.giftCardOrder)
@@ -453,7 +454,7 @@ export class StoreController {
   @RequiresAdmin()
   async replaceCard(
     @CurrentUser() user: AuthUser,
-    @Param('id') id: string,
+    @Param('id', DisplayIdPipe) id: string,
     @Body() dto: ReplaceCardDto,
   ) {
     return ok(await this.replacements.replace(id, user.sub, dto.reason));
@@ -577,7 +578,7 @@ export class StoreController {
   @RequiresAdmin()
   async voidVaultCard(
     @CurrentUser() user: AuthUser,
-    @Param('id') id: string,
+    @Param('id', DisplayIdPipe) id: string,
     @Body() dto: VoidVaultCardDto,
   ) {
     return ok(await this.vault.voidCard(id, user.sub, dto.reason));
@@ -595,7 +596,7 @@ export class StoreController {
   @RequiresAdmin()
   async revealVaultCard(
     @CurrentUser() user: AuthUser,
-    @Param('id') id: string,
+    @Param('id', DisplayIdPipe) id: string,
     @Body() dto: RevealVaultCardDto,
   ) {
     return ok(await this.vault.reveal(id, user.sub, dto.reason));
@@ -653,7 +654,7 @@ export class StoreController {
   @RequiresAdmin()
   async resolveHeldOrder(
     @CurrentUser() user: AuthUser,
-    @Param('id') id: string,
+    @Param('id', DisplayIdPipe) id: string,
     @Body() dto: ResolveHeldOrderDto,
   ) {
     const engine = this.requireEngine();
