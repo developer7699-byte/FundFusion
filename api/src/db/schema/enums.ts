@@ -70,6 +70,11 @@ export const ledgerDirection = pgEnum('ledger_direction', ['DEBIT', 'CREDIT']);
  * PRD §5.1 requires a dedicated ROUNDING account so a dropped sub-paisa residue
  * cannot silently unbalance a journal. REVENUE is the platform's own earnings
  * account, which the settlement journals in §6.3 and §6.4 post into.
+ *
+ * TREASURY is USDT the platform owns and holds in the hot wallet — operating
+ * float sent in by hand — as against REVENUE, which is what it has earned.
+ * Keeping them apart matters because once float and fees share a bucket
+ * nobody can separate them afterwards.
  */
 export const ledgerAccountType = pgEnum('ledger_account_type', [
   'AVAILABLE',
@@ -81,6 +86,7 @@ export const ledgerAccountType = pgEnum('ledger_account_type', [
   'EXTERNAL',
   'ROUNDING',
   'REVENUE',
+  'TREASURY',
 ]);
 
 /**
