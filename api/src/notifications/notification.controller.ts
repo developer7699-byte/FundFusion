@@ -50,6 +50,7 @@ export class NotificationController {
     const rows = await this.db
       .select({
         id: schema.notification.id,
+        displayId: schema.notification.displayId,
         type: schema.notification.type,
         title: schema.notification.title,
         body: schema.notification.body,
