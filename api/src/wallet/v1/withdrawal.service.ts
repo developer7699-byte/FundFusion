@@ -168,9 +168,17 @@ export class WithdrawalService {
    */
   async queue(
     statuses: readonly string[] = ['QUEUED'],
-  ): Promise<(Withdrawal & { email: string | null })[]> {
+  ): Promise<
+    (Withdrawal & { email: string | null; accountDisplayId: string })[]
+  > {
     const rows = await this.db
-      .select({ withdrawal: schema.withdrawal, email: schema.user.email })
+      .select({
+        withdrawal: schema.withdrawal,
+        email: schema.user.email,
+        // The account's own ACC code: admin screens show it beside the
+        // withdrawal, and a truncated uuid was what it showed before.
+        accountDisplayId: schema.walletAccount.displayId,
+      })
       .from(schema.withdrawal)
       .innerJoin(
         schema.walletAccount,
@@ -189,7 +197,11 @@ export class WithdrawalService {
       )
       .orderBy(asc(schema.withdrawal.createdAt));
 
-    return rows.map((r) => ({ ...r.withdrawal, email: r.email }));
+    return rows.map((r) => ({
+      ...r.withdrawal,
+      email: r.email,
+      accountDisplayId: r.accountDisplayId,
+    }));
   }
 
   /** Clears a queued withdrawal for sending. The funds stay locked. */

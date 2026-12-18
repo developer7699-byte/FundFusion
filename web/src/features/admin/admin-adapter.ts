@@ -23,6 +23,8 @@ export type AdminOverview = {
 
 /** Mirrors `AdminReadService.users()`. Dates arrive as ISO strings. */
 export type AdminUser = {
+  /** The short readable code the server owns; what every panel shows. */
+  displayId: string
   id: string
   email: string
   displayName: string
@@ -34,6 +36,8 @@ export type AdminUser = {
 
 /** Mirrors `AdminReadService.orders()`. Money is strings, dates ISO strings. */
 export type AdminOrderRow = {
+  /** The short readable code the server owns; what every panel shows. */
+  displayId: string
   orderId: string
   status: string
   side: Side
@@ -52,6 +56,8 @@ export type AdminOrderRow = {
 /** Mirrors `AdminReadService.ledger()` — journal entries, newest first.
  *  `amount` is a string; a balance is derived, never read from a column. */
 export type AdminLedgerEntry = {
+  /** The short readable code the server owns; what every panel shows. */
+  displayId: string
   id: string
   transactionId: string
   accountId: string
@@ -66,6 +72,8 @@ export type AdminLedgerEntry = {
 
 /** Mirrors the `audit_log` row (`v1.auditTrail()`). */
 export type AdminAuditEntry = {
+  /** The short readable code the server owns; what every panel shows. */
+  displayId: string
   id: string
   actorId: string | null
   action: string
@@ -863,7 +871,11 @@ export async function setBrandThreshold(
 
 export type AdminWithdrawal = {
   id: string
+  /** The short readable code the server owns; what every panel shows. */
+  displayId: string
   accountId: string
+  /** The wallet account's own ACC code, for the `acct:` line. */
+  accountDisplayId: string
   amount: string
   fee: string
   address: string
