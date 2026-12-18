@@ -3,6 +3,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  Inject,
   Param,
   Post,
   Put,
@@ -18,6 +19,7 @@ import { MoneyGateGuard, RequiresMoneyGate } from '../auth/v1/money-gate.guard';
 import { AdminGuard, RequiresAdmin } from '../auth/v1/admin.guard';
 import { RequiresStaff, StaffGuard } from '../auth/v1/staff.guard';
 import { AdminReadService } from './admin-read.service';
+import { CHAIN_SERVICES, type ChainServices } from '../chain/chain.module';
 import { PlatformSettingsService } from '../settings/platform-settings.service';
 import type { SettingKey } from '../settings/platform-settings';
 import { V1AuthGuard } from './v1-auth.guard';
@@ -27,11 +29,14 @@ import {
   DenyCapabilityDto,
   ChangeSettingDto,
   EmailCodeDto,
+  ForgotPasswordDto,
   GoogleSignInDto,
   LoginDto,
   MfaCodeDto,
   RefreshDto,
   RegisterV1Dto,
+  ResendOtpDto,
+  ResetPasswordDto,
 } from './v1.dto';
 
 /**
@@ -50,6 +55,7 @@ export class V1Controller {
     private readonly sessions: SessionService,
     private readonly settings: PlatformSettingsService,
     private readonly adminRead: AdminReadService,
+    @Inject(CHAIN_SERVICES) private readonly chain: ChainServices | null,
   ) {}
 
   @Post('admin/seed')
@@ -90,6 +96,27 @@ export class V1Controller {
   @Throttle(CREDENTIAL_LIMIT)
   async loginVerify(@Body() dto: EmailCodeDto) {
     return ok(await this.v1.loginVerify(dto.email, dto.code));
+  }
+
+  /** Step one of a password reset: a code to the address. */
+  @Post('auth/password/forgot')
+  @Throttle(CREDENTIAL_LIMIT)
+  async forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return ok(await this.v1.requestPasswordReset(dto.email));
+  }
+
+  /** Step two: the code and the new password. Every session ends here. */
+  @Post('auth/password/reset')
+  @Throttle(CREDENTIAL_LIMIT)
+  async resetPassword(@Body() dto: ResetPasswordDto) {
+    return ok(await this.v1.resetPassword(dto.email, dto.code, dto.password));
+  }
+
+  /** A fresh code for a sign-in or registration already under way. */
+  @Post('auth/otp/resend')
+  @Throttle(CREDENTIAL_LIMIT)
+  async resendOtp(@Body() dto: ResendOtpDto) {
+    return ok(await this.v1.resendOtp(dto.email, dto.purpose));
   }
 
   /**
@@ -247,5 +274,29 @@ export class V1Controller {
   @RequiresAdmin()
   async audit() {
     return ok(await this.v1.auditTrail());
+  }
+
+  /**
+   * Hot and gas wallet custody, live from the chain (PRD §8.1, §8.3, §13.1).
+   *
+   * SUPER_ADMIN only, unlike the reads above it. PRD §9.2 lets SUPPORT read
+   * operational data, but this is the treasury — what the company itself
+   * holds and how healthy its float is. The addresses are public on chain;
+   * the float position is not support's business.
+   *
+   * Several RPC calls per request, because `check()` walks every deposit
+   * address. Fetch it on load and on an explicit refresh, never on a short
+   * poll.
+   */
+  @Get('admin/custody')
+  @UseGuards(V1AuthGuard, AdminGuard)
+  @RequiresAdmin()
+  async custody() {
+    const custody = this.chain?.custody;
+    // No token contract is the ordinary state of a fresh environment
+    // (DEPENDENCIES §2.4). Say so; do not answer with zeros.
+    if (!custody) return ok({ configured: false as const });
+
+    return ok(await custody.read());
   }
 }
