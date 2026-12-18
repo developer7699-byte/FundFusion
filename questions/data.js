@@ -3740,3 +3740,40 @@ answer('pwreset1', {
   Q3: [0, ''],
   Q4: [0, ''],
 });
+
+round({
+  id: 'display-ids-execution-blockers-2026-12-18',
+  title: 'Two blockers found while building',
+  settled: true,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'Two sessions are sharing one test database. How should I proceed?',
+      ctx: 'pg_stat_activity on fundfusion_test shows PID 27052 mid-TRUNCATE and 26999 idle inside a user_capability insert, neither of them mine — a sibling worktree (store-slice2-topups or sell-and-withdraw-proof) is running the api suite. The suite reset() takes ACCESS EXCLUSIVE on 28 tables, so two runs cannot both work. That one fact explains the four failing suites (all beforeEach hook timeouts), reset() climbing from 1.1s to 6.6s past the 5s limit, and a 40P01 deadlock that killed my probe.',
+      o: [
+        'Wait for the other session to finish, then verify and continue',
+        'Give this worktree its own database (fundfusion_test_displayids)',
+        'Carry on and accept noisy results',
+      ],
+      r: 0,
+      why: 'Asked and answered in the chat rather than here, against the standing rule — recorded after the fact so the decision log stays complete.',
+    },
+    {
+      id: 'Q2',
+      t: 'The web suite is already red on this branch. What should that mean for Task 9?',
+      ctx: '13 failed files, 39 failed tests, 339 passed, before any web change of mine — the only web files added were the new CopyableId pair. Task 9 modifies four of the already-failing files: AdminUsersPage, AdminOrdersPage, AdminDisputesPage and GiftCardsPage. Its planned "suite green" gate can therefore never be met on this branch.',
+      o: [
+        'Differential gate — do not make it worse',
+        'Fix the 39 pre-existing failures first',
+        'Skip Task 9 and ship backend only',
+      ],
+      r: 0,
+      why: 'Same note as Q1: asked in the chat, recorded here afterwards.',
+    },
+  ],
+});
+
+answer('display-ids-execution-blockers-2026-12-18', {
+  Q1: [0, 'Wait for the other session to finish'],
+  Q2: [0, 'Differential gate - do not make it worse'],
+});
