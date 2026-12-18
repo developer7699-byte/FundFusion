@@ -1,496 +1,616 @@
-# AWS Deployment, Admin Onboarding, and Wallet/P2P Testing Guide
+# FundFusion AWS Deployment and Testing Guide (Step-by-Step)
 
-This guide covers a clean production deployment on AWS (**S3 + CloudFront** for `web/` and **one EC2 instance with Docker Compose** for `postgres`, `api`, `engine`, and `caddy`), onboarding the client as `SUPER_ADMIN` with their real email, and testing every live wallet and P2P flow on BSC Testnet.
+This guide explains how to deploy FundFusion on AWS from scratch, onboard your client as Admin using their real email, and test every Wallet and P2P transaction.
+
+No advanced cloud experience is required. Follow each step in order.
 
 ---
 
-## 1. Architecture Overview
+## 1. Plain-English Overview of What You Are Deploying
+
+FundFusion has **4 parts**:
+
+1. **Frontend (`web/`)** — The website screens (Customer, Merchant, Admin). You build this into static HTML/JS/CSS files and host them on **Amazon S3 + CloudFront** (fast, cheap, HTTPS).
+2. **Backend API (`api/`)** — The main NestJS server. It handles login, balances, P2P orders, BSC Testnet deposits/withdrawals, and background jobs.
+3. **Rooter Engine (`engine/`)** — The Python + headless Chrome service that handles gift card purchases. It runs in Docker next to the API.
+4. **Database (`postgres`)** — PostgreSQL 16. It stores all users, ledger entries, orders, and audit logs.
+
+The **Backend API**, **Rooter Engine**, and **Postgres Database** all run together inside Docker on **one AWS EC2 server**.
 
 ```mermaid
 flowchart LR
-  User["Browser (Customer / Merchant / Admin)"] -->|"HTTPS (app.yourdomain.com)"| CF["AWS CloudFront + ACM SSL"]
-  CF -->|"Static SPA /* (OAC)"| S3["Amazon S3 (Private Bucket: web/dist)"]
-  User -->|"HTTPS + WSS (api.yourdomain.com)"| Proxy["EC2 :443 (Caddy SSL)"]
+  User["User Browser"] -->|"https://app.yourdomain.com"| CF["CloudFront (HTTPS + CDN)"]
+  CF -->|"Reads static files"| S3["S3 Bucket (web/dist)"]
+  User -->|"https://api.yourdomain.com"| Caddy["EC2 Port 443 (Caddy HTTPS)"]
 
-  subgraph EC2["Single EC2 Instance (Docker Compose + Elastic IP)"]
-    Proxy -->|"HTTP :3001 + WS /p2p"| API["Container: api (NestJS, 1 instance)"]
-    API -->|"TCP :5432 (Docker network)"| PG["Container: postgres (Postgres 16)"]
-    API -->|"HTTP :8000 (Docker network)"| ENG["Container: engine / Rooter (1 worker)"]
-    ENG -->|"Signed Webhook POST /api/internal/fulfillment/*"| API
-    PG <-->|"Named Volume"| VolPG["EBS: pg_data"]
-    ENG <-->|"Named Volume (/app/data)"| VolEng["EBS: engine_data"]
+  subgraph EC2["One EC2 Server (Docker Compose)"]
+    Caddy -->|"Forwards traffic"| API["api container (:3001)"]
+    API -->|"Reads / writes data"| DB["postgres container (:5432)"]
+    API -->|"Private HTTP (:8000)"| Engine["engine container (Rooter)"]
+    Engine -->|"Sends order updates"| API
   end
-
-  PG -.->|"Daily cron pg_dump"| S3Bak["S3 Backups Bucket"]
-  API -->|"HTTPS + WSS"| BSC["NodeReal BSC Testnet"]
-  API -->|"HTTPS"| EXT["Resend / CoinDCX / A1Topup"]
-  ENG -->|"Headless Chromium"| ROOTER["shop.rooter.gg"]
 ```
 
-### Mandatory Codebase Constraints
+### Estimated Monthly Cost
 
-- **Run `engine` as 1 container with 1 worker.** Its Playwright pool, account lock, and asyncio queue live in memory (`engine/Dockerfile`, `docker-compose.yml`). Persist `/app/data` on a Docker volume.
-- **Run `api` as 1 container in v1.** Scheduled jobs (`JobsService` in `api/src/jobs/jobs.module.ts`), store catalogue cache (`api/src/store/catalogue.service.ts`), and `/p2p` Socket.IO (`api/src/p2p/p2p.gateway.ts`) run in-process without a Redis adapter.
-- **Skip Redis in AWS for v1.** Nothing in `api/src/` reads `REDIS_URL` yet.
-- **Keep `postgres` and `engine` off the public internet.** Expose only ports `80` and `443` via Caddy.
-- **Do not run `demo:seed` or `seed:accounts` in production.** Both scripts refuse non-local databases (`api/scripts/local-db.ts`) and require `OTP_STATIC_DEV`, which `api` rejects when `NODE_ENV=production` (`api/src/auth/v1/email-otp.service.ts`).
+- **Minimum server (`t3.medium`, 4 GB RAM):** ~\$41–\$43/month in Mumbai (`ap-south-1`), or ~\$38–\$40/month in US East (`us-east-1`).
+- **Recommended server (`t3.large`, 8 GB RAM):** ~\$74–\$76/month in Mumbai, or ~\$69–\$71/month in US East.
+- S3 + CloudFront stay near **\$0/month** during early traffic (CloudFront includes 1 TB/month free).
 
 ---
 
-## 2. Clean AWS Deployment (from the `prod` Branch)
+## 2. Checklist: Accounts and Keys You Need Before Starting
 
-### 2.0 Push the `prod` Branch
+Prepare these items first:
 
-The `prod` branch contains `api/Dockerfile`, `Caddyfile`, `docker-compose.prod.yml`, `.dockerignore`, `engine/.dockerignore`, and `*.env.prod` in `.gitignore`. Push `prod` to your remote before provisioning EC2:
+1. **AWS Account** (with billing enabled).
+2. **A Domain Name** (for example `yourdomain.com`) with access to its DNS settings (Cloudflare, GoDaddy, Namecheap, or Route 53).
+   - You will use `app.yourdomain.com` for the website.
+   - You will use `api.yourdomain.com` for the API server.
+3. **Resend Account** (<https://resend.com>, free tier):
+   - Add and verify a sending domain (for example `mail.yourdomain.com`) in Resend so login OTP emails reach real user inboxes.
+   - Copy your `RESEND_API_KEY`.
+4. **NodeReal Account** (<https://nodereal.io>, free tier):
+   - Create a **BSC Testnet** app.
+   - Copy both the **HTTPS URL** (`BSC_RPC_HTTP_URL`) and the **WSS WebSocket URL** (`BSC_RPC_WS_URL`).
+5. **BSC Testnet Wallet Info** (already used during development):
+   - `BSC_HD_SEED` (12/24-word mnemonic for testnet).
+   - `USDT_CONTRACT_ADDRESS` (your deployed testnet BEP-20 USDT contract).
+   - Make sure the **Gas wallet** holds test BNB (`tBNB`) and the **Hot wallet** holds `tBNB` + test USDT.
+6. **Optional — Google OAuth Client ID**:
+   - Only needed if you want "Continue with Google" login.
+7. **Tools on Your Laptop**:
+   - `git`, `node` + `npm`, `aws` CLI (for uploading `web/` to S3), and an SSH client (Terminal on Mac/Linux).
 
-```bash
-git push -u origin prod
-```
+---
 
-### 2.1 Provision EC2 and DNS
+## 3. Step-by-Step Deployment
 
-1. Launch an **Ubuntu 24.04 LTS** EC2 instance:
-   - **Size:** `t3.medium` (2 vCPU, 4 GB RAM) minimum; `t3.large` (8 GB RAM) recommended because `engine` runs headless Chromium.
-   - **Disk:** `40 GB gp3` EBS volume.
-2. Attach an **Elastic IP** to the EC2 instance (needed for stable DNS and A1Topup IP whitelisting).
-3. Configure the **EC2 Security Group**:
-   - Allow inbound TCP `80` and `443` from `0.0.0.0/0`.
-   - Allow inbound TCP `22` (SSH) **only from your IP**.
-   - Do **not** open `5432`, `3001`, or `8000`.
-4. Create an `A` DNS record for `api.yourdomain.com` pointing to the EC2 Elastic IP.
+### Step 1: Push the `prod` Branch from Your Laptop
 
-### 2.2 Install Docker on EC2
+The `prod` branch already includes `api/Dockerfile`, `docker-compose.prod.yml`, `Caddyfile`, `.dockerignore`, and `engine/.dockerignore`.
 
-```bash
-sudo apt-get update
-sudo apt-get install -y ca-certificates curl
-sudo install -m 0755 -d /etc/apt/keyrings
-sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
-sudo apt-get update
-sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
-sudo usermod -aG docker "$USER"
-```
+1. On your laptop, push `prod` to GitHub/GitLab:
+   ```bash
+   git checkout prod
+   git push -u origin prod
+   ```
 
-Log out and back in, then clone the `prod` branch to `/opt/fundfusion`:
+---
 
-```bash
-sudo mkdir -p /opt/fundfusion && sudo chown "$USER":"$USER" /opt/fundfusion
-git clone --branch prod --single-branch <YOUR_REPO_URL> /opt/fundfusion
-```
+### Step 2: Create the EC2 Server in AWS Console
 
-### 2.3 Production Files Committed on `prod`
+Pick the AWS region closest to your users (for India, choose **Asia Pacific (Mumbai) `ap-south-1`**).
 
-These files are already committed on `prod` (do **not** commit `.env` or `*.env.prod` files):
+1. Open **AWS Console** -> search **EC2** -> click **Launch instance**.
+2. **Name:** `fundfusion-prod`.
+3. **OS Image (AMI):** Choose **Ubuntu** -> **Ubuntu Server 24.04 LTS (HVM)**.
+4. **Instance type:** Choose **`t3.medium`** (2 vCPU, 4 GB RAM) to start, or **`t3.large`** (8 GB RAM) for extra headroom.
+5. **Key pair (login):** Click **Create new key pair** -> name it `fundfusion-ec2` -> type `RSA` -> format `.pem` -> click **Create key pair**. Save the downloaded `fundfusion-ec2.pem` file safely.
+6. **Network settings (Firewall / Security Group):**
+   - Check **Allow SSH traffic from** -> change `Anywhere` to **My IP** (only your laptop can SSH).
+   - Check **Allow HTTPS traffic from the internet** (port `443`).
+   - Check **Allow HTTP traffic from the internet** (port `80`).
+   - **Do NOT open ports `5432`, `3001`, or `8000`.** Keep them private inside the server.
+7. **Configure storage:** Change size from `8 GiB` to **`40 GiB`**, type **`gp3`**.
+8. Click **Launch instance**.
 
-#### `api/Dockerfile`
+#### Attach a Static IP (Elastic IP)
 
-`nest build` emits `main.js` at `api/dist/src/main.js`, so the container starts `node api/dist/src/main`.
+EC2 IP addresses change if you stop/start the server unless you attach an Elastic IP.
 
-```dockerfile
-FROM node:22-alpine AS builder
-WORKDIR /app
+1. In EC2 left menu, click **Elastic IPs** -> **Allocate Elastic IP address** -> **Allocate**.
+2. Select the new IP -> **Actions** -> **Associate Elastic IP address**.
+3. Pick your `fundfusion-prod` instance -> click **Associate**.
+4. Copy this Elastic IP (example: `13.232.10.25`).
 
-COPY package.json package-lock.json ./
-COPY api/package.json api/package.json
-COPY web/package.json web/package.json
-RUN npm ci --workspace=api --include-workspace-root
+---
 
-COPY api api
-RUN npm run build --workspace=api
+### Step 3: Point Your API Domain to EC2
 
-FROM node:22-alpine AS runner
-WORKDIR /app
-ENV NODE_ENV=production
+Open your domain registrar or DNS provider (Cloudflare, Namecheap, Route 53, etc.) and add this DNS record:
 
-COPY package.json package-lock.json ./
-COPY api/package.json api/package.json
-COPY web/package.json web/package.json
-RUN npm ci --omit=dev --workspace=api --include-workspace-root
+- **Type:** `A`
+- **Name / Host:** `api` (makes `api.yourdomain.com`)
+- **Value / Points to:** `<YOUR_EC2_ELASTIC_IP>`
+- **Proxy status (if using Cloudflare):** Set to **DNS Only (grey cloud)** so Caddy can create your SSL certificate and handle WebSockets directly.
 
-COPY --from=builder /app/api/dist ./api/dist
-COPY --from=builder /app/api/drizzle ./api/drizzle
-COPY --from=builder /app/api/drizzle.config.ts ./api/drizzle.config.ts
+Wait 1–2 minutes for DNS to update.
 
-EXPOSE 3001
-HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:3001/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+---
 
-CMD ["node", "api/dist/src/main"]
-```
+### Step 4: Connect to EC2 and Install Docker
 
-#### `Caddyfile`
+Open Terminal on your laptop:
 
-Caddy provisions Let's Encrypt HTTPS automatically and forwards WebSocket upgrades (`/p2p`).
+1. Restrict permissions on your key file (required by SSH):
+   ```bash
+   chmod 400 ~/Downloads/fundfusion-ec2.pem
+   ```
+2. Connect to your EC2 server:
+   ```bash
+   ssh -i ~/Downloads/fundfusion-ec2.pem ubuntu@<YOUR_EC2_ELASTIC_IP>
+   ```
+   Type `yes` when asked to trust the fingerprint.
+3. Once inside EC2, add a **2 GB swap file** (protects `t3.medium` from running out of memory when headless Chrome runs):
+   ```bash
+   sudo fallocate -l 2G /swapfile
+   sudo chmod 600 /swapfile
+   sudo mkswap /swapfile
+   sudo swapon /swapfile
+   echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+   ```
+4. Install Docker and Git:
+   ```bash
+   sudo apt-get update
+   sudo apt-get install -y ca-certificates curl git
+   sudo install -m 0755 -d /etc/apt/keyrings
+   sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+   echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+   sudo apt-get update
+   sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
+   sudo usermod -aG docker "$USER"
+   ```
+5. Log out (`exit`) and SSH back in (`ssh -i ... ubuntu@<YOUR_EC2_ELASTIC_IP>`) so Docker works without `sudo`.
 
-```caddyfile
-{$API_DOMAIN} {
-    reverse_proxy api:3001
-}
-```
+---
 
-#### `docker-compose.prod.yml`
+### Step 5: Download the `prod` Code and Create Secret Files on EC2
 
-```yaml
-services:
-  postgres:
-    image: postgres:16-alpine
-    container_name: fundfusion-postgres
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
-    volumes:
-      - fundfusion_pg:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
+1. Clone only the `prod` branch into `/opt/fundfusion`:
+   ```bash
+   sudo mkdir -p /opt/fundfusion
+   sudo chown "$USER":"$USER" /opt/fundfusion
+   git clone --branch prod --single-branch <YOUR_REPO_URL> /opt/fundfusion
+   cd /opt/fundfusion
+   ```
+   *(If your repo is private, use a GitHub Personal Access Token or deploy key when cloning.)*
 
-  engine:
-    build: ./engine
-    container_name: fundfusion-engine
-    restart: unless-stopped
-    shm_size: "1gb"
-    env_file:
-      - ./engine/.env.prod
-    volumes:
-      - fundfusion_engine:/app/data
+2. Generate the random passwords and encryption keys you need right on EC2 (save the printed values in a password manager):
+   ```bash
+   echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+   echo "JWT_ACCESS_SECRET=$(openssl rand -hex 32)"
+   echo "JWT_REFRESH_SECRET=$(openssl rand -hex 32)"
+   echo "GIFTCARD_ENCRYPTION_KEYS=k1:$(openssl rand -base64 32)"
+   echo "GIFTCARD_FINGERPRINT_KEY=$(openssl rand -base64 32)"
+   echo "ROOTER_WEBSITE_SECRET=$(openssl rand -hex 24)"
+   echo "ROOTER_ADMIN_SECRET=$(openssl rand -hex 24)"
+   echo "ROOTER_WEBHOOK_SECRET=$(openssl rand -hex 24)"
+   python3 -c "import secrets, base64; print('VOUCHER_ENCRYPTION_KEY=' + base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"
+   ```
 
-  api:
-    build:
-      context: .
-      dockerfile: api/Dockerfile
-    container_name: fundfusion-api
-    restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_healthy
-    env_file:
-      - ./api/.env.prod
+3. Create `/opt/fundfusion/.env` (used by Docker Compose for Postgres and Caddy):
+   ```bash
+   cat > /opt/fundfusion/.env <<'EOF'
+   API_DOMAIN=api.yourdomain.com
+   POSTGRES_USER=fundfusion
+   POSTGRES_PASSWORD=<PASTE_POSTGRES_PASSWORD>
+   POSTGRES_DB=fundfusion_prod
+   EOF
+   ```
 
-  caddy:
-    image: caddy:2-alpine
-    container_name: fundfusion-caddy
-    restart: unless-stopped
-    depends_on:
-      - api
-    ports:
-      - "80:80"
-      - "443:443"
-    environment:
-      API_DOMAIN: ${API_DOMAIN}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
+4. Create `/opt/fundfusion/api/.env.prod` (backend settings):
+   ```bash
+   cat > /opt/fundfusion/api/.env.prod <<'EOF'
+   NODE_ENV=production
+   PORT=3001
+   WEB_ORIGIN=https://app.yourdomain.com
+   TRUST_PROXY_HOPS=1
 
-volumes:
-  fundfusion_pg:
-  fundfusion_engine:
-  caddy_data:
-  caddy_config:
-```
+   DATABASE_URL=postgresql://fundfusion:<PASTE_POSTGRES_PASSWORD>@postgres:5432/fundfusion_prod
 
-### 2.4 Create Production Environment Files
+   JWT_ACCESS_SECRET=<PASTE_JWT_ACCESS_SECRET>
+   JWT_REFRESH_SECRET=<PASTE_JWT_REFRESH_SECRET>
+   JWT_ACCESS_TTL=15m
+   JWT_REFRESH_TTL=7d
 
-#### `/opt/fundfusion/.env`
+   JOBS_ENABLED=true
 
-```bash
-API_DOMAIN=api.yourdomain.com
-POSTGRES_USER=fundfusion
-POSTGRES_PASSWORD=<STRONG_RANDOM_PASSWORD>
-POSTGRES_DB=fundfusion_prod
-```
+   GIFTCARD_ENCRYPTION_KEYS=<PASTE_GIFTCARD_ENCRYPTION_KEYS>
+   GIFTCARD_FINGERPRINT_KEY=<PASTE_GIFTCARD_FINGERPRINT_KEY>
 
-#### `/opt/fundfusion/api/.env.prod`
+   # BSC Testnet (NodeReal)
+   BSC_RPC_HTTP_URL=<PASTE_NODEREAL_HTTP_URL>
+   BSC_RPC_WS_URL=<PASTE_NODEREAL_WSS_URL>
+   BSC_HD_SEED="<PASTE_YOUR_TESTNET_MNEMONIC>"
+   USDT_CONTRACT_ADDRESS=<PASTE_TESTNET_USDT_ADDRESS>
 
-```bash
-NODE_ENV=production
-PORT=3001
-WEB_ORIGIN=https://app.yourdomain.com
-TRUST_PROXY_HOPS=1
+   # Email (Resend)
+   RESEND_API_KEY=<PASTE_RESEND_API_KEY>
+   MAIL_FROM="FundFusion <noreply@mail.yourdomain.com>"
 
-DATABASE_URL=postgresql://fundfusion:<STRONG_RANDOM_PASSWORD>@postgres:5432/fundfusion_prod
+   # Optional Google Sign-In (uncomment if you have a Google Client ID)
+   # GOOGLE_CLIENT_ID=<PASTE_GOOGLE_CLIENT_ID>
 
-JWT_ACCESS_SECRET=<64_CHAR_RANDOM_SECRET>
-JWT_REFRESH_SECRET=<64_CHAR_RANDOM_SECRET>
-JWT_ACCESS_TTL=15m
-JWT_REFRESH_TTL=7d
+   # Private connection to Rooter engine container
+   ROOTER_BASE_URL=http://engine:8000
+   ROOTER_WEBSITE_SECRET=<PASTE_ROOTER_WEBSITE_SECRET>
+   ROOTER_ADMIN_SECRET=<PASTE_ROOTER_ADMIN_SECRET>
+   ROOTER_WEBHOOK_SECRET=<PASTE_ROOTER_WEBHOOK_SECRET>
+   STORE_CALLBACK_URL=http://api:3001/api/internal/fulfillment/order-callback
 
-JOBS_ENABLED=true
+   # Recharge (stays on sandbox until live release gate passes)
+   A1TOPUP_TOKEN=<PASTE_A1TOPUP_TOKEN_OR_LEAVE_EMPTY>
+   A1TOPUP_BASE_URL=https://business.a1topup.com/sandbox
+   EOF
+   ```
+   - **Important:** Do **not** add `OTP_STATIC_DEV`. The API refuses to start in production if it is set.
+   - **Important:** Verify your `MAIL_FROM` domain in Resend, or Resend will block sending OTPs to your client's email.
 
-# Generate each with: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
-GIFTCARD_ENCRYPTION_KEYS=k1:<BASE64_32_BYTE_KEY>
-GIFTCARD_FINGERPRINT_KEY=<DIFFERENT_BASE64_32_BYTE_KEY>
+5. Create `/opt/fundfusion/engine/.env.prod` (Rooter engine settings):
+   ```bash
+   cat > /opt/fundfusion/engine/.env.prod <<'EOF'
+   ROOTER_BASE_URL=https://shop.rooter.gg
+   DRY_RUN=true
+   STRICT_TOPUP_MANUAL_REVIEW=false
 
-# BSC Testnet (NodeReal)
-BSC_RPC_HTTP_URL=<NODEREAL_HTTP_URL>
-BSC_RPC_WS_URL=<NODEREAL_WSS_URL>
-BSC_HD_SEED="<YOUR_TESTNET_MNEMONIC>"
-USDT_CONTRACT_ADDRESS=<TESTNET_USDT_CONTRACT>
+   WEBSITE_API_SECRET=<PASTE_SAME_ROOTER_WEBSITE_SECRET>
+   ADMIN_API_SECRET=<PASTE_SAME_ROOTER_ADMIN_SECRET>
+   WEBHOOK_SIGNING_SECRET=<PASTE_SAME_ROOTER_WEBHOOK_SECRET>
+   VOUCHER_ENCRYPTION_KEY=<PASTE_VOUCHER_ENCRYPTION_KEY>
 
-# Email (Resend) — MAIL_FROM must use a domain verified in Resend so real user emails deliver
-RESEND_API_KEY=<RESEND_API_KEY>
-MAIL_FROM="FundFusion <noreply@mail.yourdomain.com>"
+   ALLOWED_WEBHOOK_HOSTS=api
+   ADMIN_ALERT_WEBHOOK_URL=http://api:3001/api/internal/fulfillment/admin-alert
 
-# Optional Google Sign-In (omit to hide Google button)
-# GOOGLE_CLIENT_ID=<GOOGLE_CLIENT_ID>
+   ENABLE_TELEGRAM_BOT=false
+   DATA_DIR=/app/data
+   API_HOST=0.0.0.0
+   API_PORT=8000
+   EOF
+   ```
 
-# Internal Rooter Engine
-ROOTER_BASE_URL=http://engine:8000
-ROOTER_WEBSITE_SECRET=<SECRET_A>
-ROOTER_ADMIN_SECRET=<SECRET_B>
-ROOTER_WEBHOOK_SECRET=<SECRET_C>
-STORE_CALLBACK_URL=http://api:3001/api/internal/fulfillment/order-callback
+---
 
-# Recharge (sandbox until release gate 5.4.4 passes)
-A1TOPUP_TOKEN=<A1TOPUP_TOKEN>
-A1TOPUP_BASE_URL=https://business.a1topup.com/sandbox
-```
+### Step 6: Start Postgres, Create Tables (Migrations), and Start All Containers
 
-#### `/opt/fundfusion/engine/.env.prod`
-
-```bash
-ROOTER_BASE_URL=https://shop.rooter.gg
-DRY_RUN=true
-STRICT_TOPUP_MANUAL_REVIEW=false
-
-WEBSITE_API_SECRET=<SECRET_A>
-ADMIN_API_SECRET=<SECRET_B>
-WEBHOOK_SIGNING_SECRET=<SECRET_C>
-# Generate with: python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-VOUCHER_ENCRYPTION_KEY=<FERNET_KEY>
-
-ALLOWED_WEBHOOK_HOSTS=api
-ADMIN_ALERT_WEBHOOK_URL=http://api:3001/api/internal/fulfillment/admin-alert
-
-ENABLE_TELEGRAM_BOT=false
-DATA_DIR=/app/data
-API_HOST=0.0.0.0
-API_PORT=8000
-```
-
-> **Email delivery check:** If `MAIL_FROM` is unset, Resend defaults to `onboarding@resend.dev`, which **rejects every recipient except the Resend account owner** (`api/src/auth/v1/email.module.ts`). Verify your domain in Resend (SPF + DKIM) before onboarding the client or test users.
-
-### 2.5 Start Database, Run Migrations, and Boot All Containers
-
-1. Start Postgres first:
+1. Start only the database first and wait until it says `healthy`:
    ```bash
    cd /opt/fundfusion
    docker compose --env-file .env -f docker-compose.prod.yml up -d --wait postgres
    ```
-2. Apply all Drizzle migrations (`api/drizzle/0000`–`0031`):
+2. Create all database tables using Drizzle migrations (replace `<PASTE_POSTGRES_PASSWORD>`):
    ```bash
    docker run --rm --network fundfusion_default \
      -v /opt/fundfusion:/app -w /app \
-     -e DATABASE_URL="postgresql://fundfusion:<STRONG_RANDOM_PASSWORD>@postgres:5432/fundfusion_prod" \
+     -e DATABASE_URL="postgresql://fundfusion:<PASTE_POSTGRES_PASSWORD>@postgres:5432/fundfusion_prod" \
      node:22-alpine sh -c "npm ci --workspace=api --include-workspace-root && npx drizzle-kit migrate --config api/drizzle.config.ts"
    ```
-3. Build and start `engine`, `api`, and `caddy`:
+   Wait until you see migrations finish without errors.
+3. Build and start `engine`, `api`, and `caddy` (the first build takes ~3–5 minutes because Chromium installs inside `engine`):
    ```bash
    docker compose --env-file .env -f docker-compose.prod.yml up -d --build
    ```
-4. Verify API health and disabled Swagger:
+4. Check that all 4 containers are running:
    ```bash
-   curl -i https://api.yourdomain.com/api/health   # expect 200
-   curl -i https://api.yourdomain.com/api/docs     # expect 404
+   docker compose -f docker-compose.prod.yml ps
    ```
-
-### 2.6 Deploy Frontend (`web/`) to S3 + CloudFront
-
-1. From a clean checkout of the `prod` branch, build the static SPA with the production API URL:
+5. Check the API logs to make sure Postgres and the blockchain watcher connected cleanly:
    ```bash
-   git checkout prod && git pull origin prod
+   docker logs --tail 50 fundfusion-api
+   ```
+   Look for `PostgreSQL connected.` and no crash loops.
+6. Test the public HTTPS URL from your laptop:
+   ```bash
+   curl https://api.yourdomain.com/api/health
+   ```
+   You should see `{"success":true,"data":{"service":"... API","status":"ok"}}`.
+   Check that Swagger docs are hidden in production:
+   ```bash
+   curl -i https://api.yourdomain.com/api/docs
+   ```
+   You should see `HTTP/2 404`.
+
+---
+
+### Step 7: Create S3 Bucket and Upload Frontend (`web/`)
+
+Do this step on your **laptop** (inside your FundFusion project folder on the `prod` branch).
+
+1. Build the static frontend pointing to your live API domain:
+   ```bash
+   git checkout prod
    npm ci --workspace=web --include-workspace-root
    VITE_API_URL=https://api.yourdomain.com/api/v1 npm run build --workspace web
    ```
-2. Create a private **Amazon S3 bucket** (keep **Block all public access** enabled) and upload `web/dist/`:
+   This creates the built files inside `web/dist/`.
+
+2. Open **AWS Console** -> search **S3** -> click **Create bucket**:
+   - **Bucket name:** Pick a unique name like `fundfusion-prod-web`.
+   - **AWS Region:** Same region as EC2 (e.g., `ap-south-1`).
+   - **Block Public Access:** Keep **Block all public access** checked (ON). CloudFront will access it privately.
+   - Click **Create bucket**.
+
+3. Upload `web/dist/` to S3 using AWS CLI from your laptop:
    ```bash
-   aws s3 sync web/dist/ s3://<frontend-bucket>/ --delete --exclude "index.html" --cache-control "public,max-age=31536000,immutable"
-   aws s3 cp web/dist/index.html s3://<frontend-bucket>/index.html --cache-control "no-cache,no-store,must-revalidate"
-   ```
-3. Create a **CloudFront Distribution**:
-   - Origin: your S3 bucket using **Origin Access Control (OAC)** (apply the generated policy to S3).
-   - Viewer protocol policy: **Redirect HTTP to HTTPS**.
-   - Alternate domain name (CNAME): `app.yourdomain.com` with an **ACM SSL certificate in `us-east-1`**.
-   - **Custom Error Responses** (required for React Router `BrowserRouter`):
-     - `403` -> Response page `/index.html`, HTTP Response Code `200`.
-     - `404` -> Response page `/index.html`, HTTP Response Code `200`.
-4. Point `app.yourdomain.com` DNS to the CloudFront domain.
-5. If `GOOGLE_CLIENT_ID` is set, add `https://app.yourdomain.com` under **Authorized JavaScript origins** in Google Cloud Console.
-
-### 2.7 Configure Postgres Backups on EC2
-
-1. Create a private, versioned S3 bucket (for example `fundfusion-db-backups`) and attach an EC2 IAM role permitting `s3:PutObject` to it.
-2. Add a daily cron job (`crontab -e`) on EC2:
-   ```bash
-   0 2 * * * docker exec fundfusion-postgres pg_dump -U fundfusion -Fc fundfusion_prod | gzip > /tmp/db-$(date +\%F).dump.gz && aws s3 cp /tmp/db-$(date +\%F).dump.gz s3://fundfusion-db-backups/postgres/ && rm -f /tmp/db-$(date +\%F).dump.gz
-   ```
-3. Enable daily **EBS snapshots** via AWS Data Lifecycle Manager (DLM).
-
-### 2.8 Updating `prod` Later (Redeploy Flow)
-
-When releasing new changes:
-
-1. Merge the tested branch into `prod` and push `origin prod`.
-2. On EC2 (`/opt/fundfusion`), pull `prod`, run any new Drizzle migrations, and rebuild containers:
-   ```bash
-   cd /opt/fundfusion
-   git pull --ff-only origin prod
-   # If api/drizzle/ changed, run migrations first:
-   docker run --rm --network fundfusion_default \
-     -v /opt/fundfusion:/app -w /app \
-     -e DATABASE_URL="postgresql://fundfusion:<STRONG_RANDOM_PASSWORD>@postgres:5432/fundfusion_prod" \
-     node:22-alpine sh -c "npm ci --workspace=api --include-workspace-root && npx drizzle-kit migrate --config api/drizzle.config.ts"
-   docker compose --env-file .env -f docker-compose.prod.yml up -d --build
-   ```
-3. Rebuild `web/` from `prod`, sync `web/dist/` to S3, and invalidate `/index.html` in CloudFront:
-   ```bash
-   aws cloudfront create-invalidation --distribution-id <DIST_ID> --paths "/index.html"
+   aws s3 sync web/dist/ s3://fundfusion-prod-web/ --delete --exclude "index.html" --cache-control "public,max-age=31536000,immutable"
+   aws s3 cp web/dist/index.html s3://fundfusion-prod-web/index.html --cache-control "no-cache,no-store,must-revalidate"
    ```
 
 ---
 
-## 3. Onboarding the Client as Admin (`SUPER_ADMIN`) with Real Email
+### Step 8: Create CloudFront (HTTPS Website for `app.yourdomain.com`)
 
-There is deliberately **no UI or API route** to promote a user to `SUPER_ADMIN` (`api/scripts/seed-accounts.ts`). Follow these steps once on the clean database:
+1. **Create an SSL Certificate in `us-east-1` (required by CloudFront):**
+   - In AWS Console top-right region selector, switch to **US East (N. Virginia) `us-east-1`**.
+   - Search **Certificate Manager (ACM)** -> **Request a certificate** -> **Request a public certificate**.
+   - Domain name: `app.yourdomain.com` -> DNS validation -> **Request**.
+   - Open the certificate -> copy the **CNAME name** and **CNAME value** -> add that CNAME record in your DNS provider. Wait a few minutes until status says **Issued**.
 
-### Step 3.1 Bootstrap Roles and Capabilities (`POST /api/v1/admin/seed`)
+2. **Create the CloudFront Distribution:**
+   - Search **CloudFront** -> **Create distribution**.
+   - **Origin domain:** Select your `fundfusion-prod-web` S3 bucket.
+   - **Origin access:** Select **Origin access control settings (recommended)** -> click **Create new OAC** -> **Create**. *(You will copy the bucket policy after creating the distribution.)*
+   - **Viewer protocol policy:** Select **Redirect HTTP to HTTPS**.
+   - **Web Application Firewall (WAF):** Choose **Do not enable security protections** (unless you want extra WAF cost).
+   - **Default root object:** Type `index.html`.
+   - **Alternate domain name (CNAME):** Add `app.yourdomain.com`.
+   - **Custom SSL certificate:** Select your issued `app.yourdomain.com` ACM certificate.
+   - Click **Create distribution**.
 
-1. Temporarily add `ALLOW_SEED=true` to `/opt/fundfusion/api/.env.prod` and recreate `api`:
+3. **Apply the S3 Bucket Policy:**
+   - On the new CloudFront distribution banner at the top, click **Copy policy**.
+   - Open **S3** -> `fundfusion-prod-web` -> **Permissions** -> **Bucket policy** -> **Edit** -> paste and **Save changes**.
+
+4. **Fix Page Refresh on React Routes (Very Important):**
+   - Open your CloudFront distribution -> **Error pages** tab -> **Create custom error response**:
+     - HTTP error code: `403` -> Customize error response: **Yes** -> Response page path: `/index.html` -> HTTP Response code: `200` -> **Create**.
+   - Repeat once more for HTTP error code `404`:
+     - HTTP error code: `404` -> Customize error response: **Yes** -> Response page path: `/index.html` -> HTTP Response code: `200` -> **Create**.
+
+5. **Point `app.yourdomain.com` DNS to CloudFront:**
+   - Copy the **Distribution domain name** (example: `d12345abcdef.cloudfront.net`).
+   - In your DNS provider, create a `CNAME` record:
+     - **Name:** `app`
+     - **Value:** `d12345abcdef.cloudfront.net`
+   - Wait 2–5 minutes and open `https://app.yourdomain.com` in your browser.
+
+6. *(Only if using Google Sign-In)*: In Google Cloud Console -> Credentials -> your OAuth Client ID -> add `https://app.yourdomain.com` under **Authorized JavaScript origins**.
+
+---
+
+### Step 9: Set Up Daily Automatic Database Backups
+
+Because PostgreSQL runs on EC2, back up the database to a private S3 bucket every night.
+
+1. In **S3**, create a private bucket named `fundfusion-db-backups` (keep **Block all public access** ON, enable **Bucket Versioning**).
+2. In **IAM**, create a Role for **EC2** with permission to `s3:PutObject` on `arn:aws:s3:::fundfusion-db-backups/*`, and attach it to your `fundfusion-prod` EC2 instance (**Actions -> Security -> Modify IAM role**).
+3. On EC2, open crontab (`crontab -e`) and add this line (runs every night at 02:00 UTC):
    ```bash
-   docker compose --env-file .env -f docker-compose.prod.yml up -d api
+   0 2 * * * docker exec fundfusion-postgres pg_dump -U fundfusion -Fc fundfusion_prod | gzip > /tmp/db-$(date +\%F).dump.gz && aws s3 cp /tmp/db-$(date +\%F).dump.gz s3://fundfusion-db-backups/postgres/ && rm -f /tmp/db-$(date +\%F).dump.gz
+   ```
+
+---
+
+## 4. Onboard Your Client as Admin (`SUPER_ADMIN`) with Their Real Email
+
+For security, there is **no button or API** to make someone a `SUPER_ADMIN`. You seed the role table once, the client signs up normally, and you attach `SUPER_ADMIN` in Postgres.
+
+### Step 4.1 Seed Roles and Default Platform Settings (Once)
+
+On EC2:
+
+1. Temporarily add `ALLOW_SEED=true` to `/opt/fundfusion/api/.env.prod`:
+   ```bash
+   echo "ALLOW_SEED=true" >> /opt/fundfusion/api/.env.prod
+   cd /opt/fundfusion && docker compose --env-file .env -f docker-compose.prod.yml up -d api
+   ```
+2. Call the seed endpoint once:
+   ```bash
    curl -X POST https://api.yourdomain.com/api/v1/admin/seed
    ```
-2. **Immediately remove `ALLOW_SEED=true`** from `/opt/fundfusion/api/.env.prod` and recreate `api`:
+   You should get HTTP `200/201` with `{"success":true,...}`.
+3. **Immediately remove `ALLOW_SEED=true`** and restart `api`:
    ```bash
+   sed -i '/^ALLOW_SEED=/d' /opt/fundfusion/api/.env.prod
    docker compose --env-file .env -f docker-compose.prod.yml up -d api
    ```
 
-### Step 3.2 Client Registers Normally
+### Step 4.2 Client Creates Their Account
 
-1. Client opens `https://app.yourdomain.com/register` and signs up with their **real email** (`client@domain.com`), display name, and strong password.
-2. Client enters the 6-digit OTP emailed via Resend at `/verify-otp`.
-3. Client lands on `/enrol` (`MfaEnrollPage`), scans the TOTP secret into Google Authenticator / 1Password / Authy, and confirms the 6-digit TOTP code.
+Ask your client to do the following in their browser:
 
-### Step 3.3 Grant `SUPER_ADMIN` Role in PostgreSQL
+1. Open `https://app.yourdomain.com/register`.
+2. Enter their **real email** (e.g., `client@company.com`), display name, and password -> submit.
+3. Check their email inbox for the 6-digit OTP code and enter it on `/verify-otp`.
+4. On the **Authenticator Setup** screen (`/enrol`), scan the QR code (or copy the secret) into Google Authenticator / Authy / 1Password, and confirm the 6-digit code.
 
-Run this on EC2 against the `fundfusion-postgres` container (replace `client@domain.com` with the client's exact email):
+### Step 4.3 Grant `SUPER_ADMIN` to the Client's Email
+
+On EC2, run this SQL command (replace `client@company.com` with their exact email):
 
 ```bash
 docker exec -i fundfusion-postgres psql -U fundfusion -d fundfusion_prod <<'SQL'
 INSERT INTO user_role (user_id, role_id)
 SELECT u.id, r.id
 FROM "user" u, role r
-WHERE lower(u.email) = lower('client@domain.com')
+WHERE lower(u.email) = lower('client@company.com')
   AND r.name = 'SUPER_ADMIN'
 ON CONFLICT DO NOTHING;
 
--- Verify the role is attached:
 SELECT u.email, r.name AS role
 FROM "user" u
 JOIN user_role ur ON ur.user_id = u.id
 JOIN role r ON r.id = ur.role_id
-WHERE lower(u.email) = lower('client@domain.com');
+WHERE lower(u.email) = lower('client@company.com');
 SQL
 ```
 
-### Step 3.4 Verify Admin Access
+Confirm the output prints `client@company.com | SUPER_ADMIN`.
 
-1. Client **logs out** and **logs back in** at `https://app.yourdomain.com/login` (email OTP required on login).
-2. Client lands on `https://app.yourdomain.com/admin/dashboard`.
-3. Client checks `/admin/settings`, `/admin/users`, `/admin/wallets`, and `/admin/ledger`.
+### Step 4.4 Client Verifies Admin Panel
 
----
-
-## 4. Onboarding Test Customer and Merchant Accounts
-
-Create two more real-email accounts (use `+` aliases like `you+customer@domain.com` and `you+merchant@domain.com` if your email provider supports them, or two separate inboxes). Open them in **two separate browser profiles** (one for Customer, one for Merchant):
-
-1. **Customer account:**
-   - Register at `/register` -> verify email OTP -> enroll TOTP at `/enrol`.
-   - Customer lands on `/customer/dashboard`.
-2. **Merchant account:**
-   - Register at `/register` -> verify email OTP -> enroll TOTP at `/enrol`.
-   - Open a merchant desk via the API (using the merchant's JWT access token from browser `localStorage['nx.access']`):
-     ```bash
-     curl -X POST https://api.yourdomain.com/api/v1/p2p/merchant/desk \
-       -H "Authorization: Bearer <MERCHANT_ACCESS_TOKEN>" \
-       -H "Content-Type: application/json" \
-       -d '{"deskName":"Test Desk"}'
-     ```
-   - Log out and log back in as the merchant -> lands on `/merchant/dashboard`.
+1. Client clicks **Log out** in the web app, then logs back in at `https://app.yourdomain.com/login` (they will receive a fresh email OTP).
+2. They will automatically land on `https://app.yourdomain.com/admin/dashboard`.
 
 ---
 
-## 5. Pre-Flight Checks Before Testing Wallet and P2P Flows
+## 5. Production Testing Guide (Wallet + P2P)
 
-Check these four preconditions on EC2 before sending any testnet USDT (`docs/MANUAL-TESTING-SELL-AND-WITHDRAW.md`):
+To test P2P trades cleanly, you need **3 accounts**:
+1. **Admin** (your client's `SUPER_ADMIN` account).
+2. **Customer** (register with a real email, e.g., `you+customer@gmail.com`, verify OTP, enroll TOTP).
+3. **Merchant** (register with a second email, e.g., `you+merchant@gmail.com`, verify OTP, enroll TOTP).
 
-1. **Confirm `JOBS_ENABLED=true` and chain logs are active:**
-   ```bash
-   docker logs fundfusion-api | grep -E "PostgreSQL connected|Watching|JobsService"
+> **Tip:** Open **Customer** in Chrome normal window, **Merchant** in an Incognito window (or separate Chrome profile), and **Admin** in a third profile/browser so sessions do not overwrite each other.
+
+### Step 5.1 Make the Second Account a Merchant
+
+1. Sign in as the **Merchant** user in the Merchant browser window.
+2. Open Browser DevTools (`F12` -> Console) and copy the access token:
+   ```js
+   localStorage.getItem('nx.access')
    ```
-2. **Verify testnet gas and hot wallet balances (`api/src/chain/derivation.ts`):**
-   - **Gas wallet** (`m/44'/60'/0'/1/0`) must hold **tBNB** (pays gas for sweeps and tops up hot wallet).
-   - **Hot wallet** (`m/44'/60'/0'/2/0`) must hold **tBNB** and test USDT (withdrawals broadcast from the hot wallet).
-3. **Check `chain_cursor` is near the finalized BSC Testnet head:**
+3. Run this command from your laptop (paste the token) to open their Merchant Desk:
    ```bash
-   docker exec -i fundfusion-postgres psql -U fundfusion -d fundfusion_prod -c \
-     "SELECT bn.code, cc.last_scanned_block FROM chain_cursor cc JOIN blockchain_network bn ON bn.id = cc.network_id;"
+   curl -X POST https://api.yourdomain.com/api/v1/p2p/merchant/desk \
+     -H "Authorization: Bearer <PASTE_MERCHANT_TOKEN>" \
+     -H "Content-Type: application/json" \
+     -d '{"deskName":"Test Pilot Desk"}'
    ```
-   On a brand-new database with zero deposits, the watcher starts at the finalized head automatically (`api/src/chain/chain.config.ts`). If `api` was stopped for hours, wait for `scanDeposits` (500 blocks every 5 s) to catch up before testing deposits.
-4. **Optional: Lower withdrawal address cooldown for fast testing:**
-   - By default, a newly allowlisted withdrawal address waits **24 hours** before withdrawal (`withdrawal.addressCooldownHours`).
-   - In `/admin/settings` (or via `PUT /api/v1/admin/settings/withdrawal.addressCooldownHours`), set it to `0` with a reason (for example `"testnet QA pass"`).
-   - **Restore it to `24` after testing.**
+4. In the Merchant browser, log out and log back in -> they will land on `/merchant/dashboard`.
+
+### Step 5.2 Quick Pre-Test Checks
+
+1. **Lower withdrawal cooldown for fast testing:**
+   - By default, a new withdrawal wallet address must wait **24 hours** before first withdrawal.
+   - Sign in as **Admin** -> go to `/admin/settings` -> set `withdrawal.addressCooldownHours` to `0` (enter reason `"production QA test"`).
+   - **Remember to change it back to `24` after testing!**
+2. **Check BSC Testnet wallets:**
+   - Confirm your **Gas wallet** has `tBNB` and your **Hot wallet** has both `tBNB` and test USDT (withdrawals are paid out from the Hot wallet).
 
 ---
 
-## 6. Complete Wallet & P2P Transaction Test Matrix
+### Step 5.3 Test All Wallet Transactions
 
-Test every live transaction flow in the order below. Record transaction hashes and order IDs as you go.
+> **Important Note:** In the sidebar, **Withdraw** (`/customer/wallet/withdraw`) is the live on-chain withdrawal flow. Do **not** use `/customer/wallet/send` (that older prototype route is disabled and returns `404`).
 
-> **Important scope note:** In the customer UI, `/customer/wallet/send` calls the removed prototype route `POST /api/wallet/send` (`404` per `api/test/removed-routes.e2e-spec.ts`). Real on-chain outbound transfers use **`/customer/wallet/withdraw`** (`POST /api/v1/wallet/withdrawals`).
+#### Test W1: Deposit Address & On-Chain USDT Deposit (Customer & Merchant)
+1. In **Customer** browser -> open **Wallet -> Deposit** (`/customer/wallet/deposit`). Copy the BSC Testnet deposit address (`0x...`).
+2. In **Merchant** browser -> open **Wallet** (`/merchant/wallet`). Copy their BSC Testnet deposit address (`0x...`).
+3. Using MetaMask on **BSC Testnet (Chain ID 97)**, send `150` test USDT to the Customer address and `150` test USDT to the Merchant address.
+4. Wait **~45–60 seconds** (15 block confirmations). Refresh the Wallet screen:
+   - **Expected:** Both Customer and Merchant show **Available: `150.00` USDT**, and a `DEPOSIT` row appears in `/customer/transactions`.
 
-### 6.1 Wallet Flows (Customer + Merchant + Admin)
+#### Test W2: Automatic Sweep to Hot Wallet
+1. Wait up to **5 minutes** for the background `sweeps` job to run.
+2. Check both deposit addresses on <https://testnet.bscscan.com>:
+   - **Expected:** Each deposit address USDT balance drops to `0`, and the Hot wallet's USDT balance increases by `300`. User available balances in the app stay `150.00`.
 
-| # | Flow | Where to Run | Expected Result & Ledger Verification |
-|---|---|---|---|
-| **W1** | **Deposit Address Derivation** | Customer -> `/customer/wallet/deposit`<br>Merchant -> `/merchant/wallet` | Each account receives a unique BEP-20 deposit address (`m/44'/60'/0'/0/{index}`). |
-| **W2** | **On-Chain USDT Deposit (Testnet)** | Send test USDT (for example `150` USDT to Customer and `150` USDT to Merchant) from MetaMask on BSC Testnet (Chain ID `97`). | Deposit shows pending, then after **15 confirmations** `DepositWatcherService` credits `availableUsdt` (`150.000000000000000000`). Entry appears in `/customer/transactions`. |
-| **W3** | **Deposit Sweep to Hot Wallet** | Wait up to 5 min for `SweepService` tick (`sweeps` job). | Deposit address USDT balance drops to `0` on BscScan Testnet; hot wallet (`m/44'/60'/0'/2/0`) balance rises by the swept amount. |
-| **W4** | **Payment Methods (UPI / Bank)** | Customer -> `/customer/profile` (or `/customer/payment-methods`)<br>Merchant -> `/merchant/payment-methods` | Add at least one UPI ID (validated via `POST /api/v1/wallet/payment-methods/validate-upi`) or Bank account, set default, and test deleting a secondary method. |
-| **W5** | **Withdrawal Address Allowlist** | Customer -> `/customer/wallet/addresses` or `/customer/wallet/withdraw` | Add a destination BSC address (`POST /api/v1/wallet/allowlist`). Confirm it appears in the allowlist (and respects `withdrawal.addressCooldownHours`). |
-| **W6** | **Withdrawal Request + TOTP Gate** | Customer -> `/customer/wallet/withdraw` | Submit a withdrawal (for example `20` USDT) with a fresh 6-digit TOTP code. Customer `availableUsdt` drops by `20`, and `lockedUsdt` rises by `20`. |
-| **W7** | **Admin Withdrawal Approval & Payout** | Admin -> `/admin/withdrawals` | Admin approves the withdrawal (`POST /api/v1/admin/withdrawals/:id/approve`). `PayoutService` broadcasts the BEP-20 transfer from the hot wallet; status moves to `SENT`, Tx hash is recorded, and `lockedUsdt` clears. |
-| **W8** | **Admin Withdrawal Rejection** | Customer requests a `5` USDT withdrawal -> Admin rejects at `/admin/withdrawals` (`POST /api/v1/admin/withdrawals/:id/reject` with reason). | Status becomes `REJECTED`; `5` USDT returns from `lockedUsdt` back to `availableUsdt`. |
+#### Test W3: Bank / UPI Payment Methods
+1. In **Customer** browser -> open **Profile** (`/customer/profile`) or **Payment Methods**.
+2. Add a UPI ID (e.g., `customer@okaxis`) or bank account details. Set it as default.
+3. In **Merchant** browser -> open **Payment Methods** (`/merchant/payment-methods`) and add a UPI ID (e.g., `merchant@okicici`).
+   - **Expected:** Both save cleanly and appear when creating or accepting P2P orders.
+
+#### Test W4: Withdrawal Allowlist + Request + Admin Approval (On-Chain Payout)
+1. In **Customer** browser -> open **Wallet -> Withdraw** (`/customer/wallet/withdraw`).
+2. Add your MetaMask `0x...` address to the **Allowlist**.
+3. Request a withdrawal of **`20` USDT** and enter your 6-digit TOTP code from your Authenticator app.
+   - **Expected:** Customer balance changes to **Available: `130.00`**, **Locked: `20.00`**.
+4. In **Admin** browser -> open **Withdrawals** (`/admin/withdrawals`).
+5. Find the `20` USDT withdrawal and click **Approve** (enter reason if asked).
+   - **Expected:** `api` broadcasts the BEP-20 transfer from the Hot wallet to your MetaMask address. Status becomes `SENT` with a BSC Testnet Tx hash, `Locked` becomes `0`, and MetaMask receives `20` test USDT.
+
+#### Test W5: Admin Withdrawal Rejection
+1. In **Customer** browser -> request another withdrawal of **`5` USDT** with TOTP.
+2. In **Admin** browser -> open **Withdrawals** -> click **Reject** with a reason.
+   - **Expected:** Status becomes `REJECTED`, and `5` USDT returns from **Locked** back to **Available** (`130.00`).
 
 ---
 
-### 6.2 P2P Flows (Customer + Merchant + Admin)
+### Step 5.4 Test All P2P Transactions
 
-Use **Browser Profile 1 (Customer)** and **Browser Profile 2 (Merchant)** side by side.
+#### Test P1: P2P SELL (Customer Sells `100` USDT -> Receives INR)
+1. **Customer** (`/customer/sell`):
+   - Enter `100` USDT -> get quote -> select saved UPI/Bank payee -> enter TOTP -> click **Confirm Sell**.
+   - **Expected:** Order status is `AWAITING_MERCHANT`. Customer **Available** drops from `130` to `30`; **Locked** becomes `100`.
+2. **Merchant** (`/merchant/available-orders`):
+   - The new `100` USDT sell order appears automatically (via WebSocket). Click **Accept Order**.
+   - **Expected:** Order status becomes `ACCEPTED`. Merchant **Available** drops from `150` to `50`; **Bonded** becomes `100`.
+3. **Merchant** (`/merchant/orders/:id`):
+   - View the Customer's frozen UPI/Bank details. Simulate sending INR, type a test UTR (e.g., `UTR1234567890`), and click **Submit UTR**.
+   - **Expected:** Order status becomes `PAYMENT_SUBMITTED`.
+4. **Customer** (`/customer/orders/:id`):
+   - Verify the UTR shown on screen and click **Confirm Receipt** (enter TOTP if prompted).
+   - **Expected:** Order status becomes `COMPLETED`.
+   - **Balance check:**
+     - Customer `Locked` `100` clears (Available stays `30`).
+     - Merchant receives net USDT (`97.00` if default 3% fee applies) + their `100` bond returns (`Available: 147.00`, `Bonded: 0`).
+     - Platform Revenue in `/admin/dashboard` increases by `3.00` USDT.
 
-| # | Flow | Step-by-Step Actions | Expected Result & Ledger Verification |
-|---|---|---|---|
-| **P1** | **P2P SELL (Customer sells USDT -> receives INR)** | 1. **Customer** at `/customer/sell`: request quote (`POST /api/v1/p2p/quotes`, e.g. `100` USDT), choose saved UPI/bank payee, confirm order with TOTP.<br>2. **Merchant** at `/merchant/available-orders`: verify live WebSocket broadcast appears, click **Accept**.<br>3. **Merchant** at `/merchant/orders/:id`: view customer's frozen payee, send INR off-platform, submit UTR.<br>4. **Customer** at `/customer/orders/:id`: verify UTR, click **Confirm Receipt**. | 1. Order starts at `AWAITING_MERCHANT`; customer `100` USDT moves `available` -> `locked`.<br>2. On accept, order becomes `ACCEPTED`; merchant `100` USDT moves `available` -> `bonded`.<br>3. On UTR, order becomes `PAYMENT_SUBMITTED`.<br>4. On confirm, order becomes `COMPLETED`; merchant receives net USDT (for example `97`), platform revenue gets fee (`3`), bond releases. |
-| **P2** | **P2P BUY (Customer buys USDT -> pays INR)** | 1. **Customer** at `/customer/buy`: request quote (e.g. `20` USDT) and confirm with TOTP.<br>2. **Merchant** at `/merchant/available-orders`: click **Accept** (merchant's default payee freezes onto the order).<br>3. **Customer** at `/customer/orders/:id`: view merchant's frozen payee, send INR, submit UTR.<br>4. **Merchant** at `/merchant/orders/:id`: verify UTR, click **Confirm Receipt**. | 1. Order starts at `AWAITING_MERCHANT`.<br>2. On accept, merchant `20` USDT moves `available` -> `bonded`.<br>3. On UTR, order becomes `PAYMENT_SUBMITTED`.<br>4. On confirm, order becomes `COMPLETED`; customer `availableUsdt` increases by `20`, merchant bond clears. |
-| **P3** | **Order Dispute & Admin Resolution** | 1. Start a P2P Sell or Buy order and have Merchant accept it.<br>2. Raise a dispute (`POST /api/v1/p2p/orders/:id/dispute` or via order screen), **or** wait for the order window to expire (escalates to `DISPUTED`).<br>3. **Admin (`SUPER_ADMIN`)** at `/admin/disputes`: open dispute and resolve (`RELEASE` or `REFUND`) with a typed reason. | Timeout never releases escrow automatically. Resolution writes an audited journal, updates `order` to terminal status, and releases/refunds locked & bonded USDT cleanly. |
-| **P4** | **Negative / Security Checks** | 1. Confirm an order without `Idempotency-Key` (API test).<br>2. Try accepting an order with the same user who created it.<br>3. Have two merchants accept the same order simultaneously. | 1. Rejected `400`.<br>2. Rejected `403 SELF_DEALING_REFUSED`.<br>3. First gets `201`, second gets `409 ORDER_ALREADY_ASSIGNED`. |
+#### Test P2: P2P BUY (Customer Buys `20` USDT -> Pays INR)
+1. **Customer** (`/customer/buy`):
+   - Enter `20` USDT -> get quote -> confirm order with TOTP.
+   - **Expected:** Order status is `AWAITING_MERCHANT`.
+2. **Merchant** (`/merchant/available-orders`):
+   - Click **Accept Order**.
+   - **Expected:** Order becomes `ACCEPTED`. Merchant `20` USDT moves from **Available** to **Bonded**, and Merchant's default payee attaches to the order.
+3. **Customer** (`/customer/orders/:id`):
+   - View Merchant's UPI/Bank details, enter a test UTR (e.g., `UTR9876543210`), and click **Submit UTR**.
+   - **Expected:** Order becomes `PAYMENT_SUBMITTED`.
+4. **Merchant** (`/merchant/orders/:id`):
+   - Confirm receipt -> **Expected:** Order becomes `COMPLETED`. Customer **Available** rises by `20` (`30` -> `50`), Merchant **Bonded** clears (`147` -> `127` + bond settled).
+
+#### Test P3: Order Dispute & Admin Resolution
+1. Create a small P2P Sell or Buy order (e.g., `10` USDT) and have **Merchant** accept it.
+2. Raise a dispute from the order screen (or wait for the order timer to expire so it auto-escalates to `DISPUTED`).
+3. In **Admin** browser -> open **Disputes** (`/admin/disputes`):
+   - Open the disputed order and resolve it (`RELEASE` or `REFUND`) with a typed reason.
+   - **Expected:** Locked/bonded funds settle cleanly to the chosen party, and the resolution is recorded in `/admin/audit-logs`.
+
+#### Test P4: Ledger, Custody, and Reconciliation Check
+1. In **Admin** browser, inspect:
+   - `/admin/dashboard` (totals & revenue)
+   - `/admin/ledger` (every debit/credit journal balances to zero)
+   - `/admin/wallets` (custody vs ledger check)
+   - `/admin/audit-logs` (every admin action has an actor and reason)
+2. On EC2, check the daily reconciliation / custody logs:
+   ```bash
+   docker logs fundfusion-api | grep -iE "reconcil|drift"
+   ```
+   - `unbalancedJournals` must be `0`.
+3. **Restore `withdrawal.addressCooldownHours` back to `24`** in `/admin/settings`.
 
 ---
 
-### 6.3 Admin Ledger, Custody & Reconciliation Check (After Testing)
+## 6. How to Deploy Future Code Updates
 
-After completing **W1–W8** and **P1–P4**, verify financial integrity in the Admin panel and API logs:
+Whenever you push new tested code into the `prod` branch:
 
-1. Open `/admin/dashboard`, `/admin/ledger`, `/admin/wallets`, and `/admin/audit-logs`.
-2. Check that every wallet action, settings change, withdrawal approval/rejection, and dispute resolution created an entry in `audit_log`.
-3. Check the daily `reconciliation` job output (or `/admin/wallets` custody summary from `GET /api/v1/admin/custody`):
-   - `unbalancedJournals` must be **`0`**.
-   - `drift` (on-chain custody minus ledger total) must be within tolerance (`<= 0.01 USDT`).
-4. Restore `withdrawal.addressCooldownHours` back to `24` in `/admin/settings`.
+1. **Update backend on EC2:**
+   ```bash
+   ssh -i ~/Downloads/fundfusion-ec2.pem ubuntu@<YOUR_EC2_ELASTIC_IP>
+   cd /opt/fundfusion
+   git pull --ff-only origin prod
+
+   # Run this ONLY if new SQL files were added under api/drizzle/:
+   docker run --rm --network fundfusion_default \
+     -v /opt/fundfusion:/app -w /app \
+     -e DATABASE_URL="postgresql://fundfusion:<PASTE_POSTGRES_PASSWORD>@postgres:5432/fundfusion_prod" \
+     node:22-alpine sh -c "npm ci --workspace=api --include-workspace-root && npx drizzle-kit migrate --config api/drizzle.config.ts"
+
+   docker compose --env-file .env -f docker-compose.prod.yml up -d --build
+   ```
+2. **Update frontend on S3 + CloudFront (from your laptop):**
+   ```bash
+   git checkout prod && git pull origin prod
+   npm ci --workspace=web --include-workspace-root
+   VITE_API_URL=https://api.yourdomain.com/api/v1 npm run build --workspace web
+   aws s3 sync web/dist/ s3://fundfusion-prod-web/ --delete --exclude "index.html" --cache-control "public,max-age=31536000,immutable"
+   aws s3 cp web/dist/index.html s3://fundfusion-prod-web/index.html --cache-control "no-cache,no-store,must-revalidate"
+   aws cloudfront create-invalidation --distribution-id <YOUR_CLOUDFRONT_DIST_ID> --paths "/index.html"
+   ```
+
+---
+
+## 7. Troubleshooting Quick Reference
+
+| Problem | Likely Cause & Fix |
+|---|---|
+| **Login OTP email never arrives** | `MAIL_FROM` is missing or domain is not verified in Resend (`api/src/auth/v1/email.module.ts`). Check `docker logs fundfusion-api \| grep -i email`. |
+| **Browser shows `403`/`404` on page refresh** | Missing CloudFront **Custom Error Responses** mapping `403` and `404` -> `/index.html` (`200`). Re-check Step 8.4. |
+| **Browser shows CORS error** | `WEB_ORIGIN` in `api/.env.prod` must match the exact browser URL (`https://app.yourdomain.com`, no trailing `/`). |
+| **Testnet deposit never credits** | Check `JOBS_ENABLED=true` in `api/.env.prod`, valid NodeReal `BSC_RPC_WS_URL`, and wait 15 confirmations (~45s). |
+| **Withdrawal stays in `APPROVED`** | Hot wallet needs `tBNB` for gas or test USDT, or `JOBS_ENABLED` is not `true`. Check `docker logs fundfusion-api`. |
+| **Users get `429 Too Many Requests` at once** | `TRUST_PROXY_HOPS` is `0` behind Caddy. Ensure `TRUST_PROXY_HOPS=1` in `api/.env.prod`. |
+| **Gift card orders park (`QUEUED_PAUSED`)** | Rooter shop account session is not imported yet or expired. Keep `DRY_RUN=true` until fresh Rooter sessions are imported ([docs/RUNBOOK.md](RUNBOOK.md)). |
