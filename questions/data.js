@@ -3394,3 +3394,349 @@ round({
     },
   ],
 });
+
+round({
+  id: 'display-numbers-2026-12-18',
+  title: 'Readable display numbers instead of UUIDs, in every panel',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'What shape should a display number take?',
+      ctx: 'Today almost every primary key in the schema is uuid().defaultRandom() — user, p2p_order, withdrawal, deposit, transfer, dispute, support_ticket, ledger_transaction, recharge_order, payment_method, settlement, wallet_account, notification, audit_log and the store tables. Roughly twenty tables. Nothing in the schema carries a human-readable reference: ledger_transaction.reference exists and looks promising, but posting.service.ts fills it with another randomUUID(), so it is a second UUID rather than a reference number. Two of the three shapes below cost very different amounts, so this answer decides the size of the work.',
+      o: [
+        'ORD-7K2M9XQP — eight characters worked out from the row\'s own UUID, with a type prefix. Nothing new is stored.',
+        'ORD-1042 — a counter per entity type, stored in a new column, seeded at a number you choose.',
+        '#1042 — a bare counter, with the type coming from the screen you are on.',
+        'Worked-out code for most things, a stored counter only for orders, withdrawals, deposits, disputes and tickets.',
+      ],
+      r: 0,
+      why: 'Option 1 is the nicer thing to read aloud, and it is also a migration, a backfill and an insert-path change on about twenty tables, plus a rule every future table has to remember. Option 0 needs no migration at all and covers every ID on day one, including the ones on screens that do not exist yet. The part that makes this safe to pick first: the display value comes out of one function, so if you later decide orders deserve a real counter, the source behind that function changes and not a single screen does. That is option 3 arrived at in the right order, rather than paid for upfront. I would not pick option 2 in any case — the same bare #1042 appearing on an order on one screen and a withdrawal on another is the kind of thing support reads back to the wrong customer.',
+    },
+    {
+      id: 'Q2',
+      t: 'Which IDs get a display number?',
+      ctx: 'The UI is a mix. Some screens render real UUIDs from the API — AdminWithdrawalsSection.tsx already apologises for it with w.id.slice(0, 8), and AdminUsersPage.tsx prints the whole User ID with select-all. Other screens are the client-side demo mock kept by the 2026-11-28 decision, and those already invent short ids of their own: AdminDisputesPage shows disp.id, AdminSettlementsPage shows s.id, and both come from lib/demo-data.ts rather than from a database.',
+      o: [
+        'Every ID that reaches a screen, demo screens included, so one shape is used everywhere.',
+        'Real backend entities now. Demo screens already read short, so leave their ids alone.',
+        'Only the money entities: orders, withdrawals, deposits, transfers, disputes.',
+      ],
+      r: 1,
+      why: 'The demo screens are the only ones that already look the way you are asking for — they are short because somebody typed them by hand. Rewriting them buys nothing you can see and churns the mock fixtures that several tests read. What I would do inside option 1 is make the demo ids follow the same prefix convention, so a person moving between a real screen and a mock one cannot tell which is which. Option 2 leaves a user ID and a ticket number as the only raw UUIDs on the platform, which is the inconsistency you asked to remove.',
+    },
+    {
+      id: 'Q3',
+      t: 'Is the display number worked out on the server or in the browser?',
+      ctx: 'This matters more than it looks, because an order number does not only appear on a screen. The notifications module sends messages about orders, ops-pages.tsx builds receipts, and withdrawals produce admin review entries. If the browser invents the short number, the server cannot put the same string in an email.',
+      o: [
+        'Server. Every response gains a displayId next to id, and notifications and receipts use the same string.',
+        'Browser. One formatter in web/src/lib, no API change at all.',
+        'Both, from a shared convention: the API adds it where it sends messages, the browser formats the rest.',
+      ],
+      r: 0,
+      why: 'The one thing worse than a UUID on screen is two different short numbers for the same order — one in the panel and one in the email about it. Option 1 is genuinely less work right now and guarantees that outcome the moment the first notification mentions an order. Option 2 is the same bug with extra steps, because a convention held in two codebases is a convention until someone edits one of them. The server cost is small: the read services already map rows into response shapes, so this is one added field per shape, not a rewrite.',
+    },
+    {
+      id: 'Q4',
+      t: 'Does the real UUID disappear from the screens entirely?',
+      ctx: 'Support and engineering use the UUID for things the display number cannot do: grepping API logs, matching an audit_log row, reading a database directly during an incident. AdminUsersPage.tsx currently prints the full User ID with a select-all span, which looks like somebody already needed exactly that.',
+      o: [
+        'Display number is what you see. The full UUID stays copyable on detail screens and in admin.',
+        'Display number only. The UUID never appears in the UI again.',
+        'Display number everywhere, with the UUID in small text under it on admin screens only.',
+      ],
+      r: 0,
+      why: 'Option 1 reads best and costs you the first incident where somebody has a number from a screenshot and no way to find the row behind it. Option 0 gets the whole visual benefit you asked for — the UUID is not in the reading path, it is behind a copy action — and keeps the key that logs and audit rows are actually written against. Option 2 is option 1 for customers and clutter for admins, which is the wrong way round: admins are the people who need the long key.',
+    },
+    {
+      id: 'Q5',
+      t: 'Can somebody search or paste a display number back in?',
+      ctx: 'This is the question that decides whether the number is useful or only decorative. A customer reads ORD-7K2M9XQP off their screen to support. If nothing accepts it, support has to ask them for something else, and the number was decoration. With the worked-out code from Q1 option 0, the first bytes of the UUID can be reconstructed from the code, so a lookup is a prefix match on the id — cheap, and indexable. With a stored counter it is an ordinary unique column.',
+      o: [
+        'Yes. Admin search and the single-record endpoints take a display number as well as a UUID.',
+        'Not now. It is a label only, and admin still searches by email, name or UUID.',
+      ],
+      r: 0,
+      why: 'You asked for this so numbers are readable, and the main thing anybody does with a readable number is say it to another person who then has to find it. Option 1 is a smaller change and leaves the gap where support asks a customer to read out a UUID anyway — the problem you are trying to close. It is worth saying what this does not become: the display number must never be the key a join, a foreign key or an Idempotency-Key is written against. It is a way in, and the UUID stays the identity.',
+    },
+    {
+      id: 'Q6',
+      t: 'Do URLs change too?',
+      ctx: 'Routes like /customer/orders/<uuid> and every @Param(\'id\') in the controllers take a UUID today, and notifications/notification.controller.ts enforces it with ParseUUIDPipe. Changing URLs is separate from changing what is printed on the page.',
+      o: [
+        'No. Only visible text changes. URLs and request bodies stay on UUIDs.',
+        'Yes. URLs carry the display number as well, so a pasted link reads cleanly.',
+      ],
+      r: 0,
+      why: 'Nobody reads a URL aloud, and the address bar is not where the big ugly ID was bothering you. Option 1 means every path param learns a second key format, including the ones guarded by ParseUUIDPipe, and it creates two URLs for the same record that both have to keep working. If Q5 is yes, a person with a number already has a way in through search, which is the need option 1 was trying to serve.',
+    },
+  ],
+});
+
+answer('display-numbers-2026-12-18', {
+  Q1: [0, 'ORD7K2M9XQP — remove the hyphen as well'],
+  Q2: [1, ''],
+  Q3: [0, ''],
+  Q4: [0, ''],
+  Q5: [0, ''],
+  Q6: [0, ''],
+});
+
+round({
+  id: 'display-numbers-leak-2026-12-18',
+  title: 'Does the UUID stop crossing the boundary?',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'Should the UUID stop reaching the browser at all?',
+      ctx: 'Your Q4 and Q6 answers keep the UUID on the wire — copyable on detail screens, and still the key in every URL and request body. Your leak worry points the other way. Both are defensible, but they are not both true at once, so this one supersedes whichever way it goes. Worth weighing: p2p/order-feed.service.ts:261-265 already refuses an order to anyone who is not a party to it, and every @Param(\'id\') in p2p.controller.ts passes user.sub down to a service that checks. Holding a UUID buys an attacker a 403.',
+      o: [
+        'No. Keep it on the wire as decided. A v4 UUID carries no timestamp, no counter and no volume, so there is nothing in it to leak.',
+        'Yes, Stripe pattern. A stored public id becomes the only identifier the browser ever sees, in responses, URLs and bodies. The UUID never crosses the boundary.',
+      ],
+      r: 0,
+      why: 'Option 1 is the stronger position in the abstract and a large bill in practice: a column and a backfill on about twenty tables, every path param taught a second key, ParseUUIDPipe replaced, and a second lookup on every write path forever. What it buys is protection against an attacker who holds an ID — and an attacker holding an ID already gets a 403 from the ownership check. Stripe pays that bill because their IDs appear in customer support tickets, partner integrations and webhook payloads crossing company boundaries; yours appear in your own panels. I would spend the same effort on Q3 instead, which protects the records rather than the key to them.',
+    },
+    {
+      id: 'Q2',
+      t: 'If the UUID stays, should the display code still be worked out from it?',
+      ctx: 'Only matters if Q1 is "no". ORD7K2M9XQP as agreed is a slice of the row\'s UUID, so Q5\'s lookup resolves it by prefix-matching the id — which narrows the space a guesser works in from 122 bits to the 40 behind the code. That is still around a trillion values, so not enumerable at any rate a rate limiter would miss, but it is a real reduction and you should pick it rather than inherit it.',
+      o: [
+        'Keep it worked out from the UUID. No migration, and the full UUID sits in the same response anyway, so the code reveals nothing that was not already there.',
+        'Store a random code instead, unrelated to the UUID. One column per table, but the code says nothing about the key.',
+      ],
+      r: 0,
+      why: 'The 40-bit argument only bites if the code travels somewhere the UUID does not. Under Q1 option 0 it never does — every response carrying ORD7K2M9XQP carries the whole UUID beside it, so a guesser who has the code already has the key and gained nothing. Option 1 is the right answer in exactly one case: Q1 is "no" today but you expect it to become "yes" later, and you would rather not backfill twice. If that is the real position, say so and I would rather do Q1 option 1 properly now than build the half of it that stores a column and still ships the UUID.',
+    },
+    {
+      id: 'Q3',
+      t: 'Should I audit every @Param(\'id\') endpoint for an ownership check while I am in here?',
+      ctx: 'This is the part that actually answers "is this a data leak". The p2p controller is clean — I read it. There are eleven other controllers with id parameters: store (thirteen of them), disputes, payment, recharge, notifications, and admin-withdrawal. A single endpoint that loads by id without checking who is asking is a real leak whatever the identifier looks like, and it is the only finding here that would be worth fixing today.',
+      o: [
+        'Yes. Read every one, report what I find, and fix anything missing a check.',
+        'Yes, but report only. I decide what gets fixed.',
+        'No. Stay on the display numbers.',
+      ],
+      r: 1,
+      why: 'Option 0 and 1 cost the same to find and differ on what happens next, which is the part I should not decide alone: a missing ownership check is sometimes a bug and sometimes a deliberate shared-read, and the admin and merchant endpoints are exactly where that line is blurry. Reading them is cheap and I would do it in the same pass. Option 2 leaves the question you raised unanswered — your instinct that something here is a leak is worth testing properly, and the identifier is not where it would be.',
+    },
+  ],
+});
+
+answer('display-numbers-leak-2026-12-18', {
+  Q1: [0, ''],
+  Q2: [1, 'Store a random code, unrelated to the UUID'],
+  Q3: [1, 'Report only'],
+});
+
+round({
+  id: 'display-numbers-build-2026-12-18',
+  title: 'How the stored display code gets built',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'Which way do you want the stored code built?',
+      ctx: 'Your Q2 answer means a stored column, so the question is now where the code comes from. Three shapes, costed against this codebase: about twenty tables need the column, and roughly forty insert sites exist across the services.',
+      o: [
+        'A — a column per table, filled by the application at every insert site.',
+        'B — one central display_code(code, entity_type, entity_id) mapping table. One migration, but a join on every read and a second write on every insert.',
+        'C — a column per table with a Postgres DEFAULT calling a shared display_code(prefix) function. No insert path changes at all.',
+      ],
+      r: 2,
+      why: 'C is A\'s shape without A\'s failure mode. Under A the generator is correct and the forty call sites are the risk: a new table ships with nothing in the column and nobody finds out until a screen renders blank, which is the kind of bug that reaches production because it is invisible in review. Under C the database fills the column before the application is involved, so forgetting is not possible — and the same function does the backfill, so the migration and the steady state share one definition of what a code is. B trades twenty one-line column additions for a join on every read forever, which is the wrong direction on the one axis that compounds.',
+    },
+    {
+      id: 'Q2',
+      t: 'Eight characters, or ten?',
+      ctx: 'ORD7K2M9XQP as agreed is eight Crockford base32 characters, which is 40 bits. Expected collisions are about n squared over 2N, so a table holding a million rows expects roughly 0.45 collisions across its whole life, and one holding a hundred thousand expects 0.005. A collision is not corruption: the unique index refuses the insert, the transaction rolls back, and the Idempotency-Key makes the retry safe. Ten characters is 50 bits and makes the number effectively zero.',
+      o: [
+        'Eight, as agreed. ORD7K2M9XQP.',
+        'Ten, and stop thinking about collisions. ORD7K2M9XQPTB.',
+      ],
+      r: 0,
+      why: 'Under one expected collision per million rows, over the lifetime of the table, is not a rate worth two extra characters on every screen — and the two characters are the whole point of the exercise. The reason I would not go to ten defensively: the failure mode is already safe. A refused insert inside a money transaction rolls back cleanly and the retry succeeds, which is the behaviour the idempotency rules in PRD section 5 already guarantee for every money mutation. Pick ten if you expect a single table past about ten million rows in v1, where the expected count crosses one in a way that stops being theoretical.',
+    },
+    {
+      id: 'Q3',
+      t: 'What are the prefixes?',
+      ctx: 'One per entity type, fixed length so the code is unambiguous to parse back. These are my proposals, and the ones a customer reads aloud matter more than the internal ones. ORD p2p order, WDR withdrawal, DEP deposit, TRF transfer, DSP dispute, TKT support ticket, USR user, TXN ledger transaction, RCH recharge order, GFT gift card order, VLT vault card, SRC gift card sourcing, PAY payment method, STL settlement, ACC wallet account, NTF notification, AUD audit log.',
+      o: [
+        'Those are fine.',
+        'Those are fine, but I want to change some — I will say which.',
+        'Use two letters, not three, for a shorter code.',
+      ],
+      r: 0,
+      why: 'Three letters is the length at which a prefix is still readable as a word rather than a code — ORD and WDR say what they are, OR and WD do not. It also leaves room: two letters across seventeen entity types already forces pairs like VT and VL that nobody will keep straight, and v1 is not the last time a table gets added. Option 1 is the one to take if any of these appear in something a customer keeps, like a receipt or an email, where I would rather use your wording than mine.',
+    },
+  ],
+});
+
+round({
+  id: 'admin-pricing-and-capabilities-r1-2026-12-18',
+  title: 'Admin-set USDT buy/sell price, user directory by role, and per-user capability control',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'When an admin has typed a buy price and a sell price, what happens to the CoinDCX feed?',
+      ctx: 'Today RateService.quote(side) takes the feed mid rate and applies rate.markupBps symmetrically (+markup on BUY, -markup on SELL). There is already an admin override, but it is a single mid value, held in process memory only: it is lost on restart, is not per-side, is not audited, and is not in the settings registry. Your ask replaces one mid+markup with two explicit prices, so the feed needs a defined job.',
+      o: [
+        'Override when set, feed when cleared: typed prices win while they exist; clearing them hands pricing back to feed +/- markup. The feed keeps running underneath as the reference rate stored on every quote snapshot.',
+        'Manual only: the two typed prices are the single source of truth for P2P. The feed becomes display/reference only and never prices an order.',
+        'Keep mid+markup, but let the admin set a different markup per side instead of absolute prices.',
+      ],
+      r: 0,
+      why: 'Option 0 is the only one where a stale admin price is recoverable. With option 1, a price typed on Tuesday still prices Friday orders if nobody comes back to it, and the platform is mispriced every night the market moves. Option 2 is closest to what already exists but is not what you asked for. Option 0 also keeps PRD section 7 intact: the pluggable provider, the reference rate on the quote snapshot, and the fail-closed deviation bound all stay.',
+    },
+    {
+      id: 'Q2',
+      t: 'Whose buy and whose sell? "Buy price" and "sell price" are ambiguous and getting it backwards inverts the spread.',
+      ctx: 'The quote table already stores side as BUY or SELL from the customer\'s point of view: side BUY currently prices at mid x (1 + markup), i.e. the customer pays more.',
+      o: [
+        'Customer perspective: BUY PRICE is what a customer pays per USDT (the higher number); SELL PRICE is what a customer receives per USDT (the lower number).',
+        'Platform perspective: BUY PRICE is what the platform pays to buy USDT from a customer (the lower number); SELL PRICE is what the platform charges (the higher number).',
+      ],
+      r: 0,
+      why: 'Option 0 matches the side enum already written on every quote and order in the database, so no existing row changes meaning. Option 1 would make the admin screen read the opposite way round from the order list on the next tab, which is exactly how a spread gets typed in backwards.',
+    },
+    {
+      id: 'Q3',
+      t: 'Should the platform refuse a crossed spread (sell price above buy price)?',
+      ctx: 'With two independent numbers there is nothing stopping sell = 92 and buy = 90. Every round trip through the platform then loses money, and nothing in the current code would notice.',
+      o: [
+        'Refuse on save: sell price must be less than or equal to buy price, checked when either number is stored.',
+        'Allow it but show a loud warning on the admin screen.',
+        'No check; the admin\'s numbers are final.',
+      ],
+      r: 0,
+      why: 'This registry already refuses out-of-bound numbers before storing them, on the stated principle that a typo reaching a real customer is caught before it is stored, not after. A crossed spread is that typo in its most expensive form.',
+    },
+    {
+      id: 'Q4',
+      t: 'Does PRD section 7\'s deviation bound apply to these typed prices?',
+      ctx: 'PRD section 7: "On a breach the system fails closed and reports pricing as unavailable. The same bound applies to an admin\'s typed input." rate.maxDeviationBps defaults to 2000 bps (20%). The bound exists so a bad tick of Rs 1,000 cannot promise Rs 97,000 on a 100 USDT sell.',
+      o: [
+        'Yes, unchanged: a typed price more than rate.maxDeviationBps from the feed mid (or the last known good mid if the feed is down) is refused at save time with the reason shown.',
+        'Bound warns only: the admin sees how far off the number is and can confirm it anyway.',
+        'No bound on typed prices; the bound guards feed ticks only.',
+      ],
+      r: 0,
+      why: 'PRD section 7 states this as a rule, not a preference, and it is the one check that stops a slipped decimal point from pricing real orders. Option 1 weakens it to a dialog that gets clicked through. If you want a deliberate off-market price, the honest route is to raise rate.maxDeviationBps with a reason, which is itself audited.',
+    },
+    {
+      id: 'Q5',
+      t: 'On "user panel can see all the users irrespective of their roles" -- is this the right reading?',
+      ctx: 'GET /v1/admin/users already selects from the user table with no role filter, so merchants, support and admins are already in the list. What the row does not carry is the role itself, so on screen a merchant is indistinguishable from a customer, and there is no way to filter by role.',
+      o: [
+        'Yes: add each user\'s roles to the row and a role filter (Customer / Merchant / Support / Admin) alongside the existing status filter.',
+        'No: non-admin users should also be able to browse a directory of platform users.',
+        'Yes, and also show the merchant desk name and desk status inline for users who are merchants.',
+      ],
+      r: 0,
+      why: 'Option 0 closes the only real gap: the data is already all there, the role is simply not shown. Option 1 would publish one customer\'s identity to another and is not something this PRD contemplates, so flag it if that is genuinely what you meant. Option 2 is option 0 plus a join that may be better served by the existing merchants page.',
+    },
+    {
+      id: 'Q6',
+      t: 'What should "see all the capability of each user" actually show?',
+      ctx: 'There is no read endpoint for a user\'s capabilities today. The admin screen has a dropdown of all 8 capability keys and can write a grant or a deny, but it cannot show you what is currently in force, so an admin places a hold without being able to see the holds already there. The engine computes effective = (role grants union user grants) minus user denies.',
+      o: [
+        'Every capability key with: effective yes/no, where that came from (role grant, user ALLOW, or user DENY), the reason typed, who set it, and when it expires.',
+        'Just the list of effective capability keys, the same shape GET /v1/auth/me already returns for the signed-in user.',
+      ],
+      r: 0,
+      why: 'Option 1 tells an admin that WITHDRAW is off but not whether that is a risk hold somebody placed on Tuesday or simply a role that never had it, and those two call for opposite actions. Option 0 is the difference between a readout and something you can act on.',
+    },
+    {
+      id: 'Q7',
+      t: 'How does an admin lift a capability hold once it is placed?',
+      ctx: 'This is a genuine hole, not a new feature. user_capability is unique on (user, capability, EFFECT), deliberately, so that a DENY cannot be silently overwritten by an ALLOW. The consequence is that writing an ALLOW does not remove the DENY, and deny always wins -- so today a risk hold can be placed and can never be lifted through any API. The service supports an expiry but the DTO does not expose it.',
+      o: [
+        'Both: a revoke that deletes the override row (mandatory reason, audited), and an optional expiry when placing a hold so temporary holds lapse on their own.',
+        'Revoke only: delete the override row with a mandatory reason.',
+        'Expiry only: every hold is placed with an expiry and lapses; nothing is ever deleted.',
+      ],
+      r: 0,
+      why: 'Revoke is required either way, or "handle the capability" is write-only. Expiry costs almost nothing because the column, the filter and the service parameter are already written and tested -- only the DTO and the form field are missing -- and the schema comment already argues that a deny without an expiry quietly becomes permanent. Option 2 alone cannot lift a hold placed yesterday.',
+    },
+  ],
+});
+
+answer('display-numbers-build-2026-12-18', {
+  Q1: [2, ''],
+  Q2: [1, 'Ten characters'],
+  Q3: [0, ''],
+});
+
+answer('admin-pricing-and-capabilities-r1-2026-12-18', {
+  Q1: [0, ''],
+  Q2: [0, ''],
+  Q3: [0, ''],
+  Q4: [0, ''],
+  Q5: [0, ''],
+  Q6: [0, ''],
+  Q7: [0, ''],
+});
+
+round({
+  id: 'pwreset1',
+  title: 'Forgot password: build it, or keep the dead end?',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'Does v1 get a working self-service password reset?',
+      ctx: 'Today /forgot-password is a notice screen: "Email OTP password reset is disabled", pointing at Google sign-in or the support desk. Nothing is wired behind it — no route, no service method. The parts that would feed it already exist: the RESET_PASSWORD OTP purpose, its email template, and a working Resend email sender. The PRD never mentions password reset either way, so this is an open call, not a scope breach. Note there is no OTP screen in this flow at all right now, so the resend + 30s cooldown you just asked for has nothing to attach to until this is built.',
+      o: [
+        'Build it now: request a code by email, verify it, set a new password',
+        'Keep the dead end — support desk rotates access by hand',
+        'Defer to phase 2 with the store work',
+      ],
+      r: 0,
+      why: 'Every piece is already in place, and a password login with no recovery path means any forgotten password becomes a support ticket against a money account. It is roughly the login flow again with a password field at the end.',
+    },
+    {
+      id: 'Q2',
+      t: 'If built, what does the screen look like?',
+      ctx: 'Two shapes. Either the reset reuses the OTP screen you have been looking at (email, 6 boxes, resend with the 30s cooldown) and asks for the new password on a second step, or it is one page that takes email, code and new password together.',
+      o: [
+        'Two steps, reusing the OTP screen and its resend cooldown',
+        'One page: email + code + new password together',
+      ],
+      r: 0,
+      why: 'It matches what a person has already been taught by sign-in and registration, and the resend behaviour comes for free instead of being written a second time.',
+    },
+    {
+      id: 'Q3',
+      t: 'What happens when a Google-created account asks to reset?',
+      ctx: 'A Google account has no password hash at all. The login route already answers these plainly: "That account signs in with Google. Use the Google button." The reset route has the same choice, and the same tension — plain is kinder, generic leaks less about which addresses exist.',
+      o: [
+        'Say plainly it is a Google account and send them to the button',
+        'Let them set a password, turning it into a hybrid account',
+        'Stay generic: always "if that address has an account, a code is on its way"',
+      ],
+      r: 0,
+      why: 'Login already gives this exact answer, so the oracle exists either way and matching it avoids sending someone round a reset loop that can never finish.',
+    },
+    {
+      id: 'Q4',
+      t: 'Does a completed reset end the other sessions?',
+      ctx: 'A reset is what someone does after losing control of a password. Any refresh token issued before it is a session that may belong to whoever took it.',
+      o: [
+        'Yes — revoke every session, the new password signs in fresh',
+        'No — leave existing sessions running',
+      ],
+      r: 0,
+      why: 'Otherwise the reset fixes the lock and leaves the intruder inside, on an account that moves money.',
+    },
+  ],
+});
+
+answer('pwreset1', {
+  Q1: [0, ''],
+  Q2: [0, ''],
+  Q3: [0, ''],
+  Q4: [0, ''],
+});
