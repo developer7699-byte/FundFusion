@@ -29,10 +29,10 @@ function engine(
     if (path === '/wallet/address') return { address: READY, network: 'BSC_TESTNET' } as never
     if (path === '/wallet/summary')
       return {
-        balances: { AVAILABLE: opts.avail ?? '5.000000000000000000', LOCKED: '0', BONDED: '0', PENDING: '0' },
+        balances: { AVAILABLE: opts.avail ?? '500.000000000000000000', LOCKED: '0', BONDED: '0', PENDING: '0' },
         usdtInrRate: '90',
-        total: '5.000000000000000000',
-        totalInr: '450.00',
+        total: opts.avail ?? '500.000000000000000000',
+        totalInr: '45000.00',
         address: READY,
         network: 'BSC_TESTNET',
       } as never
@@ -283,6 +283,21 @@ it('amount accepts only decimal characters', async () => {
   const amt = screen.getByLabelText('Withdrawal amount')
   await user.type(amt, '1a2.3.4e')
   expect(amt).toHaveValue('12.34')
+})
+
+it('disables submit and shows an error when the amount exceeds available balance or is zero', async () => {
+  engine(usable, () => ROW, { avail: '1.000000000000000000' })
+  wrap()
+  const user = userEvent.setup()
+
+  await fill(user, '0')
+  expect(await screen.findByRole('alert')).toHaveTextContent(/greater than 0/i)
+  expect(submitBtn()).toBeDisabled()
+
+  await fill(user, '65656464')
+  expect(await screen.findByRole('alert')).toHaveTextContent(/Insufficient balance/i)
+  expect(submitBtn()).toBeDisabled()
+  expect(withdrawCalls()).toHaveLength(0)
 })
 
 it('does not submit for an address that is no longer usable', async () => {

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
-import { fetchAddress } from '@/features/customer/wallet-adapter'
+import { fetchAddress, fetchWallet, networkLabel } from '@/features/customer/wallet-adapter'
 import {
   useUsdtWithdrawal,
   isCooling,
@@ -86,7 +86,7 @@ export function DepositLiquidityModal({
 
         <div className="p-4 sm:p-5 overflow-y-auto space-y-3.5 text-xs">
           <div className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-center font-bold text-slate-600 dark:text-slate-300">
-            BNB Smart Chain (BEP-20) — the only network the engine watches
+            BNB Smart Chain ({networkLabel(addr.data?.network)}) — the only network the engine watches
           </div>
 
           {/* QR Code Container */}
@@ -148,7 +148,11 @@ export function DepositLiquidityModal({
  * the markup differs, because only the markup is different.
  */
 function MerchantCryptoWithdraw({ onSuccess }: { onSuccess: (msg: string) => void }) {
-  const w = useUsdtWithdrawal()
+  const wallet = useQuery({ queryKey: ['wallet'], queryFn: () => fetchWallet(), retry: false })
+  const w = useUsdtWithdrawal(
+    () => onSuccess('Withdrawal submitted.'),
+    wallet.data?.wallet?.availableUsdt,
+  )
   const [adding, setAdding] = useState(false)
 
   return (
@@ -226,7 +230,6 @@ function MerchantCryptoWithdraw({ onSuccess }: { onSuccess: (msg: string) => voi
         onSubmit={(ev) => {
           ev.preventDefault()
           w.submitWithdraw()
-          onSuccess('Withdrawal submitted.')
         }}
       >
         <div className="space-y-1">
@@ -245,6 +248,11 @@ function MerchantCryptoWithdraw({ onSuccess }: { onSuccess: (msg: string) => voi
             placeholder="0.00"
             className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono font-bold text-xs text-slate-900 dark:text-white"
           />
+          {w.amountError && (
+            <p role="alert" className="text-[11px] font-bold text-rose-500">
+              {w.amountError}
+            </p>
+          )}
         </div>
 
         <div className="space-y-1">

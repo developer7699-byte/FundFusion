@@ -13,8 +13,8 @@ import {
   MoneyGateGuard,
   RequiresMoneyGate,
 } from '../../auth/v1/money-gate.guard';
+import { resolveNetwork } from '../../chain/chain.config';
 import { CHAIN_SERVICES, type ChainServices } from '../../chain/chain.module';
-import { BSC_TESTNET_NETWORK } from '../../chain/hd-wallet.service';
 import { IdempotencyKey } from '../../common/idempotency.decorator';
 import { ok } from '../../common/http';
 import { AccountService } from '../../ledger/account.service';
@@ -107,7 +107,7 @@ export class WalletV1Controller {
       address: this.chain
         ? await this.chain.wallets.addressFor(user.sub)
         : null,
-      network: BSC_TESTNET_NETWORK,
+      network: this.chain?.networkCode ?? resolveNetwork().networkCode,
     });
   }
 
@@ -134,7 +134,7 @@ export class WalletV1Controller {
   async address(@CurrentUser() user: AuthUser) {
     return ok({
       address: await this.wallets().addressFor(user.sub),
-      network: BSC_TESTNET_NETWORK,
+      network: this.chain?.networkCode ?? resolveNetwork().networkCode,
     });
   }
 

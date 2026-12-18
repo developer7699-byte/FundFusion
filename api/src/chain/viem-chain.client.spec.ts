@@ -1,6 +1,7 @@
 import type { EIP1193RequestFn } from 'viem';
+import { bsc } from 'viem/chains';
 import { ViemChainClient } from './viem-chain.client';
-import { BSC_TESTNET_CHAIN_ID } from './chain.config';
+import { BSC_MAINNET_CHAIN_ID, BSC_TESTNET_CHAIN_ID } from './chain.config';
 
 /** A scripted node. The client is the code under test, not the network. */
 function fakeNode(responses: Record<string, unknown>) {
@@ -85,6 +86,20 @@ describe('reading the chain (PRD §8.2)', () => {
 
   it('accepts the configured chain', async () => {
     const { client: c } = client({ eth_chainId: '0x61' });
+
+    await expect(c.assertNetwork()).resolves.toBeUndefined();
+  });
+
+  it('accepts BSC mainnet when configured for chain 56', async () => {
+    const node = fakeNode({ eth_chainId: '0x38' });
+    const c = new ViemChainClient(
+      {
+        httpUrl: 'https://node.example',
+        chainId: BSC_MAINNET_CHAIN_ID,
+        chain: bsc,
+      },
+      node.request as unknown as EIP1193RequestFn,
+    );
 
     await expect(c.assertNetwork()).resolves.toBeUndefined();
   });

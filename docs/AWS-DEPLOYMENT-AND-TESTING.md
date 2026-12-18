@@ -11,7 +11,7 @@ No advanced cloud experience is required. Follow each step in order.
 FundFusion has **4 parts**:
 
 1. **Frontend (`web/`)** — The website screens (Customer, Merchant, Admin). You build this into static HTML/JS/CSS files and host them on **Amazon S3 + CloudFront** (fast, cheap, HTTPS).
-2. **Backend API (`api/`)** — The main NestJS server. It handles login, balances, P2P orders, BSC Testnet deposits/withdrawals, and background jobs.
+2. **Backend API (`api/`)** — The main NestJS server. It handles login, balances, P2P orders, BSC Mainnet deposits/withdrawals, and background jobs.
 3. **Rooter Engine (`engine/`)** — The Python + headless Chrome service that handles gift card purchases. It runs in Docker next to the API.
 4. **Database (`postgres`)** — PostgreSQL 16. It stores all users, ledger entries, orders, and audit logs.
 
@@ -50,13 +50,13 @@ Prepare these items first:
 3. **Resend Account** (<https://resend.com>, free tier):
    - Add and verify a sending domain (for example `mail.yourdomain.com`) in Resend so login OTP emails reach real user inboxes.
    - Copy your `RESEND_API_KEY`.
-4. **NodeReal Account** (<https://nodereal.io>, free tier):
-   - Create a **BSC Testnet** app.
+4. **NodeReal Account** (<https://nodereal.io>, free tier or paid for higher RPS):
+   - Create a **BSC Mainnet** app (Chain ID `56`).
    - Copy both the **HTTPS URL** (`BSC_RPC_HTTP_URL`) and the **WSS WebSocket URL** (`BSC_RPC_WS_URL`).
-5. **BSC Testnet Wallet Info** (already used during development):
-   - `BSC_HD_SEED` (12/24-word mnemonic for testnet).
-   - `USDT_CONTRACT_ADDRESS` (your deployed testnet BEP-20 USDT contract).
-   - Make sure the **Gas wallet** holds test BNB (`tBNB`) and the **Hot wallet** holds `tBNB` + test USDT.
+5. **BSC Mainnet Wallet Info**:
+   - Generate a **fresh** `BSC_HD_SEED` (12/24-word mnemonic) dedicated to mainnet. **Never reuse your testnet seed.**
+   - `USDT_CONTRACT_ADDRESS`: `0x55d398326f99059fF775485246999027B3197955` (official BEP-20 USDT / Binance-Peg BSC-USD on BSC Mainnet — double-check on <https://bscscan.com>).
+   - Fund the **Gas wallet** with real **BNB** for sweep gas, and the **Hot wallet** with real **BNB** (withdrawal gas) + **BEP-20 USDT** (if paying withdrawals before deposits sweep in).
 6. **Optional — Google OAuth Client ID**:
    - Only needed if you want "Continue with Google" login.
 7. **Tools on Your Laptop**:
@@ -217,11 +217,13 @@ Open Terminal on your laptop:
    GIFTCARD_ENCRYPTION_KEYS=<PASTE_GIFTCARD_ENCRYPTION_KEYS>
    GIFTCARD_FINGERPRINT_KEY=<PASTE_GIFTCARD_FINGERPRINT_KEY>
 
-   # BSC Testnet (NodeReal)
-   BSC_RPC_HTTP_URL=<PASTE_NODEREAL_HTTP_URL>
-   BSC_RPC_WS_URL=<PASTE_NODEREAL_WSS_URL>
-   BSC_HD_SEED="<PASTE_YOUR_TESTNET_MNEMONIC>"
-   USDT_CONTRACT_ADDRESS=<PASTE_TESTNET_USDT_ADDRESS>
+   # BSC Mainnet (NodeReal) — BOTH flags below are required for chain 56
+   BSC_CHAIN_ID=56
+   BSC_ALLOW_MAINNET=true
+   BSC_RPC_HTTP_URL=<PASTE_NODEREAL_MAINNET_HTTP_URL>
+   BSC_RPC_WS_URL=<PASTE_NODEREAL_MAINNET_WSS_URL>
+   BSC_HD_SEED="<PASTE_FRESH_MAINNET_MNEMONIC>"
+   USDT_CONTRACT_ADDRESS=0x55d398326f99059fF775485246999027B3197955
 
    # Email (Resend)
    RESEND_API_KEY=<PASTE_RESEND_API_KEY>
@@ -281,7 +283,7 @@ Open Terminal on your laptop:
    docker run --rm --network fundfusion_default \
      -v /opt/fundfusion:/app -w /app \
      -e DATABASE_URL="postgresql://fundfusion:<PASTE_POSTGRES_PASSWORD>@postgres:5432/fundfusion_prod" \
-     node:22-alpine sh -c "npm ci --workspace=api --include-workspace-root && npx drizzle-kit migrate --config api/drizzle.config.ts"
+     node:22-alpine sh -c "npm ci --workspace=api --include-workspace-root && cd api && npx drizzle-kit migrate"
    ```
    Wait until you see migrations finish without errors.
 3. Build and start `engine`, `api`, and `caddy` (the first build takes ~3–5 minutes because Chromium installs inside `engine`):
@@ -382,7 +384,11 @@ Because PostgreSQL runs on EC2, back up the database to a private S3 bucket ever
 
 1. In **S3**, create a private bucket named `fundfusion-db-backups` (keep **Block all public access** ON, enable **Bucket Versioning**).
 2. In **IAM**, create a Role for **EC2** with permission to `s3:PutObject` on `arn:aws:s3:::fundfusion-db-backups/*`, and attach it to your `fundfusion-prod` EC2 instance (**Actions -> Security -> Modify IAM role**).
-3. On EC2, open crontab (`crontab -e`) and add this line (runs every night at 02:00 UTC):
+3. Install AWS CLI on EC2 (if not installed yet):
+   ```bash
+   sudo snap install aws-cli --classic
+   ```
+4. On EC2, open crontab (`crontab -e`) and add this line (runs every night at 02:00 UTC):
    ```bash
    0 2 * * * docker exec fundfusion-postgres pg_dump -U fundfusion -Fc fundfusion_prod | gzip > /tmp/db-$(date +\%F).dump.gz && aws s3 cp /tmp/db-$(date +\%F).dump.gz s3://fundfusion-db-backups/postgres/ && rm -f /tmp/db-$(date +\%F).dump.gz
    ```
@@ -406,7 +412,7 @@ On EC2:
    ```bash
    curl -X POST https://api.yourdomain.com/api/v1/admin/seed
    ```
-   You should get HTTP `200/201` with `{"success":true,...}`.
+   You should get HTTP `200/201` with `{"success":true,...}`. Because `BSC_CHAIN_ID=56` and `BSC_ALLOW_MAINNET=true` are set in `api/.env.prod`, this seeds the `BSC_MAINNET` row in `blockchain_network` automatically.
 3. **Immediately remove `ALLOW_SEED=true`** and restart `api`:
    ```bash
    sed -i '/^ALLOW_SEED=/d' /opt/fundfusion/api/.env.prod
@@ -483,8 +489,9 @@ To test P2P trades cleanly, you need **3 accounts**:
    - By default, a new withdrawal wallet address must wait **24 hours** before first withdrawal.
    - Sign in as **Admin** -> go to `/admin/settings` -> set `withdrawal.addressCooldownHours` to `0` (enter reason `"production QA test"`).
    - **Remember to change it back to `24` after testing!**
-2. **Check BSC Testnet wallets:**
-   - Confirm your **Gas wallet** has `tBNB` and your **Hot wallet** has both `tBNB` and test USDT (withdrawals are paid out from the Hot wallet).
+2. **Check BSC Mainnet wallets:**
+   - Confirm your **Gas wallet** holds real **BNB** and your **Hot wallet** holds both real **BNB** and **BEP-20 USDT** (withdrawals are paid out from the Hot wallet).
+   - **Warning:** Mainnet uses real funds and irreversible transactions. Start your first smoke test with tiny amounts (for example `1`–`5` USDT).
 
 ---
 
@@ -493,16 +500,16 @@ To test P2P trades cleanly, you need **3 accounts**:
 > **Important Note:** In the sidebar, **Withdraw** (`/customer/wallet/withdraw`) is the live on-chain withdrawal flow. Do **not** use `/customer/wallet/send` (that older prototype route is disabled and returns `404`).
 
 #### Test W1: Deposit Address & On-Chain USDT Deposit (Customer & Merchant)
-1. In **Customer** browser -> open **Wallet -> Deposit** (`/customer/wallet/deposit`). Copy the BSC Testnet deposit address (`0x...`).
-2. In **Merchant** browser -> open **Wallet** (`/merchant/wallet`). Copy their BSC Testnet deposit address (`0x...`).
-3. Using MetaMask on **BSC Testnet (Chain ID 97)**, send `150` test USDT to the Customer address and `150` test USDT to the Merchant address.
-4. Wait **~45–60 seconds** (15 block confirmations). Refresh the Wallet screen:
-   - **Expected:** Both Customer and Merchant show **Available: `150.00` USDT**, and a `DEPOSIT` row appears in `/customer/transactions`.
+1. In **Customer** browser -> open **Wallet -> Deposit** (`/customer/wallet/deposit`). Copy the BSC Mainnet deposit address (`0x...`).
+2. In **Merchant** browser -> open **Wallet** (`/merchant/wallet`). Copy their BSC Mainnet deposit address (`0x...`).
+3. Using MetaMask on **BSC Mainnet (Chain ID 56)**, send a small test amount of real BEP-20 USDT (e.g., `2` USDT for a smoke test, or your chosen test amount) to the Customer address and Merchant address.
+4. Wait **~45–60 seconds** for finality. Refresh the Wallet screen:
+   - **Expected:** Both Customer and Merchant show the credited **Available** USDT, and a `DEPOSIT` row appears in `/customer/transactions`.
 
 #### Test W2: Automatic Sweep to Hot Wallet
-1. Wait up to **5 minutes** for the background `sweeps` job to run.
-2. Check both deposit addresses on <https://testnet.bscscan.com>:
-   - **Expected:** Each deposit address USDT balance drops to `0`, and the Hot wallet's USDT balance increases by `300`. User available balances in the app stay `150.00`.
+1. Wait up to **5 minutes** for the background `sweeps` job to run (only deposits above `wallet.sweepThresholdUsdt` are swept).
+2. Check both deposit addresses on <https://bscscan.com>:
+   - **Expected:** Each swept deposit address USDT balance drops to `0`, and the Hot wallet's USDT balance increases accordingly. User available balances in the app stay unchanged.
 
 #### Test W3: Bank / UPI Payment Methods
 1. In **Customer** browser -> open **Profile** (`/customer/profile`) or **Payment Methods**.
@@ -517,7 +524,7 @@ To test P2P trades cleanly, you need **3 accounts**:
    - **Expected:** Customer balance changes to **Available: `130.00`**, **Locked: `20.00`**.
 4. In **Admin** browser -> open **Withdrawals** (`/admin/withdrawals`).
 5. Find the `20` USDT withdrawal and click **Approve** (enter reason if asked).
-   - **Expected:** `api` broadcasts the BEP-20 transfer from the Hot wallet to your MetaMask address. Status becomes `SENT` with a BSC Testnet Tx hash, `Locked` becomes `0`, and MetaMask receives `20` test USDT.
+   - **Expected:** `api` broadcasts the BEP-20 transfer from the Hot wallet to your MetaMask address. Status becomes `SENT` with a BSC Mainnet Tx hash, `Locked` becomes `0`, and MetaMask receives `20` USDT.
 
 #### Test W5: Admin Withdrawal Rejection
 1. In **Customer** browser -> request another withdrawal of **`5` USDT** with TOTP.
@@ -595,7 +602,7 @@ Whenever you push new tested code into the `prod` branch:
    docker run --rm --network fundfusion_default \
      -v /opt/fundfusion:/app -w /app \
      -e DATABASE_URL="postgresql://fundfusion:<PASTE_POSTGRES_PASSWORD>@postgres:5432/fundfusion_prod" \
-     node:22-alpine sh -c "npm ci --workspace=api --include-workspace-root && npx drizzle-kit migrate --config api/drizzle.config.ts"
+     node:22-alpine sh -c "npm ci --workspace=api --include-workspace-root && cd api && npx drizzle-kit migrate"
 
    docker compose --env-file .env -f docker-compose.prod.yml up -d --build
    ```
@@ -618,7 +625,7 @@ Whenever you push new tested code into the `prod` branch:
 | **Login OTP email never arrives** | `MAIL_FROM` is missing or domain is not verified in Resend (`api/src/auth/v1/email.module.ts`). Check `docker logs fundfusion-api \| grep -i email`. |
 | **Browser shows `403`/`404` on page refresh** | Missing CloudFront **Custom Error Responses** mapping `403` and `404` -> `/index.html` (`200`). Re-check Step 8.4. |
 | **Browser shows CORS error** | `WEB_ORIGIN` in `api/.env.prod` must match the exact browser URL (`https://app.yourdomain.com`, no trailing `/`). |
-| **Testnet deposit never credits** | Check `JOBS_ENABLED=true` in `api/.env.prod`, valid NodeReal `BSC_RPC_WS_URL`, and wait 15 confirmations (~45s). |
-| **Withdrawal stays in `APPROVED`** | Hot wallet needs `tBNB` for gas or test USDT, or `JOBS_ENABLED` is not `true`. Check `docker logs fundfusion-api`. |
+| **Deposit never credits** | Check `JOBS_ENABLED=true` in `api/.env.prod`, valid NodeReal mainnet `BSC_RPC_WS_URL`, `BSC_CHAIN_ID=56`, `BSC_ALLOW_MAINNET=true`, and wait for finality (~45s). |
+| **Withdrawal stays in `APPROVED`** | Hot wallet needs BNB for gas or BEP-20 USDT, or `JOBS_ENABLED` is not `true`. Check `docker logs fundfusion-api`. |
 | **Users get `429 Too Many Requests` at once** | `TRUST_PROXY_HOPS` is `0` behind Caddy. Ensure `TRUST_PROXY_HOPS=1` in `api/.env.prod`. |
 | **Gift card orders park (`QUEUED_PAUSED`)** | Rooter shop account session is not imported yet or expired. Keep `DRY_RUN=true` until fresh Rooter sessions are imported ([docs/RUNBOOK.md](RUNBOOK.md)). |

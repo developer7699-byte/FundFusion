@@ -182,6 +182,19 @@ describe('sweeping only what the watcher has credited', () => {
     await expect(sweeps.sweepOnce()).rejects.toThrow(/never/i);
     expect(signer.sent).toEqual([]);
   });
+
+  it('sweeps within maxBlockLag but refuses when stale past it', async () => {
+    chain.finalized = 48n;
+    await scannedTo(40n);
+    holds('100');
+
+    const ok = await sweeps.sweepOnce({ maxBlockLag: 20n });
+    expect(ok.swept).toHaveLength(1);
+
+    chain.finalized = 70n;
+    const stale = await sweeps.sweepOnce({ maxBlockLag: 20n });
+    expect(stale.swept).toEqual([]);
+  });
 });
 
 describe('sweeping (PRD §8.3)', () => {

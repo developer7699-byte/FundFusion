@@ -1,8 +1,10 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Param, Post, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { CurrentUser, type AuthUser } from '../../auth/current-user';
 import { AdminGuard, RequiresAdmin } from '../../auth/v1/admin.guard';
 import { RequiresStaff, StaffGuard } from '../../auth/v1/staff.guard';
+import { resolveNetwork } from '../../chain/chain.config';
+import { CHAIN_SERVICES, type ChainServices } from '../../chain/chain.module';
 import { ok } from '../../common/http';
 import { V1AuthGuard } from '../../v1/v1-auth.guard';
 import { ReviewWithdrawalDto } from './wallet-v1.dto';
@@ -27,14 +29,19 @@ import { DisplayIdPipe } from '../../common/display-id.pipe';
 @ApiTags('wallet')
 @Controller('v1/admin/withdrawals')
 export class AdminWithdrawalController {
-  constructor(private readonly withdrawals: WithdrawalService) {}
+  constructor(
+    private readonly withdrawals: WithdrawalService,
+    @Inject(CHAIN_SERVICES) private readonly chain: ChainServices | null,
+  ) {}
 
   /** The work list. Reading a queue moves nothing, so SUPPORT may. */
   @Get()
   @UseGuards(V1AuthGuard, StaffGuard)
   @RequiresStaff()
   async queue() {
-    return ok(await this.withdrawals.queue());
+    const networkCode = this.chain?.networkCode ?? resolveNetwork().networkCode;
+    const rows = await this.withdrawals.queue();
+    return ok(rows.map((r) => ({ ...r, networkCode })));
   }
 
   /** Clears it for the payout job, which only ever reads APPROVED. */

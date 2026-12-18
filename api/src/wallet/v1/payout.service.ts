@@ -53,6 +53,7 @@ export class PayoutService {
     private readonly audit: AuditService,
     private readonly chain?: ChainClient,
     private readonly settings: SettingsReader = fixedSettings(),
+    private readonly tokenAddress?: string,
   ) {}
 
   /** Every approved withdrawal, one at a time. */
@@ -79,9 +80,9 @@ export class PayoutService {
 
   async send(withdrawalId: string): Promise<Withdrawal> {
     // Before the row is claimed, never after. A failure once it is SENDING
-    // needs a human to check the chain; an unfunded hot wallet should leave
-    // the queue exactly as it found it.
-    await this.ensureHotWalletCanPay();
+    // needs a human to check the chain; an unfunded hot wallet (USDT or BNB)
+    // must leave the row in APPROVED so it pays out automatically once funded.
+    await this.ensureHotWalletCanPay(withdrawalId);
 
     const claimed = await this.claim(withdrawalId);
 
@@ -91,13 +92,38 @@ export class PayoutService {
   }
 
   /**
-   * The hot wallet pays for its own transfers, and nothing refills it on its
-   * own. This is the same BEP-20 gas trap a sweep hits (PRD §8.3), one
-   * address along: the gas wallet is the designated dispenser, so it refills
-   * this one too, by the same rule and the same configured amount.
+   * Checks the hot wallet holds both enough USDT and enough BNB gas BEFORE
+   * claiming the withdrawal into SENDING.
+   *
+   * Checking USDT first also avoids spending gas topping up a hot wallet that
+   * cannot yet cover the payout (e.g. a deposit has not swept in yet).
    */
-  private async ensureHotWalletCanPay(): Promise<void> {
+  private async ensureHotWalletCanPay(withdrawalId: string): Promise<void> {
     if (!this.chain) return;
+
+    if (this.tokenAddress) {
+      const [row] = await this.db
+        .select({ amount: schema.withdrawal.amount, status: schema.withdrawal.status })
+        .from(schema.withdrawal)
+        .where(eq(schema.withdrawal.id, withdrawalId))
+        .limit(1);
+
+      if (!row) throw new NotFoundException('That withdrawal does not exist.');
+      if (row.status !== 'APPROVED') return; // let claim() emit the canonical conflict
+
+      const needed = new Decimal(row.amount);
+      const hotUsdt = new Decimal(
+        await this.chain.tokenBalance(
+          this.tokenAddress,
+          this.signer.hotWalletAddress(),
+        ),
+      );
+      if (hotUsdt.lt(needed)) {
+        throw new Error(
+          `Hot wallet holds ${hotUsdt.toFixed()} USDT, below the ${needed.toFixed()} USDT needed for withdrawal ${withdrawalId}. Waiting for deposit sweep or hot wallet float.`,
+        );
+      }
+    }
 
     const topUp = await this.settings.money('wallet.gasTopUpBnb');
     const held = new Decimal(

@@ -4,6 +4,8 @@ import { AuditService } from '../../audit/audit.service';
 import { MfaService } from '../../auth/v1/mfa.service';
 import { CapabilityModule } from '../../capability/capability.module';
 import { CapabilityService } from '../../capability/capability.service';
+import { resolveNetwork } from '../../chain/chain.config';
+import { CHAIN_SERVICES, type ChainServices } from '../../chain/chain.module';
 import { DbService } from '../../db/db.service';
 import { AccountService, DRIZZLE } from '../../ledger/account.service';
 import { LedgerModule } from '../../ledger/ledger.module';
@@ -58,8 +60,22 @@ import { DisplayIdModule } from '../../common/display-id.module';
         mfa: MfaService,
         audit: AuditService,
         settings: PlatformSettingsService,
-      ) => new AllowlistService(db.db, mfa, audit, settings),
-      inject: [DbService, MfaService, AuditService, PlatformSettingsService],
+        chain: ChainServices | null,
+      ) =>
+        new AllowlistService(
+          db.db,
+          mfa,
+          audit,
+          settings,
+          chain?.networkCode ?? resolveNetwork().networkCode,
+        ),
+      inject: [
+        DbService,
+        MfaService,
+        AuditService,
+        PlatformSettingsService,
+        CHAIN_SERVICES,
+      ],
     },
     {
       provide: WithdrawalService,
