@@ -84,7 +84,7 @@ Pick the AWS region closest to your users (for India, choose **Asia Pacific (Mum
 
 1. Open **AWS Console** -> search **EC2** -> click **Launch instance**.
 2. **Name:** `fundfusion-prod`.
-3. **OS Image (AMI):** Choose **Ubuntu** -> **Ubuntu Server 24.04 LTS (HVM)**.
+3. **OS Image (AMI):** Keep **Ubuntu Server 26.04 LTS (HVM), SSD Volume Type** and make sure **64-bit (x86)** is selected (not Arm).
 4. **Instance type:** Choose **`t3.medium`** (2 vCPU, 4 GB RAM) to start, or **`t3.large`** (8 GB RAM) for extra headroom.
 5. **Key pair (login):** Click **Create new key pair** -> name it `fundfusion-ec2` -> type `RSA` -> format `.pem` -> click **Create key pair**. Save the downloaded `fundfusion-ec2.pem` file safely.
 6. **Network settings (Firewall / Security Group):**
@@ -146,9 +146,17 @@ Open Terminal on your laptop:
    sudo apt-get install -y ca-certificates curl git
    sudo install -m 0755 -d /etc/apt/keyrings
    sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-   echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+   sudo chmod a+r /etc/apt/keyrings/docker.asc
+   sudo tee /etc/apt/sources.list.d/docker.sources <<EOF
+   Types: deb
+   URIs: https://download.docker.com/linux/ubuntu
+   Suites: $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")
+   Components: stable
+   Architectures: $(dpkg --print-architecture)
+   Signed-By: /etc/apt/keyrings/docker.asc
+   EOF
    sudo apt-get update
-   sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
+   sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
    sudo usermod -aG docker "$USER"
    ```
 5. Log out (`exit`) and SSH back in (`ssh -i ... ubuntu@<YOUR_EC2_ELASTIC_IP>`) so Docker works without `sudo`.
