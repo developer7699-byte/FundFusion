@@ -237,6 +237,82 @@ export class V1Service {
     return { otpRequired: true as const };
   }
 
+  /**
+   * Step one of a password reset (questions round pwreset1, Q1): a code goes
+   * to the address. Nothing changes yet.
+   *
+   * An address with no account gets the same answer as one with an account —
+   * this route must not become the account oracle `login` is careful not to
+   * be. A Google account is the one case answered plainly (Q3): it has no
+   * password hash, so no code and no new password could ever sign it in, and
+   * `login` already says exactly this rather than sending someone round a
+   * reset loop that cannot finish.
+   */
+  async requestPasswordReset(email: string) {
+    const [user] = await this.db
+      .select({
+        id: schema.user.id,
+        email: schema.user.email,
+        passwordHash: schema.user.passwordHash,
+        status: schema.user.status,
+      })
+      .from(schema.user)
+      .where(eq(schema.user.email, email.toLowerCase()))
+      .limit(1);
+
+    if (user?.passwordHash === null) {
+      throw new UnauthorizedException(
+        'That account signs in with Google. Use the Google button.',
+      );
+    }
+
+    const resettable =
+      user && user.status !== 'SUSPENDED' && user.status !== 'CLOSED';
+    if (resettable) {
+      await this.otp.request(user.id, user.email, 'RESET_PASSWORD');
+    }
+
+    return { sent: true as const };
+  }
+
+  /**
+   * Step two: the code and the new password together.
+   *
+   * Every session is revoked (Q4). A reset is what someone does after losing
+   * control of a password, so any refresh token issued before it may belong
+   * to whoever took it — changing the lock while leaving the intruder inside
+   * is not a reset. No session is issued here either: the new password signs
+   * in fresh, through the ordinary two-step login.
+   */
+  async resetPassword(email: string, code: string, password: string) {
+    const user = await this.byEmail(email);
+    await this.otp.consume(user.id, email, 'RESET_PASSWORD', code);
+
+    await this.db
+      .update(schema.user)
+      .set({
+        passwordHash: await bcrypt.hash(password, 10),
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.user.id, user.id));
+
+    await this.sessions.revokeAll(user.id);
+
+    return { reset: true as const };
+  }
+
+  /**
+   * A new code for a sign-in or registration already under way. The screen
+   * that asks for it holds no password, so `EmailOtpService.resend` binds
+   * this to the challenge the password already opened.
+   */
+  async resendOtp(
+    email: string,
+    purpose: 'REGISTER' | 'LOGIN' | 'RESET_PASSWORD',
+  ) {
+    return this.otp.resend(email, purpose);
+  }
+
   /** Step two: the code becomes a session. */
   async loginVerify(email: string, code: string) {
     const user = await this.byEmail(email);

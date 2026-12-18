@@ -182,7 +182,7 @@ export function AdminWithdrawalsSection() {
               <div key={w.id} className="p-4 space-y-3 text-xs">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <span className="font-mono font-bold text-nx-text block">#{w.id.slice(0, 8)}</span>
+                    <span className="font-mono font-bold text-nx-text block">{w.displayId}</span>
                     <span className="text-[10px] text-nx-muted font-mono">
                       {new Date(w.createdAt).toLocaleString()}
                     </span>
@@ -266,7 +266,7 @@ export function AdminWithdrawalsSection() {
                   <tr key={w.id} className="hover:bg-nx-surface/40 transition-colors">
                     <td className="py-3.5 pl-5">
                       <span className="font-mono font-bold text-nx-text block">
-                        #{w.id.slice(0, 8)}
+                        {w.displayId}
                       </span>
                       <span className="text-[10px] text-nx-muted font-mono">
                         {new Date(w.createdAt).toLocaleString()}
@@ -278,7 +278,7 @@ export function AdminWithdrawalsSection() {
                         {w.email ?? 'Unknown email'}
                       </span>
                       <span className="text-[10px] text-nx-muted font-mono">
-                        acct:{w.accountId.slice(0, 8)}
+                        acct:{w.accountDisplayId}
                       </span>
                     </td>
 

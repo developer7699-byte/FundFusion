@@ -23,6 +23,7 @@ const MAX_ROWS = 200;
 /** One row of the merchant feed. Every money field is a string (PRD §5.1). */
 export interface FeedOrder {
   orderId: string;
+  displayId: string;
   side: 'BUY' | 'SELL';
   usdtAmount: string;
   inrAmount: string;
@@ -47,6 +48,7 @@ export interface PayeeInstruction {
 /** One order as a party to it sees it, snapshot included. */
 export interface OrderDetail {
   orderId: string;
+  displayId: string;
   status: string;
   side: 'BUY' | 'SELL';
   usdtAmount: string;
@@ -157,6 +159,7 @@ export class OrderFeedService {
         const owed = await this.eligibility.check(merchantUserId, row.order);
         offered.push({
           orderId: row.order.id,
+          displayId: row.order.displayId,
           side: row.quote.side,
           usdtAmount: row.quote.usdtAmount,
           inrAmount: row.quote.inrAmount,
@@ -215,6 +218,7 @@ export class OrderFeedService {
 
     return rows.map((row) => ({
       orderId: row.order.id,
+      displayId: row.order.displayId,
       status: row.order.status,
       side: row.quote.side,
       usdtAmount: row.quote.usdtAmount,
@@ -278,6 +282,7 @@ export class OrderFeedService {
 
     return {
       orderId: row.order.id,
+      displayId: row.order.displayId,
       status: row.order.status,
       side: row.quote.side,
       usdtAmount: row.quote.usdtAmount,

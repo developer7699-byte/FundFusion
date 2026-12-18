@@ -393,6 +393,18 @@ export class MockFulfilmentAdapter implements FulfilmentProvider {
     return {
       providerOrderId,
       state,
+      // Reported, never inferred downstream — and reported to match what this
+      // snapshot actually carries, so the mock can never hand back a code
+      // while claiming to have topped up an account.
+      //
+      // Note this mock's `requiresUid` → top-up shortcut is narrower than the
+      // real provider: Rooter returns `VOUCHER` *with* a code for UID-bearing
+      // packs like `free-fire-diamonds`, which is sold as a Google Play
+      // redeem code. That case is covered directly in the settlement and
+      // reveal specs, which build a `ProviderOrder` rather than going through
+      // here.
+      deliveryType:
+        state !== 'COMPLETED' ? null : delivered ? 'VOUCHER' : 'DIRECT_TOPUP',
       code: delivered ? `MOCK-${providerOrderId}` : null,
       pin: delivered ? `PIN-${providerOrderId}` : null,
       errorCode,

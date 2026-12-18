@@ -337,8 +337,8 @@ export function AdminHome() {
               >
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex items-center gap-2">
-                    <span className="font-black font-mono text-rose-500">{disp.id}</span>
-                    <span className="text-nx-muted font-mono">Order #{disp.orderId}</span>
+                    <span className="font-black font-mono text-rose-500">{disp.displayId}</span>
+                    <span className="text-nx-muted font-mono">Order {disp.orderDisplayId}</span>
                   </div>
                   <p className="font-bold text-nx-text truncate">
                     {disp.buyerName ?? disp.customerId} vs {disp.merchantName ?? disp.merchantUserId ?? 'Unassigned'}

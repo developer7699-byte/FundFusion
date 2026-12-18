@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   bigint,
   integer,
@@ -15,6 +16,9 @@ export const deposit = pgTable(
   'deposit',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    displayId: text('display_id')
+      .notNull()
+      .unique().default(sql`gen_display_id('DEP')`),
     accountId: uuid('account_id')
       .notNull()
       .references(() => walletAccount.id),
@@ -113,6 +117,9 @@ export const withdrawal = pgTable(
   'withdrawal',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    displayId: text('display_id')
+      .notNull()
+      .unique().default(sql`gen_display_id('WDR')`),
     accountId: uuid('account_id')
       .notNull()
       .references(() => walletAccount.id),

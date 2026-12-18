@@ -117,6 +117,8 @@ export type VaultCardStatus =
  */
 export interface PublicVaultCard {
   id: string;
+  /** The card's own VLT code; what the vault list shows in place of `id`. */
+  displayId: string;
   brandSlug: string;
   brandName: string;
   faceValueInr: string;
@@ -127,6 +129,8 @@ export interface PublicVaultCard {
   status: VaultCardStatus;
   exposedAt: string | null;
   soldOrderId: string | null;
+  /** The sold order's GFT code. Null while the card is unsold. */
+  soldOrderDisplayId: string | null;
   createdAt: string;
 }
 
@@ -419,6 +423,7 @@ export class VaultService {
     const rows = await this.db
       .select({
         id: schema.vaultCard.id,
+        displayId: schema.vaultCard.displayId,
         brandSlug: schema.storeBrand.slug,
         brandName: schema.storeBrand.name,
         faceValueInr: schema.vaultCard.faceValueInr,
@@ -430,12 +435,19 @@ export class VaultService {
         status: schema.vaultCard.status,
         exposedAt: schema.vaultCard.exposedAt,
         soldOrderId: schema.vaultCard.soldOrderId,
+        // A vault card is not an order, so its code has to come from the join.
+        soldOrderDisplayId: schema.giftCardOrder.displayId,
         createdAt: schema.vaultCard.createdAt,
       })
       .from(schema.vaultCard)
       .innerJoin(
         schema.storeBrand,
         eq(schema.storeBrand.id, schema.vaultCard.brandId),
+      )
+      // Left, not inner: an unsold card has no order and must still be listed.
+      .leftJoin(
+        schema.giftCardOrder,
+        eq(schema.giftCardOrder.id, schema.vaultCard.soldOrderId),
       )
       .where(and(...conditions))
       // `id` is the tiebreaker, not decoration: a whole pasted batch shares
@@ -619,10 +631,12 @@ export class VaultService {
       reason: trimmedReason,
     });
 
-    return this.toPublicCard(row, {
-      slug: existing.brandSlug,
-      name: existing.brandName,
-    });
+    // `soldOrderDisplayId: null` is a statement, not a filler: `voidCard`
+    // refuses a SOLD card above, so a card arriving here has no order to name.
+    return this.toPublicCard(
+      { ...row, soldOrderDisplayId: null },
+      { slug: existing.brandSlug, name: existing.brandName },
+    );
   }
 
   /**
@@ -994,6 +1008,7 @@ export class VaultService {
     const [row] = await this.db
       .select({
         id: schema.vaultCard.id,
+        displayId: schema.vaultCard.displayId,
         brandSlug: schema.storeBrand.slug,
         brandName: schema.storeBrand.name,
         faceValueInr: schema.vaultCard.faceValueInr,
@@ -1012,12 +1027,19 @@ export class VaultService {
         status: schema.vaultCard.status,
         exposedAt: schema.vaultCard.exposedAt,
         soldOrderId: schema.vaultCard.soldOrderId,
+        // A vault card is not an order, so its code has to come from the join.
+        soldOrderDisplayId: schema.giftCardOrder.displayId,
         createdAt: schema.vaultCard.createdAt,
       })
       .from(schema.vaultCard)
       .innerJoin(
         schema.storeBrand,
         eq(schema.storeBrand.id, schema.vaultCard.brandId),
+      )
+      // Left, not inner: an unsold card has no order and must still be listed.
+      .leftJoin(
+        schema.giftCardOrder,
+        eq(schema.giftCardOrder.id, schema.vaultCard.soldOrderId),
       )
       .where(eq(schema.vaultCard.id, id))
       .limit(1);
@@ -1036,6 +1058,7 @@ export class VaultService {
   private toPublicCard(
     row: {
       id: string;
+      displayId: string;
       faceValueInr: string;
       codeMasked: string;
       hasPin: boolean;
@@ -1043,12 +1066,14 @@ export class VaultService {
       status: VaultCardStatus;
       exposedAt: Date | null;
       soldOrderId: string | null;
+      soldOrderDisplayId: string | null;
       createdAt: Date;
     },
     brand: { slug: string; name: string },
   ): PublicVaultCard {
     return {
       id: row.id,
+      displayId: row.displayId,
       brandSlug: brand.slug,
       brandName: brand.name,
       faceValueInr: row.faceValueInr,
@@ -1058,6 +1083,7 @@ export class VaultService {
       status: row.status,
       exposedAt: row.exposedAt ? row.exposedAt.toISOString() : null,
       soldOrderId: row.soldOrderId,
+      soldOrderDisplayId: row.soldOrderDisplayId,
       createdAt: row.createdAt.toISOString(),
     };
   }

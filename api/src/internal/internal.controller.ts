@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import { toDeliveryType } from '../store/fulfilment.port';
 import type {
   ProviderOrder,
   ProviderOrderState,
@@ -49,6 +50,7 @@ interface EngineOrderCallback {
   external_order_id?: unknown;
   order_id?: unknown;
   status?: unknown;
+  delivery_type?: unknown;
   code?: unknown;
   pin?: unknown;
   error_code?: unknown;
@@ -136,6 +138,10 @@ export class InternalController {
     const observed: ProviderOrder = {
       providerOrderId: str(body.order_id) ?? '',
       state,
+      // How the engine says it delivered. Dropping this is what let a
+      // code-bearing `VOUCHER` order be settled as though it were a top-up,
+      // locking the customer's code away behind a 409 for good.
+      deliveryType: toDeliveryType(body.delivery_type),
       code: str(body.code),
       pin: str(body.pin),
       errorCode: str(body.error_code),

@@ -459,6 +459,75 @@ describe('the store over http', () => {
       expect((res.body as { message: string }).message).toContain(TOPUP_UID);
     });
 
+    /**
+     * The regression, end to end over HTTP.
+     *
+     * Rooter sells `free-fire-diamonds` as a Google Play redeem code and asks
+     * for a player UID anyway, so a real order carries both a UID and a code.
+     * The reveal route used to refuse any order with a UID, which meant the
+     * customer paid, the code was sealed into their own row, and the product
+     * then told them there was none and to go look in the game.
+     *
+     * Settled through `settleFrom` rather than the mock provider: the mock
+     * ties "needs a UID" to "delivers no code", which is exactly the
+     * conflation under test, so it cannot produce this shape.
+     */
+    it('reveals the code when a UID-bearing order was delivered as a voucher', async () => {
+      const res = await request(http)
+        .post('/v1/store/orders')
+        .set(authHeader(buyerId))
+        .set('Idempotency-Key', 'store-spec-topup-voucher')
+        .send({
+          optionId: TOPUP_OPTION_ID,
+          shownPriceInr: TOPUP_PRICE,
+          shownUsdt: TOPUP_USDT,
+          gamingUid: TOPUP_UID,
+        })
+        .expect(201);
+      const orderId = data<{ id: string }>(res).id;
+
+      const settlement = moduleFixture.get(StoreSettlementService);
+      const submitted = await settlement.advance(orderId);
+      await settlement.settleFrom(orderId, {
+        providerOrderId: submitted.providerOrderId as string,
+        state: 'COMPLETED',
+        deliveryType: 'VOUCHER',
+        code: 'GPRC-49U3L4340Y6G9RA2',
+        pin: null,
+        errorCode: null,
+      });
+
+      const revealed = await request(http)
+        .get(`/v1/store/orders/${orderId}/code`)
+        .set(authHeader(buyerId))
+        .expect(200);
+      expect(data<{ code: string }>(revealed).code).toBe(
+        'GPRC-49U3L4340Y6G9RA2',
+      );
+
+      // And the list says there is one to fetch, so the screen can offer it.
+      const list = await request(http)
+        .get('/v1/store/orders')
+        .set(authHeader(buyerId))
+        .expect(200);
+      const order = data<
+        { id: string; hasCode: boolean; deliveryType: string | null }[]
+      >(list).find((o) => o.id === orderId);
+      expect(order?.hasCode).toBe(true);
+      expect(order?.deliveryType).toBe('VOUCHER');
+    }, 30000);
+
+    it('marks the genuine top-up as having no code to fetch', async () => {
+      const list = await request(http)
+        .get('/v1/store/orders')
+        .set(authHeader(buyerId))
+        .expect(200);
+      const order = data<{ id: string; hasCode: boolean }[]>(list).find(
+        (o) => o.id === topupOrderId,
+      );
+      expect(order?.hasCode).toBe(false);
+    });
+
     /** The shape these tests read off a catalogue response. */
     type CatalogueProduct = {
       productId: number;

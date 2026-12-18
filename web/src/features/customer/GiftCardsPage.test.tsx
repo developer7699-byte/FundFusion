@@ -4,7 +4,13 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-vi.mock('@/features/store/store-adapter', () => {
+// Spread the real module and stub only what talks to the network; see the
+// note in gift-history.test.tsx.
+vi.mock('@/features/store/store-adapter', async () => {
+  const actual =
+    await vi.importActual<typeof import('@/features/store/store-adapter')>(
+      '@/features/store/store-adapter',
+    )
   class PriceChangedError extends Error {
     name = 'PriceChangedError'
     newPriceInr: string | null
@@ -16,6 +22,7 @@ vi.mock('@/features/store/store-adapter', () => {
     }
   }
   return {
+    ...actual,
     fetchCatalogue: vi.fn(),
     buyGiftCard: vi.fn(),
     fetchMyVouchers: vi.fn(),
@@ -25,6 +32,7 @@ vi.mock('@/features/store/store-adapter', () => {
 })
 
 import { GiftCardsPage } from './GiftCardsPage'
+import { GameTopupPage } from './GameTopupPage'
 import {
   fetchCatalogue,
   buyGiftCard,
@@ -106,9 +114,21 @@ function mount() {
   )
 }
 
+function mountGameTopup() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter>
+        <GameTopupPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
 function order(overrides: Record<string, unknown> = {}) {
   return {
     id: 'ord-1',
+    displayId: 'GFT7K2M9XQPTB',
     source: 'PROVIDER',
     productId: 1,
     productName: 'Flipkart',
@@ -120,6 +140,9 @@ function order(overrides: Record<string, unknown> = {}) {
     usdtAmount: '5.500000000000000000',
     status: 'COMPLETED' as const,
     errorCode: null,
+    gamingUid: null,
+    deliveryType: 'VOUCHER',
+    hasCode: true,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     ...overrides,
@@ -369,7 +392,7 @@ it('renders 4 daily-rotating Top Recommended Vouchers when more than 4 brands ex
     productId: 100 + idx,
     name: `Daily Brand ${idx + 1}`,
     keyword: `brand_${idx + 1}`,
-    category: idx % 2 === 0 ? 'Shopping' : 'Gaming',
+    category: idx % 2 === 0 ? 'Shopping' : 'Entertainment',
     requiresUid: false,
     uidLabel: null,
     packs: [
@@ -457,15 +480,15 @@ it('disables out-of-stock brand cards with Out of Stock label and re-enables whe
       products: [
         {
           productId: 901,
-          keyword: 'razer-gold-gift-cards',
-          name: 'Razer Gold Gift Cards',
-          category: 'Gaming',
+          keyword: 'myntra-gift-cards',
+          name: 'Myntra Gift Cards',
+          category: 'Shopping',
           requiresUid: false,
           uidLabel: null,
           packs: [
             {
               packId: 9101,
-              optionId: 'razer-gold-gift-cards:100.00',
+              optionId: 'myntra-gift-cards:100.00',
               label: '₹100',
               faceValueInr: '100.00',
               priceInr: '99.00',
@@ -481,7 +504,7 @@ it('disables out-of-stock brand cards with Out of Stock label and re-enables whe
 
   mount()
 
-  const oosCard = (await screen.findByText('Razer Gold Gift Cards')).closest('button')
+  const oosCard = (await screen.findByText('Myntra Gift Cards')).closest('button')
   expect(oosCard).not.toBeNull()
   expect(oosCard).toBeDisabled()
   expect(screen.getByText('Out of Stock')).toBeInTheDocument()
@@ -494,15 +517,15 @@ it('disables out-of-stock brand cards with Out of Stock label and re-enables whe
       products: [
         {
           productId: 901,
-          keyword: 'razer-gold-gift-cards',
-          name: 'Razer Gold Gift Cards',
-          category: 'Gaming',
+          keyword: 'myntra-gift-cards',
+          name: 'Myntra Gift Cards',
+          category: 'Shopping',
           requiresUid: false,
           uidLabel: null,
           packs: [
             {
               packId: 9101,
-              optionId: 'razer-gold-gift-cards:100.00',
+              optionId: 'myntra-gift-cards:100.00',
               label: '₹100',
               faceValueInr: '100.00',
               priceInr: '99.00',
@@ -517,7 +540,7 @@ it('disables out-of-stock brand cards with Out of Stock label and re-enables whe
 
   mount()
 
-  const liveCard = (await screen.findByText('Razer Gold Gift Cards')).closest('button')
+  const liveCard = (await screen.findByText('Myntra Gift Cards')).closest('button')
   expect(liveCard).not.toBeNull()
   expect(liveCard).toBeEnabled()
   expect(screen.getByText('Get Voucher')).toBeInTheDocument()
@@ -560,14 +583,15 @@ function topupCatalogue(lastGamingUid: string | null = null) {
 }
 
 async function openTopup(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByText('Free Fire Diamonds'))
+  const cards = await screen.findAllByText('Free Fire Diamonds')
+  await user.click(cards[0])
   await screen.findByText(FREE_FIRE_PACK.label)
 }
 
 it('asks for the player ID with the game’s own label', async () => {
   const user = userEvent.setup()
   mockFetchCatalogue.mockResolvedValue(topupCatalogue())
-  mount()
+  mountGameTopup()
 
   await openTopup(user)
 
@@ -588,7 +612,7 @@ it('asks for no player ID on a voucher', async () => {
 it('pre-fills the last ID the customer used for that game', async () => {
   const user = userEvent.setup()
   mockFetchCatalogue.mockResolvedValue(topupCatalogue('1700000001'))
-  mount()
+  mountGameTopup()
 
   await openTopup(user)
 
@@ -599,11 +623,11 @@ it('will not pay until the ID has been confirmed', async () => {
   const user = userEvent.setup()
   mockFetchCatalogue.mockResolvedValue(topupCatalogue())
   mockBuyGiftCard.mockResolvedValue(order())
-  mount()
+  mountGameTopup()
 
   await openTopup(user)
   await user.type(screen.getByLabelText(/Free Fire Player UID/i), '1700000042')
-  await user.click(screen.getByRole('button', { name: /buy free fire diamonds/i }))
+  await user.click(screen.getByRole('button', { name: /continue to verify uid/i }))
 
   // The first tap only asks the question again. Nothing has been bought.
   expect(mockBuyGiftCard).not.toHaveBeenCalled()
@@ -615,13 +639,13 @@ it('sends the ID on the buy request once it is confirmed', async () => {
   const user = userEvent.setup()
   mockFetchCatalogue.mockResolvedValue(topupCatalogue())
   mockBuyGiftCard.mockResolvedValue(
-    order({ productId: 3, packId: FREE_FIRE_PACK.packId, gamingUid: '1700000042' }),
+    order({ productId: 3, packId: FREE_FIRE_PACK.packId, gamingUid: '1700000042', hasCode: false }),
   )
-  mount()
+  mountGameTopup()
 
   await openTopup(user)
   await user.type(screen.getByLabelText(/Free Fire Player UID/i), '1700000042')
-  await user.click(screen.getByRole('button', { name: /buy free fire diamonds/i }))
+  await user.click(screen.getByRole('button', { name: /continue to verify uid/i }))
   await user.click(screen.getByRole('button', { name: /confirm & pay/i }))
 
   expect(mockBuyGiftCard).toHaveBeenCalledWith(
@@ -638,10 +662,10 @@ it('sends the ID on the buy request once it is confirmed', async () => {
 it('will not let an empty ID through', async () => {
   const user = userEvent.setup()
   mockFetchCatalogue.mockResolvedValue(topupCatalogue())
-  mount()
+  mountGameTopup()
 
   await openTopup(user)
-  await user.click(screen.getByRole('button', { name: /buy free fire diamonds/i }))
+  await user.click(screen.getByRole('button', { name: /continue to verify uid/i }))
 
   expect(mockBuyGiftCard).not.toHaveBeenCalled()
   expect(screen.getByLabelText(/Free Fire Player UID/i)).toBeInTheDocument()
@@ -660,13 +684,15 @@ it('shows a delivered top-up as delivered, and never asks for a code', async () 
       productName: 'Free Fire Diamonds',
       packId: FREE_FIRE_PACK.packId,
       gamingUid: '1700000042',
+      deliveryType: 'DIRECT_TOPUP',
+      hasCode: false,
     }),
   )
-  mount()
+  mountGameTopup()
 
   await openTopup(user)
   await user.type(screen.getByLabelText(/Free Fire Player UID/i), '1700000042')
-  await user.click(screen.getByRole('button', { name: /buy free fire diamonds/i }))
+  await user.click(screen.getByRole('button', { name: /continue to verify uid/i }))
   await user.click(screen.getByRole('button', { name: /confirm & pay/i }))
 
   expect(await screen.findByText(/delivered/i)).toBeInTheDocument()

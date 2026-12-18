@@ -18,6 +18,7 @@ loadEnv({ path: resolve(__dirname, '..', '.env') });
 
 import { Pool } from 'pg';
 import { timeCounter, totpCode } from '../src/auth/v1/totp';
+import { refuseIfNotLocal } from './local-db';
 
 const API = process.env.SPINE_API ?? 'http://localhost:3001/api/v1';
 const EMAIL_CODE = process.env.OTP_STATIC_DEV ?? '246810';
@@ -58,16 +59,6 @@ async function call<T>(
     );
   }
   return body.data as T;
-}
-
-function refuseIfNotLocal(url: string): void {
-  const host = new URL(url).hostname;
-  if (!['localhost', '127.0.0.1', '::1', 'postgres'].includes(host)) {
-    throw new Error(
-      `seed:accounts creates accounts with the published password "${PASSWORD}". ` +
-        `It refuses to run against ${host}. Point DATABASE_URL at a local database.`,
-    );
-  }
 }
 
 async function signUp(label: string): Promise<Party> {
@@ -129,7 +120,10 @@ async function grantRole(
 async function main() {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) throw new Error('DATABASE_URL is not set.');
-  refuseIfNotLocal(databaseUrl);
+  refuseIfNotLocal(
+    databaseUrl,
+    `seed:accounts creates accounts with the published password "${PASSWORD}".`,
+  );
   if (!process.env.OTP_STATIC_DEV?.trim()) {
     throw new Error(
       'OTP_STATIC_DEV is not set, so the API mails random codes this script cannot read. ' +

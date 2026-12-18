@@ -4,6 +4,7 @@ import type { OrderDetail } from './orders-adapter'
 
 const o = (status: string, side: 'BUY' | 'SELL', role: 'CUSTOMER' | 'MERCHANT' = 'CUSTOMER'): OrderDetail => ({
   orderId: 'o1',
+  displayId: 'ORD7K2M9XQPTB',
   status,
   side,
   usdtAmount: '1',

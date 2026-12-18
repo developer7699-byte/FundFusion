@@ -4,7 +4,14 @@ export type Bucket = 'AVAILABLE' | 'LOCKED' | 'BONDED' | 'PENDING';
 export const BUCKETS: Bucket[] = ['AVAILABLE', 'LOCKED', 'BONDED', 'PENDING'];
 
 export type LedgerAccountType =
-  Bucket | 'PLATFORM_FEE' | 'ESCROW' | 'EXTERNAL' | 'ROUNDING' | 'REVENUE';
+  | Bucket
+  | 'PLATFORM_FEE'
+  | 'ESCROW'
+  | 'EXTERNAL'
+  | 'ROUNDING'
+  | 'REVENUE'
+  /** Platform-owned float held in the hot wallet, as against earned REVENUE. */
+  | 'TREASURY';
 
 export interface PostingLine {
   /** Omitted for platform-side accounts that belong to no user wallet. */

@@ -15,6 +15,7 @@ const mockApi = vi.mocked(api)
 
 const row = (over: Record<string, unknown> = {}) => ({
   orderId: 'ord-1',
+  displayId: 'ORD7K2M9XQPTB',
   status: 'ACCEPTED',
   side: 'BUY',
   usdtAmount: '12.345678901234567890',
@@ -55,13 +56,19 @@ it('GETs /admin/orders', async () => {
 
 it('renders INR grouped (grp2) and USDT trimmed (dp2) from server strings', async () => {
   renderOrders([row()])
-  await waitFor(() => expect(screen.getByText('₹1,12,765.50')).toBeInTheDocument())
-  expect(screen.getByText('12.34 USDT')).toBeInTheDocument()
+  // The page renders a table and a card list, both in the DOM, so the figure
+  // legitimately appears twice — count it rather than demand one node.
+  await waitFor(() =>
+    expect(screen.getAllByText('₹1,12,765.50').length).toBeGreaterThan(0),
+  )
+  expect(screen.getAllByText('12.34 USDT').length).toBeGreaterThan(0)
 })
 
 it('shows the customer id and engine status', async () => {
   renderOrders([row()])
-  await waitFor(() => expect(screen.getByText('cust-abc')).toBeInTheDocument())
+  await waitFor(() =>
+    expect(screen.getAllByText('cust-abc').length).toBeGreaterThan(0),
+  )
   expect(screen.getAllByText('ACCEPTED').length).toBeGreaterThan(0)
 })
 
@@ -72,6 +79,8 @@ it('renders Unassigned when no merchant is bound', async () => {
 
 it('prefers buyer and merchant names when the read provides them', async () => {
   renderOrders([row({ buyerName: 'Alice Buyer', merchantName: 'Orbit Desk' })])
-  await waitFor(() => expect(screen.getByText('Alice Buyer')).toBeInTheDocument())
-  expect(screen.getByText('Orbit Desk')).toBeInTheDocument()
+  await waitFor(() =>
+    expect(screen.getAllByText('Alice Buyer').length).toBeGreaterThan(0),
+  )
+  expect(screen.getAllByText('Orbit Desk').length).toBeGreaterThan(0)
 })

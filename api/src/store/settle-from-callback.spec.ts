@@ -265,6 +265,10 @@ function observed(over: Partial<ProviderOrder> = {}): ProviderOrder {
   return {
     providerOrderId: PROVIDER_ORDER_ID,
     state: 'COMPLETED',
+    // The default is the common case: a code-bearing voucher. Tests about a
+    // top-up override it, and the engine always reports one on a terminal
+    // callback.
+    deliveryType: 'VOUCHER',
     code: CODE,
     pin: 'PIN-1234',
     errorCode: null,
@@ -472,21 +476,80 @@ describe('settleFrom', () => {
 describe('a game top-up settled from a callback', () => {
   it('settles with no code, and seals nothing', async () => {
     const orderId = await submittedOrder();
-    // What makes this order a top-up: the player ID frozen at purchase.
     await t.db
       .update(schema.giftCardOrder)
       .set({ gamingUid: '1700000001' })
       .where(eq(schema.giftCardOrder.id, orderId));
 
+    // What makes this order a top-up is the engine saying so, not the player
+    // ID: a UID is collected for code-delivered packs too (the test below).
     const row = settled(
-      await settlement.settleFrom(orderId, observed({ code: null, pin: null })),
+      await settlement.settleFrom(
+        orderId,
+        observed({ deliveryType: 'DIRECT_TOPUP', code: null, pin: null }),
+      ),
     );
 
     expect(row.status).toBe('COMPLETED');
+    expect(row.deliveryType).toBe('DIRECT_TOPUP');
     expect(row.secretCiphertext).toBeNull();
     await expect(journalsFor(`giftcard-complete:${orderId}`)).resolves.toBe(1);
     await expect(balances.balances(accountId)).resolves.toMatchObject({
       LOCKED: '0.000000000000000000',
     });
+  });
+
+  /**
+   * The regression. Rooter sells `free-fire-diamonds` as a Google Play redeem
+   * code — the pack is labelled `100 Diamonds ~ 80 GPRC` — and asks for a
+   * player UID anyway, so the engine answers `VOUCHER` *with* a code on an
+   * order that carries one.
+   *
+   * Settled by the old `gamingUid !== null` test, such an order sealed its
+   * code and then had the reveal route refuse it forever, while the customer
+   * was told to go and look in a game nothing had been sent to.
+   */
+  it('seals the code when a UID-bearing order was delivered as a voucher', async () => {
+    const orderId = await submittedOrder();
+    await t.db
+      .update(schema.giftCardOrder)
+      .set({ gamingUid: '1774962842' })
+      .where(eq(schema.giftCardOrder.id, orderId));
+
+    const row = settled(
+      await settlement.settleFrom(
+        orderId,
+        observed({ deliveryType: 'VOUCHER', code: 'GPRC-49U3L4340Y6G9RA2' }),
+      ),
+    );
+
+    expect(row.status).toBe('COMPLETED');
+    expect(row.deliveryType).toBe('VOUCHER');
+    expect(row.secretCiphertext).not.toBeNull();
+    await expect(journalsFor(`giftcard-complete:${orderId}`)).resolves.toBe(1);
+  });
+
+  /**
+   * The other half of the same mistake: a voucher that carries a UID and
+   * arrives with no code is still a voucher owing a code, so it must hold
+   * with the funds LOCKED rather than seal an order with nothing to reveal.
+   */
+  it('holds a UID-bearing voucher that completed with no code', async () => {
+    const orderId = await submittedOrder();
+    await t.db
+      .update(schema.giftCardOrder)
+      .set({ gamingUid: '1774962842' })
+      .where(eq(schema.giftCardOrder.id, orderId));
+
+    const row = settled(
+      await settlement.settleFrom(
+        orderId,
+        observed({ deliveryType: 'VOUCHER', code: null, pin: null }),
+      ),
+    );
+
+    expect(row.status).not.toBe('COMPLETED');
+    expect(row.secretCiphertext).toBeNull();
+    await expect(journalsFor(`giftcard-complete:${orderId}`)).resolves.toBe(0);
   });
 });

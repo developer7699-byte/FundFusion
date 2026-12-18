@@ -20,6 +20,7 @@ import { CIRCLES, MIN_RECHARGE_INR, OPERATORS } from './operators';
 import { BuyRechargeDto } from './recharge.dto';
 import { RECHARGE_PROVIDER, type RechargeProvider } from './recharge.port';
 import { RechargeService } from './recharge.service';
+import { DisplayIdPipe } from '../common/display-id.pipe';
 
 /**
  * Mobile and DTH recharge (docs/superpowers/specs/2026-12-15-mobile-recharge-
@@ -144,7 +145,7 @@ export class RechargeController {
   @Get('v1/recharge/orders/:id')
   @UseGuards(MoneyGateGuard)
   @RequiresMoneyGate()
-  async order(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+  async order(@CurrentUser() user: AuthUser, @Param('id', DisplayIdPipe) id: string) {
     const row = await this.recharges.one(user.sub, id);
     if (!row) throw new NotFoundException('That recharge does not exist.');
     return ok(row);

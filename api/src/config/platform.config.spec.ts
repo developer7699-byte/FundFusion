@@ -13,14 +13,14 @@ describe('platformConfig', () => {
 
   it('defaults when PLATFORM_NAME is unset', () => {
     delete process.env.PLATFORM_NAME;
-    expect(platformConfig().platformName).toBe('FundFusion');
+    expect(platformConfig().platformName).toBe('RootP2P');
   });
 
   // `process.env.X ?? 'default'` returns '' for an empty variable, so an unset
   // key and an empty key must both fall back rather than render as nothing.
   it('defaults when PLATFORM_NAME is empty', () => {
     process.env.PLATFORM_NAME = '';
-    expect(platformConfig().platformName).toBe('FundFusion');
+    expect(platformConfig().platformName).toBe('RootP2P');
   });
 
   it('reads the configured value', () => {

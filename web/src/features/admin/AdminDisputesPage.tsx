@@ -255,9 +255,9 @@ export function AdminDisputes() {
                   </div>
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-mono font-black text-sm text-nx-text">{disp.id}</span>
+                      <span className="font-mono font-black text-sm text-nx-text">{disp.displayId}</span>
                       <span className="text-nx-muted">·</span>
-                      <span className="font-mono text-xs text-nx-muted">Order #{disp.orderId}</span>
+                      <span className="font-mono text-xs text-nx-muted">Order {disp.orderDisplayId}</span>
                       <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-nx-surface border border-nx-border text-nx-text">
                         {disp.side}
                       </span>
@@ -394,7 +394,7 @@ export function AdminDisputes() {
         open={!!selectedDispute && !!rulingAction}
         onClose={closeRuling}
         title="Execute Arbitration Ruling"
-        subtitle={selectedDispute ? `Case ${selectedDispute.id} · Order #${selectedDispute.orderId}` : ''}
+        subtitle={selectedDispute ? `Case ${selectedDispute.displayId} · Order ${selectedDispute.orderDisplayId}` : ''}
         icon={<Scale className="w-4 h-4" />}
         iconClassName={rulingAction === 'RELEASE' ? 'bg-emerald-500/20 text-emerald-500' : 'bg-amber-500/20 text-amber-500'}
         maxWidth="md"

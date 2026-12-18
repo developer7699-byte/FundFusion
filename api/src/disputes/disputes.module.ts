@@ -15,6 +15,7 @@ import { DisputeController } from './dispute.controller';
 import { DisputeService } from './dispute.service';
 import { NotificationService } from '../notifications/notification.service';
 import { ResolutionService } from './resolution.service';
+import { DisplayIdModule } from '../common/display-id.module';
 
 /**
  * Disputes (PRD §6.10). Built with factories because both services take a
@@ -23,7 +24,7 @@ import { ResolutionService } from './resolution.service';
  * wiring names the implementation here, once.
  */
 @Module({
-  imports: [LedgerModule, AuditModule, SettingsModule, P2pModule],
+  imports: [DisplayIdModule, LedgerModule, AuditModule, SettingsModule, P2pModule],
   controllers: [DisputeController],
   providers: [
     {

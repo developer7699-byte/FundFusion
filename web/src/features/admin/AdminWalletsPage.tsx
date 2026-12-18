@@ -23,9 +23,42 @@ import { cn } from '@/lib/utils'
 import { useLanguage } from '@/lib/language'
 import { useBalanceRefresh } from '@/lib/useBalanceRefresh'
 import { dp2, grp2 } from '../customer/wallet-adapter'
-import { fetchAdminRechargeBalance, fetchOverview } from './admin-adapter'
+import {
+  fetchAdminCustody,
+  fetchAdminRechargeBalance,
+  fetchOverview,
+} from './admin-adapter'
 import { AdminWithdrawalsSection } from './AdminWithdrawalsSection'
+import { AdminLoadError } from './AdminLoadError'
 import { AdminPageHeader } from './AdminUi'
+
+/**
+ * Four decimals, because gas is decided in the fourth: the floor defaults to
+ * 0.05 BNB and `dp2` would round a dry wallet to 0.00 and a healthy one to
+ * 0.08. String in, string out — no Number() touches it (PRD §5.1).
+ */
+function dp4(s: string): string {
+  const [whole, frac = ''] = (s || '0').split('.')
+  return `${whole}.${(frac + '0000').slice(0, 4)}`
+}
+
+/**
+ * Is the non-negative decimal `a` below `b`? Compared as digits, never through
+ * Number(). This is the one comparison the browser makes, and it makes it
+ * against the same `wallet.gasFloorBnb` the sweeper refuses at — a threshold
+ * written into CSS would drift from the one that actually halts sweeping
+ * (PRD §8.3).
+ */
+function isBelow(a: string, b: string): boolean {
+  const trim = (w: string) => w.replace(/^0+(?=\d)/, '')
+  const [aw, af = ''] = (a || '0').split('.')
+  const [bw, bf = ''] = (b || '0').split('.')
+  const [x, y] = [trim(aw), trim(bw)]
+  if (x.length !== y.length) return x.length < y.length
+  if (x !== y) return x < y
+  const width = Math.max(af.length, bf.length)
+  return af.padEnd(width, '0') < bf.padEnd(width, '0')
+}
 
 export function AdminWallets() {
   const { t } = useLanguage()
@@ -50,13 +83,23 @@ export function AdminWallets() {
     enabled: isSuperAdmin,
     retry: false,
   })
+  const custody = useQuery({
+    queryKey: ['admin', 'custody'],
+    queryFn: fetchAdminCustody,
+    enabled: isSuperAdmin,
+    retry: false,
+    // Several RPC calls per request — `check()` walks every deposit address.
+    // On load and on an explicit refresh only, never on a poll.
+    refetchOnWindowFocus: false,
+  })
   const live = overview.data
+  const vault = custody.data?.configured ? custody.data : null
 
   /* Demo custody preview state & static vaults commented out
   const [toastMessage, setToastMessage] = useState<string | null>(null)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [isVerifyingReserves, setIsVerifyingReserves] = useState(false)
-  const [lastAuditTimestamp, setLastAuditTimestamp] = useState('Demo preview')
+  const [lastAuditTimestamp, setLastAuditTimestamp] = useState('Not checked yet')
 
   const showToast = (msg: string) => {
     setToastMessage(msg)
@@ -69,51 +112,25 @@ export function AdminWallets() {
     setTimeout(() => setCopiedKey(null), 2000)
   }
 
-  const runReserveAudit = () => {
+  // Was a 900ms timer that answered "are we solvent" with a spinner. It now
+  // refetches the custody route, which answers it with the chain.
+  const runReserveAudit = async () => {
     setIsVerifyingReserves(true)
-    setTimeout(() => {
+    try {
+      const { data } = await custody.refetch()
+      setLastAuditTimestamp(new Date().toLocaleTimeString())
+      addAuditLog('PROOF_OF_RESERVES_CHECK', 'SOLVENCY', 'Reserves checked against BSC custody and the ledger')
+      showToast(
+        data?.configured
+          ? data.reconciliation.clean
+            ? 'Reserves check complete: ledger and chain agree.'
+            : `Reserves check complete: drift of ${dp2(data.reconciliation.drift)} USDT.`
+          : 'The chain is not configured in this environment.',
+      )
+    } finally {
       setIsVerifyingReserves(false)
-      setLastAuditTimestamp('Checked locally')
-      addAuditLog('PROOF_OF_RESERVES_CHECK', 'SOLVENCY', 'Demo proof-of-reserves preview triggered on BSC custody')
-      showToast('Demo check completed (BEP-20 BSC Testnet).')
-    }, 900)
+    }
   }
-
-  // BEP-20 / BSC Testnet vault topology preview (spec §6.7)
-  const demoVaults = [
-    {
-      id: 'cold-multisig',
-      name: 'Cold Multi-Sig Vault',
-      role: 'Long-term Liquidity Reserve',
-      chain: 'BNB Smart Chain (BEP-20)',
-      address: '0x000000000000000000000000000000000000dEaD',
-      balanceUsdt: 50000.0,
-      signers: 'Multi-Sig Hardware Keys (Demo)',
-      type: 'COLD',
-    },
-    {
-      id: 'hot-escrow',
-      name: 'Hot Escrow & Sweep Vault',
-      role: 'Automated P2P Deposit & Settlement Gas Float',
-      chain: 'BNB Smart Chain (BEP-20 Testnet)',
-      address: '0x71C889e2F1d46788B2c99aF0394A723eF1000000',
-      balanceUsdt: 21620.0,
-      signers: 'BSC Signer Service (Env Managed)',
-      type: 'HOT',
-    },
-    {
-      id: 'platform-revenue',
-      name: 'Platform Fee Treasury Vault',
-      role: 'Retained Platform Margins & Penalties',
-      chain: 'BNB Smart Chain (BEP-20)',
-      address: '0x992Bcd12E8a8b191c77F142A9e89d02E1B000000',
-      balanceUsdt: 4820.0,
-      signers: 'Treasury Multi-Sig (Demo)',
-      type: 'REVENUE',
-    },
-  ]
-
-  const totalVaultsUsdt = demoVaults.reduce((acc, v) => acc + v.balanceUsdt, 0)
 
   const fiatNodalAccounts = [
     { bank: 'HDFC Bank Ltd', accNo: '••••9102', role: 'P2P Reference Rail', balance: 2500000 },
@@ -309,17 +326,25 @@ export function AdminWallets() {
         {/* Demo KPI Card + Static Custody Vaults & Fiat Nodal Pools commented out
         <div className="rounded-2xl border border-nx-border bg-nx-card p-5 min-w-0 shadow-xs hover:border-nx-accent/40 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted inline-flex items-center gap-1.5">
-              Sample Vault Backing <DemoBadge />
-            </p>
-            <div className="w-7 h-7 rounded-xl bg-nx-surface text-nx-text border border-nx-border flex items-center justify-center shrink-0">
-              <Layers className="w-3.5 h-3.5" />
+            <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">Hot Wallet USDT</p>
+            <div className="w-7 h-7 rounded-xl bg-orange-500/15 text-orange-500 border border-orange-500/25 flex items-center justify-center shrink-0">
+              <Flame className="w-3.5 h-3.5" />
             </div>
           </div>
-          <p className="mt-2 text-xl sm:text-2xl font-black font-mono tabular-nums text-nx-text break-words">
-            ${totalVaultsUsdt.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+          {isSuperAdmin && custody.isPending ? (
+            <Skeleton className="mt-2 h-8 w-32" />
+          ) : (
+            <p className="mt-2 text-xl sm:text-2xl font-black font-mono tabular-nums text-orange-500 break-words">
+              {vault ? `${dp2(vault.hot.usdt)} USDT` : '—'}
+            </p>
+          )}
+          <p className="mt-1 text-xs text-nx-muted">
+            {!isSuperAdmin
+              ? 'Super admins only'
+              : vault
+                ? 'Live on-chain hot wallet'
+                : 'Chain not configured'}
           </p>
-          <p className="mt-1 text-xs text-nx-muted">Static preview values</p>
         </div>
         */}
       </div>

@@ -15,7 +15,7 @@
  * outside anything an admin screen can read. A key that an admin can read is
  * a key that leaks with an admin account.
  */
-export type SettingKind = 'INTEGER' | 'MONEY_USDT';
+export type SettingKind = 'INTEGER' | 'MONEY_USDT' | 'MONEY_INR';
 
 export interface SettingDefinition {
   kind: SettingKind;
@@ -42,6 +42,46 @@ export const PLATFORM_SETTINGS = {
     max: 10_000,
     description:
       'How far a feed tick or a typed override may move from the last known good rate before pricing fails closed (PRD §7).',
+  },
+  /**
+   * Manual pricing (PRD §7's "an admin may override manually").
+   *
+   * These three are written together, through `PUT /v1/admin/rates/manual` on
+   * the rate engine, never one at a time: the engine owns the invariant that a
+   * typed price sits within `rate.maxDeviationBps` of the market, and only it
+   * can see the feed. The generic `PUT /admin/settings/:key` route still
+   * reaches them, which is why the crossed-spread rule lives in
+   * `assertAgreesWithNeighbours` rather than in the endpoint — a price band
+   * cannot be crossed by either path.
+   *
+   * While `rate.manualPricingEnabled` is 0 the two prices are inert and
+   * pricing comes from the feed plus `rate.markupBps`. They keep their last
+   * values when it is switched off, so coming back to manual pricing does not
+   * mean retyping them.
+   */
+  'rate.manualPricingEnabled': {
+    kind: 'INTEGER',
+    default: 0,
+    min: 0,
+    max: 1,
+    description:
+      'When 1, P2P quotes at the admin-typed buy and sell prices instead of the feed mid plus markup (PRD §7).',
+  },
+  'rate.buyPriceInr': {
+    kind: 'MONEY_INR',
+    default: '0',
+    min: '0',
+    max: '100000',
+    description:
+      'What a customer pays per USDT while manual pricing is on. The higher of the pair.',
+  },
+  'rate.sellPriceInr': {
+    kind: 'MONEY_INR',
+    default: '0',
+    min: '0',
+    max: '100000',
+    description:
+      'What a customer receives per USDT while manual pricing is on. The lower of the pair.',
   },
   'quote.ttlSeconds': {
     kind: 'INTEGER',
@@ -342,14 +382,45 @@ export interface SettingsReader {
   money(key: SettingKey): Promise<string>;
 }
 
-/** The documented defaults, for tests that care about one number. */
+/** PRD §9.4: a privileged action with no reason explains nothing later. */
+export interface SettingChange {
+  actorId: string | null;
+  reason: string;
+}
+
+/**
+ * The write half, needed only by services that own an invariant the registry
+ * cannot check for itself — the rate engine is the one, because only it can
+ * see the feed a typed price has to sit near.
+ */
+export interface SettingsWriter {
+  setMany(
+    values: Partial<Record<SettingKey, string | number>>,
+    change: SettingChange,
+  ): Promise<void>;
+}
+
+/**
+ * The documented defaults, for tests that care about one number.
+ *
+ * Writable, because the numbers a test writes are usually the point: a test of
+ * manual pricing sets the prices and then reads them back through the same
+ * interface production uses. Writes land in memory and are not validated —
+ * bounds and neighbour rules belong to `PlatformSettingsService`, and the
+ * tests that care about those exercise the real one.
+ */
 export function fixedSettings(
   overrides: Partial<Record<SettingKey, string | number>> = {},
-): SettingsReader {
+): SettingsReader & SettingsWriter {
+  const stored = { ...overrides };
   const value = (key: SettingKey) =>
-    overrides[key] ?? PLATFORM_SETTINGS[key].default;
+    stored[key] ?? PLATFORM_SETTINGS[key].default;
   return {
     integer: (key) => Promise.resolve(Number(value(key))),
     money: (key) => Promise.resolve(String(value(key))),
+    setMany: (values) => {
+      Object.assign(stored, values);
+      return Promise.resolve();
+    },
   };
 }

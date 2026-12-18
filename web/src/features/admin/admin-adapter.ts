@@ -23,6 +23,8 @@ export type AdminOverview = {
 
 /** Mirrors `AdminReadService.users()`. Dates arrive as ISO strings. */
 export type AdminUser = {
+  /** The short readable code the server owns; what every panel shows. */
+  displayId: string
   id: string
   email: string
   displayName: string
@@ -34,6 +36,8 @@ export type AdminUser = {
 
 /** Mirrors `AdminReadService.orders()`. Money is strings, dates ISO strings. */
 export type AdminOrderRow = {
+  /** The short readable code the server owns; what every panel shows. */
+  displayId: string
   orderId: string
   status: string
   side: Side
@@ -52,6 +56,8 @@ export type AdminOrderRow = {
 /** Mirrors `AdminReadService.ledger()` — journal entries, newest first.
  *  `amount` is a string; a balance is derived, never read from a column. */
 export type AdminLedgerEntry = {
+  /** The short readable code the server owns; what every panel shows. */
+  displayId: string
   id: string
   transactionId: string
   accountId: string
@@ -66,6 +72,8 @@ export type AdminLedgerEntry = {
 
 /** Mirrors the `audit_log` row (`v1.auditTrail()`). */
 export type AdminAuditEntry = {
+  /** The short readable code the server owns; what every panel shows. */
+  displayId: string
   id: string
   actorId: string | null
   action: string
@@ -102,7 +110,11 @@ export async function fetchAdminAudit(): Promise<AdminAuditEntry[]> {
  *  strings. Resolve is a separate, money-moving mutation — not wired here. */
 export type AdminDispute = {
   id: string
+  /** The dispute's own DSP code. */
+  displayId: string
   orderId: string
+  /** The disputed order's ORD code, joined in by the queue. */
+  orderDisplayId: string
   status: string
   reason: string
   openedBy: string | null
@@ -717,6 +729,10 @@ export type VaultCard = {
   /** Set the moment anybody revealed this code, and never cleared. */
   exposedAt: string | null
   soldOrderId: string | null
+  /** The sold order's GFT code. Null while the card is unsold. */
+  soldOrderDisplayId: string | null
+  /** The card's own VLT code; what the vault list shows in place of `id`. */
+  displayId: string
   createdAt: string
   /** SUPER_ADMIN only — see rule 18 above. */
   costInr?: string
@@ -863,7 +879,11 @@ export async function setBrandThreshold(
 
 export type AdminWithdrawal = {
   id: string
+  /** The short readable code the server owns; what every panel shows. */
+  displayId: string
   accountId: string
+  /** The wallet account's own ACC code, for the `acct:` line. */
+  accountDisplayId: string
   amount: string
   fee: string
   address: string
@@ -902,4 +922,39 @@ export async function rejectWithdrawal(id: string, reason: string): Promise<Admi
 /** Live A1Topup float (`AdminGuard` — SUPER_ADMIN only). */
 export async function fetchAdminRechargeBalance(): Promise<{ balanceInr: string }> {
   return api<{ balanceInr: string }>('/admin/recharge/balance')
+}
+
+/**
+ * Hot and gas wallet custody, live from the chain (`GET /admin/custody`,
+ * SUPER_ADMIN only). Mirrors `CustodyReport`.
+ *
+ * Every money field is a string and every comparison — the drift, the clean
+ * state — was made by the server. The screen renders; it does not decide
+ * (PRD §5.1). A discriminated union rather than a boolean flag, so a payload
+ * from an unconfigured chain has no balance fields to read zeros off.
+ */
+export type AdminCustody =
+  | {
+      configured: true
+      networkCode: string
+      hot: { address: string; usdt: string; bnb: string }
+      gas: { address: string; bnb: string }
+      thresholds: {
+        gasFloorBnb: string
+        gasTopUpBnb: string
+        sweepThresholdUsdt: string
+      }
+      reconciliation: {
+        ledgerUsdt: string
+        onChainUsdt: string
+        drift: string
+        tolerance: string
+        unbalancedJournals: string[]
+        clean: boolean
+      }
+    }
+  | { configured: false }
+
+export async function fetchAdminCustody(): Promise<AdminCustody> {
+  return api<AdminCustody>('/admin/custody')
 }

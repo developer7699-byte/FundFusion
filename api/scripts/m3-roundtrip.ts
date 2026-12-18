@@ -139,6 +139,7 @@ async function main() {
   const watcher = new DepositWatcherService(db, chain, posting, {
     tokenAddress: token,
     networkCode: NETWORK,
+    hotWalletAddress: signer.hotWalletAddress(),
     maxBlockRange: 500n,
   });
   const primed = await watcher.scanOnce();

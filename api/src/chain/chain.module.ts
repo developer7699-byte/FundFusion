@@ -9,6 +9,7 @@ import { PayoutService } from '../wallet/v1/payout.service';
 import { PlatformSettingsService } from '../settings/platform-settings.service';
 import { SettingsModule } from '../settings/settings.module';
 import { chainConfigFrom, type ChainConfig } from './chain.config';
+import { CustodyReadService } from './custody-read.service';
 import { hotAccount } from './derivation';
 import { NotificationService } from '../notifications/notification.service';
 import { DepositWatcherService } from './deposit-watcher.service';
@@ -33,6 +34,8 @@ export interface ChainServices {
   payouts: PayoutService | null;
   /** Null until a token contract exists to reconcile against. */
   reconciliation: ReconciliationService | null;
+  /** Null until a token contract exists to hold. */
+  custody: CustodyReadService | null;
 }
 
 /**
@@ -130,6 +133,8 @@ export class ChainModule {
                   {
                     tokenAddress: config.usdtAddress,
                     networkCode: 'BSC_TESTNET',
+                    hotWalletAddress: hotAccount(process.env.BSC_HD_SEED ?? '')
+                      .address,
                     maxBlockRange: 500n,
                     startBlock: config.startBlock,
                   },
@@ -231,6 +236,40 @@ export class ChainModule {
           ],
         },
         {
+          provide: CustodyReadService,
+          useFactory: (
+            client: ViemChainClient,
+            reconciliation: ReconciliationService | null,
+            settings: PlatformSettingsService,
+            config: ChainConfig,
+          ): CustodyReadService | null => {
+            // No token means nothing to hold and nothing to reconcile. The
+            // route says so rather than drawing zeros.
+            if (!config.usdtAddress || !reconciliation) return null;
+
+            return new CustodyReadService(
+              client,
+              new ViemSigner({
+                httpUrl: config.httpUrl,
+                seedPhrase: process.env.BSC_HD_SEED ?? '',
+                tokenAddress: config.usdtAddress,
+              }),
+              reconciliation,
+              settings,
+              {
+                tokenAddress: config.usdtAddress,
+                networkCode: 'BSC_TESTNET',
+              },
+            );
+          },
+          inject: [
+            CHAIN_CLIENT,
+            ReconciliationService,
+            PlatformSettingsService,
+            CHAIN_CONFIG,
+          ],
+        },
+        {
           provide: CHAIN_SERVICES,
           useFactory: (
             wallets: HdWalletService,
@@ -238,12 +277,14 @@ export class ChainModule {
             sweeps: SweepService | null,
             payouts: PayoutService | null,
             reconciliation: ReconciliationService | null,
+            custody: CustodyReadService | null,
           ): ChainServices | null => ({
             wallets,
             watcher,
             sweeps,
             payouts,
             reconciliation,
+            custody,
           }),
           inject: [
             HdWalletService,
@@ -251,6 +292,7 @@ export class ChainModule {
             SweepService,
             PayoutService,
             ReconciliationService,
+            CustodyReadService,
           ],
         },
       ],
@@ -263,6 +305,7 @@ export class ChainModule {
         SweepService,
         PayoutService,
         ReconciliationService,
+        CustodyReadService,
       ],
     };
   }

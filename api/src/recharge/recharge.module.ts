@@ -17,6 +17,7 @@ import { RechargeController } from './recharge.controller';
 import { RechargeSettlementService } from './recharge-settlement.service';
 import { RECHARGE_PROVIDER, type RechargeProvider } from './recharge.port';
 import { RechargeService } from './recharge.service';
+import { DisplayIdModule } from '../common/display-id.module';
 
 const log = new Logger('RechargeModule');
 
@@ -70,7 +71,7 @@ function makeRechargeProvider(): RechargeProvider {
  * merely unlikely.
  */
 @Module({
-  imports: [
+  imports: [DisplayIdModule, 
     LedgerModule,
     CapabilityModule,
     AuditModule,

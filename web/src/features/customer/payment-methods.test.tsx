@@ -55,7 +55,7 @@ async function openModal() {
       </AuthContext.Provider>
     </QueryClientProvider>,
   )
-  await userEvent.click(await screen.findByRole('button', { name: /preference/i }))
+  await userEvent.click(await screen.findByRole('tab', { name: /preference/i }))
   await userEvent.click(await screen.findByRole('button', { name: /payment accounts/i }))
   return { invalidate }
 }

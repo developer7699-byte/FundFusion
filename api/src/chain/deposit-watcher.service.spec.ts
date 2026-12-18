@@ -16,6 +16,12 @@ import { wordlist } from '@scure/bip39/wordlists/english';
 
 const TOKEN = '0x1111111111111111111111111111111111111111';
 const NETWORK = 'BSC_TESTNET';
+/**
+ * Checksummed on purpose. `hotAccount().address` is EIP-55, a `TransferLog.to`
+ * arrives in whatever case the node sent, and a comparison that forgets to
+ * lowercase one side misses every top-up in silence.
+ */
+const HOT = '0x71C8e2F1d46788B2c99aF0394A723eF100000000';
 
 /** A scripted chain. The watcher is what is under test, not the network. */
 class FakeChain implements ChainClient {
@@ -112,6 +118,7 @@ beforeEach(async () => {
     {
       tokenAddress: TOKEN,
       networkCode: NETWORK,
+      hotWalletAddress: HOT,
       maxBlockRange: 50n,
     },
     new NotificationService(t.db),
@@ -141,6 +148,17 @@ async function journalsFor(txHash: string): Promise<number> {
   );
   return r.rows[0].n;
 }
+
+async function totalFor(accountType: string): Promise<string> {
+  const r = await t.pool.query<{ total: string }>(
+    `SELECT COALESCE(SUM(CASE WHEN direction = 'CREDIT' THEN amount ELSE -amount END), 0)::numeric(38,18)::text AS total
+       FROM ledger_entry WHERE account_type = $1 AND asset_symbol = 'USDT'`,
+    [accountType],
+  );
+  return r.rows[0].total;
+}
+
+const treasuryTotal = () => totalFor('TREASURY');
 
 describe('crediting a deposit (PRD §8.2)', () => {
   it('credits a finalized transfer to the owner', async () => {
@@ -279,6 +297,7 @@ describe('where the watcher reads', () => {
     const recovering = new DepositWatcherService(t.db, chain, posting, {
       tokenAddress: TOKEN,
       networkCode: 'BSC_TESTNET',
+      hotWalletAddress: HOT,
       maxBlockRange: 500n,
       startBlock: 10n,
     });
@@ -339,5 +358,161 @@ describe('where the watcher reads', () => {
 
     expect(chain.ranges).toEqual([]);
     expect(result.credited).toEqual([]);
+  });
+});
+
+/**
+ * PRD §8.3 float. USDT sent into the hot wallet by hand lifts the chain side
+ * of reconciliation and not the ledger side, so left unrecorded it widens a
+ * drift alert that then describes nothing. The watcher records it instead, off
+ * the chain's own numbers, so nobody has to remember to.
+ */
+describe('platform float into the hot wallet', () => {
+  const OUTSIDE = '0x4444444444444444444444444444444444444444';
+
+  it('credits a transfer from outside to TREASURY', async () => {
+    chain.logs = [transfer({ from: OUTSIDE, to: HOT, amount: '500' })];
+
+    await watcher.scanOnce();
+
+    expect(await treasuryTotal()).toBe('500.000000000000000000');
+  });
+
+  it('debits EXTERNAL, so the journal balances', async () => {
+    chain.logs = [transfer({ from: OUTSIDE, to: HOT, amount: '500' })];
+
+    await watcher.scanOnce();
+
+    expect(await totalFor('EXTERNAL')).toBe('-500.000000000000000000');
+  });
+
+  /**
+   * The correctness heart of this. A sweep is already on the books as the
+   * deposit that funded it; counting it again as a top-up would create drift
+   * of exactly the amount swept.
+   */
+  it('ignores a sweep arriving from one of our own deposit addresses', async () => {
+    chain.logs = [
+      transfer({ from: depositAddress, to: HOT, amount: '500' }),
+    ];
+
+    await watcher.scanOnce();
+
+    expect(await treasuryTotal()).toBe('0.000000000000000000');
+  });
+
+  it('matches the hot wallet whatever case the log carries', async () => {
+    chain.logs = [
+      transfer({ from: OUTSIDE, to: HOT.toLowerCase(), amount: '500' }),
+    ];
+
+    await watcher.scanOnce();
+
+    expect(await treasuryTotal()).toBe('500.000000000000000000');
+  });
+
+  it('ignores a sweep whatever case the deposit address arrives in', async () => {
+    chain.logs = [
+      transfer({
+        from: depositAddress.toLowerCase(),
+        to: HOT,
+        amount: '500',
+      }),
+    ];
+
+    await watcher.scanOnce();
+
+    expect(await treasuryTotal()).toBe('0.000000000000000000');
+  });
+
+  it('credits once when the same block is scanned twice', async () => {
+    chain.logs = [transfer({ from: OUTSIDE, to: HOT, amount: '500' })];
+
+    await watcher.scanOnce();
+    await watcher.resetCursorTo(99n);
+    await watcher.scanOnce();
+
+    expect(await treasuryTotal()).toBe('500.000000000000000000');
+  });
+
+  it('treats two top-ups in one transaction as two credits', async () => {
+    chain.logs = [
+      transfer({ from: OUTSIDE, to: HOT, amount: '500', logIndex: 0 }),
+      transfer({ from: OUTSIDE, to: HOT, amount: '300', logIndex: 1 }),
+    ];
+
+    await watcher.scanOnce();
+
+    expect(await treasuryTotal()).toBe('800.000000000000000000');
+  });
+
+  /** Not a user's money, so not a user's receipt and not a user's news. */
+  it('writes no deposit row and notifies nobody', async () => {
+    chain.logs = [transfer({ from: OUTSIDE, to: HOT, amount: '500' })];
+
+    await watcher.scanOnce();
+
+    expect((await t.pool.query(`SELECT 1 FROM deposit`)).rowCount).toBe(0);
+    expect((await t.pool.query(`SELECT 1 FROM notification`)).rowCount).toBe(0);
+  });
+
+  it('records the transaction and the sending address in the audit trail', async () => {
+    chain.logs = [transfer({ from: OUTSIDE, to: HOT, amount: '500' })];
+
+    await watcher.scanOnce();
+
+    const r = await t.pool.query<{
+      actor_id: string | null;
+      action: string;
+      reason: string;
+    }>(`SELECT actor_id, action, reason FROM audit_log`);
+    expect(r.rows).toHaveLength(1);
+    expect(r.rows[0].actor_id).toBeNull();
+    expect(r.rows[0].action).toBe('TREASURY_TOPUP');
+    expect(r.rows[0].reason).toContain(OUTSIDE);
+    expect(r.rows[0].reason).toContain(`0x${'a'.repeat(64)}`);
+  });
+
+  it('audits once when the same block is scanned twice', async () => {
+    chain.logs = [transfer({ from: OUTSIDE, to: HOT, amount: '500' })];
+
+    await watcher.scanOnce();
+    await watcher.resetCursorTo(99n);
+    await watcher.scanOnce();
+
+    expect((await t.pool.query(`SELECT 1 FROM audit_log`)).rowCount).toBe(1);
+  });
+
+  it('still credits a user deposit to AVAILABLE', async () => {
+    chain.logs = [
+      transfer({ amount: '100' }),
+      transfer({
+        from: OUTSIDE,
+        to: HOT,
+        amount: '500',
+        txHash: `0x${'b'.repeat(64)}`,
+      }),
+    ];
+
+    await watcher.scanOnce();
+
+    expect(await balances.balance(accountId, 'AVAILABLE')).toBe(
+      '100.000000000000000000',
+    );
+    expect(await treasuryTotal()).toBe('500.000000000000000000');
+  });
+
+  /**
+   * A fresh environment has no deposit addresses at all, and the hot wallet
+   * still needs watching — the `addresses.length` guard used to skip the whole
+   * log read.
+   */
+  it('watches the hot wallet even with no deposit addresses yet', async () => {
+    await t.pool.query(`DELETE FROM wallet_address`);
+    chain.logs = [transfer({ from: OUTSIDE, to: HOT, amount: '500' })];
+
+    await watcher.scanOnce();
+
+    expect(await treasuryTotal()).toBe('500.000000000000000000');
   });
 });

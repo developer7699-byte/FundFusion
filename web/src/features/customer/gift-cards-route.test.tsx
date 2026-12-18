@@ -13,13 +13,22 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
  * what is under test.
  */
 
-vi.mock('@/features/store/store-adapter', () => ({
-  fetchCatalogue: vi.fn(),
-  buyGiftCard: vi.fn(),
-  fetchMyVouchers: vi.fn(),
-  revealVoucher: vi.fn(),
-  PriceChangedError: class extends Error {},
-}))
+// Spread the real module and stub only what talks to the network; see the
+// note in gift-history.test.tsx.
+vi.mock('@/features/store/store-adapter', async () => {
+  const actual =
+    await vi.importActual<typeof import('@/features/store/store-adapter')>(
+      '@/features/store/store-adapter',
+    )
+  return {
+    ...actual,
+    fetchCatalogue: vi.fn(),
+    buyGiftCard: vi.fn(),
+    fetchMyVouchers: vi.fn(),
+    revealVoucher: vi.fn(),
+    PriceChangedError: class extends Error {},
+  }
+})
 
 // The layout is a whole mobile shell with its own contexts and is not what
 // this test is about; the route table under it is.

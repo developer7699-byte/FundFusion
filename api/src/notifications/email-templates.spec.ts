@@ -121,7 +121,7 @@ describe('email-templates (multi-event mail system)', () => {
         });
 
         expect(res.subject).toBe(`${type} event update`);
-        expect(res.html).toContain(expectedBadge);
+        expect(res.html).toContain(expectedBadge.replaceAll('&', '&amp;'));
         expect(res.html).toContain(`https://app.rootp2p.test${expectedPath}`);
         expect(res.html).toContain('2026-12-18 01:30:00 UTC');
         expect(res.text).toContain(`[${expectedBadge}]`);

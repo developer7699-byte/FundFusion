@@ -318,6 +318,20 @@ describe('the dispute queue', () => {
     expect(row.merchantUserId).toBe(merchantId);
   });
 
+  it('names both the dispute and its order by code', async () => {
+    // The admin disputes screen prints a case id and an order id side by side.
+    // The dispute's own DSP code rides in on the row spread; the order's ORD
+    // code has to come from the join, or the screen keeps showing a uuid.
+    const order = await acceptedSell();
+    await disputes.open(order.id, customerId, 'not received');
+
+    const [row] = await disputes.queue();
+
+    expect(row.displayId).toMatch(/^DSP[0-9A-HJKMNP-TV-Z]{10}$/);
+    expect(row.orderDisplayId).toMatch(/^ORD[0-9A-HJKMNP-TV-Z]{10}$/);
+    expect(row.orderDisplayId).not.toBe(row.orderId);
+  });
+
   it('reads one dispute by id', async () => {
     const order = await acceptedSell();
     const opened = await disputes.open(order.id, customerId, 'no rupees');

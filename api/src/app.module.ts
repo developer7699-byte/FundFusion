@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { platformConfig } from './config/platform.config';
 import { DbModule } from './db/db.module';
+import { DisplayIdModule } from './common/display-id.module';
 import { LedgerModule } from './ledger/ledger.module';
 import { CapabilityModule } from './capability/capability.module';
 import { AuditModule } from './audit/audit.module';
@@ -39,6 +40,7 @@ import { RequestContextMiddleware } from './common/request-context.middleware';
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
     DbModule,
     LedgerModule,
+    DisplayIdModule,
     ChainModule.register(),
     CapabilityModule,
     AuditModule,

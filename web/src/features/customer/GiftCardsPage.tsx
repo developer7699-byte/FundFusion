@@ -222,8 +222,19 @@ export function GiftCardsPage() {
 
   /** A top-up has no code: the delivery was the credit to the player's own
    *  game account, and the reveal route answers 409 for one. Asking anyway
-   *  would show "the code could not be loaded" after a purchase that worked. */
-  const isTopup = !!currentOrder?.gamingUid
+   *  would show "the code could not be loaded" after a purchase that worked.
+   *
+   *  Read off `hasCode` — whether the server actually sealed one — and never
+   *  off `gamingUid`. Rooter sells `free-fire-diamonds` as a Google Play
+   *  redeem code and collects a player UID anyway, so treating a UID as proof
+   *  of a top-up hid the code the customer had just paid for and sent them to
+   *  check a game nothing had been delivered to.
+   *
+   *  A COMPLETED order with no sealed code is the genuine top-up. Before
+   *  COMPLETED nothing is sealed yet, so this stays false and the screen keeps
+   *  showing its progress state. */
+  const isTopup =
+    currentOrder?.status === 'COMPLETED' && !currentOrder?.hasCode
   const code = useQuery({
     queryKey: ['store', 'voucher-code', orderId],
     queryFn: () => revealVoucher(orderId!),
@@ -893,11 +904,14 @@ export function GiftCardsPage() {
                         Delivered to your account
                       </h4>
                       <p className="text-xs text-slate-500">
-                        {currentOrder.productName} {currentOrder.packLabel} was sent straight to
+                        {currentOrder.productName} {currentOrder.packLabel} was sent
+                        {currentOrder.gamingUid ? ' straight to' : ' to your game account'}
                       </p>
-                      <span className="text-xl font-black font-mono tracking-wide text-slate-900 dark:text-white block break-all">
-                        {currentOrder.gamingUid}
-                      </span>
+                      {currentOrder.gamingUid && (
+                        <span className="text-xl font-black font-mono tracking-wide text-slate-900 dark:text-white block break-all">
+                          {currentOrder.gamingUid}
+                        </span>
+                      )}
                       <p className="text-[11px] text-slate-500">
                         There is no code for a top-up — check the game to see it land.
                       </p>
@@ -940,6 +954,22 @@ export function GiftCardsPage() {
                           Paid: ₹{grp2(currentOrder.priceInr)} ({dp2(currentOrder.usdtAmount)} USDT)
                         </p>
                       </div>
+
+                      {/* This product asked for a player ID and still delivers a
+                          code — Free Fire Diamonds is sold as a Google Play
+                          redeem code. Saying so is the difference between a
+                          customer redeeming it and a customer waiting for
+                          diamonds that are never coming. */}
+                      {currentOrder.gamingUid && (
+                        <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-left">
+                          <p className="text-[11px] text-amber-700 dark:text-amber-400 leading-relaxed">
+                            <span className="font-bold">Redeem this yourself.</span> This pack is
+                            delivered as a code, not as a direct credit — nothing was sent to{' '}
+                            <span className="font-mono font-bold">{currentOrder.gamingUid}</span>.
+                            Redeem the code below, then buy in-game.
+                          </p>
+                        </div>
+                      )}
 
                       <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50/70 via-slate-50 to-slate-50 dark:from-emerald-950/20 dark:via-slate-800/70 dark:to-slate-800/70 border border-emerald-500/25 space-y-2.5 text-left">
                         <div className="flex items-center justify-between gap-2">

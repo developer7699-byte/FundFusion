@@ -222,4 +222,33 @@ describe('posting inside a caller transaction', () => {
 
     expect(await countTransactions()).toBe(2);
   });
+
+  // The platform's own float, held in the hot wallet. It has no account row
+  // of its own, exactly as REVENUE and EXTERNAL do not.
+  it('posts platform float into TREASURY against EXTERNAL', async () => {
+    await posting.post({
+      idempotencyKey: 'treasury-topup:0xabc:0',
+      memo: 'hot wallet top-up 0xabc',
+      lines: [
+        {
+          accountType: 'TREASURY',
+          direction: 'CREDIT',
+          amount: '500',
+          assetSymbol: 'USDT',
+        },
+        {
+          accountType: 'EXTERNAL',
+          direction: 'DEBIT',
+          amount: '500',
+          assetSymbol: 'USDT',
+        },
+      ],
+    });
+
+    const r = await t.pool.query<{ total: string }>(
+      `SELECT COALESCE(SUM(CASE WHEN direction = 'CREDIT' THEN amount ELSE -amount END), 0)::text AS total
+         FROM ledger_entry WHERE account_type = 'TREASURY'`,
+    );
+    expect(r.rows[0].total).toBe('500.000000000000000000');
+  });
 });

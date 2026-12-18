@@ -26,13 +26,14 @@ import { QuoteService } from './quote.service';
 import { NotificationService } from '../notifications/notification.service';
 import { SettlementService } from './settlement.service';
 import { TimeoutService } from './timeout.service';
+import { DisplayIdModule } from '../common/display-id.module';
 
 /**
  * The P2P engine (PRD §6). Quotes first: everything downstream settles
  * against the snapshot a quote wrote, never against a current rate.
  */
 @Module({
-  imports: [
+  imports: [DisplayIdModule, 
     RateModule,
     LedgerModule,
     CapabilityModule,

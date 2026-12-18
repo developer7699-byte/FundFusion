@@ -184,7 +184,12 @@ export class SettlementService {
 
       // Inside the settlement transaction, on purpose (PRD §10). A receipt
       // that outlives a rolled-back journal describes money that never moved.
-      const receipt = `${quote.usdtAmount} USDT for ₹${quote.inrAmount} at ₹${quote.customerRate}.`;
+      // The order reference goes in the body, not just on the screen: this is
+      // the message a customer forwards to support, and a receipt without a
+      // reference makes them read a UUID back instead (round 1, Q3).
+      const receipt =
+        `${quote.usdtAmount} USDT for ₹${quote.inrAmount} at ₹${quote.customerRate}. ` +
+        `Order ${row.displayId}.`;
       for (const partyId of [parties.payerId, parties.receiverId]) {
         await this.notifications.post(
           {

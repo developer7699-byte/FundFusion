@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   boolean,
   index,
@@ -63,6 +64,9 @@ export const walletAccount = pgTable(
   'wallet_account',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    displayId: text('display_id')
+      .notNull()
+      .unique().default(sql`gen_display_id('ACC')`),
     walletId: uuid('wallet_id')
       .notNull()
       .references(() => wallet.id, { onDelete: 'cascade' }),
@@ -118,6 +122,9 @@ export const walletAddress = pgTable(
 
 export const ledgerTransaction = pgTable('ledger_transaction', {
   id: uuid('id').primaryKey().defaultRandom(),
+  displayId: text('display_id')
+    .notNull()
+    .unique().default(sql`gen_display_id('TXN')`),
   reference: text('reference').notNull().unique(),
   memo: text('memo').notNull(),
   idempotency: text('idempotency').notNull().unique(),

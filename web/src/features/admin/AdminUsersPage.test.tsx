@@ -67,8 +67,10 @@ it('GETs /admin/users', async () => {
 
 it('renders the live user identity and status', async () => {
   renderUsers([user()])
-  await waitFor(() => expect(screen.getByText('Alice')).toBeInTheDocument())
-  expect(screen.getByText('alice@example.test')).toBeInTheDocument()
+  // The page renders a table and a card list, both in the DOM, so the name and
+  // the email legitimately appear twice — count rather than demand one node.
+  await waitFor(() => expect(screen.getAllByText('Alice').length).toBeGreaterThan(0))
+  expect(screen.getAllByText('alice@example.test').length).toBeGreaterThan(0)
   expect(screen.getAllByText('ACTIVE').length).toBeGreaterThan(0)
 })
 
@@ -83,11 +85,12 @@ it('renders the live user identity and status', async () => {
  */
 it('opens the capability inspector from a row without calling the API', async () => {
   renderUsers([user()])
-  await waitFor(() => expect(screen.getByText('Alice')).toBeInTheDocument())
+  await waitFor(() => expect(screen.getAllByText('Alice').length).toBeGreaterThan(0))
   const callsBefore = mockApi.mock.calls.length
 
+  // One button per layout; either reaches the same inspector.
   await userEvent.click(
-    screen.getByRole('button', { name: /^Inspect & Capabilities$/i }),
+    screen.getAllByRole('button', { name: /^Inspect & Capabilities$/i })[0],
   )
 
   await waitFor(() =>

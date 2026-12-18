@@ -28,6 +28,7 @@
     "spine:roundtrip": "ts-node -P tsconfig.json scripts/m45-spine.ts",
     "demo:seed": "ts-node -P tsconfig.json scripts/demo-seed.ts",
     "seed:accounts": "ts-node -P tsconfig.json scripts/seed-accounts.ts",
+    "demo:emails": "ts-node -P tsconfig.json scripts/set-demo-emails.ts",
     "seed:merchant": "ts-node -P tsconfig.json scripts/seed-accept-merchant.ts",
     "disputes:exercise": "ts-node -P tsconfig.json scripts/m5-disputes.ts",
     "fund:accounts": "ts-node -P tsconfig.json scripts/fund-accounts.ts",

@@ -40,12 +40,26 @@ export const RETENTION_DAYS = 30;
 export function assertOtpConfig(
   env: Record<string, string | undefined> = process.env,
 ): void {
-  if (env.NODE_ENV !== 'production') return;
-  if (!env.OTP_STATIC_DEV?.trim()) return;
+  const fixed = env.OTP_STATIC_DEV?.trim();
+  if (!fixed) return;
 
-  throw new Error(
-    'OTP_STATIC_DEV is set and NODE_ENV is production. That fixes every sign-in code to one value and opens the gate in front of every money operation. Refusing to start.',
-  );
+  if (env.NODE_ENV === 'production') {
+    throw new Error(
+      'OTP_STATIC_DEV is set and NODE_ENV is production. That fixes every sign-in code to one value and opens the gate in front of every money operation. Refusing to start.',
+    );
+  }
+
+  /**
+   * The name reads like a switch, so it gets set to `true` — and the value
+   * IS the code, so every account is then emailed the word "true" and the
+   * six-digit screen has nothing to type. It fails silently in the one place
+   * nobody looks, the recipient's inbox, which is why it fails loudly here.
+   */
+  if (!/^\d{6}$/.test(fixed)) {
+    throw new Error(
+      `OTP_STATIC_DEV is the sign-in code itself, not a flag, and "${fixed}" is not one. Set it to six digits (OTP_STATIC_DEV=246810) or remove it to get random codes. Refusing to start.`,
+    );
+  }
 }
 
 /**
@@ -123,6 +137,42 @@ export class EmailOtpService {
     }
 
     return { sent: true as const };
+  }
+
+  /**
+   * Send a fresh code for a challenge that is already open.
+   *
+   * Resend deliberately carries no password: the OTP screen has none. What
+   * stands in for it is the open challenge — one exists only because
+   * `login`/`register` already checked credentials — so this can only replay
+   * a step that was legitimately started, to the address that started it.
+   *
+   * The answer is the same when no challenge is open, for the reason
+   * `login` gives: this endpoint must not tell a stranger which addresses
+   * have accounts.
+   *
+   * `consume` reads the newest open challenge, so issuing a new one retires
+   * the previous code without a separate write.
+   */
+  async resend(email: string, purpose: OtpPurpose) {
+    const [challenge] = await this.db
+      .select({ userId: schema.otpChallenge.userId })
+      .from(schema.otpChallenge)
+      .where(
+        and(
+          eq(schema.otpChallenge.destination, email.toLowerCase()),
+          eq(schema.otpChallenge.purpose, purpose),
+          isNull(schema.otpChallenge.consumedAt),
+        ),
+      )
+      .orderBy(desc(schema.otpChallenge.createdAt))
+      .limit(1);
+
+    // `userId` is nullable on the table, and a challenge with no user has
+    // nobody to resend for.
+    if (!challenge?.userId) return { sent: true as const };
+
+    return this.request(challenge.userId, email, purpose);
   }
 
   /**

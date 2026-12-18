@@ -70,6 +70,18 @@ cleanup() {
   trap - INT TERM EXIT
   for g in $PGIDS; do kill -TERM "-$g" 2>/dev/null; done
   wait 2>/dev/null
+
+  # A pgid captured at launch can be stale by the time it is used: `nest
+  # --watch` respawns its server on each rebuild, and the replacement is not
+  # always in the group we recorded. What survives is an orphan that the next
+  # run's preflight refuses to start around, so sweep by port as well.
+  #
+  # Safe to kill unconditionally: preflight already died if either port was
+  # busy before we started, so anything listening now is ours.
+  local left
+  left="$(lsof -ti "tcp:$API_PORT" -i "tcp:$WEB_PORT" -sTCP:LISTEN 2>/dev/null)"
+  [ -n "$left" ] && kill -TERM $left 2>/dev/null
+  return 0
 }
 
 # Ctrl-C has to exit from the handler: a bash trap returns to where it was
@@ -80,6 +92,13 @@ trap cleanup EXIT
 
 run api "$BLU" npm run dev:api
 run web "$MAG" npm run dev:web
+
+# Job control has done its job — both children lead their own groups now.
+# Left on, it also hands the terminal's foreground to every later command,
+# including the watch loop's `sleep`. Ctrl-C would then reach that sleep and
+# never this script, so the trap below would not fire and the loop would just
+# start another one.
+set +m
 
 printf '\n  %sweb%s  http://localhost:%s   %s← open this one%s\n' "$BLD" "$OFF" "$WEB_PORT" "$DIM" "$OFF"
 printf '  %sapi%s  http://localhost:%s   %sswagger at /api/docs%s\n\n' "$BLD" "$OFF" "$API_PORT" "$DIM" "$OFF"

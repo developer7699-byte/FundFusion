@@ -84,6 +84,8 @@ class JournalAlreadyPosted extends Error {}
  */
 export interface PublicGiftCardOrder {
   id: string;
+  /** The short readable code every panel shows in place of `id`. */
+  displayId: string;
   source: string;
   /** Null for an order the vault served — see `giftCardOrder.productId`. */
   productId: number | null;
@@ -98,11 +100,25 @@ export interface PublicGiftCardOrder {
   status: GiftCardOrder['status'];
   errorCode: string | null;
   /**
-   * The player ID a game top-up was delivered to; null for a voucher. The
-   * customer's own, on their own order, and what the screen shows where a
-   * voucher shows its code — a top-up has none to show.
+   * The player ID collected at purchase. **Not** a reliable sign that this
+   * was a top-up — Rooter asks for one on `free-fire-diamonds`, which it
+   * delivers as a Google Play redeem code. Read {@link hasCode} for that.
    */
   gamingUid: string | null;
+  /**
+   * How the provider says it delivered this order, verbatim: `VOUCHER`,
+   * `DIRECT_TOPUP`, `DRY_RUN`, `UNKNOWN`, or null for an order that has not
+   * settled or settled before the column existed.
+   */
+  deliveryType: string | null;
+  /**
+   * Whether a code was sealed on this order and can be revealed — the single
+   * question every screen actually asks, answered once here so that no panel
+   * re-derives it from the player ID and gets it wrong. A screen that offers
+   * a reveal gates on this; one that says "check your game" gates on its
+   * negation.
+   */
+  hasCode: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -110,6 +126,7 @@ export interface PublicGiftCardOrder {
 export function publicGiftCardOrder(row: GiftCardOrder): PublicGiftCardOrder {
   return {
     id: row.id,
+    displayId: row.displayId,
     source: row.source,
     productId: row.productId,
     productName: row.productName,
@@ -122,6 +139,11 @@ export function publicGiftCardOrder(row: GiftCardOrder): PublicGiftCardOrder {
     status: row.status,
     errorCode: row.errorCode,
     gamingUid: row.gamingUid,
+    deliveryType: row.deliveryType,
+    // Read off the sealed secret, never off `gamingUid` or the delivery type:
+    // settlement seals exactly what the provider handed over, so this is the
+    // only answer that cannot disagree with what the reveal route will do.
+    hasCode: row.secretCiphertext !== null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

@@ -848,20 +848,33 @@ export function ForgotPasswordPage() {
   )
 }
 
+/** Long enough to stop a double-tap mailing two codes, short enough to wait out. */
+const RESEND_COOLDOWN_SECONDS = 30
+
 export function VerifyOtpPage() {
-  const { verifyLogin, verifyRegister } = useAuth()
+  const { verifyLogin, verifyRegister, resendOtp, resetPassword } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const otpState =
-    (location.state as { email?: string; mode?: 'login' | 'register' } | null) ?? null
+    (location.state as { email?: string; mode?: OtpMode } | null) ?? null
   const mode = otpState?.mode ?? 'login'
+  const isReset = mode === 'reset'
   const [email, setEmail] = useState(otpState?.email ?? '')
   const [code, setCode] = useState('')
+  const [password, setPassword] = useState('')
   const [message, setMessage] = useState('')
+  const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
 
   return (
-    <AuthLayout title="Verify OTP Code" subtitle="Enter the code sent to your email.">
+    <AuthLayout
+      title={isReset ? 'Choose a new password' : 'Verify OTP Code'}
+      subtitle={
+        isReset
+          ? 'Enter the code we emailed, then your new password.'
+          : 'Enter the code sent to your email.'
+      }
+    >
       <form
         className="space-y-4"
         onSubmit={async (e) => {
@@ -869,6 +882,14 @@ export function VerifyOtpPage() {
           setMessage('')
           setLoading(true)
           try {
+            if (isReset) {
+              await resetPassword(email, code, password)
+              // Deliberately no session: the reset revoked every one that
+              // existed, and the new password signs in through the ordinary
+              // two-step login (questions round pwreset1, Q4).
+              navigate('/login', { replace: true })
+              return
+            }
             const me =
               mode === 'register'
                 ? await verifyRegister(email, code)
@@ -901,6 +922,7 @@ export function VerifyOtpPage() {
           onChange={(val) => {
             setCode(val)
             if (message) setMessage('')
+            if (notice) setNotice('')
           }}
           label="6-digit OTP code"
           ariaLabelPrefix="OTP code digit"
@@ -918,10 +940,23 @@ export function VerifyOtpPage() {
 
         <Button
           type="submit"
-          disabled={loading || !email || code.length < 6}
+          disabled={
+            loading ||
+            !email ||
+            code.length < 6 ||
+            (isReset && password.length < 8)
+          }
           className="w-full h-11 rounded-full font-semibold text-sm bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 text-white shadow-[0_6px_22px_rgba(99,102,241,0.38)] hover:shadow-[0_8px_26px_rgba(99,102,241,0.55)] enabled:hover:scale-[1.01] enabled:active:scale-[0.99] transition-all cursor-pointer"
         >
-          <span>{loading ? 'Verifying...' : 'Verify & Continue'}</span>
+          <span>
+            {loading
+              ? isReset
+                ? 'Resetting...'
+                : 'Verifying...'
+              : isReset
+                ? 'Reset password'
+                : 'Verify & Continue'}
+          </span>
           {!loading && <ArrowRight className="h-4 w-4" />}
         </Button>
       </form>

@@ -227,7 +227,7 @@ export class ResolutionService {
             userId: partyId,
             type: 'DISPUTE',
             title: `Dispute resolved — ${decision.outcome}`,
-            body: decision.reason.trim(),
+            body: `${decision.reason.trim()} (Order ${context.order.displayId}.)`,
             email: true,
           },
           tx,

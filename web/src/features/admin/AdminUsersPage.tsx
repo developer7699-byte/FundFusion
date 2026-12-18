@@ -11,6 +11,7 @@ import { ToastNotification } from '@/components/ui/ToastNotification'
 import { AdminLoadError } from './AdminLoadError'
 import { AdminModal } from './AdminModal'
 import { AdminFilterTabs, AdminPageHeader, AdminSearchInput, AdminStatCard, AdminStatusPill, AdminToolbar } from './AdminUi'
+import { CopyableId } from '@/components/ui/CopyableId'
 import {
   CAPABILITY_KEYS,
   CAPABILITY_META,
@@ -387,7 +388,12 @@ export function AdminUsers() {
 
             <div className="p-3 rounded-2xl bg-nx-surface border border-nx-border space-y-1 font-mono text-[11px]">
               <p className="text-nx-muted">
-                User ID: <span className="text-nx-text font-bold select-all">{selectedUser.id}</span>
+                User ID:{' '}
+                <CopyableId
+                  displayId={selectedUser.displayId}
+                  uuid={selectedUser.id}
+                  className="text-nx-text font-bold"
+                />
               </p>
               <p className="text-nx-muted">
                 Registered: <span className="text-nx-text">{new Date(selectedUser.createdAt).toLocaleString('en-IN')}</span>

@@ -196,6 +196,7 @@ class StubProvider implements FulfilmentProvider {
     const order: ProviderOrder = this.responses.get(providerOrderId) ?? {
       providerOrderId,
       state: 'PENDING',
+      deliveryType: null,
       code: null,
       pin: null,
       errorCode: null,
@@ -216,11 +217,32 @@ class StubProvider implements FulfilmentProvider {
     return Promise.resolve(found);
   }
 
+  /**
+   * `deliveryType` is optional and defaults the way the real engine reports
+   * it: a terminal order that captured a code is a `VOUCHER`, one that
+   * completed without is a `DIRECT_TOPUP`, and anything still in flight has
+   * no delivery yet (`rooter_client.py:1917,1945`). Tests that care about the
+   * distinction — a UID-bearing voucher, an `UNKNOWN` hold — pass it
+   * explicitly and override this.
+   */
   respond(
     providerOrderId: string,
-    order: Omit<ProviderOrder, 'providerOrderId'>,
+    order: Omit<ProviderOrder, 'providerOrderId' | 'deliveryType'> &
+      Partial<Pick<ProviderOrder, 'deliveryType'>>,
   ): void {
-    this.responses.set(providerOrderId, { providerOrderId, ...order });
+    const deliveryType =
+      order.deliveryType !== undefined
+        ? order.deliveryType
+        : order.state !== 'COMPLETED'
+          ? null
+          : order.code
+            ? 'VOUCHER'
+            : 'DIRECT_TOPUP';
+    this.responses.set(providerOrderId, {
+      providerOrderId,
+      ...order,
+      deliveryType,
+    });
   }
 }
 
@@ -766,10 +788,14 @@ describe('submission', () => {
       pin: null,
       errorCode: null,
     });
-    // What the replayed create answers: finished, secrets stripped.
+    // What the replayed create answers: finished, secrets stripped. The
+    // delivery type survives that stripping — `_serialize_order` gates only
+    // `code`/`pin` on `include_secrets` — so this is what makes the order
+    // recognisable as one that still owes a code.
     provider.createReturns = {
       providerOrderId,
       state: 'COMPLETED',
+      deliveryType: 'VOUCHER',
       code: null,
       pin: null,
       errorCode: null,
@@ -932,11 +958,15 @@ describe('game top-ups', () => {
   });
 
   it('still refuses a voucher that completed with no code', async () => {
-    // The same guard, still shut for the product that owes a code.
+    // The same guard, still shut for the product that owes a code. The
+    // delivery type is stated rather than left to the helper's default: what
+    // is under test is precisely that a `VOUCHER` with no code is refused,
+    // and a default derived from the absent code would beg the question.
     const orderId = await buyOrder();
     await settlement.advance(orderId);
     provider.respond(providerOrderIdFor(BUY_KEY), {
       state: 'COMPLETED',
+      deliveryType: 'VOUCHER',
       code: null,
       pin: null,
       errorCode: null,

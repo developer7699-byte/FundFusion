@@ -85,6 +85,7 @@ class StubProvider implements FulfilmentProvider {
     return Promise.resolve({
       providerOrderId: 'p1',
       state: 'PENDING',
+      deliveryType: null,
       code: null,
       pin: null,
       errorCode: null,
@@ -94,6 +95,7 @@ class StubProvider implements FulfilmentProvider {
     return Promise.resolve({
       providerOrderId: 'p1',
       state: 'PENDING',
+      deliveryType: null,
       code: null,
       pin: null,
       errorCode: null,

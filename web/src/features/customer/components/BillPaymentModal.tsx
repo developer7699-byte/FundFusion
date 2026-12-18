@@ -88,6 +88,14 @@ export function BillPaymentModal({
     { inr: '999', desc: 'Unlimited 5G · 84 Days' },
   ]
 
+  /* Game Topup mixes two delivery models. Diamonds, UC and CP are credited
+   * straight to a player account, so one has to be identified. Google Play and
+   * Roblox hand back a redeem code instead — there is no account in the loop
+   * and so no UID to ask for. Both the identifier field and the quick packs
+   * turn on this, so it is decided once rather than per-widget. */
+  const isRedeemCode = operator.includes('Google Play') || operator.includes('Roblox')
+  const needsIdentifier = activeCat !== 'gaming' || !isRedeemCode
+
   const quickPacksGaming = operator.includes('Free Fire')
     ? [
         { inr: '80', desc: '100 💎 Diamonds' },
@@ -104,11 +112,18 @@ export function BillPaymentModal({
         { inr: '750', desc: '660 UC Royale' },
         { inr: '1900', desc: '1800 UC Pack' },
       ]
-    : [
+    : isRedeemCode
+    ? [
         { inr: '100', desc: 'Instant Code' },
         { inr: '250', desc: 'Instant Code' },
         { inr: '500', desc: 'Instant Code' },
         { inr: '1000', desc: 'Instant Code' },
+      ]
+    : [
+        { inr: '80', desc: '80 CP Pack' },
+        { inr: '400', desc: '420 CP Pack' },
+        { inr: '800', desc: '880 CP Pack' },
+        { inr: '2000', desc: '2400 CP Pack' },
       ]
 
   const rate = 91.5 // 1 USDT = ~91.5 INR
@@ -192,10 +207,12 @@ export function BillPaymentModal({
                 <span className="text-slate-500">Operator:</span>
                 <span className="font-bold text-slate-900 dark:text-white">{operator}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Consumer No:</span>
-                <span className="font-mono font-bold text-slate-900 dark:text-white">{consumerId}</span>
-              </div>
+              {needsIdentifier && (
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Consumer No:</span>
+                  <span className="font-mono font-bold text-slate-900 dark:text-white">{consumerId}</span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-slate-500">Ref ID:</span>
                 <span className="font-mono text-slate-700 dark:text-slate-300">{receipt.id}</span>
@@ -263,29 +280,39 @@ export function BillPaymentModal({
               </select>
             </div>
 
-            {/* Consumer ID / Phone / UID */}
-            <div>
-              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                {activeCat === 'gaming'
-                  ? 'Player UID / Character ID'
-                  : activeCat === 'recharge'
-                  ? 'Mobile Number'
-                  : 'Consumer / Account Number'}
-              </label>
-              <Input
-                type="text"
-                value={consumerId}
-                onChange={(e) => setConsumerId(e.target.value)}
-                placeholder={
-                  activeCat === 'gaming'
-                    ? 'Enter Game UID (e.g. 294819204)'
+            {/* Consumer ID / Phone / UID — absent for redeem codes, which are
+                delivered to the buyer rather than credited to an account. */}
+            {needsIdentifier ? (
+              <div>
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
+                  {activeCat === 'gaming'
+                    ? 'Player UID / Character ID'
                     : activeCat === 'recharge'
-                    ? '10-digit mobile'
-                    : 'Consumer ID'
-                }
-                className="rounded-xl text-xs font-mono font-bold"
-              />
-            </div>
+                    ? 'Mobile Number'
+                    : 'Consumer / Account Number'}
+                </label>
+                <Input
+                  type="text"
+                  value={consumerId}
+                  onChange={(e) => setConsumerId(e.target.value)}
+                  placeholder={
+                    activeCat === 'gaming'
+                      ? 'Enter Game UID (e.g. 294819204)'
+                      : activeCat === 'recharge'
+                      ? '10-digit mobile'
+                      : 'Consumer ID'
+                  }
+                  className="rounded-xl text-xs font-mono font-bold"
+                />
+              </div>
+            ) : (
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  No game ID needed — the code is delivered to you after payment,
+                  and you redeem it yourself.
+                </p>
+              </div>
+            )}
 
             {/* Amount */}
             <div>

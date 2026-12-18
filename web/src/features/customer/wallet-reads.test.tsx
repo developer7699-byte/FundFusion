@@ -30,7 +30,10 @@ function mockSummary(over: Record<string, unknown> = {}) {
         ...over,
       } as never
     if (path === '/wallet/activity')
-      // The real v1 contract: kind/direction/bucket/memo/at, NOT type/status/createdAt.
+      // The real v1 contract (api wallet/v1/activity.service.ts): kind/
+      // direction/bucket/memo/createdAt, NOT type/status. The timestamp field
+      // is `at` only inside the service's own SQL select alias — the row it
+      // returns, and the controller spreads, names it `createdAt`.
       return [
         {
           id: 't1',
@@ -40,7 +43,7 @@ function mockSummary(over: Record<string, unknown> = {}) {
           amount: '5',
           assetSymbol: 'USDT',
           memo: 'deposit 0xabc',
-          at: '2026-12-04T00:00:00.000Z',
+          createdAt: '2026-12-04T00:00:00.000Z',
           amountInr: '450.00',
         },
       ] as never
@@ -110,6 +113,21 @@ it('fetchActivity finds the row by id, throws when missing', async () => {
   const row = await fetchActivity('t1')
   expect(row.type).toBe('DEPOSIT')
   await expect(fetchActivity('missing')).rejects.toThrow()
+})
+
+// The transactions screen renders `new Date(row.createdAt)`. Reading the wrong
+// wire field leaves it undefined, which renders as the string "Invalid Date"
+// on every row rather than throwing — so assert the timestamp survives the
+// normalisation, not merely that the row exists.
+it('activity rows carry a parseable timestamp from the engine', async () => {
+  const row = await fetchActivity('t1')
+  expect(row.createdAt).toBe('2026-12-04T00:00:00.000Z')
+  expect(Number.isNaN(new Date(row.createdAt).getTime())).toBe(false)
+
+  const o = await fetchOverview()
+  for (const r of o.recent) {
+    expect(Number.isNaN(new Date(r.createdAt).getTime())).toBe(false)
+  }
 })
 
 it('fetchAddress returns the engine deposit address', async () => {

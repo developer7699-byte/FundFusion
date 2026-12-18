@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   boolean,
   index,
@@ -36,6 +37,9 @@ export const giftCardOrder = pgTable(
   'gift_card_order',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    displayId: text('display_id')
+      .notNull()
+      .unique().default(sql`gen_display_id('GFT')`),
     userId: uuid('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
@@ -119,6 +123,26 @@ export const giftCardOrder = pgTable(
      * top-up needs to know which account to check.
      */
     gamingUid: text('gaming_uid'),
+
+    /**
+     * How the provider says it delivered this order — `VOUCHER`,
+     * `DIRECT_TOPUP`, `DRY_RUN` or `UNKNOWN` — frozen at settlement from the
+     * engine's own answer. Null until settled, and null for every order that
+     * settled before this column existed.
+     *
+     * It is here because the comment above on `gamingUid` was **wrong**: a
+     * player ID does not imply a top-up. Rooter sells `free-fire-diamonds` as
+     * a Google Play redeem code (`100 Diamonds ~ 80 GPRC`) while still asking
+     * for a UID, so the engine returns `VOUCHER` *with a code* on an order
+     * that has one. Reading the UID as the delivery sealed those codes behind
+     * a reveal route that refused them permanently.
+     *
+     * Deliberately plain `text`, not a pg enum: the engine adds delivery
+     * types on its own release cadence, and a value it gains tomorrow should
+     * land here for support to read rather than fail the settlement of an
+     * order the provider has already been paid for.
+     */
+    deliveryType: text('delivery_type'),
 
     status: giftCardOrderStatus('status').notNull().default('PENDING'),
     /** The provider's own failure code, kept verbatim for support. */
@@ -232,6 +256,9 @@ export const vaultCard = pgTable(
   'vault_card',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    displayId: text('display_id')
+      .notNull()
+      .unique().default(sql`gen_display_id('VLT')`),
     brandId: uuid('brand_id')
       .notNull()
       .references(() => storeBrand.id),
@@ -349,6 +376,9 @@ export const giftCardSourcing = pgTable(
   'gift_card_sourcing',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    displayId: text('display_id')
+      .notNull()
+      .unique().default(sql`gen_display_id('SRC')`),
     /** Unique: an order is sourced once. A second attempt is a second order. */
     orderId: uuid('order_id')
       .notNull()

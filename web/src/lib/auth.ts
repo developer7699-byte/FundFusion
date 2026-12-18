@@ -17,6 +17,9 @@ export type SessionUser = {
   emailVerifiedAt?: string | null
 }
 
+/** The three flows that end at the one-time-code screen. */
+export type OtpMode = 'login' | 'register' | 'reset'
+
 export type AuthContextValue = {
   user: SessionUser | null
   loading: boolean
