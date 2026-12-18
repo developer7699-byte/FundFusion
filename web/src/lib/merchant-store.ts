@@ -182,7 +182,7 @@ const INITIAL_STATE: MerchantState = {
   // Prepopulated active and completed orders for realistic P2P workflow
   myOrders: [
     {
-      id: 'FF-8921',
+      id: 'RP-8921',
       buyerName: '@aarav_crypto',
       buyerRating: '99.8%',
       buyerTrades: 142,
@@ -198,7 +198,7 @@ const INITIAL_STATE: MerchantState = {
       commissionEarned: 1.5,
     },
     {
-      id: 'FF-8922',
+      id: 'RP-8922',
       buyerName: '@priya_trader',
       buyerRating: '100%',
       buyerTrades: 89,
@@ -213,7 +213,7 @@ const INITIAL_STATE: MerchantState = {
       commissionEarned: 3.75,
     },
     {
-      id: 'FF-8920',
+      id: 'RP-8920',
       buyerName: '@rohit_mumbai',
       buyerRating: '99.5%',
       buyerTrades: 320,
@@ -229,7 +229,7 @@ const INITIAL_STATE: MerchantState = {
       commissionEarned: 7.5,
     },
     {
-      id: 'FF-8919',
+      id: 'RP-8919',
       buyerName: '@vikram_delhi',
       buyerRating: '99.1%',
       buyerTrades: 64,
@@ -248,7 +248,7 @@ const INITIAL_STATE: MerchantState = {
   // Available order matching book ready for merchant to pick up
   availableOrders: [
     {
-      id: 'FF-8925',
+      id: 'RP-8925',
       buyerName: '@karan_singh',
       buyerRating: '99.4%',
       buyerTrades: 58,
@@ -263,7 +263,7 @@ const INITIAL_STATE: MerchantState = {
       commissionEarned: 2.25,
     },
     {
-      id: 'FF-8926',
+      id: 'RP-8926',
       buyerName: '@neha_p2p',
       buyerRating: '100%',
       buyerTrades: 210,
@@ -278,7 +278,7 @@ const INITIAL_STATE: MerchantState = {
       commissionEarned: 4.5,
     },
     {
-      id: 'FF-8927',
+      id: 'RP-8927',
       buyerName: '@amit_verma',
       buyerRating: '98.9%',
       buyerTrades: 41,
@@ -293,7 +293,7 @@ const INITIAL_STATE: MerchantState = {
       commissionEarned: 1.2,
     },
     {
-      id: 'FF-8928',
+      id: 'RP-8928',
       buyerName: '@suresh_otc',
       buyerRating: '100%',
       buyerTrades: 512,
@@ -308,7 +308,7 @@ const INITIAL_STATE: MerchantState = {
       commissionEarned: 15.0,
     },
     {
-      id: 'FF-8929',
+      id: 'RP-8929',
       buyerName: '@ananya_crypto',
       buyerRating: '99.7%',
       buyerTrades: 174,
@@ -326,7 +326,7 @@ const INITIAL_STATE: MerchantState = {
   ledger: [
     {
       id: 'led-1',
-      title: 'Commission Credited · Order #FF-8920',
+      title: 'Commission Credited · Order #RP-8920',
       type: 'COMMISSION',
       amount: '+7.50 USDT',
       secondaryAmount: '₹686.25',
@@ -335,7 +335,7 @@ const INITIAL_STATE: MerchantState = {
     },
     {
       id: 'led-2',
-      title: 'Escrow Locked · Order #FF-8921',
+      title: 'Escrow Locked · Order #RP-8921',
       type: 'ESCROW_LOCK',
       amount: '-100.00 USDT',
       secondaryAmount: 'Locked in vault',
@@ -369,12 +369,12 @@ const INITIAL_STATE: MerchantState = {
       time: '6 mins ago',
       read: false,
       type: 'UTR',
-      link: '/merchant/orders/FF-8921',
+      link: '/merchant/orders/RP-8921',
     },
     {
       id: 'n2',
       title: 'Commission Credited (+7.50 USDT)',
-      desc: 'Order #FF-8920 successfully settled. 1.5% desk volume rebate has been added to your available vault balance.',
+      desc: 'Order #RP-8920 successfully settled. 1.5% desk volume rebate has been added to your available vault balance.',
       time: '45 mins ago',
       read: false,
       type: 'COMMISSION',
@@ -383,11 +383,11 @@ const INITIAL_STATE: MerchantState = {
     {
       id: 'n3',
       title: 'Order Matched: 250 USDT',
-      desc: 'Order #FF-8922 accepted for buyer @priya_trader. 250 USDT locked safely in multi-sig escrow.',
+      desc: 'Order #RP-8922 accepted for buyer @priya_trader. 250 USDT locked safely in multi-sig escrow.',
       time: '1 hr ago',
       read: true,
       type: 'ORDER',
-      link: '/merchant/orders/FF-8922',
+      link: '/merchant/orders/RP-8922',
     },
     {
       id: 'n4',
@@ -650,7 +650,7 @@ export function broadcastCustomerBuyOrder(data: {
   buyerName?: string
 }): MerchantOrder {
   const current = loadState()
-  const orderId = `FF-${Math.floor(1000 + Math.random() * 9000)}`
+  const orderId = `RP-${Math.floor(1000 + Math.random() * 9000)}`
 
   const merchantOrder: MerchantOrder = {
     id: orderId,

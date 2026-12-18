@@ -60,9 +60,11 @@ export function AboutModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =
         {/* Content */}
         <div className="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
           <div className="text-center space-y-1">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 via-indigo-600 to-emerald-500 text-white flex items-center justify-center shadow-lg shadow-indigo-500/30 mx-auto font-black text-lg">
-              R
-            </div>
+            <img
+              src="/rootp2p-logo.jpg"
+              alt="Root P2P"
+              className="w-16 h-16 rounded-2xl object-cover shadow-lg shadow-orange-500/25 mx-auto border border-orange-400/35"
+            />
             <h4 className="text-sm font-black text-slate-900 dark:text-white pt-1">
               Next-Gen P2P Escrow &amp; Utility Hub
             </h4>

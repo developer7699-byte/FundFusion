@@ -7,12 +7,12 @@ import {
   ArrowLeftRight,
   Gift,
   Users,
-  Store,
-  Building2,
+  // Store, // Demo module hidden
+  // Building2, // Demo module hidden
   Wallet,
   ShieldCheck,
   Sliders,
-  Headphones,
+  // Headphones, // Demo module hidden
   BookOpen,
   LogOut,
   Menu,
@@ -27,12 +27,12 @@ import {
   Bell,
 } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
-import { DemoBadge } from '@/components/ui/DemoBadge'
+// import { DemoBadge } from '@/components/ui/DemoBadge'
 import { useAuth } from '@/lib/auth'
 import { useLanguage } from '@/lib/language'
 import { useNotifications } from '@/lib/notifications'
 import { useTheme } from '@/lib/theme'
-import { useAdminStore } from '@/lib/admin-store'
+// import { useAdminStore } from '@/lib/admin-store'
 import { fetchAdminWithdrawals, fetchOverview } from '@/features/admin/admin-adapter'
 import { cn } from '@/lib/utils'
 
@@ -114,12 +114,14 @@ export function AdminLayout() {
   })
   const queuedWithdrawalsCount = withdrawals.data?.length ?? 0
 
+  /* Demo store values commented out — only live engine modules shown in admin nav
   const {
     pendingSettlementsCount,
     pendingMerchantsCount,
     forwardedGiftCardsCount,
     settings,
   } = useAdminStore()
+  */
 
   const rawGroups: { title: string; items: NavItem[] }[] = [
     {
@@ -146,8 +148,9 @@ export function AdminLayout() {
           to: '/admin/gift-cards',
           label: t('admin.navGiftCards'),
           icon: Gift,
-          badge: forwardedGiftCardsCount > 0 ? `${forwardedGiftCardsCount} Fwd` : '3-Tier',
-          badgeColor: forwardedGiftCardsCount > 0 ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-emerald-500/15 text-emerald-500',
+          // Demo router/forwarded badge commented out:
+          // badge: forwardedGiftCardsCount > 0 ? `${forwardedGiftCardsCount} Fwd` : '3-Tier',
+          // badgeColor: forwardedGiftCardsCount > 0 ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-emerald-500/15 text-emerald-500',
         },
       ],
     },
@@ -159,6 +162,7 @@ export function AdminLayout() {
           label: t('admin.navUsers'),
           icon: Users,
         },
+        /* Demo-only modules commented out until live engine endpoints exist:
         {
           to: '/admin/merchants',
           label: t('admin.navMerchants'),
@@ -173,6 +177,7 @@ export function AdminLayout() {
           badge: pendingSettlementsCount > 0 ? `${pendingSettlementsCount}` : undefined,
           badgeColor: 'bg-blue-500 text-white',
         },
+        */
       ],
     },
     {
@@ -212,11 +217,13 @@ export function AdminLayout() {
           icon: Sliders,
           adminOnly: true,
         },
+        /* Demo-only support ticket queue commented out:
         {
           to: '/admin/support',
           label: t('admin.navSupport'),
           icon: Headphones,
         },
+        */
       ],
     },
   ]
@@ -263,11 +270,13 @@ export function AdminLayout() {
                 ? t('admin.syncingEngine')
                 : t('admin.liveConnected')}
           </span>
+          {/* Demo Ref Rate hidden until live quote ticker is wired to ops strip
           <span className="text-nx-muted/50 hidden md:inline">|</span>
           <span className="text-nx-muted hidden md:inline-flex items-center gap-1.5">
             Ref Rate: <span className="text-nx-text font-bold">₹{settings.baseUsdtRate.toFixed(2)}</span>
             <DemoBadge />
           </span>
+          */}
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3 shrink-0 ml-auto">

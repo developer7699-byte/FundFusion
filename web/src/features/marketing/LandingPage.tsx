@@ -1,6 +1,13 @@
 import { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { motion, useInView, animate, AnimatePresence } from 'framer-motion'
+import {
+  motion,
+  useInView,
+  animate,
+  AnimatePresence,
+  useMotionValue,
+  useMotionTemplate,
+} from 'framer-motion'
 import type { LucideIcon } from 'lucide-react'
 import {
   ArrowRight,
@@ -541,6 +548,9 @@ export function LandingPage() {
         </motion.div>
       </section>
 
+      {/* Root P2P Exchange Theme-Aware Animated Panoramic Showcase */}
+      <AnimatedBrandBanner />
+
       {/* Interactive Feature Desk Showcase */}
       <OneDeskShowcase />
 
@@ -647,7 +657,7 @@ export function LandingPage() {
       <InteractiveHowItWorks />
 
 
-      {/* Why FundFusion Showcase Banner */}
+      {/* Why RootP2P Showcase Banner */}
       <section className="mx-auto max-w-6xl px-4 pb-20">
         <motion.div
           initial={{ opacity: 0, y: 25 }}
@@ -1260,6 +1270,130 @@ function MerchantBookPreview() {
         </div>
       )}
     </div>
+  )
+}
+
+function AnimatedBrandBanner() {
+  const cardRef = useRef<HTMLAnchorElement>(null)
+  const cursorX = useMotionValue(320)
+  const cursorY = useMotionValue(140)
+
+  const spotBackground = useMotionTemplate`radial-gradient(400px circle at ${cursorX}px ${cursorY}px, rgba(255,255,255,0.2), transparent 65%)`
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLAnchorElement>) => {
+    const rect = cardRef.current?.getBoundingClientRect()
+    if (!rect) return
+    cursorX.set(e.clientX - rect.left)
+    cursorY.set(e.clientY - rect.top)
+  }
+
+  return (
+    <section className="mx-auto max-w-6xl px-4 pb-16">
+      <motion.div
+        initial={{ opacity: 0, y: 24 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, margin: '-40px' }}
+        transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+        className="relative"
+      >
+        {/* Breathing Theme-Adaptive Ambient Glow Halo */}
+        <motion.div
+          aria-hidden="true"
+          animate={{ opacity: [0.42, 0.78, 0.42] }}
+          transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}
+          className="pointer-events-none absolute -inset-3 rounded-[38px] bg-gradient-to-r from-orange-400/25 via-amber-300/30 to-indigo-400/20 dark:from-orange-500/40 dark:via-amber-400/30 dark:to-indigo-500/35 blur-2xl"
+        />
+
+        {/* Smooth Gradient Bezel (Zero Hover Jitter) */}
+        <div className="relative rounded-[28px] sm:rounded-[34px] p-[2px] bg-gradient-to-r from-amber-300/80 via-orange-500/85 to-indigo-500/75 dark:from-amber-400/70 dark:via-orange-500/85 dark:to-indigo-500/80 shadow-[0_22px_60px_-16px_rgba(249,115,22,0.3)] dark:shadow-[0_26px_75px_-14px_rgba(249,115,22,0.52)] transition-shadow duration-300 hover:shadow-[0_28px_72px_-12px_rgba(249,115,22,0.45)] dark:hover:shadow-[0_32px_90px_-12px_rgba(249,115,22,0.68)]">
+          {/* Theme-Aware Frosted Showcase Frame */}
+          <div className="relative rounded-[26px] sm:rounded-[32px] bg-white/92 dark:bg-[#0c1222]/92 p-1.5 sm:p-2 backdrop-blur-xl">
+            <Link
+              ref={cardRef}
+              onPointerMove={handlePointerMove}
+              to="/register"
+              aria-label="Root P2P Exchange — Get Started"
+              className="group relative block overflow-hidden rounded-[20px] sm:rounded-[26px] bg-orange-600"
+            >
+              {/* Rock-Solid Banner Artwork */}
+              <img
+                src="/rootp2p-banner.jpg"
+                alt="Root P2P Exchange — Instant USDT to INR P2P Liquidity"
+                className="block w-full h-auto select-none"
+              />
+
+              {/* Smooth Interactive Cursor Spotlight Overlay */}
+              <motion.div
+                aria-hidden="true"
+                style={{ background: spotBackground }}
+                className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+              />
+
+              {/* Animated Diagonal Glass Shimmer Sweep */}
+              <motion.div
+                aria-hidden="true"
+                initial={{ x: '-130%' }}
+                animate={{ x: '230%' }}
+                transition={{
+                  duration: 2.2,
+                  repeat: Infinity,
+                  repeatDelay: 3.2,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                className="pointer-events-none absolute inset-y-0 w-1/3 skew-x-[-20deg] bg-gradient-to-r from-transparent via-white/25 to-transparent"
+              />
+
+              {/* Top Corner Theme-Adaptive Glass Badges */}
+              <div className="pointer-events-none absolute inset-x-3 top-3 sm:inset-x-5 sm:top-4 flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/80 bg-white/90 text-slate-900 dark:border-white/25 dark:bg-slate-950/60 dark:text-white px-2.5 py-1 text-[9px] sm:text-[10px] font-black uppercase tracking-widest backdrop-blur-md shadow-md transition-colors">
+                  <span className="relative flex h-2 w-2">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                  </span>
+                  <span className="hidden min-[420px]:inline">Root P2P Live</span>
+                  <span className="min-[420px]:hidden">Live</span>
+                </span>
+
+                <span className="inline-flex items-center gap-1 rounded-full border border-white/80 bg-white/90 text-orange-600 dark:border-amber-300/30 dark:bg-slate-950/60 dark:text-amber-300 px-2.5 py-1 text-[9px] sm:text-[10px] font-extrabold tracking-wide backdrop-blur-md shadow-md transition-colors">
+                  <Zap className="h-3 w-3 text-orange-500 dark:text-amber-300 animate-pulse" />
+                  <span>&lt;60s Settlement</span>
+                </span>
+              </div>
+
+              {/* Floating Circuit Energy Sparks */}
+              <motion.span
+                aria-hidden="true"
+                animate={{ y: [-3, 4, -3], opacity: [0.35, 1, 0.35], scale: [0.9, 1.3, 0.9] }}
+                transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
+                className="pointer-events-none absolute top-[18%] left-[8%] h-2 w-2 rounded-full bg-amber-200 shadow-[0_0_12px_4px_rgba(253,224,71,0.75)]"
+              />
+              <motion.span
+                aria-hidden="true"
+                animate={{ y: [4, -4, 4], opacity: [0.4, 0.95, 0.4], scale: [1, 1.35, 1] }}
+                transition={{ duration: 3.8, repeat: Infinity, ease: 'easeInOut', delay: 0.9 }}
+                className="pointer-events-none absolute bottom-[22%] right-[14%] h-2 w-2 rounded-full bg-white shadow-[0_0_14px_4px_rgba(255,255,255,0.8)]"
+              />
+              <motion.span
+                aria-hidden="true"
+                animate={{ y: [-2, 5, -2], opacity: [0.3, 0.9, 0.3] }}
+                transition={{ duration: 4.1, repeat: Infinity, ease: 'easeInOut', delay: 1.6 }}
+                className="pointer-events-none absolute top-[22%] right-[24%] h-1.5 w-1.5 rounded-full bg-emerald-300 shadow-[0_0_10px_3px_rgba(110,231,183,0.75)]"
+              />
+
+              {/* Pulsing Spotlight Behind Artwork's GET STARTED Pill */}
+              <motion.span
+                aria-hidden="true"
+                animate={{ opacity: [0.25, 0.78, 0.25], scale: [0.96, 1.07, 0.96] }}
+                transition={{ duration: 2.5, repeat: Infinity, ease: 'easeInOut' }}
+                className="pointer-events-none absolute right-[4%] top-[41%] h-[18%] w-[18%] rounded-full bg-amber-200/25 blur-md transition-opacity duration-300 group-hover:bg-white/35"
+              />
+
+              <div className="pointer-events-none absolute inset-0 rounded-[20px] sm:rounded-[26px] ring-1 ring-inset ring-black/5 dark:ring-white/20" />
+            </Link>
+          </div>
+        </div>
+      </motion.div>
+    </section>
   )
 }
 
@@ -2289,7 +2423,7 @@ function InteractiveHowItWorks() {
           <Sparkles className="w-3.5 h-3.5 text-indigo-500" /> STREAMLINED WORKFLOW
         </span>
         <h2 className="mt-4 text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white">
-          How FundFusion Works
+          How RootP2P Works
         </h2>
         <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
           From registration to instant ledger settlement in 4 transparent steps.

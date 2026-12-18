@@ -5,13 +5,13 @@ import {
   XCircle,
   User,
   Store,
-  MessageSquare,
+  // MessageSquare, // Demo chat transcript hidden
   Split,
   ShieldAlert,
 } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ToastNotification } from '@/components/ui/ToastNotification'
-import { DemoBadge } from '@/components/ui/DemoBadge'
+// import { DemoBadge } from '@/components/ui/DemoBadge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { ApiError } from '@/lib/api'
@@ -281,9 +281,11 @@ export function AdminDisputes() {
                     <span>Customer</span>
                   </div>
                   <p className="font-bold text-nx-text text-sm truncate">{customerOf(disp)}</p>
+                  {/* Demo channel badge hidden
                   <p className="text-nx-muted font-mono text-[11px] inline-flex items-center gap-1">
                     Channel <DemoBadge />
                   </p>
+                  */}
                 </div>
 
                 <div className="p-3.5 rounded-2xl bg-nx-surface/70 border border-nx-border space-y-1">
@@ -313,6 +315,7 @@ export function AdminDisputes() {
                   <p className="text-nx-text leading-relaxed font-medium">{disp.reason}</p>
                 </div>
 
+                {/* Demo chat transcript badge hidden
                 <div className="pt-2 border-t border-nx-border">
                   <span className="text-[10px] font-bold text-nx-muted inline-flex items-center gap-1">
                     <MessageSquare className="w-3 h-3 text-nx-accent" />
@@ -320,6 +323,7 @@ export function AdminDisputes() {
                     <DemoBadge />
                   </span>
                 </div>
+                */}
 
                 {disp.outcome && (
                   <div className="pt-2 border-t border-nx-border text-emerald-500 text-xs">
