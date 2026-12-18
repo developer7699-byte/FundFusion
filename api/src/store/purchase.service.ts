@@ -84,6 +84,8 @@ class JournalAlreadyPosted extends Error {}
  */
 export interface PublicGiftCardOrder {
   id: string;
+  /** The short readable code every panel shows in place of `id`. */
+  displayId: string;
   source: string;
   /** Null for an order the vault served — see `giftCardOrder.productId`. */
   productId: number | null;
@@ -124,6 +126,7 @@ export interface PublicGiftCardOrder {
 export function publicGiftCardOrder(row: GiftCardOrder): PublicGiftCardOrder {
   return {
     id: row.id,
+    displayId: row.displayId,
     source: row.source,
     productId: row.productId,
     productName: row.productName,

@@ -42,6 +42,8 @@ export type RechargeOrder = typeof schema.rechargeOrder.$inferSelect;
  */
 export interface PublicRechargeOrder {
   id: string;
+  /** The short readable code every panel shows in place of `id`. */
+  displayId: string;
   serviceType: string;
   operatorCode: string;
   operatorName: string;
@@ -61,6 +63,7 @@ export interface PublicRechargeOrder {
 export function publicRechargeOrder(row: RechargeOrder): PublicRechargeOrder {
   return {
     id: row.id,
+    displayId: row.displayId,
     serviceType: row.serviceType,
     operatorCode: row.operatorCode,
     operatorName: row.operatorName,
