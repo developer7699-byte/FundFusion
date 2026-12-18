@@ -30,6 +30,7 @@ export type ActivityRow = {
  *  alias for ledgerTransaction.createdAt, and never reaches the wire. */
 type RawActivityRow = {
   id: string
+  displayId?: string
   kind: string
   bucket: string
   direction: 'DEBIT' | 'CREDIT'
@@ -48,6 +49,7 @@ type RawActivityRow = {
 // string "Invalid Date" on every row instead of throwing.
 function toActivityRow(r: RawActivityRow): ActivityRow {
   return {
+    displayId: r.displayId ?? r.id,
     id: r.id,
     type: r.kind,
     status: 'COMPLETED',

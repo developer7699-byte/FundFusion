@@ -10,7 +10,7 @@ import { Logo } from '@/components/brand/Logo'
 import { ThemeToggle } from '@/components/brand/ThemeToggle'
 import { Button } from '@/components/ui/button'
 import { Input, OtpPinInput, PasswordInput } from '@/components/ui/input'
-import { useAuth, homeFor } from '@/lib/auth'
+import { useAuth, homeFor, type OtpMode } from '@/lib/auth'
 import { GoogleSignInButton } from './GoogleSignInButton'
 
 
@@ -450,62 +450,141 @@ export function RegisterPage() {
 }
 
 export function ForgotPasswordPage() {
+  const { requestPasswordReset } = useAuth()
+  const navigate = useNavigate()
+  const [email, setEmail] = useState('')
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
   return (
     <AuthLayout
-      title="Account recovery"
-      subtitle="Self-service password reset is not active on this v1 build."
+      title="Reset your password"
+      subtitle="We'll email you a one-time code."
     >
-      <div className="space-y-4">
-        <div className="rounded-2xl border border-amber-500/25 bg-amber-500/10 p-4 space-y-2 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-          <div className="flex items-center gap-2 font-bold text-amber-700 dark:text-amber-400">
-            <ShieldCheck className="h-4 w-4 shrink-0" />
-            <span>Email OTP password reset is disabled</span>
-          </div>
-          <p>
-            If your email matches a verified Google account, return to Sign In and use{' '}
-            <strong className="text-slate-900 dark:text-white">Continue with Google</strong>. Your authenticator code still protects every fund movement.
-          </p>
-          <p className="text-slate-500 dark:text-slate-400">
-            For password-only accounts, reach out to our support team to verify ownership and rotate access.
-          </p>
+      <form
+        className="space-y-4"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          setError('')
+          setLoading(true)
+          try {
+            await requestPasswordReset(email)
+            // The answer is the same whether or not the address has an
+            // account, so the next screen is too: only someone reading that
+            // inbox can go any further.
+            navigate('/verify-otp', { state: { email, mode: 'reset' } })
+          } catch (err) {
+            setError(err instanceof Error ? err.message : 'Could not send a code')
+          } finally {
+            setLoading(false)
+          }
+        }}
+      >
+        <div className="relative">
+          <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500" />
+          <Input
+            name="email"
+            type="email"
+            required
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value)
+              if (error) setError('')
+            }}
+            placeholder="Email address"
+            className="pl-10 h-11 rounded-xl bg-slate-50 dark:bg-[#0c101d] border-slate-200 dark:border-slate-800"
+          />
         </div>
 
-        <div className="flex flex-col gap-2.5 pt-1">
-          <Link to="/login">
-            <Button className="w-full h-11 rounded-full font-semibold bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 text-white shadow-[0_4px_18px_rgba(99,102,241,0.35)] hover:shadow-[0_6px_22px_rgba(99,102,241,0.55)] cursor-pointer">
-              Back to Sign in
-            </Button>
-          </Link>
-          <Link
-            to="/contact"
-            className="w-full h-10 rounded-full border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0c101d] text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 flex items-center justify-center transition-colors"
-          >
-            Contact Support Desk
-          </Link>
-        </div>
+        {error && (
+          <p className="text-sm text-center font-medium bg-rose-500/10 text-rose-600 dark:text-rose-400 p-2.5 rounded-xl border border-rose-500/20">
+            {error}
+          </p>
+        )}
+
+        <Button
+          type="submit"
+          disabled={loading || !email}
+          className="w-full h-11 rounded-full font-semibold text-sm bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 text-white shadow-[0_6px_22px_rgba(99,102,241,0.38)] hover:shadow-[0_8px_26px_rgba(99,102,241,0.55)] enabled:hover:scale-[1.01] enabled:active:scale-[0.99] transition-all cursor-pointer"
+        >
+          <span>{loading ? 'Sending...' : 'Send reset code'}</span>
+          {!loading && <ArrowRight className="h-4 w-4" />}
+        </Button>
+      </form>
+
+      <p className="mt-5 text-center text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+        Your authenticator still gates every fund movement. Resetting a
+        password signs every device out.
+      </p>
+
+      <div className="mt-4 text-center text-sm">
+        <Link to="/login" className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
+          Back to Sign in
+        </Link>
       </div>
     </AuthLayout>
   )
 }
 
+/** Long enough to stop a double-tap mailing two codes, short enough to wait out. */
+const RESEND_COOLDOWN_SECONDS = 30
+
 export function VerifyOtpPage() {
-  const { verifyLogin, verifyRegister } = useAuth()
+  const { verifyLogin, verifyRegister, resendOtp, resetPassword } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const otpState =
-    (location.state as { email?: string; mode?: 'login' | 'register' } | null) ?? null
+    (location.state as { email?: string; mode?: OtpMode } | null) ?? null
   const mode = otpState?.mode ?? 'login'
+  const isReset = mode === 'reset'
   const [email, setEmail] = useState(otpState?.email ?? '')
   const [code, setCode] = useState('')
+  const [password, setPassword] = useState('')
   const [message, setMessage] = useState('')
+  const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
+  const [resending, setResending] = useState(false)
+  // A code went out on the way here, so the wait starts immediately.
+  const [cooldown, setCooldown] = useState(RESEND_COOLDOWN_SECONDS)
+
+  // One ticker for the life of the screen; it idles at zero and starts
+  // counting again whenever a resend refills the cooldown.
+  useEffect(() => {
+    const ticker = window.setInterval(
+      () => setCooldown((s) => (s > 0 ? s - 1 : s)),
+      1000,
+    )
+    return () => window.clearInterval(ticker)
+  }, [])
 
   const isDemoAccount = DEMO_ACCOUNTS.some(
     (acc) => acc.email.toLowerCase() === email.trim().toLowerCase(),
   )
 
+  async function handleResend() {
+    setMessage('')
+    setNotice('')
+    setResending(true)
+    try {
+      await resendOtp(email, mode)
+      setNotice('A new code is on its way.')
+      setCooldown(RESEND_COOLDOWN_SECONDS)
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'Could not send a new code')
+    } finally {
+      setResending(false)
+    }
+  }
+
   return (
-    <AuthLayout title="Verify OTP Code" subtitle="Enter the code sent to your email.">
+    <AuthLayout
+      title={isReset ? 'Choose a new password' : 'Verify OTP Code'}
+      subtitle={
+        isReset
+          ? 'Enter the code we emailed, then your new password.'
+          : 'Enter the code sent to your email.'
+      }
+    >
       <form
         className="space-y-4"
         onSubmit={async (e) => {
@@ -513,6 +592,14 @@ export function VerifyOtpPage() {
           setMessage('')
           setLoading(true)
           try {
+            if (isReset) {
+              await resetPassword(email, code, password)
+              // Deliberately no session: the reset revoked every one that
+              // existed, and the new password signs in through the ordinary
+              // two-step login (questions round pwreset1, Q4).
+              navigate('/login', { replace: true })
+              return
+            }
             const me =
               mode === 'register'
                 ? await verifyRegister(email, code)
@@ -545,6 +632,7 @@ export function VerifyOtpPage() {
           onChange={(val) => {
             setCode(val)
             if (message) setMessage('')
+            if (notice) setNotice('')
           }}
           label="6-digit OTP code"
           ariaLabelPrefix="OTP code digit"
@@ -555,6 +643,48 @@ export function VerifyOtpPage() {
           suggestion={isDemoAccount ? DEMO_OTP_CODE : undefined}
         />
 
+        <div className="-mt-1">
+          {cooldown > 0 ? (
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Resend in {cooldown}s
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={handleResend}
+              disabled={resending || !email}
+              className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+            >
+              {resending ? 'Sending...' : 'Resend OTP'}
+            </button>
+          )}
+        </div>
+
+        {isReset && (
+          <PasswordInput
+            name="password"
+            required
+            minLength={8}
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => {
+              setPassword(e.target.value)
+              if (message) setMessage('')
+            }}
+            placeholder="New password (at least 8 characters)"
+            leftIcon={
+              <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500 pointer-events-none" />
+            }
+            className="pl-10 h-11 rounded-xl bg-slate-50 dark:bg-[#0c101d] border-slate-200 dark:border-slate-800"
+          />
+        )}
+
+        {notice && (
+          <p className="text-sm text-center font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 p-2.5 rounded-xl border border-emerald-500/20">
+            {notice}
+          </p>
+        )}
+
         {message && (
           <p className="text-sm text-center font-medium bg-rose-500/10 text-rose-600 dark:text-rose-400 p-2.5 rounded-xl border border-rose-500/20">
             {message}
@@ -563,10 +693,23 @@ export function VerifyOtpPage() {
 
         <Button
           type="submit"
-          disabled={loading || !email || code.length < 6}
+          disabled={
+            loading ||
+            !email ||
+            code.length < 6 ||
+            (isReset && password.length < 8)
+          }
           className="w-full h-11 rounded-full font-semibold text-sm bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 text-white shadow-[0_6px_22px_rgba(99,102,241,0.38)] hover:shadow-[0_8px_26px_rgba(99,102,241,0.55)] enabled:hover:scale-[1.01] enabled:active:scale-[0.99] transition-all cursor-pointer"
         >
-          <span>{loading ? 'Verifying...' : 'Verify & Continue'}</span>
+          <span>
+            {loading
+              ? isReset
+                ? 'Resetting...'
+                : 'Verifying...'
+              : isReset
+                ? 'Reset password'
+                : 'Verify & Continue'}
+          </span>
           {!loading && <ArrowRight className="h-4 w-4" />}
         </Button>
       </form>

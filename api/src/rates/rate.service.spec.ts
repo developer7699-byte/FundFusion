@@ -5,6 +5,8 @@ import { RateService } from './rate.service';
 let provider: MockRateProvider;
 let rates: RateService;
 
+const change = { actorId: null, reason: 'test' };
+
 beforeEach(() => {
   provider = new MockRateProvider();
   rates = new RateService(provider);
@@ -61,18 +63,18 @@ describe('deviation bound (PRD §7)', () => {
     await expect(rates.quote('SELL')).rejects.toThrow(/unavailable/i);
   });
 
-  it('the same bound applies to an admin override', async () => {
+  it('the same bound applies to an admin-typed price', async () => {
     await rates.quote('SELL');
-    await expect(rates.override('1000.00')).rejects.toThrow(
-      /deviation|unavailable/i,
-    );
+    await expect(
+      rates.setManualPricing('1000.00', '990.00', change),
+    ).rejects.toThrow(/too far from the market/i);
   });
 
-  it('an admin override inside the bound is accepted', async () => {
+  it('an admin-typed band inside the bound is accepted', async () => {
     await rates.quote('SELL');
-    await rates.override('98.50');
+    await rates.setManualPricing('98.50', '95.50', change);
     const q = await rates.quote('SELL');
-    expect(q.referenceRate).toBe('98.50');
+    expect(q.customerRate).toBe('95.50');
   });
 
   it('the first tick has nothing to deviate from and is accepted', async () => {
@@ -94,8 +96,8 @@ describe('indicative read (PRD §13.5)', () => {
     expect(await rates.indicative()).toBe('97.00');
   });
 
-  it('honours an admin override', async () => {
-    await rates.override('90.00');
+  it('honours an admin-typed band, reporting its midpoint', async () => {
+    await rates.setManualPricing('92.00', '88.00', change);
     expect(await rates.indicative()).toBe('90.00');
   });
 

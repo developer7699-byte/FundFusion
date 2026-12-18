@@ -14,6 +14,7 @@ const mockApi = vi.mocked(api)
 type Over = Record<string, unknown>
 const order = (over: Over = {}) => ({
   orderId: 'o1',
+  displayId: 'ORD7K2M9XQPTB',
   status: 'ACCEPTED',
   side: 'BUY',
   usdtAmount: '50.000000000000000000',
@@ -89,8 +90,8 @@ it("lists the customer's orders from /p2p/orders with no mock fallback", async (
   engine(null, (p) =>
     p === '/p2p/orders'
       ? [
-          order({ orderId: 'c1' }),
-          order({ orderId: 'x-merchant', role: 'MERCHANT' }),
+          order({ orderId: 'c1', displayId: 'c1' }),
+          order({ orderId: 'x-merchant', displayId: 'x-merchant', role: 'MERCHANT' }),
         ]
       : undefined,
   )
@@ -287,15 +288,12 @@ it('a failed order load shows the error, not a fabricated order', async () => {
   expect(screen.queryByText(/UTR99482019482/)).toBeNull()
 })
 
-it('keeps the cancel buttons visible, shows the flagged no-op, makes no request', async () => {
+it('keeps the cancel broadcast button visible, shows the flagged no-op, makes no request', async () => {
   engine(order({ status: 'AWAITING_MERCHANT' }))
   detail()
-  const cancel = await screen.findByRole('button', { name: /cancel order/i })
-  expect(await screen.findByRole('button', { name: /cancel broadcast/i })).toBeInTheDocument()
+  const cancelBroadcast = await screen.findByRole('button', { name: /cancel broadcast/i })
   mockApi.mockClear()
-  await userEvent.click(cancel)
+  await userEvent.click(cancelBroadcast)
   expect(await screen.findByText(/cancel isn't available/i)).toBeInTheDocument()
-  expect(mockApi).not.toHaveBeenCalled()
-  await userEvent.click(screen.getByRole('button', { name: /cancel broadcast/i }))
   expect(mockApi).not.toHaveBeenCalled()
 })

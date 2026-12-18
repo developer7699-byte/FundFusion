@@ -1,4 +1,5 @@
 import { Controller, Get, HttpCode, Logger, Query } from '@nestjs/common';
+import { ApiExcludeController } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { RechargeSettlementService } from '../recharge/recharge-settlement.service';
 import { errorName } from '../store/settlement.service';
@@ -32,6 +33,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * `WebhookSignatureGuard` at class level, and a signature A1Topup never sends
  * would reject every one of these.
  */
+@ApiExcludeController()
 @Controller('internal/recharge')
 // Unauthenticated and public, so the limit is what stops it being used to
 // make us hammer the vendor. Generous enough for a real burst of terminal

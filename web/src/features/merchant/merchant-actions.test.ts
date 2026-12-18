@@ -4,6 +4,7 @@ import { canDisputeAsMerchant, merchantAction } from './merchant-actions'
 
 const order = (over: Partial<OrderDetail>): OrderDetail => ({
   orderId: 'o1',
+  displayId: 'ORD7K2M9XQPTB',
   status: 'ACCEPTED',
   side: 'BUY',
   usdtAmount: '10',

@@ -16,6 +16,10 @@ beforeAll(() => {
   t = makeTestDb();
 }, 30000);
 
+beforeEach(async () => {
+  await t.reset();
+});
+
 afterAll(async () => {
   await t.close();
 });

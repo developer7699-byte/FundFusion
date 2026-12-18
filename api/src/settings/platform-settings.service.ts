@@ -4,22 +4,20 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { DRIZZLE } from '../ledger/account.service';
-import { Decimal, usdt, usdtString } from '../money/money';
+import { Decimal, inr, inrString, usdt, usdtString } from '../money/money';
 import {
   PLATFORM_SETTINGS,
   SETTING_KEYS,
+  type SettingChange,
   type SettingDefinition,
   type SettingKey,
   type SettingsReader,
+  type SettingsWriter,
 } from './platform-settings';
 
 type Db = NodePgDatabase<typeof schema>;
 
-export interface SettingChange {
-  actorId: string | null;
-  /** PRD §9.4: a privileged action with no reason explains nothing later. */
-  reason: string;
-}
+export type { SettingChange };
 
 export interface SettingView {
   value: string | number;
@@ -41,7 +39,7 @@ export interface SettingView {
  * lookup against the cost of restarting a service to change a markup.
  */
 @Injectable()
-export class PlatformSettingsService implements SettingsReader {
+export class PlatformSettingsService implements SettingsReader, SettingsWriter {
   constructor(
     @Inject(DRIZZLE) private readonly db: Db,
     private readonly audit: AuditService,
@@ -52,9 +50,17 @@ export class PlatformSettingsService implements SettingsReader {
     return Number(value);
   }
 
-  /** Money leaves this service as a string, like every other amount. */
+  /**
+   * Money leaves this service as a string, like every other amount, at the
+   * scale of its own asset: USDT at 18 dp, INR at 2. Forcing an INR price
+   * through `usdt()` would render ₹90 as `90.000000000000000000`, which is not
+   * a number `NUMERIC(20,2)` describes.
+   */
   async money(key: SettingKey): Promise<string> {
-    return usdtString(usdt(String(await this.value(key))));
+    const raw = String(await this.value(key));
+    return PLATFORM_SETTINGS[key].kind === 'MONEY_INR'
+      ? inrString(inr(raw))
+      : usdtString(usdt(raw));
   }
 
   async all(): Promise<Record<SettingKey, SettingView>> {
@@ -85,31 +91,80 @@ export class PlatformSettingsService implements SettingsReader {
     value: string | number,
     change: SettingChange,
   ): Promise<void> {
-    const definition = PLATFORM_SETTINGS[key] as SettingDefinition | undefined;
-    if (!definition) {
-      throw new BadRequestException(`Unknown setting "${String(key)}".`);
+    await this.setMany({ [key]: value }, change);
+  }
+
+  /**
+   * Change several numbers as one unit.
+   *
+   * This exists because some numbers are only meaningful as a set. A buy price
+   * and a sell price are the pair that make a band: written one at a time,
+   * raising the band means raising the buy price first and lowering it means
+   * lowering the sell price first, because the intermediate state is a crossed
+   * spread the neighbour rules are right to refuse. Written together, the
+   * intermediate state never exists.
+   *
+   * Neighbour rules run against the combined result — pending values where
+   * this call supplies them, stored values everywhere else — so a pair that
+   * disagrees is refused before either half is stored. One audit entry covers
+   * the whole change, because one reason explains it.
+   *
+   * `set()` is a single-key call into this, so there is one write path.
+   */
+  async setMany(
+    values: Partial<Record<SettingKey, string | number>>,
+    change: SettingChange,
+  ): Promise<void> {
+    const entries = Object.entries(values) as [SettingKey, string | number][];
+    if (entries.length === 0) {
+      throw new BadRequestException('No settings were supplied to change.');
     }
 
-    const next = this.validate(key, definition, value);
-    await this.assertAgreesWithNeighbours(key, Number(next));
-    const previous = (await this.stored()).get(key) ?? definition.default;
+    const next = new Map<SettingKey, string | number>();
+    for (const [key, value] of entries) {
+      const definition = PLATFORM_SETTINGS[key] as SettingDefinition | undefined;
+      if (!definition) {
+        throw new BadRequestException(`Unknown setting "${String(key)}".`);
+      }
+      next.set(key, this.validate(key, definition, value));
+    }
 
-    await this.db
-      .insert(schema.systemSetting)
-      .values({ key, value: { value: next } })
-      .onConflictDoUpdate({
-        target: schema.systemSetting.key,
-        set: { value: { value: next }, updatedAt: new Date() },
-      });
+    await this.assertAgreesWithNeighbours(next);
+
+    const stored = await this.stored();
+    const previous = Object.fromEntries(
+      [...next.keys()].map((key) => [
+        key,
+        stored.get(key) ?? PLATFORM_SETTINGS[key].default,
+      ]),
+    );
+
+    await this.db.transaction(async (tx) => {
+      for (const [key, value] of next) {
+        await tx
+          .insert(schema.systemSetting)
+          .values({ key, value: { value } })
+          .onConflictDoUpdate({
+            target: schema.systemSetting.key,
+            set: { value: { value }, updatedAt: new Date() },
+          });
+      }
+    });
+
+    // A one-key change keeps the `{ value }` shape it has always audited under,
+    // so the audit screen and every existing row still read the same way. Only
+    // a genuine multi-key change reports a map, because `{ value }` cannot say
+    // which of two prices moved.
+    const only = next.size === 1 ? [...next.keys()][0] : null;
 
     await this.audit.record({
       actorId: change.actorId,
       action: 'SETTING_CHANGE',
       entity: 'system_setting',
-      entityId: key,
+      entityId: only ?? [...next.keys()].join(','),
       reason: change.reason,
-      oldValue: { value: previous },
-      newValue: { value: next },
+      oldValue: only ? { value: previous[only] } : previous,
+      newValue: only ? { value: next.get(only) } : Object.fromEntries(next),
     });
   }
 
@@ -120,27 +175,66 @@ export class PlatformSettingsService implements SettingsReader {
    * has already lapsed, which is a state nothing downstream can resolve.
    */
   private async assertAgreesWithNeighbours(
-    key: SettingKey,
-    next: number,
+    pending: Map<SettingKey, string | number>,
   ): Promise<void> {
-    await this.assertWithdrawalCapsAgree(key, next);
+    /** Pending where this change supplies it, stored everywhere else. */
+    const read = async (key: SettingKey): Promise<string> =>
+      String(pending.has(key) ? pending.get(key) : await this.value(key));
 
-    if (key !== 'quote.ttlSeconds' && key !== 'order.searchWindowSeconds') {
+    await this.assertWithdrawalCapsAgree(pending, read);
+    await this.assertQuoteFitsSearchWindow(pending, read);
+    await this.assertPriceBandUncrossed(pending, read);
+  }
+
+  private async assertQuoteFitsSearchWindow(
+    pending: Map<SettingKey, string | number>,
+    read: (key: SettingKey) => Promise<string>,
+  ): Promise<void> {
+    if (
+      !pending.has('quote.ttlSeconds') &&
+      !pending.has('order.searchWindowSeconds')
+    ) {
       return;
     }
 
-    const ttl =
-      key === 'quote.ttlSeconds'
-        ? next
-        : await this.integer('quote.ttlSeconds');
-    const window =
-      key === 'order.searchWindowSeconds'
-        ? next
-        : await this.integer('order.searchWindowSeconds');
+    const ttl = Number(await read('quote.ttlSeconds'));
+    const window = Number(await read('order.searchWindowSeconds'));
 
     if (window < ttl) {
       throw new BadRequestException(
         `The merchant search window (${window}s) cannot be shorter than the quote TTL (${ttl}s): an order would outlive the price it was broadcast at.`,
+      );
+    }
+  }
+
+  /**
+   * A sell price above the buy price loses money on every round trip through
+   * the platform, and nothing downstream would notice — the quote is valid,
+   * the journal balances, and the loss only shows up in the revenue total.
+   *
+   * Checked here rather than in the pricing endpoint so that the generic
+   * `PUT /admin/settings/:key` route cannot cross the band either.
+   */
+  private async assertPriceBandUncrossed(
+    pending: Map<SettingKey, string | number>,
+    read: (key: SettingKey) => Promise<string>,
+  ): Promise<void> {
+    if (
+      !pending.has('rate.buyPriceInr') &&
+      !pending.has('rate.sellPriceInr')
+    ) {
+      return;
+    }
+
+    const buy = inr(await read('rate.buyPriceInr'));
+    const sell = inr(await read('rate.sellPriceInr'));
+
+    // Both zero is "never set", not a crossed band.
+    if (buy.isZero() && sell.isZero()) return;
+
+    if (sell.gt(buy)) {
+      throw new BadRequestException(
+        `A sell price of ₹${inrString(sell)} above the buy price of ₹${inrString(buy)} is a crossed spread: the platform would lose money on every round trip.`,
       );
     }
   }
@@ -168,17 +262,22 @@ export class PlatformSettingsService implements SettingsReader {
 
     // Money: parsed by the same code every other amount goes through, so a
     // value this column cannot hold exactly is refused here rather than
-    // silently truncated on the way in.
-    const amount = usdt(String(value));
+    // silently truncated on the way in. An INR price at three decimal places
+    // is refused for that reason, not rounded.
+    const isInr = definition.kind === 'MONEY_INR';
+    const parse = isInr ? inr : usdt;
+    const render = isInr ? inrString : usdtString;
+
+    const amount = parse(String(value));
     if (
-      amount.lt(usdt(String(definition.min))) ||
-      amount.gt(usdt(String(definition.max)))
+      amount.lt(parse(String(definition.min))) ||
+      amount.gt(parse(String(definition.max)))
     ) {
       throw new BadRequestException(
         `${key} must be between ${definition.min} and ${definition.max}.`,
       );
     }
-    return usdtString(amount);
+    return render(amount);
   }
 
   private async value(key: SettingKey): Promise<string | number> {
@@ -200,20 +299,19 @@ export class PlatformSettingsService implements SettingsReader {
    * limit: whoever set it believes they capped something.
    */
   private async assertWithdrawalCapsAgree(
-    key: SettingKey,
-    next: number,
+    pending: Map<SettingKey, string | number>,
+    read: (key: SettingKey) => Promise<string>,
   ): Promise<void> {
     const keys = [
       'withdrawal.autoApproveUsdt',
       'withdrawal.dailyCapUsdt',
       'withdrawal.weeklyCapUsdt',
     ] as const;
-    if (!(keys as readonly string[]).includes(key)) return;
+    if (!keys.some((k) => pending.has(k))) return;
 
-    const read = async (k: (typeof keys)[number]) =>
-      new Decimal(k === key ? String(next) : await this.money(k));
-
-    const [autoApprove, daily, weekly] = await Promise.all(keys.map(read));
+    const [autoApprove, daily, weekly] = await Promise.all(
+      keys.map(async (k) => new Decimal(await read(k))),
+    );
 
     if (weekly.lt(daily)) {
       throw new BadRequestException(

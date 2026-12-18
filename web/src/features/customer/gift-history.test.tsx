@@ -13,14 +13,21 @@ vi.mock('@/features/store/store-adapter', async () => {
     )
   return {
     ...actual,
+    fetchCatalogue: vi.fn(),
     fetchMyVouchers: vi.fn(),
     revealVoucher: vi.fn(),
   }
 })
 
 import { GiftHistory } from './ops-pages'
-import { fetchMyVouchers, revealVoucher, type GiftCardOrder } from '@/features/store/store-adapter'
+import {
+  fetchCatalogue,
+  fetchMyVouchers,
+  revealVoucher,
+  type GiftCardOrder,
+} from '@/features/store/store-adapter'
 
+const mockFetchCatalogue = vi.mocked(fetchCatalogue)
 const mockFetchMyVouchers = vi.mocked(fetchMyVouchers)
 const mockRevealVoucher = vi.mocked(revealVoucher)
 
@@ -37,36 +44,41 @@ const order = (over: Partial<GiftCardOrder> = {}): GiftCardOrder => ({
   usdtAmount: '10.92',
   status: 'COMPLETED',
   errorCode: null,
+  gamingUid: null,
+  deliveryType: 'VOUCHER',
+  hasCode: true,
   createdAt: '2026-11-10T10:00:00.000Z',
   updatedAt: '2026-11-10T10:05:00.000Z',
   ...over,
 })
 
-function renderHistory() {
+function renderHistory(scope: 'vouchers' | 'gaming' = 'vouchers') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter>
-        <GiftHistory />
+        <GiftHistory scope={scope} />
       </MemoryRouter>
     </QueryClientProvider>,
   )
 }
 
 beforeEach(() => {
+  mockFetchCatalogue.mockReset()
   mockFetchMyVouchers.mockReset()
   mockRevealVoucher.mockReset()
+  mockFetchCatalogue.mockResolvedValue({ reachability: 'OK', isStale: false, products: [] })
 })
 afterEach(cleanup)
 
 it("lists the caller's own orders", async () => {
   mockFetchMyVouchers.mockResolvedValue([
     order({ id: 'ord-1', productName: 'Amazon Pay Gift Card' }),
-    order({ id: 'ord-2', productName: 'Google Play Code' }),
+    order({ id: 'ord-2', productName: 'Flipkart Gift Card' }),
   ])
   renderHistory()
   await waitFor(() => expect(screen.getByText('Amazon Pay Gift Card')).toBeInTheDocument())
-  expect(screen.getByText('Google Play Code')).toBeInTheDocument()
+  expect(screen.getByText('Flipkart Gift Card')).toBeInTheDocument()
 })
 
 it('renders no code until one is revealed', async () => {
@@ -80,7 +92,7 @@ it('renders no code until one is revealed', async () => {
 it('fetches and shows one code when its reveal is tapped', async () => {
   mockFetchMyVouchers.mockResolvedValue([
     order({ id: 'ord-1', productName: 'Amazon Pay Gift Card' }),
-    order({ id: 'ord-2', productName: 'Google Play Code' }),
+    order({ id: 'ord-2', productName: 'Flipkart Gift Card' }),
   ])
   mockRevealVoucher.mockResolvedValue({ code: 'AMZN-8921-9923', pin: '882910' })
   renderHistory()
@@ -92,7 +104,7 @@ it('fetches and shows one code when its reveal is tapped', async () => {
   await waitFor(() => expect(screen.getByText('AMZN-8921-9923')).toBeInTheDocument())
   expect(mockRevealVoucher).toHaveBeenCalledTimes(1)
   expect(mockRevealVoucher).toHaveBeenCalledWith('ord-1')
-  expect(screen.queryByText(/GPLY-|GOOGLE-/i)).toBeNull()
+  expect(screen.queryByText(/FLPKRT-/i)).toBeNull()
 })
 
 it('shows a held order as held, with no reveal control', async () => {
@@ -127,10 +139,12 @@ it('shows a completed top-up as delivered to its account, with no reveal control
       productName: 'Free Fire Diamonds',
       packLabel: '80 Diamonds',
       gamingUid: '1700000042',
+      deliveryType: 'DIRECT_TOPUP',
+      hasCode: false,
     }),
   ])
 
-  renderHistory()
+  renderHistory('gaming')
 
   expect(await screen.findByText('1700000042')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /reveal/i })).toBeNull()

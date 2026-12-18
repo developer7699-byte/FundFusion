@@ -1,13 +1,19 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api } from '@/lib/api'
-import { AuthContext, type SessionUser } from '@/lib/auth'
+import { AuthContext, type OtpMode, type SessionUser } from '@/lib/auth'
 import { ThemeProvider } from '@/lib/theme'
 import { LanguageProvider } from '@/lib/language'
 
 const queryClient = new QueryClient()
 
 type Session = { accessToken: string; refreshToken: string }
+
+const OTP_PURPOSE: Record<OtpMode, string> = {
+  login: 'LOGIN',
+  register: 'REGISTER',
+  reset: 'RESET_PASSWORD',
+}
 
 function storeSession(s: Session) {
   localStorage.setItem('nx.access', s.accessToken)
@@ -99,6 +105,26 @@ export function AppProviders({ children }: { children: ReactNode }) {
           clearSession()
           throw err
         }
+      },
+      resendOtp: async (email: string, mode: OtpMode) => {
+        await api('/auth/otp/resend', {
+          method: 'POST',
+          body: JSON.stringify({ email, purpose: OTP_PURPOSE[mode] }),
+        })
+      },
+      requestPasswordReset: async (email: string) => {
+        await api('/auth/password/forgot', {
+          method: 'POST',
+          body: JSON.stringify({ email }),
+        })
+      },
+      resetPassword: async (email: string, code: string, password: string) => {
+        // No session comes back: the new password signs in fresh, and every
+        // session that existed before the reset has just been revoked.
+        await api('/auth/password/reset', {
+          method: 'POST',
+          body: JSON.stringify({ email, code, password }),
+        })
       },
       signInWithGoogle: async (idToken: string) => {
         const session = await api<Session>('/auth/google', {

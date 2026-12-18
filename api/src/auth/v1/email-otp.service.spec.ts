@@ -72,7 +72,21 @@ describe('refusing a development shortcut in production (PRD §9.1)', () => {
     ).toThrow(/OTP_STATIC_DEV/);
   });
 
-  it('allows it anywhere else', () => {
+  /**
+   * What actually happened on 2026-12-18: `OTP_STATIC_DEV=true` in a dev
+   * .env, and every OTP email carried the word "true" as the code while the
+   * six-digit screen had nothing to accept.
+   */
+  it('refuses a boot where the fixed code is a flag, not a code', () => {
+    expect(() =>
+      assertOtpConfig({ NODE_ENV: 'development', OTP_STATIC_DEV: 'true' }),
+    ).toThrow(/not a flag/);
+    expect(() =>
+      assertOtpConfig({ NODE_ENV: 'development', OTP_STATIC_DEV: '1234' }),
+    ).toThrow(/six digits/);
+  });
+
+  it('allows a six-digit code anywhere but production', () => {
     expect(() =>
       assertOtpConfig({ NODE_ENV: 'development', OTP_STATIC_DEV: '246810' }),
     ).not.toThrow();
@@ -132,12 +146,17 @@ describe('purging spent challenges', () => {
 });
 
 describe('how the code is generated', () => {
-  const fixed = process.env.OTP_STATIC_DEV;
+  // Captured per test, not when the describe body runs: at that point
+  // `beforeAll` has not set it yet, so the restore below used to write the
+  // string "undefined" and every later test got a code it could not predict.
+  let fixed: string | undefined;
   beforeEach(() => {
+    fixed = process.env.OTP_STATIC_DEV;
     delete process.env.OTP_STATIC_DEV;
   });
   afterEach(() => {
-    process.env.OTP_STATIC_DEV = fixed;
+    if (fixed === undefined) delete process.env.OTP_STATIC_DEV;
+    else process.env.OTP_STATIC_DEV = fixed;
   });
 
   /**
@@ -225,5 +244,69 @@ describe('consuming a code', () => {
     await expect(otp.consume(userId, EMAIL, 'LOGIN', CODE)).rejects.toThrow(
       /too many/i,
     );
+  });
+});
+
+describe('resending a code', () => {
+  async function expireOpenChallenge() {
+    await t.pool.query(
+      `UPDATE otp_challenge SET expires_at = now() - interval '1 minute'
+        WHERE consumed_at IS NULL`,
+    );
+  }
+
+  it('mails a new code for a challenge that is open', async () => {
+    await otp.request(userId, EMAIL, 'LOGIN');
+    sent = [];
+
+    await otp.resend(EMAIL, 'LOGIN');
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0].to).toBe(EMAIL);
+    expect(sent[0].body).toContain(CODE);
+  });
+
+  /** The reason the button exists: the first code ran out of time. */
+  it('gives a working code after the previous one expired', async () => {
+    await otp.request(userId, EMAIL, 'LOGIN');
+    await expireOpenChallenge();
+
+    await otp.resend(EMAIL, 'LOGIN');
+
+    await expect(
+      otp.consume(userId, EMAIL, 'LOGIN', CODE),
+    ).resolves.toBeUndefined();
+  });
+
+  /**
+   * No open challenge means no credential check ever happened for this
+   * address. Mailing anyway would both spam a stranger and answer "does this
+   * address have an account" — which `login` is careful never to answer.
+   */
+  it('mails nothing, and does not throw, for an address with no challenge', async () => {
+    await expect(
+      otp.resend('nobody@example.test', 'LOGIN'),
+    ).resolves.toEqual({ sent: true });
+    expect(sent).toHaveLength(0);
+  });
+
+  it('mails nothing once the challenge has been used', async () => {
+    await otp.request(userId, EMAIL, 'LOGIN');
+    await otp.consume(userId, EMAIL, 'LOGIN', CODE);
+    sent = [];
+
+    await otp.resend(EMAIL, 'LOGIN');
+
+    expect(sent).toHaveLength(0);
+  });
+
+  /** A resend must not hand out a code for the other flow's challenge. */
+  it('ignores an open challenge of a different purpose', async () => {
+    await otp.request(userId, EMAIL, 'REGISTER');
+    sent = [];
+
+    await otp.resend(EMAIL, 'LOGIN');
+
+    expect(sent).toHaveLength(0);
   });
 });

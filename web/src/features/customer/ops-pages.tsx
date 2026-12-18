@@ -72,6 +72,7 @@ import { brandAsset } from '@/features/store/brand-assets'
 
 type Order = {
   id: string
+  displayId: string
   kind: string
   status: string
   usdtAmount: string
@@ -94,6 +95,7 @@ export function OrdersList() {
     .filter((d) => d.role === 'CUSTOMER')
     .map((d) => ({
       id: d.orderId,
+      displayId: d.displayId,
       kind: d.side === 'BUY' ? 'BUY_USDT' : 'SELL_USDT',
       status: d.status,
       usdtAmount: dp2(d.usdtAmount),
@@ -320,6 +322,7 @@ export function OrderDetail() {
   // The approved prototype mapped onto the v1 states.
   const o = {
     id,
+    displayId: d?.displayId ?? '',
     status: d?.status ?? '',
     usdtAmount: d ? dp2(d.usdtAmount) : '',
     inrAmount: d ? grp2(d.inrAmount) : '',

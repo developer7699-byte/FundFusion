@@ -17,6 +17,9 @@ export type SessionUser = {
   emailVerifiedAt?: string | null
 }
 
+/** The three flows that end at the one-time-code screen. */
+export type OtpMode = 'login' | 'register' | 'reset'
+
 export type AuthContextValue = {
   user: SessionUser | null
   loading: boolean
@@ -31,6 +34,16 @@ export type AuthContextValue = {
    */
   signInWithGoogle: (idToken: string) => Promise<SessionUser>
   verifyRegister: (email: string, code: string) => Promise<SessionUser>
+  /**
+   * A fresh code for the verification already under way. The OTP screen
+   * holds no password, so the server resends only against a challenge the
+   * password step already opened.
+   */
+  resendOtp: (email: string, mode: OtpMode) => Promise<void>
+  // Password reset is the same two steps as sign-in, with the new password
+  // taking the place of the session at the end (questions round pwreset1).
+  requestPasswordReset: (email: string) => Promise<void>
+  resetPassword: (email: string, code: string, password: string) => Promise<void>
   // Authenticator enrolment (the money gate). beginMfa returns the shared
   // secret, shown once; confirmMfa verifies a code and reloads the user.
   beginMfa: () => Promise<string>

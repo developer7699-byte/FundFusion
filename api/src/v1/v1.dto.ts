@@ -1,6 +1,7 @@
 import {
   IsDefined,
   IsEmail,
+  IsIn,
   IsNotEmpty,
   IsString,
   MinLength,
@@ -42,6 +43,33 @@ export class EmailCodeDto {
   @IsString()
   @IsNotEmpty()
   code!: string;
+}
+
+export class ResendOtpDto {
+  @IsEmail()
+  email!: string;
+
+  /** Only the flows that show an OTP screen; never an admin code. */
+  @IsIn(['REGISTER', 'LOGIN', 'RESET_PASSWORD'])
+  purpose!: 'REGISTER' | 'LOGIN' | 'RESET_PASSWORD';
+}
+
+export class ForgotPasswordDto {
+  @IsEmail()
+  email!: string;
+}
+
+export class ResetPasswordDto {
+  @IsEmail()
+  email!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  code!: string;
+
+  @IsString()
+  @MinLength(8)
+  password!: string;
 }
 
 export class MfaCodeDto {
