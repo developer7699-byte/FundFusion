@@ -66,7 +66,9 @@ it('reads the settings registry and writes nothing on open', async () => {
   renderSettings()
 
   await waitFor(() => expect(mockFetch).toHaveBeenCalled())
-  expect(screen.getByRole('button', { name: /All Families/i })).toBeInTheDocument()
+  // AdminFilterTabs puts an explicit role="tab" on its buttons, which replaces
+  // the implicit button role.
+  expect(screen.getByRole('tab', { name: /All Families/i })).toBeInTheDocument()
   // A screen that saved on render would be a screen nobody could open safely.
   expect(mockUpdate).not.toHaveBeenCalled()
 })
