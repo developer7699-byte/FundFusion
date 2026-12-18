@@ -1047,7 +1047,7 @@ export function AdminGiftCards() {
                     <tbody className="divide-y divide-nx-border">
                       {vaultCards.map((c) => (
                         <tr key={c.id} className="hover:bg-nx-border/20 transition-colors">
-                          <td className="px-5 py-3.5 font-mono text-nx-muted">{c.id.slice(0, 8)}</td>
+                          <td className="px-5 py-3.5 font-mono text-nx-muted">{c.displayId}</td>
                           <td className="px-5 py-3.5">
                             <span className="block font-bold text-nx-text">{c.brandName}</span>
                             <span className="font-mono font-bold text-emerald-400">

@@ -117,6 +117,8 @@ export type VaultCardStatus =
  */
 export interface PublicVaultCard {
   id: string;
+  /** The card's own VLT code; what the vault list shows in place of `id`. */
+  displayId: string;
   brandSlug: string;
   brandName: string;
   faceValueInr: string;
@@ -421,6 +423,7 @@ export class VaultService {
     const rows = await this.db
       .select({
         id: schema.vaultCard.id,
+        displayId: schema.vaultCard.displayId,
         brandSlug: schema.storeBrand.slug,
         brandName: schema.storeBrand.name,
         faceValueInr: schema.vaultCard.faceValueInr,
@@ -1005,6 +1008,7 @@ export class VaultService {
     const [row] = await this.db
       .select({
         id: schema.vaultCard.id,
+        displayId: schema.vaultCard.displayId,
         brandSlug: schema.storeBrand.slug,
         brandName: schema.storeBrand.name,
         faceValueInr: schema.vaultCard.faceValueInr,
@@ -1054,6 +1058,7 @@ export class VaultService {
   private toPublicCard(
     row: {
       id: string;
+      displayId: string;
       faceValueInr: string;
       codeMasked: string;
       hasPin: boolean;
@@ -1068,6 +1073,7 @@ export class VaultService {
   ): PublicVaultCard {
     return {
       id: row.id,
+      displayId: row.displayId,
       brandSlug: brand.slug,
       brandName: brand.name,
       faceValueInr: row.faceValueInr,

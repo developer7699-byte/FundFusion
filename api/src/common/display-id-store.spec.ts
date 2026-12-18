@@ -50,10 +50,14 @@ describe('the vault card list names its sold order by code', () => {
     // order's uuid, which is the thing this work removes from screens — and a
     // vault card is not an order, so the code has to come from the join.
     const card = (VaultService.prototype as unknown as {
-      toPublicCard: (row: unknown, brand: unknown) => { soldOrderDisplayId: string | null };
+      toPublicCard: (row: unknown, brand: unknown) => {
+        displayId: string;
+        soldOrderDisplayId: string | null;
+      };
     }).toPublicCard(
       {
         id: '3f1a9c42-7b6e-4d51-9a08-2c5de7f4b113',
+        displayId: 'VLT4P8T2N6VWXY',
         faceValueInr: '500.00',
         codeMasked: 'ABCD----',
         hasPin: false,
@@ -68,14 +72,19 @@ describe('the vault card list names its sold order by code', () => {
     );
 
     expect(card.soldOrderDisplayId).toBe('GFT7K2M9XQPTB');
+    expect(card.displayId).toBe('VLT4P8T2N6VWXY');
   });
 
   it('leaves soldOrderDisplayId null on a card nobody has bought', () => {
     const card = (VaultService.prototype as unknown as {
-      toPublicCard: (row: unknown, brand: unknown) => { soldOrderDisplayId: string | null };
+      toPublicCard: (row: unknown, brand: unknown) => {
+        displayId: string;
+        soldOrderDisplayId: string | null;
+      };
     }).toPublicCard(
       {
         id: '3f1a9c42-7b6e-4d51-9a08-2c5de7f4b113',
+        displayId: 'VLT4P8T2N6VWXY',
         faceValueInr: '500.00',
         codeMasked: 'ABCD----',
         hasPin: false,

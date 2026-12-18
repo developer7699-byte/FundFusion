@@ -727,6 +727,8 @@ export type VaultCard = {
   soldOrderId: string | null
   /** The sold order's GFT code. Null while the card is unsold. */
   soldOrderDisplayId: string | null
+  /** The card's own VLT code; what the vault list shows in place of `id`. */
+  displayId: string
   createdAt: string
   /** SUPER_ADMIN only — see rule 18 above. */
   costInr?: string
