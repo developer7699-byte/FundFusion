@@ -8,6 +8,10 @@ vi.mock('@/lib/api', async () => {
   return { ...actual, api: vi.fn() }
 })
 
+/** Mutable so one test can sign in as SUPPORT; `/admin/wallets` has no
+ *  per-role guard, so both roles reach this page. */
+const auth = vi.hoisted(() => ({ roles: ['SUPER_ADMIN'] as string[] }))
+
 vi.mock('@/lib/auth', async () => {
   const actual = await vi.importActual<typeof import('@/lib/auth')>('@/lib/auth')
   return {
@@ -17,7 +21,7 @@ vi.mock('@/lib/auth', async () => {
         id: 'u-admin',
         email: 'admin@example.test',
         displayName: 'Admin',
-        roles: ['SUPER_ADMIN'],
+        roles: auth.roles,
         mfaEnrolledAt: '2026-01-01T00:00:00.000Z',
       },
       isLoading: false,
@@ -97,6 +101,7 @@ function renderWallets(custodyResponse: unknown = custody()) {
 beforeEach(() => {
   localStorage.clear()
   mockApi.mockReset()
+  auth.roles = ['SUPER_ADMIN']
 })
 afterEach(cleanup)
 
@@ -228,4 +233,30 @@ it('renames the demo button to Check Reserves', async () => {
     ).toBeInTheDocument(),
   )
   expect(screen.queryByRole('button', { name: /Run Demo Check/i })).toBeNull()
+})
+
+/**
+ * `/admin/wallets` has no per-role guard, so SUPPORT renders this page. The
+ * custody query is `enabled: isSuperAdmin`, and a disabled query stays
+ * `isPending` forever — a panel of skeletons that never resolves reads as a
+ * screen still loading, not as one they are not allowed to see.
+ */
+it('tells SUPPORT the custody figures are not theirs, instead of loading forever', async () => {
+  auth.roles = ['SUPPORT']
+  renderWallets()
+
+  // Both the KPI card's sub-label and the panel say it, and the panel's branch
+  // short-circuits ahead of `isPending` — which is what stops the skeletons.
+  await waitFor(() =>
+    expect(screen.getAllByText(/super admins only/i).length).toBeGreaterThan(0),
+  )
+  expect(screen.queryByText(/On-Chain Custody/i)).toBeInTheDocument()
+  expect(screen.queryAllByRole('link', { name: /BscScan/i })).toHaveLength(0)
+})
+
+it('does not claim a demo preview before any check has run', async () => {
+  renderWallets()
+
+  await waitFor(() => expect(screen.getByText(HOT)).toBeInTheDocument())
+  expect(screen.queryByText(/Demo preview/i)).toBeNull()
 })

@@ -101,7 +101,7 @@ export function AdminWallets() {
   const [toastMessage, setToastMessage] = useState<string | null>(null)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [isVerifyingReserves, setIsVerifyingReserves] = useState(false)
-  const [lastAuditTimestamp, setLastAuditTimestamp] = useState('Demo preview')
+  const [lastAuditTimestamp, setLastAuditTimestamp] = useState('Not checked yet')
 
   const showToast = (msg: string) => {
     setToastMessage(msg)
@@ -344,7 +344,7 @@ export function AdminWallets() {
               <Flame className="w-3.5 h-3.5" />
             </div>
           </div>
-          {custody.isPending ? (
+          {isSuperAdmin && custody.isPending ? (
             <Skeleton className="mt-2 h-8 w-32" />
           ) : (
             <p className="mt-2 text-xl sm:text-2xl font-black font-mono tabular-nums text-orange-500 break-words">
@@ -352,7 +352,11 @@ export function AdminWallets() {
             </p>
           )}
           <p className="mt-1 text-xs text-nx-muted">
-            {vault ? 'Live on-chain hot wallet' : 'Chain not configured'}
+            {!isSuperAdmin
+              ? 'Super admins only'
+              : vault
+                ? 'Live on-chain hot wallet'
+                : 'Chain not configured'}
           </p>
         </div>
       </div>
@@ -377,7 +381,13 @@ export function AdminWallets() {
           </p>
         </div>
 
-        {custody.isPending ? (
+        {!isSuperAdmin ? (
+          <div className="p-6 text-sm text-nx-muted">
+            Custody balances and the reconciliation position are visible to
+            super admins only — the route behind them refuses a support
+            account (PRD §9.2).
+          </div>
+        ) : custody.isPending ? (
           <div className="p-5 sm:p-6 space-y-3">
             <Skeleton className="h-16 w-full" />
             <Skeleton className="h-16 w-full" />
