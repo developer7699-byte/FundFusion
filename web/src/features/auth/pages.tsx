@@ -116,8 +116,12 @@ export function AuthLayout({
                 <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">+0.12%</p>
               </div>
               <div className="text-center scale-105">
-                <Logo compact className="mx-auto justify-center" />
-                <p className="mt-1.5 text-[11px] font-black tracking-tight text-indigo-600 dark:text-indigo-300">RootP2P</p>
+                <img
+                  src="/rootp2p-logo.jpg"
+                  alt="Root P2P"
+                  className="mx-auto h-12 w-12 rounded-xl object-cover shadow-md shadow-orange-500/30 ring-1 ring-orange-400/40"
+                />
+                <p className="mt-1.5 text-[11px] font-black tracking-tight text-indigo-600 dark:text-orange-300">RootP2P</p>
                 <p className="text-[10px] text-slate-500 dark:text-slate-300">Live Rails</p>
               </div>
               <div className="text-center">

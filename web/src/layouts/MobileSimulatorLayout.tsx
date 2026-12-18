@@ -617,9 +617,11 @@ export function MobileSimulatorLayout({
 
             {/* Header with App Logo */}
             <div className="text-center space-y-1 pt-1">
-              <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-emerald-500 text-white flex items-center justify-center shadow-lg shadow-blue-500/30 mx-auto">
-                <Download className="w-7 h-7" />
-              </div>
+              <img
+                src="/rootp2p-logo.jpg"
+                alt="Root P2P"
+                className="w-16 h-16 rounded-2xl object-cover shadow-lg shadow-orange-500/25 mx-auto border border-orange-400/35"
+              />
               <h3 className="text-lg font-black text-slate-900 dark:text-white pt-2">
                 Get RootP2P App
               </h3>

@@ -85,7 +85,7 @@ export function AdminAudit() {
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `fundfusion_audit_trail_${Date.now()}.csv`
+    link.download = `rootp2p_audit_trail_${Date.now()}.csv`
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)

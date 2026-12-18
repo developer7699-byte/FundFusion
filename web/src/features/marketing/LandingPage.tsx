@@ -2289,7 +2289,7 @@ function InteractiveHowItWorks() {
           <Sparkles className="w-3.5 h-3.5 text-indigo-500" /> STREAMLINED WORKFLOW
         </span>
         <h2 className="mt-4 text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white">
-          How FundFusion Works
+          How RootP2P Works
         </h2>
         <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
           From registration to instant ledger settlement in 4 transparent steps.

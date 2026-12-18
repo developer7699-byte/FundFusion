@@ -49,7 +49,7 @@ export class MfaService {
 
     return {
       secret,
-      uri: provisioningUri(secret, user.email, 'FundFusion'),
+      uri: provisioningUri(secret, user.email, 'RootP2P'),
     };
   }
 

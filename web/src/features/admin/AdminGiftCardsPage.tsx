@@ -8,8 +8,8 @@ import {
   AlertTriangle,
   Clock,
   ArrowRight,
-  Zap,
-  Store,
+  // Zap, // Demo Dispatch Simulator hidden
+  // Store, // Demo Merchant Forwarded hidden
   Sliders,
   Copy,
   Check,
@@ -18,7 +18,7 @@ import {
   ExternalLink,
   ShieldCheck,
   Layers,
-  Sparkles,
+  // Sparkles, // Demo Dispatch Simulator hidden
   Server,
   Lock,
   BellRing,
@@ -27,12 +27,14 @@ import {
   PackageSearch,
 } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+/* Demo store imports commented out — only live Phase 2 vault, engine, alerts & held orders active
 import {
   useAdminStore,
   type GiftCardOrderRouteLog,
 } from '@/lib/admin-store'
+*/
 import { ToastNotification } from '@/components/ui/ToastNotification'
-import { DemoBadge } from '@/components/ui/DemoBadge'
+// import { DemoBadge } from '@/components/ui/DemoBadge'
 import { useAuth } from '@/lib/auth'
 import { cn } from '@/lib/utils'
 import { AdminModal } from './AdminModal'
@@ -102,6 +104,7 @@ export function AdminGiftCards() {
   const { pathname } = useLocation()
   const isSuperAdmin = !!user?.roles.includes('SUPER_ADMIN')
 
+  /* Demo mock router/simulator store commented out
   const {
     giftCardApiRouter,
     giftCardRouteLogs,
@@ -110,6 +113,7 @@ export function AdminGiftCards() {
     merchantFulfillGiftCard,
     forwardedGiftCardsCount,
   } = useAdminStore()
+  */
 
   // The live sections on this screen. The vault, the merchant-forwarded tier
   // and the dispatch simulator stay client-side mock
@@ -429,14 +433,13 @@ export function AdminGiftCards() {
     run()
   }
 
-  const tabFromPath = (path: string): 'INVENTORY' | 'ROUTER' | 'FORWARDED' | 'SIMULATOR' | 'LOGS' | 'HELD' => {
+  const tabFromPath = (path: string): 'INVENTORY' | 'ROUTER' | 'LOGS' | 'HELD' => {
     if (path.endsWith('/router')) return 'ROUTER'
-    if (path.endsWith('/forwarded')) return 'FORWARDED'
     if (path.endsWith('/orders')) return 'HELD'
     return 'INVENTORY'
   }
 
-  const [activeTab, setActiveTab] = useState<'INVENTORY' | 'ROUTER' | 'FORWARDED' | 'SIMULATOR' | 'LOGS' | 'HELD'>(
+  const [activeTab, setActiveTab] = useState<'INVENTORY' | 'ROUTER' | 'LOGS' | 'HELD'>(
     () => tabFromPath(pathname),
   )
   useEffect(() => {
@@ -486,6 +489,7 @@ export function AdminGiftCards() {
   const [thresholdReason, setThresholdReason] = useState('')
   const [vaultError, setVaultError] = useState<string | null>(null)
 
+  /* Demo forwarded & simulator state commented out
   // Fulfill Forwarded Order Modal
   const [selectedForwardedOrder, setSelectedForwardedOrder] = useState<GiftCardOrderRouteLog | null>(null)
   const [manualCode, setManualCode] = useState('')
@@ -496,6 +500,7 @@ export function AdminGiftCards() {
   const [simDenom, setSimDenom] = useState(1000)
   const [simResult, setSimResult] = useState<any>(null)
   const [isSimulating, setIsSimulating] = useState(false)
+  */
 
   const showToast = (msg: string) => {
     setToastMessage(msg)
@@ -658,6 +663,7 @@ export function AdminGiftCards() {
   const thresholdBrand = vaultBrands.find((b) => b.slug === thresholdSlug)
 
 
+  /* Demo manual fulfill & simulator handlers commented out
   const handleManualFulfill = (e: React.FormEvent) => {
     e.preventDefault()
     if (!selectedForwardedOrder || !manualCode.trim()) return
@@ -685,6 +691,7 @@ export function AdminGiftCards() {
   }
 
   const forwardedOrders = giftCardRouteLogs.filter((l) => l.status === 'FORWARDED_TO_MERCHANT')
+  */
 
   return (
     <div className="space-y-6">
@@ -739,8 +746,7 @@ export function AdminGiftCards() {
             <p className="text-xs text-nx-muted leading-relaxed">
               When an order arrives the in-house vault is checked first. If the card is
               not held, the fulfilment engine buys it from the provider. If neither has
-              it, the order cannot be filled &mdash; there is no third tier, and the
-              merchant desk below is a demo of one.
+              it, the order cannot be filled.
             </p>
           </div>
 
@@ -754,24 +760,51 @@ export function AdminGiftCards() {
             </div>
             <ArrowRight className="h-3.5 w-3.5 text-nx-muted shrink-0" />
             <div className="flex items-center gap-1.5 rounded-xl bg-nx-surface px-3 py-2 border border-nx-border whitespace-nowrap">
-              <span className={cn('w-2 h-2 rounded-full', giftCardApiRouter.isApiStockAvailable ? 'bg-sky-500' : 'bg-rose-500')} />
+              <span
+                className={cn(
+                  'w-2 h-2 rounded-full',
+                  engineQuery.isError
+                    ? 'bg-rose-500'
+                    : engine?.purchases_paused
+                      ? 'bg-amber-500'
+                      : 'bg-emerald-500',
+                )}
+              />
               <span className="text-nx-text font-bold">2. Fulfilment Engine</span>
-              <span className={giftCardApiRouter.isApiStockAvailable ? 'text-sky-600 dark:text-sky-400' : 'text-rose-600 dark:text-rose-400'}>
-                ({giftCardApiRouter.isApiStockAvailable ? 'Stock OK' : 'Out of Stock'})
+              <span
+                className={
+                  engineQuery.isError
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : engine?.purchases_paused
+                      ? 'text-amber-600 dark:text-amber-400'
+                      : 'text-emerald-600 dark:text-emerald-400'
+                }
+              >
+                (
+                {engineQuery.isError
+                  ? 'Offline'
+                  : !engine
+                    ? 'Checking…'
+                    : engine.purchases_paused
+                      ? 'Paused'
+                      : engine.mode}
+                )
               </span>
             </div>
+            {/* Demo tier 3 (Merchant Desk) hidden
             <ArrowRight className="h-3.5 w-3.5 text-nx-muted shrink-0" />
             <div className="flex items-center gap-1.5 rounded-xl bg-nx-surface px-3 py-2 border border-nx-border whitespace-nowrap">
               <span className="w-2 h-2 rounded-full bg-amber-500" />
               <span className="text-nx-text font-bold">Demo: Merchant Desk</span>
               <span className="text-amber-600 dark:text-amber-400">({forwardedOrders.length} pending)</span>
             </div>
+            */}
           </div>
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Live KPI Cards (Demo preview/simulator cards hidden) */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-nx-border bg-nx-card p-5 shadow-xs min-w-0 hover:border-nx-accent/40 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
           <div className="flex items-center justify-between gap-2">
             <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">
@@ -790,73 +823,67 @@ export function AdminGiftCards() {
         </div>
 
         <div className="rounded-2xl border border-nx-border bg-nx-card p-5 shadow-xs min-w-0 hover:border-nx-accent/40 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted flex items-center gap-1.5">
-            <span>API Router Preview</span>
-            <DemoBadge />
-          </p>
-          <div className="mt-2 flex items-center gap-2">
-            <span className="flex h-2.5 w-2.5 rounded-full bg-sky-500 animate-pulse shrink-0" />
-            <p className="text-base sm:text-lg font-black text-sky-600 dark:text-sky-400 truncate">
-              {giftCardApiRouter.providerName.split('(')[0]}
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">
+              Fulfilment Engine
             </p>
-          </div>
-          <p className="mt-1 text-xs text-nx-muted">Secrets configured via server env (Rule 22)</p>
-        </div>
-
-        <div className="rounded-2xl border border-nx-border bg-nx-card p-5 shadow-xs min-w-0 hover:border-nx-accent/40 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted flex items-center gap-1.5">
-            <span>API Stock Simulation</span>
-            <DemoBadge />
-          </p>
-          <div className="mt-2 flex items-center justify-between gap-2">
-            <span className={cn(
-              'rounded-full px-2.5 py-0.5 text-[10px] font-black border',
-              giftCardApiRouter.isApiStockAvailable
-                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25'
-                : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/25'
-            )}>
-              {giftCardApiRouter.isApiStockAvailable ? 'IN STOCK' : 'OUT OF STOCK'}
+            <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9px] font-black text-emerald-500 border border-emerald-500/20">
+              LIVE
             </span>
-            <button
-              type="button"
-              onClick={() => {
-                const next = toggleApiStockAvailability()
-                showToast(`API stock simulated as: ${next ? 'IN STOCK' : 'OUT OF STOCK'}`)
-              }}
-              className="text-xs font-bold text-sky-600 dark:text-sky-400 hover:underline cursor-pointer"
-            >
-              Toggle Test
-            </button>
           </div>
-          <p className="mt-1 text-[11px] text-nx-muted">Simulate API stock for fallback testing</p>
+          <p
+            className={cn(
+              'mt-2 text-xl sm:text-2xl font-black font-mono tabular-nums',
+              engineQuery.isError
+                ? 'text-rose-500'
+                : engine?.purchases_paused
+                  ? 'text-amber-500'
+                  : 'text-sky-500',
+            )}
+          >
+            {engineQuery.isError
+              ? 'Offline'
+              : engine
+                ? `${engine.accounts_healthy}/${engine.accounts_total} Healthy`
+                : '—'}
+          </p>
+          <p className="mt-1 text-xs text-nx-muted font-mono truncate">
+            {engine ? `Mode: ${engine.mode} · Alerts: ${engine.unacknowledged_alerts}` : 'Reading engine telemetry…'}
+          </p>
         </div>
 
         <div className="rounded-2xl border border-nx-border bg-nx-card p-5 shadow-xs min-w-0 hover:border-nx-accent/40 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted flex items-center gap-1.5">
-            <span>Forwarded to Merchants</span>
-            <DemoBadge />
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-nx-muted">
+              Held Manual Review
+            </p>
+            <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9px] font-black text-emerald-500 border border-emerald-500/20">
+              LIVE
+            </span>
+          </div>
+          <p className="mt-2 text-xl sm:text-2xl font-black font-mono tabular-nums text-amber-500">
+            {heldQuery.isPending ? '—' : `${heldOrders.length} Held`}
           </p>
-          <p className="mt-2 text-xl sm:text-2xl font-black font-mono tabular-nums text-amber-600 dark:text-amber-400">
-            {forwardedOrders.length} Pending
+          <p className="mt-1 text-xs text-nx-muted truncate">
+            Awaiting manual settlement callback
           </p>
-          <p className="mt-1 text-xs text-nx-muted">Demo OTC procurement queue</p>
         </div>
       </div>
 
-      {/* Navigation Tabs */}
+      {/* Navigation Tabs (Demo FORWARDED & SIMULATOR tabs hidden) */}
       <div className="flex border-b border-nx-border gap-1.5 overflow-x-auto no-scrollbar">
         {[
-          { key: 'INVENTORY', label: 'In-House Vault (Tier 1)', count: vaultSummary?.count, isMock: false },
-          { key: 'ROUTER', label: 'Fulfilment Engine', isMock: false },
-          { key: 'FORWARDED', label: 'Merchant Forwarded (demo)', count: forwardedOrders.length, isMock: true },
-          { key: 'SIMULATOR', label: '🧪 Dispatch Simulator', isMock: true },
-          { key: 'LOGS', label: 'Engine Alerts', count: engine?.unacknowledged_alerts, isMock: false },
-          { key: 'HELD', label: 'Held for Manual Review', count: heldOrders.length, isMock: false },
+          { key: 'INVENTORY', label: 'In-House Vault (Tier 1)', count: vaultSummary?.count },
+          { key: 'ROUTER', label: 'Fulfilment Engine' },
+          // { key: 'FORWARDED', label: 'Merchant Forwarded (demo)', count: forwardedOrders.length },
+          // { key: 'SIMULATOR', label: '🧪 Dispatch Simulator' },
+          { key: 'LOGS', label: 'Engine Alerts', count: engine?.unacknowledged_alerts },
+          { key: 'HELD', label: 'Held for Manual Review', count: heldOrders.length },
         ].map((tab) => (
           <button
             key={tab.key}
             type="button"
-            onClick={() => setActiveTab(tab.key as any)}
+            onClick={() => setActiveTab(tab.key as 'INVENTORY' | 'ROUTER' | 'LOGS' | 'HELD')}
             className={cn(
               'flex items-center gap-2 pb-3 pt-2 text-xs sm:text-sm font-bold border-b-2 whitespace-nowrap transition-colors px-2.5 rounded-t-xl hover:bg-nx-surface/40 cursor-pointer shrink-0',
               activeTab === tab.key
@@ -865,14 +892,8 @@ export function AdminGiftCards() {
             )}
           >
             <span>{tab.label}</span>
-            {tab.isMock && <DemoBadge />}
             {tab.count !== undefined && tab.count > 0 && (
-              <span className={cn(
-                'rounded-full px-2 py-0.5 text-[10px] font-black',
-                tab.key === 'FORWARDED'
-                  ? 'bg-amber-500 text-slate-950'
-                  : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
-              )}>
+              <span className="rounded-full px-2 py-0.5 text-[10px] font-black bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
                 {tab.count}
               </span>
             )}
@@ -1912,155 +1933,8 @@ export function AdminGiftCards() {
       )}
 
       {/* =========================================================================
-          TAB 3: MERCHANT FORWARDED (TIER 3)
+          TAB 3 (FORWARDED) & TAB 4 (SIMULATOR) DEMO SECTIONS COMMENTED OUT
           ========================================================================= */}
-      {activeTab === 'FORWARDED' && (
-        <div className="space-y-4">
-          <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <Store className="h-5 w-5 text-amber-500 shrink-0" />
-              <div>
-                <h3 className="font-semibold text-amber-700 dark:text-amber-300 text-sm">Manual OTC Procurement Desk Queue</h3>
-                <p className="text-xs text-nx-muted">
-                  These orders were out-of-stock in local vault AND the router API, so they were automatically routed to merchant desks for manual retail purchase.
-                </p>
-              </div>
-            </div>
-            <span className="rounded-full bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-700 dark:text-amber-300 shrink-0 self-start sm:self-auto">
-              {forwardedOrders.length} Pending Actions
-            </span>
-          </div>
-
-          <div className="rounded-2xl border border-nx-border bg-nx-card shadow-xs overflow-hidden">
-            {forwardedOrders.length === 0 ? (
-              <div className="p-12 text-center text-nx-muted">
-                <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-500 mb-2 opacity-80" />
-                <p className="text-sm font-semibold text-nx-text">Zero Pending Forwarded Orders</p>
-                <p className="text-xs text-nx-muted mt-0.5">All customer gift card requests fulfilled via Tier 1 or Tier 2.</p>
-              </div>
-            ) : (
-              <div className="divide-y divide-nx-border">
-                {forwardedOrders.map((ord) => (
-                  <div key={ord.id} className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-nx-surface/40 transition-colors">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-sm">{ord.id}</span>
-                        <span className="font-bold text-nx-text text-sm">{ord.brand}</span>
-                        <span className="rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 px-2 py-0.5 text-xs font-semibold border border-amber-500/20">
-                          ₹{ord.denominationInr.toLocaleString('en-IN')}
-                        </span>
-                      </div>
-                      <p className="text-xs text-nx-muted">
-                        Buyer: <strong className="text-nx-text">{ord.buyerName}</strong> | Value: ${ord.usdtAmount} USDT | Ordered: {ord.orderedAt}
-                      </p>
-                      <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">
-                        Assigned OTC Desk: {ord.merchantAssigned}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedForwardedOrder(ord)}
-                        className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500 transition-colors shadow-sm cursor-pointer"
-                      >
-                        Enter Code &amp; Fulfill
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* =========================================================================
-          TAB 4: 3-TIER DISPATCH SIMULATOR (TEST BENCH)
-          ========================================================================= */}
-      {activeTab === 'SIMULATOR' && (
-        <div className="rounded-2xl border border-nx-border bg-nx-card p-6 space-y-6 shadow-xs">
-          <div>
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-emerald-500" />
-              <h2 className="text-base font-semibold text-nx-text">Interactive Dispatch Simulator</h2>
-            </div>
-            <p className="text-xs text-nx-muted mt-0.5">
-              Simulate an incoming gift card order and observe live routing decisions through In-House Vault, API Router, and Merchant Desk.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-nx-muted uppercase">Select Brand</label>
-              <select
-                value={simBrand}
-                onChange={(e) => setSimBrand(e.target.value)}
-                className="w-full rounded-xl border border-nx-border bg-nx-bg px-3.5 py-2.5 text-sm font-semibold text-nx-text focus:border-emerald-500 focus:outline-none"
-              >
-                {['Amazon Pay', 'Flipkart', 'Google Play', 'Swiggy', 'Steam Wallet', 'Apple Store', 'Zomato Pro', 'BookMyShow'].map((b) => (
-                  <option key={b} value={b}>{b}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-nx-muted uppercase">Face Value (INR)</label>
-              <select
-                value={simDenom}
-                onChange={(e) => setSimDenom(Number(e.target.value))}
-                className="w-full rounded-xl border border-nx-border bg-nx-bg px-3.5 py-2.5 text-sm font-semibold text-nx-text focus:border-emerald-500 focus:outline-none"
-              >
-                {[250, 500, 1000, 2000, 5000].map((v) => (
-                  <option key={v} value={v}>₹{v.toLocaleString('en-IN')}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex items-end">
-              <button
-                type="button"
-                onClick={runSimulation}
-                disabled={isSimulating}
-                className="w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-emerald-500 disabled:opacity-50 transition-colors flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Zap className={cn('h-4 w-4', isSimulating && 'animate-spin')} />
-                {isSimulating ? 'Executing Routing Logic...' : 'Simulate Order Placement'}
-              </button>
-            </div>
-          </div>
-
-          {/* Simulation Output Card */}
-          {simResult && (
-            <div className="p-5 rounded-xl border border-emerald-500/40 bg-nx-surface/60 space-y-4 animate-in fade-in">
-              <div className="flex items-center justify-between flex-wrap gap-2">
-                <span className="font-bold text-emerald-600 dark:text-emerald-400 text-sm flex items-center gap-1.5">
-                  <CheckCircle2 className="h-4 w-4" />
-                  Routing Outcome: {simResult.tier}
-                </span>
-                <span className="text-xs font-mono text-nx-muted">Order ID: {simResult.orderId}</span>
-              </div>
-
-              <p className="text-sm text-nx-text font-medium">{simResult.message}</p>
-
-              {simResult.code && (
-                <div className="p-3.5 rounded-xl bg-nx-card border border-nx-border font-mono text-xs space-y-1">
-                  <div className="flex justify-between">
-                    <span className="text-nx-muted">Issued Code:</span>
-                    <span className="text-emerald-600 dark:text-emerald-400 font-bold">{simResult.code}</span>
-                  </div>
-                  {simResult.pin && (
-                    <div className="flex justify-between">
-                      <span className="text-nx-muted">Security PIN:</span>
-                      <span className="text-nx-text font-bold">{simResult.pin}</span>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
 
       {/* =========================================================================
           TAB 5: ENGINE ALERTS — the engine's own unacknowledged alerts. This
@@ -2740,71 +2614,7 @@ export function AdminGiftCards() {
         </form>
       </AdminModal>
 
-      {/* =========================================================================
-          MANUAL FULFILL FORWARDED ORDER MODAL (Accessible AdminModal)
-          ========================================================================= */}
-      <AdminModal
-        open={!!selectedForwardedOrder}
-        onClose={() => setSelectedForwardedOrder(null)}
-        title="Manual Procurement Dispatch"
-        subtitle={
-          selectedForwardedOrder
-            ? `${selectedForwardedOrder.id} · ${selectedForwardedOrder.brand} (₹${selectedForwardedOrder.denominationInr})`
-            : undefined
-        }
-        icon={<Store className="w-4 h-4" />}
-        iconClassName="bg-emerald-500/15 text-emerald-500"
-        maxWidth="md"
-      >
-        {selectedForwardedOrder && (
-          <form onSubmit={handleManualFulfill} className="space-y-4">
-            <p className="text-xs text-nx-muted">
-              Enter the purchased retail voucher details for <strong>{selectedForwardedOrder.brand} (₹{selectedForwardedOrder.denominationInr})</strong> ordered by {selectedForwardedOrder.buyerName}.
-            </p>
-
-            <div className="space-y-3 text-xs">
-              <div className="space-y-1">
-                <label className="font-semibold text-nx-muted uppercase">Purchased Voucher Code</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Enter 16-digit code"
-                  value={manualCode}
-                  onChange={(e) => setManualCode(e.target.value)}
-                  className="w-full rounded-xl border border-nx-border bg-nx-bg px-3 py-2 font-mono text-sm text-nx-text focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="font-semibold text-nx-muted uppercase">Voucher PIN</label>
-                <input
-                  type="text"
-                  placeholder="e.g. 1029"
-                  value={manualPin}
-                  onChange={(e) => setManualPin(e.target.value)}
-                  className="w-full rounded-xl border border-nx-border bg-nx-bg px-3 py-2 font-mono text-sm text-nx-text focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setSelectedForwardedOrder(null)}
-                className="rounded-xl border border-nx-border bg-nx-surface px-4 py-2 text-xs font-bold text-nx-text hover:opacity-85 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="rounded-xl bg-emerald-600 px-5 py-2 text-xs font-black text-white hover:bg-emerald-500 shadow-sm cursor-pointer"
-              >
-                Confirm &amp; Dispatch
-              </button>
-            </div>
-          </form>
-        )}
-      </AdminModal>
+      {/* Demo Manual Fulfill Forwarded Order Modal commented out */}
       {/* PRIVILEGED REVEAL CODE MODAL (Rule 16) */}
       <AdminModal
         open={!!revealTarget}

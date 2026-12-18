@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { cn } from '@/lib/utils'
-import { DemoBadge } from '@/components/ui/DemoBadge'
+// import { DemoBadge } from '@/components/ui/DemoBadge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToastNotification } from '@/components/ui/ToastNotification'
 import { AdminLoadError } from './AdminLoadError'
@@ -274,9 +274,11 @@ export function AdminUsers() {
                 <th scope="col" className="py-3.5 pl-4">User</th>
                 <th scope="col" className="py-3.5">Email Verified</th>
                 <th scope="col" className="py-3.5">Authenticator (MFA)</th>
+                {/* Demo KYC / Vault column hidden
                 <th scope="col" className="py-3.5">
                   KYC / Vault <DemoBadge />
                 </th>
+                */}
                 <th scope="col" className="py-3.5">Status</th>
                 <th scope="col" className="py-3.5 text-right pr-4">Controls</th>
               </tr>
@@ -285,14 +287,14 @@ export function AdminUsers() {
               {q.isPending ? (
                 Array.from({ length: 4 }).map((_, i) => (
                   <tr key={i}>
-                    <td colSpan={6} className="p-4">
+                    <td colSpan={5} className="p-4">
                       <Skeleton className="h-9 rounded-xl" />
                     </td>
                   </tr>
                 ))
               ) : filteredUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="p-10 text-center text-nx-muted">
+                  <td colSpan={5} className="p-10 text-center text-nx-muted">
                     No users matched this filter.
                   </td>
                 </tr>
@@ -331,7 +333,9 @@ export function AdminUsers() {
                       )}
                     </td>
 
+                    {/* Demo KYC / Vault cell hidden
                     <td className="py-3.5 text-[11px] text-nx-muted font-mono">—</td>
+                    */}
 
                     <td className="py-3.5">
                       <AdminStatusPill status={u.status} />

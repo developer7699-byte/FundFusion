@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useLocation, useParams } from 'react-router-dom'
 import { ArrowLeftRight, CheckCircle2, Clock, Lock, ShieldAlert } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
-import { DemoBadge } from '@/components/ui/DemoBadge'
+// import { DemoBadge } from '@/components/ui/DemoBadge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { fetchAdminOrders, type AdminOrderRow } from './admin-adapter'
@@ -329,10 +329,12 @@ export function AdminOrders() {
                 <span className="text-nx-muted">Platform Fee:</span>
                 <span className="text-nx-text">{dp2(detail.platformFeeUsdt)} USDT</span>
               </div>
+              {/* Demo Payment Channel / UTR placeholder hidden
               <div className="flex justify-between">
                 <span className="text-nx-muted">Payment Channel / UTR:</span>
                 <span className="text-nx-muted inline-flex items-center gap-1">on order detail <DemoBadge /></span>
               </div>
+              */}
               <div className="flex justify-between">
                 <span className="text-nx-muted">Current Status:</span>
                 <span className="text-nx-accent font-bold">{detail.status}</span>

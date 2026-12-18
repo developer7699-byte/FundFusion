@@ -58,7 +58,7 @@ const BANNER_SLIDES: BannerSlide[] = [
     topPills: ['⚡ Instant', '🛡️ 100% Safe'],
     headline: 'GAME TOP-UP',
     accentLine: 'Made Easy!',
-    subline: 'Top Up Your Favourite Games on FundFusion',
+    subline: 'Top Up Your Favourite Games on RootP2P',
     cta: 'Top Up Now',
     link: '/customer/game-topup',
     themeGlow:
@@ -473,13 +473,15 @@ export function PromoBannerCard({ onOpenAction }: PromoBannerCardProps) {
             {/* 1. Top Branding + Trust Pills */}
             <div className="relative z-10 flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 min-w-0">
-                <div className="w-6 h-6 rounded-lg bg-gradient-to-br from-fuchsia-500 to-indigo-600 flex items-center justify-center shadow-sm border border-white/30 relative shrink-0">
-                  <Crown className="w-3 h-3 text-amber-300" />
-                </div>
+                <img
+                  src="/rootp2p-icon.jpg"
+                  alt="RootP2P"
+                  className="w-6 h-6 rounded-lg object-cover shadow-sm border border-orange-300/50 shrink-0"
+                />
                 <div className="min-w-0">
                   <div className="flex items-center gap-1">
                     <span className="text-[11px] font-black tracking-tight text-white leading-none">
-                      Fund<span className="text-fuchsia-300">Fusion</span>
+                      Root<span className="text-orange-400">P2P</span>
                     </span>
                     <SlideArtworkIcon id={current.id} />
                   </div>

@@ -21,7 +21,7 @@ import {
   ResponsiveContainer,
 } from 'recharts'
 import { useQuery } from '@tanstack/react-query'
-import { DemoBadge } from '@/components/ui/DemoBadge'
+// import { DemoBadge } from '@/components/ui/DemoBadge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { fetchAdminOrders, fetchDisputes, fetchOverview } from './admin-adapter'
@@ -39,6 +39,7 @@ type ChartRow = {
   ordersCount?: number
 }
 
+/* Demo chart fallback commented out — chart renders only when live PostgreSQL dailyTrend is present
 const demoChartData: ChartRow[] = [
   { day: 'Mon', volumeNum: 1120000, revenueNum: 16800, volumeInrStr: '1120000.00', revenueStr: '16800.00' },
   { day: 'Tue', volumeNum: 1350000, revenueNum: 20250, volumeInrStr: '1350000.00', revenueStr: '20250.00' },
@@ -48,6 +49,7 @@ const demoChartData: ChartRow[] = [
   { day: 'Sat', volumeNum: 2150000, revenueNum: 32250, volumeInrStr: '2150000.00', revenueStr: '32250.00' },
   { day: 'Sun', volumeNum: 1425000, revenueNum: 21375, volumeInrStr: '1425000.00', revenueStr: '21375.00' },
 ]
+*/
 
 function formatCompactInr(val: number): string {
   if (!Number.isFinite(val) || val === 0) return '₹0'
@@ -143,7 +145,7 @@ export function AdminHome() {
         revenueStr: p.revenueUsdt,
         ordersCount: p.ordersCount,
       }))
-    : demoChartData
+    : []
 
   return (
     <div className="space-y-6">
@@ -357,19 +359,17 @@ export function AdminHome() {
         </div>
       )}
 
-      {/* 7-Day Liquidity & Fee Trend */}
+      {/* 7-Day Liquidity & Fee Trend (Live PostgreSQL data only — demo placeholder hidden) */}
+      {(overview.isPending || hasLiveSeries) && (
       <div className="p-5 sm:p-6 rounded-2xl bg-nx-card border border-nx-border shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-extrabold text-nx-text flex items-center gap-2 flex-wrap">
               <Activity className="w-5 h-5 text-nx-accent shrink-0" />
               <span>7-Day Liquidity Trend</span>
-              {!overview.isPending && !hasLiveSeries && <DemoBadge />}
             </h2>
             <p className="text-xs text-nx-muted">
-              {hasLiveSeries
-                ? 'Live 7-day P2P INR order volume & platform fee revenue (PostgreSQL)'
-                : 'Sample trend placeholder — waiting for time-series endpoint'}
+              Live 7-day P2P INR order volume &amp; platform fee revenue (PostgreSQL)
             </p>
           </div>
           <div className="flex items-center gap-4 text-xs shrink-0">
@@ -377,8 +377,7 @@ export function AdminHome() {
               <span className="w-2.5 h-2.5 rounded-full bg-nx-accent" /> INR Volume
             </span>
             <span className="flex items-center gap-1.5 text-emerald-500 font-bold">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />{' '}
-              {hasLiveSeries ? 'Revenue (USDT)' : 'Fee Flow'}
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Revenue (USDT)
             </span>
           </div>
         </div>
@@ -457,6 +456,7 @@ export function AdminHome() {
           </div>
         )}
       </div>
+      )}
 
       {/* Live Recent P2P Escrow Orders */}
       <div className="p-5 sm:p-6 rounded-2xl bg-nx-card border border-nx-border shadow-xs space-y-4">

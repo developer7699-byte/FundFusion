@@ -806,7 +806,7 @@ export function PayConfirm() {
         <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-500/20 text-xs text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
           <span className="text-[11px]">
-            Protected by FundFusion Escrow. USDT is released only when the merchant confirms settlement.
+            Protected by RootP2P Escrow. USDT is released only when the merchant confirms settlement.
           </span>
         </div>
 
