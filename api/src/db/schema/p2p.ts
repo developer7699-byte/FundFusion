@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   index,
   jsonb,
@@ -18,6 +19,9 @@ import { merchantProfile, user } from './identity';
  */
 export const p2pOrder = pgTable('p2p_order', {
   id: uuid('id').primaryKey().defaultRandom(),
+  displayId: text('display_id')
+    .notNull()
+    .unique().default(sql`gen_display_id('ORD')`),
   quoteId: uuid('quote_id')
     .notNull()
     .unique()

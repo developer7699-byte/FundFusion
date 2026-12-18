@@ -22,6 +22,9 @@ export const role = pgTable('role', {
 
 export const user = pgTable('user', {
   id: uuid('id').primaryKey().defaultRandom(),
+  displayId: text('display_id')
+    .notNull()
+    .unique().default(sql`gen_display_id('USR')`),
   email: text('email').notNull().unique(),
   phone: text('phone').unique(),
   /**

@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   index,
   integer,
@@ -16,6 +17,9 @@ export const notification = pgTable(
   'notification',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    displayId: text('display_id')
+      .notNull()
+      .unique().default(sql`gen_display_id('NTF')`),
     userId: uuid('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
@@ -94,6 +98,9 @@ export const supportMessage = pgTable('support_message', {
  */
 export const dispute = pgTable('dispute', {
   id: uuid('id').primaryKey().defaultRandom(),
+  displayId: text('display_id')
+    .notNull()
+    .unique().default(sql`gen_display_id('DSP')`),
   orderId: uuid('order_id')
     .notNull()
     .unique()
@@ -132,6 +139,17 @@ export const auditLog = pgTable(
   'audit_log',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    /**
+     * Nullable, alone among the fourteen. `audit_log_no_update` refuses every
+     * UPDATE on this table for each row, so the backfill the other thirteen
+     * get is forbidden here — and rightly: writing a code into a historical
+     * audit row is a rewrite of the trail the trigger exists to protect.
+     * Every row written from now on carries one; the ones written before
+     * display ids existed honestly do not.
+     */
+    displayId: text('display_id')
+      .unique()
+      .default(sql`gen_display_id('AUD')`),
     actorId: uuid('actor_id').references(() => user.id),
     action: text('action').notNull(),
     entity: text('entity').notNull(),
