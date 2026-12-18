@@ -246,6 +246,28 @@ describe('telling the parties (PRD §10)', () => {
       [customerId, merchantId].sort(),
     );
   });
+
+  it('puts the order reference in the receipt both parties receive', async () => {
+    // Round 1 Q3 chose server-side display ids so a panel, an email and a
+    // receipt say the SAME string. Until a notification carries one, that
+    // choice buys nothing.
+    const { order } = await sellToSettlement();
+    await settlement.submitUtr(order.id, merchantId, 'UTR-9701');
+    await settlement.confirmReceipt(order.id, customerId, 'settle-ref-1');
+
+    const code = await t.pool.query<{ display_id: string }>(
+      `SELECT display_id FROM p2p_order WHERE id = $1`,
+      [order.id],
+    );
+    const bodies = await t.pool.query<{ body: string }>(
+      `SELECT body FROM notification WHERE type = 'SETTLEMENT'`,
+    );
+
+    expect(bodies.rows).not.toHaveLength(0);
+    for (const row of bodies.rows) {
+      expect(row.body).toContain(code.rows[0].display_id);
+    }
+  });
 });
 
 describe('buy-side settlement (PRD §6.4)', () => {
