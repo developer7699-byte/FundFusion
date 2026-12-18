@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BackButton } from '@/components/ui/BackButton'
+import { TelegramAppIcon, XAppIcon } from '@/components/brand/SocialIcons'
 import {
   User,
   Copy,
@@ -1717,12 +1718,12 @@ export function CustomerProfilePage() {
 
                 <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-2">
                   <span className="text-xs font-mono font-bold text-slate-800 dark:text-slate-200 truncate">
-                    support@rootp2p.io
+                    support@rootp2p.com
                   </span>
                   <button
                     type="button"
                     onClick={() => {
-                      navigator.clipboard.writeText('support@rootp2p.io')
+                      navigator.clipboard.writeText('support@rootp2p.com')
                       showToast('Support email copied to clipboard!')
                     }}
                     className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold transition-all shrink-0 cursor-pointer flex items-center gap-1"
@@ -1738,11 +1739,31 @@ export function CustomerProfilePage() {
                 </p>
 
                 <a
-                  href="mailto:support@rootp2p.io?subject=Support%20Request%20-%20RootP2P%20User"
+                  href="mailto:support@rootp2p.com?subject=Support%20Request%20-%20RootP2P%20User"
                   className="w-full py-2.5 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 active:scale-95 text-white text-xs font-bold transition-all shadow-md shadow-teal-600/20 flex items-center justify-center gap-2"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>{t('modal.sendEmail')}</span>
+                </a>
+
+                <a
+                  href="https://t.me/Rootp2pofficial"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-2.5 px-4 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 active:scale-95 text-sky-700 dark:text-sky-300 text-xs font-bold transition-all flex items-center justify-center gap-2"
+                >
+                  <TelegramAppIcon className="w-4 h-4 shrink-0" />
+                  <span>Join Telegram (@Rootp2pofficial)</span>
+                </a>
+
+                <a
+                  href="https://x.com/ROOTP2P"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 active:scale-95 text-slate-800 dark:text-slate-100 text-xs font-bold transition-all flex items-center justify-center gap-2"
+                >
+                  <XAppIcon className="w-4 h-4 shrink-0" />
+                  <span>Follow on X (@ROOTP2P)</span>
                 </a>
               </div>
             </div>

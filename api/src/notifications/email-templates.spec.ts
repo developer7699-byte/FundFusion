@@ -160,11 +160,13 @@ describe('email-templates (multi-event mail system)', () => {
         expect(res.text).toContain(`- ${network}:`);
       }
 
-      expect(res.html).toContain('https://x.com/rootp2p');
-      expect(res.html).toContain('https://t.me/rootp2p');
+      expect(res.html).toContain('https://x.com/ROOTP2P');
+      expect(res.html).toContain('https://t.me/Rootp2pofficial');
       expect(res.html).toContain('https://discord.gg/rootp2p');
       expect(res.html).toContain('https://instagram.com/rootp2p');
       expect(res.html).toContain('https://linkedin.com/company/rootp2p');
+      expect(res.html).toContain('mailto:support@rootp2p.com');
+      expect(res.text).toContain('Support: support@rootp2p.com');
     });
   });
 

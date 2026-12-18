@@ -273,7 +273,7 @@ export function emailBrandConfigFrom(
   const supportEmail =
     overrides?.supportEmail?.trim() ||
     env.SUPPORT_EMAIL?.trim() ||
-    'support@rootp2p.app';
+    'support@rootp2p.com';
 
   const defaultSocials: SocialLinkItem[] = [
     {
@@ -281,14 +281,14 @@ export function emailBrandConfigFrom(
       label: 'X',
       glyph: '𝕏',
       bgColor: '#0f172a',
-      url: env.SOCIAL_X_URL?.trim() || 'https://x.com/rootp2p',
+      url: env.SOCIAL_X_URL?.trim() || 'https://x.com/ROOTP2P',
     },
     {
       id: 'telegram',
       label: 'Telegram',
       glyph: '✈',
       bgColor: '#229ED9',
-      url: env.SOCIAL_TELEGRAM_URL?.trim() || 'https://t.me/rootp2p',
+      url: env.SOCIAL_TELEGRAM_URL?.trim() || 'https://t.me/Rootp2pofficial',
     },
     {
       id: 'discord',

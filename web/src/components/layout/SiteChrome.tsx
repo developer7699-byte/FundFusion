@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { Logo } from '@/components/brand/Logo'
+import { TelegramAppIcon, XAppIcon } from '@/components/brand/SocialIcons'
 import { ThemeToggle } from '@/components/brand/ThemeToggle'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -121,6 +122,31 @@ export function SiteFooter() {
           <p className="mt-3 text-sm text-nx-muted leading-relaxed">
             Next-generation P2P liquidity engine for USDT ⇄ INR swaps. Built for sub-minute settlements, 100% automated escrow security, and instant UPI payment rails.
           </p>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <a
+              href="https://t.me/Rootp2pofficial"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Join RootP2P on Telegram (@Rootp2pofficial)"
+              className="inline-flex items-center gap-2 rounded-full border border-sky-500/30 bg-sky-500/10 hover:bg-sky-500/20 px-3 py-1.5 text-xs font-bold text-sky-700 dark:text-sky-300 transition-all hover:-translate-y-0.5 whitespace-nowrap"
+            >
+              <TelegramAppIcon className="w-4 h-4 shrink-0" />
+              <span>Telegram</span>
+              <span aria-hidden="true" className="text-[10px] opacity-75">↗</span>
+            </a>
+
+            <a
+              href="https://x.com/ROOTP2P"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Follow RootP2P on X (@ROOTP2P)"
+              className="inline-flex items-center gap-2 rounded-full border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700 px-3 py-1.5 text-xs font-bold text-slate-800 dark:text-slate-100 transition-all hover:-translate-y-0.5 whitespace-nowrap"
+            >
+              <XAppIcon className="w-4 h-4 shrink-0" />
+              <span>X / Twitter</span>
+              <span aria-hidden="true" className="text-[10px] opacity-75">↗</span>
+            </a>
+          </div>
         </div>
         {[
           {

@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { TelegramAppIcon, XAppIcon } from '@/components/brand/SocialIcons'
 import { useState, useRef } from 'react'
 import { motion, useScroll, useSpring, AnimatePresence } from 'framer-motion'
 import {
@@ -608,7 +609,7 @@ export function HelpPage({ defaultTab = 'faq' }: { defaultTab?: 'faq' | 'contact
   const [contactData, setContactData] = useState({
     name: '',
     email: '',
-    recipientEmail: 'support@rootp2p.io',
+    recipientEmail: 'support@rootp2p.com',
     category: 'General Inquiry',
     subject: '',
     message: '',
@@ -635,7 +636,7 @@ export function HelpPage({ defaultTab = 'faq' }: { defaultTab?: 'faq' | 'contact
     setContactData({
       name: '',
       email: '',
-      recipientEmail: 'support@rootp2p.io',
+      recipientEmail: 'support@rootp2p.com',
       category: 'General Inquiry',
       subject: '',
       message: '',
@@ -650,7 +651,7 @@ export function HelpPage({ defaultTab = 'faq' }: { defaultTab?: 'faq' | 'contact
     const genTicket = `RP-${Math.floor(100000 + Math.random() * 900000)}`
     setTicketId(genTicket)
 
-    const targetEmail = contactData.recipientEmail.trim() || 'support@rootp2p.io'
+    const targetEmail = contactData.recipientEmail.trim() || 'support@rootp2p.com'
 
     const mailSubject = `[RootP2P Support #${genTicket}] ${contactData.subject}`
     const mailBody = `RootP2P Support Desk Ticket: #${genTicket}\n\nSender Name: ${contactData.name}\nSender Email: ${contactData.email}\nRecipient Email: ${targetEmail}\nCategory: ${contactData.category}\n\nMessage:\n${contactData.message}\n\n---\nSent via RootP2P Support Desk`
@@ -682,7 +683,7 @@ export function HelpPage({ defaultTab = 'faq' }: { defaultTab?: 'faq' | 'contact
   }
 
   const copyFullMessage = () => {
-    const targetEmail = contactData.recipientEmail.trim() || 'support@rootp2p.io'
+    const targetEmail = contactData.recipientEmail.trim() || 'support@rootp2p.com'
     const fullText = `Subject: [RootP2P Support #${ticketId}] ${contactData.subject}\nTo: ${targetEmail}\nFrom: ${contactData.name} (${contactData.email})\nCategory: ${contactData.category}\n\nMessage:\n${contactData.message}`
     navigator.clipboard.writeText(fullText)
     setCopiedMsg(true)
@@ -695,37 +696,80 @@ export function HelpPage({ defaultTab = 'faq' }: { defaultTab?: 'faq' | 'contact
         Get instant answers to your P2P trading questions, search our Knowledge Base, or send a real email directly to any email address.
       </p>
 
-      {/* Quick Support Channels Banner - Removed Live Chat & Dev API */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-10">
-        <div className="rounded-3xl p-5 bg-purple-500/[0.04] dark:bg-purple-950/20 border border-purple-500/20 hover:border-purple-500/40 transition-all flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/25 flex items-center justify-center font-bold shrink-0">
+      {/* Quick Support & Social Channels */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-10">
+        <a
+          href="mailto:support@rootp2p.com?subject=Support%20Request%20-%20RootP2P"
+          className="rounded-3xl p-5 bg-purple-500/[0.04] dark:bg-purple-950/20 border border-purple-500/20 hover:border-purple-500/50 hover:bg-purple-500/[0.08] transition-all flex items-center gap-4 group"
+        >
+          <div className="w-12 h-12 rounded-2xl bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/25 flex items-center justify-center font-bold shrink-0 group-hover:scale-105 transition-transform">
             <Mail className="w-6 h-6" />
           </div>
           <div className="space-y-1 min-w-0 flex-1">
             <div className="flex items-center justify-between gap-2">
-              <h4 className="font-extrabold text-sm text-slate-900 dark:text-white">Email Desk</h4>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/20">
+              <h4 className="font-extrabold text-sm text-slate-900 dark:text-white group-hover:text-purple-600 dark:group-hover:text-purple-300 transition-colors">
+                Email Desk
+              </h4>
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/20 whitespace-nowrap">
                 &lt; 15 min SLA
               </span>
             </div>
-            <p className="text-xs font-mono text-purple-600 dark:text-purple-300 truncate">support@rootp2p.io</p>
+            <p className="text-xs font-mono text-purple-600 dark:text-purple-300 truncate flex items-center gap-1">
+              <span>support@rootp2p.com</span>
+              <span aria-hidden="true">↗</span>
+            </p>
           </div>
-        </div>
+        </a>
 
-        <div className="rounded-3xl p-5 bg-cyan-500/[0.04] dark:bg-cyan-950/20 border border-cyan-500/20 hover:border-cyan-500/40 transition-all flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border border-cyan-500/25 flex items-center justify-center font-bold shrink-0">
-            <MessageCircle className="w-6 h-6" />
+        <a
+          href="https://t.me/Rootp2pofficial"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="rounded-3xl p-5 bg-cyan-500/[0.04] dark:bg-cyan-950/20 border border-cyan-500/20 hover:border-cyan-500/50 hover:bg-cyan-500/[0.08] transition-all flex items-center gap-4 group"
+        >
+          <div className="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-500/25 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+            <TelegramAppIcon className="w-7 h-7" />
           </div>
           <div className="space-y-1 min-w-0 flex-1">
             <div className="flex items-center justify-between gap-2">
-              <h4 className="font-extrabold text-sm text-slate-900 dark:text-white">Telegram Community</h4>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border border-cyan-500/20">
-                15,000+ Members
+              <h4 className="font-extrabold text-sm text-slate-900 dark:text-white group-hover:text-cyan-600 dark:group-hover:text-cyan-300 transition-colors">
+                Telegram Community
+              </h4>
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-cyan-500/15 text-cyan-600 dark:text-cyan-400 border border-cyan-500/20 whitespace-nowrap">
+                Official
               </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">@RootP2POfficial</p>
+            <p className="text-xs font-mono text-cyan-600 dark:text-cyan-300 truncate flex items-center gap-1">
+              <span>@Rootp2pofficial</span>
+              <span aria-hidden="true">↗</span>
+            </p>
           </div>
-        </div>
+        </a>
+
+        <a
+          href="https://x.com/ROOTP2P"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="rounded-3xl p-5 bg-slate-500/[0.05] dark:bg-slate-900/60 border border-slate-300/70 dark:border-slate-700/80 hover:border-slate-500 dark:hover:border-slate-500 hover:bg-slate-500/[0.09] transition-all flex items-center gap-4 group sm:col-span-2 lg:col-span-1"
+        >
+          <div className="w-12 h-12 rounded-2xl bg-slate-900/5 dark:bg-white/5 border border-slate-300/60 dark:border-slate-700 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+            <XAppIcon className="w-7 h-7" />
+          </div>
+          <div className="space-y-1 min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="font-extrabold text-sm text-slate-900 dark:text-white">
+                X (Twitter)
+              </h4>
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 whitespace-nowrap">
+                Updates
+              </span>
+            </div>
+            <p className="text-xs font-mono text-slate-700 dark:text-slate-300 truncate flex items-center gap-1">
+              <span>@ROOTP2P</span>
+              <span aria-hidden="true">↗</span>
+            </p>
+          </div>
+        </a>
       </div>
 
       {/* Main Mode Toggle Buttons: FAQ vs CONTACT */}
@@ -931,7 +975,7 @@ export function HelpPage({ defaultTab = 'faq' }: { defaultTab?: 'faq' | 'contact
 
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                 Your exact message text has been processed. To send directly from your personal email client to{' '}
-                <strong className="text-indigo-600 dark:text-indigo-400 font-bold">{contactData.recipientEmail || 'support@rootp2p.io'}</strong> with zero activation steps, click <strong className="text-slate-900 dark:text-white">Send via Email App</strong> below.
+                <strong className="text-indigo-600 dark:text-indigo-400 font-bold">{contactData.recipientEmail || 'support@rootp2p.com'}</strong> with zero activation steps, click <strong className="text-slate-900 dark:text-white">Send via Email App</strong> below.
               </p>
 
               {/* Exact Formatted Message Text Display Box */}

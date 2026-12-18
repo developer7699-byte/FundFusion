@@ -1,5 +1,7 @@
+import type { ComponentType } from 'react'
 import { Link } from 'react-router-dom'
 import type { LucideIcon } from 'lucide-react'
+import { TelegramAppIcon, XAppIcon } from '@/components/brand/SocialIcons'
 import {
   Wallet,
   ArrowDownToLine,
@@ -33,6 +35,7 @@ import {
   HelpCircle,
   MessageSquare,
   Info,
+  Send,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useNotifications } from '@/lib/notifications'
@@ -81,8 +84,9 @@ export function FullServicesMenu({
     items: {
       id: string
       label: string
-      icon: LucideIcon
+      icon: LucideIcon | ComponentType<{ className?: string }>
       to?: string
+      href?: string
       action?: (() => void) | undefined
       soon?: boolean
       badge?: string
@@ -144,7 +148,8 @@ export function FullServicesMenu({
         { id: 'transactions', label: 'Transactions', icon: Clock, to: '/customer/transactions' },
         { id: 'security', label: 'Security', icon: ShieldCheck, to: '/customer/profile' },
         { id: 'settings', label: 'Settings', icon: Settings, to: '/customer/profile' },
-        { id: 'community', label: 'Community', icon: Users2, action: onOpenReferral },
+        { id: 'community', label: 'Telegram', icon: TelegramAppIcon, href: 'https://t.me/Rootp2pofficial' },
+        { id: 'twitter', label: 'X / Twitter', icon: XAppIcon, href: 'https://x.com/ROOTP2P' },
         { id: 'support', label: 'Support', icon: HelpCircle, to: '/customer/support' },
         { id: 'about', label: 'About', icon: Info, action: onOpenAbout },
       ],
@@ -207,6 +212,19 @@ export function FullServicesMenu({
                   >
                     {btnContent}
                   </button>
+                )
+              }
+
+              if (item.href) {
+                return (
+                  <a
+                    key={item.id}
+                    href={item.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {btnContent}
+                  </a>
                 )
               }
 
