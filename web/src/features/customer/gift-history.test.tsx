@@ -3,7 +3,15 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-vi.mock('@/features/store/store-adapter', () => ({
+// Spread the real module and stub only what talks to the network. Listing
+// exports by hand means every pure helper the page later imports —
+// `isGamingProduct`, `orderOwesCode` — breaks this file instead of the code.
+vi.mock('@/features/store/store-adapter', async () => ({
+  const actual =
+    await vi.importActual<typeof import('@/features/store/store-adapter')>(
+      '@/features/store/store-adapter',
+    )
+  ...actual,
   fetchMyVouchers: vi.fn(),
   revealVoucher: vi.fn(),
 }))

@@ -23,7 +23,9 @@ export type ActivityRow = {
 }
 
 /** The raw /wallet/activity row as the v1 engine returns it (api
- *  activity.service.ts): kind/direction/bucket/memo/at, not type/status/createdAt. */
+ *  activity.service.ts): kind/direction/bucket/memo, not type/status. The
+ *  timestamp is `createdAt` — `at` is only that service's internal SQL select
+ *  alias for ledgerTransaction.createdAt, and never reaches the wire. */
 type RawActivityRow = {
   id: string
   kind: string
@@ -32,14 +34,16 @@ type RawActivityRow = {
   amount: string
   assetSymbol: string
   memo: string
-  at: string
+  createdAt: string
   amountInr?: string | null
 }
 
 // Normalise the engine's activity row onto the web shape every consumer reads.
-// A ledger entry is final once posted, so status is COMPLETED; kind becomes the
-// displayed type and `at` the timestamp. Without this, r.type/.createdAt are
-// undefined on real rows and the transactions screen crashes.
+// A ledger entry is final once posted, so status is COMPLETED, and kind becomes
+// the displayed type. Without this, r.type is undefined on real rows. The
+// timestamp passes through under its own name: reading a field the engine does
+// not send leaves it undefined, and `new Date(undefined)` renders the literal
+// string "Invalid Date" on every row instead of throwing.
 function toActivityRow(r: RawActivityRow): ActivityRow {
   return {
     id: r.id,
@@ -47,7 +51,7 @@ function toActivityRow(r: RawActivityRow): ActivityRow {
     status: 'COMPLETED',
     amount: r.amount,
     assetSymbol: r.assetSymbol,
-    createdAt: r.at,
+    createdAt: r.createdAt,
     direction: r.direction,
   }
 }

@@ -4,7 +4,13 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-vi.mock('@/features/store/store-adapter', () => {
+// Spread the real module and stub only what talks to the network; see the
+// note in gift-history.test.tsx.
+vi.mock('@/features/store/store-adapter', async () => {
+  const actual =
+    await vi.importActual<typeof import('@/features/store/store-adapter')>(
+      '@/features/store/store-adapter',
+    )
   class PriceChangedError extends Error {
     name = 'PriceChangedError'
     newPriceInr: string | null
@@ -16,6 +22,7 @@ vi.mock('@/features/store/store-adapter', () => {
     }
   }
   return {
+    ...actual,
     fetchCatalogue: vi.fn(),
     buyGiftCard: vi.fn(),
     fetchMyVouchers: vi.fn(),

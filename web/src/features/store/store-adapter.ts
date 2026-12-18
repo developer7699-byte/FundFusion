@@ -121,6 +121,26 @@ export function isGamingOrder(
   return GAMING_NAME_PATTERN.test(order.productName)
 }
 
+/** Whether this order owes the customer a code — the browser-side twin of
+ *  `owesCode()` in `api/src/store/fulfilment.port.ts`, and deliberately the
+ *  same three-step rule so a screen and the route it posts to can never
+ *  disagree about whether to ask for one.
+ *
+ *  Distinct from {@link isGamingOrder} on purpose: that one sorts an order
+ *  into a tab, where a Free Fire purchase is a gaming order however it
+ *  arrived. This one asks what was actually delivered. Rooter collects a UID
+ *  for `free-fire-diamonds` and hands back a Google Play redeem code, so an
+ *  order can be both gaming *and* owed a code. Falls back to the player ID
+ *  only when the provider reported no delivery type at all. */
+export function orderOwesCode(order: {
+  deliveryType?: string | null
+  gamingUid?: string | null
+}): boolean {
+  if (order.deliveryType === 'DIRECT_TOPUP') return false
+  if (order.deliveryType === 'VOUCHER' || order.deliveryType === 'DRY_RUN') return true
+  return !order.gamingUid
+}
+
 /** What the screen displayed when the shopper tapped buy. Mirrors
  *  `BuyGiftCardDto` — both figures are the server-computed strings the
  *  catalogue handed back, passed through untouched. */

@@ -13,7 +13,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
  * what is under test.
  */
 
-vi.mock('@/features/store/store-adapter', () => ({
+// Spread the real module and stub only what talks to the network; see the
+// note in gift-history.test.tsx.
+vi.mock('@/features/store/store-adapter', async () => ({
+  const actual =
+    await vi.importActual<typeof import('@/features/store/store-adapter')>(
+      '@/features/store/store-adapter',
+    )
+  ...actual,
   fetchCatalogue: vi.fn(),
   buyGiftCard: vi.fn(),
   fetchMyVouchers: vi.fn(),
