@@ -7,6 +7,7 @@ import {
   seedUser,
   type TestDb,
 } from '../ledger/test-db';
+import * as schema from '../db/schema';
 import { AdminReadService } from './admin-read.service';
 
 let t: TestDb;
@@ -103,5 +104,61 @@ describe('the admin read surface (PRD §9.2)', () => {
 
   it('returns an empty list rather than failing when there is nothing', async () => {
     expect(await admin.orders()).toEqual([]);
+  });
+});
+
+describe('display ids on the admin read shapes', () => {
+  const CODE = /^[A-Z]{3}[0-9A-HJKMNP-TV-Z]{10}$/;
+
+  it('gives every listed user a USR code', async () => {
+    const [row] = await admin.users();
+    expect(row.displayId).toMatch(CODE);
+    expect(row.displayId.startsWith('USR')).toBe(true);
+  });
+
+  it('gives every ledger row the journal TXN code, not the entry id', async () => {
+    await credit('100', 'dep-code-1');
+
+    const [row] = await admin.ledger();
+    // The entry is one leg of a journal; a person saying "that transaction"
+    // means the journal. ledger_entry itself carries no code.
+    expect(row.displayId).toMatch(CODE);
+    expect(row.displayId.startsWith('TXN')).toBe(true);
+    expect(row.displayId).not.toBe(row.id);
+  });
+
+  it('gives every order an ORD code', async () => {
+    const quote = await t.pool.query<{ id: string }>(
+      `INSERT INTO p2p_quote
+         (user_id, side, reference_rate, customer_rate, markup_bps,
+          usdt_amount, inr_amount, authoritative_side, platform_fee_usdt,
+          provider, expires_at)
+       VALUES ($1, 'BUY', 90, 91, 100, 10, 910, 'CRYPTO', '0.1', 'TEST',
+               now() + interval '10 minutes')
+       RETURNING id`,
+      [userId],
+    );
+    await t.pool.query(
+      `INSERT INTO p2p_order (quote_id, customer_id, status, idempotency)
+       VALUES ($1, $2, 'QUOTED', 'order-code-1')`,
+      [quote.rows[0].id, userId],
+    );
+
+    const [row] = await admin.orders();
+    expect(row.displayId).toMatch(CODE);
+    expect(row.displayId.startsWith('ORD')).toBe(true);
+  });
+
+  it('carries an AUD code on audit rows written from now on', async () => {
+    // What `V1Service.auditTrail()` does: an unprojected select, so the new
+    // column arrives without the method naming it.
+    await t.pool.query(
+      `INSERT INTO audit_log (action, entity, entity_id)
+       VALUES ('DISPLAY_ID_TEST', 'test', gen_random_uuid()::text)`,
+    );
+
+    const rows = await t.db.select().from(schema.auditLog).limit(1);
+    expect(rows[0].displayId).toMatch(CODE);
+    expect(rows[0].displayId?.startsWith('AUD')).toBe(true);
   });
 });
