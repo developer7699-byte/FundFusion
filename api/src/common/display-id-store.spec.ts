@@ -1,5 +1,6 @@
 import { publicGiftCardOrder } from '../store/purchase.service';
 import { publicRechargeOrder } from '../recharge/recharge.service';
+import { VaultService } from '../store/vault.service';
 
 /**
  * The store and recharge surfaces project their rows through one mapper each,
@@ -40,5 +41,54 @@ describe('display ids on the store and recharge shapes', () => {
     } as never);
 
     expect(view.displayId).not.toBe(view.id);
+  });
+});
+
+describe('the vault card list names its sold order by code', () => {
+  it('carries soldOrderDisplayId, not just the raw uuid', () => {
+    // The admin vault list shows which order consumed a card. It had the
+    // order's uuid, which is the thing this work removes from screens — and a
+    // vault card is not an order, so the code has to come from the join.
+    const card = (VaultService.prototype as unknown as {
+      toPublicCard: (row: unknown, brand: unknown) => { soldOrderDisplayId: string | null };
+    }).toPublicCard(
+      {
+        id: '3f1a9c42-7b6e-4d51-9a08-2c5de7f4b113',
+        faceValueInr: '500.00',
+        codeMasked: 'ABCD----',
+        hasPin: false,
+        expiresAt: null,
+        status: 'SOLD',
+        exposedAt: null,
+        soldOrderId: '8b2e4d61-0c3a-4f72-9e15-6a7d8f2c4b90',
+        soldOrderDisplayId: 'GFT7K2M9XQPTB',
+        createdAt: new Date('2026-12-18T00:00:00.000Z'),
+      },
+      { slug: 'amazon', name: 'Amazon' },
+    );
+
+    expect(card.soldOrderDisplayId).toBe('GFT7K2M9XQPTB');
+  });
+
+  it('leaves soldOrderDisplayId null on a card nobody has bought', () => {
+    const card = (VaultService.prototype as unknown as {
+      toPublicCard: (row: unknown, brand: unknown) => { soldOrderDisplayId: string | null };
+    }).toPublicCard(
+      {
+        id: '3f1a9c42-7b6e-4d51-9a08-2c5de7f4b113',
+        faceValueInr: '500.00',
+        codeMasked: 'ABCD----',
+        hasPin: false,
+        expiresAt: null,
+        status: 'AVAILABLE',
+        exposedAt: null,
+        soldOrderId: null,
+        soldOrderDisplayId: null,
+        createdAt: new Date('2026-12-18T00:00:00.000Z'),
+      },
+      { slug: 'amazon', name: 'Amazon' },
+    );
+
+    expect(card.soldOrderDisplayId).toBeNull();
   });
 });

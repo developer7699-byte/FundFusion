@@ -43,6 +43,7 @@ const card = (over: Record<string, unknown> = {}) => ({
   status: 'AVAILABLE',
   exposedAt: null,
   soldOrderId: null,
+  soldOrderDisplayId: null,
   createdAt: '2026-12-14T19:00:00.000Z',
   costInr: '450.00',
   priceInr: '480.00',
@@ -175,6 +176,7 @@ it('hides the money columns and the totals strip when the response omits them', 
           status: 'AVAILABLE',
           exposedAt: null,
           soldOrderId: null,
+          soldOrderDisplayId: null,
           createdAt: '2026-12-14T19:00:00.000Z',
         },
       ],
@@ -303,7 +305,9 @@ it('voids an unsold card with a reason', async () => {
 it('offers no void on a sold card', async () => {
   renderVault({
     vault: {
-      cards: [card({ status: 'SOLD', soldOrderId: 'gco-9' })],
+      cards: [
+        card({ status: 'SOLD', soldOrderId: 'gco-9', soldOrderDisplayId: 'GFT7K2M9XQPTB' }),
+      ],
       summary: { count: 1, faceValueInr: '500.00' },
       totals: { costInr: '450.00', priceInr: '480.00', marginInr: '30.00' },
     },
@@ -311,7 +315,9 @@ it('offers no void on a sold card', async () => {
 
   const table = await vaultTable()
   expect(within(table).queryByRole('button', { name: /void/i })).not.toBeInTheDocument()
-  expect(within(table).getByText('gco-9')).toBeInTheDocument()
+  // The order is named by its GFT code now; the uuid is no longer on screen.
+  expect(within(table).getByText('GFT7K2M9XQPTB')).toBeInTheDocument()
+  expect(within(table).queryByText('gco-9')).not.toBeInTheDocument()
 })
 
 it('offers a SUPPORT caller no mutation at all', async () => {

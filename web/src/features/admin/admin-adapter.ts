@@ -725,6 +725,8 @@ export type VaultCard = {
   /** Set the moment anybody revealed this code, and never cleared. */
   exposedAt: string | null
   soldOrderId: string | null
+  /** The sold order's GFT code. Null while the card is unsold. */
+  soldOrderDisplayId: string | null
   createdAt: string
   /** SUPER_ADMIN only — see rule 18 above. */
   costInr?: string
