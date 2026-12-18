@@ -171,7 +171,7 @@ export function AdminOrders() {
                       >
                         {o.side}
                       </span>
-                      <span className="font-mono font-bold text-nx-text truncate">{o.orderId}</span>
+                      <span className="font-mono font-bold text-nx-text truncate">{o.displayId}</span>
                     </div>
                     <span className="text-[10px] text-nx-muted block mt-0.5">
                       {new Date(o.createdAt).toLocaleString('en-IN')}
@@ -238,7 +238,7 @@ export function AdminOrders() {
                 filteredOrders.map((o) => (
                   <tr key={o.orderId} className="hover:bg-nx-surface/40 transition-colors">
                     <td className="py-3.5 pl-4 font-mono font-bold text-nx-text">
-                      {o.orderId}
+                      {o.displayId}
                       <span className="text-[10px] text-nx-muted block font-normal">
                         {new Date(o.createdAt).toLocaleString('en-IN')}
                       </span>
@@ -290,7 +290,7 @@ export function AdminOrders() {
       <AdminModal
         open={!!detail}
         onClose={() => setSelectedOrder(null)}
-        title={detail ? `Order Inspector #${detail.orderId}` : 'Order Inspector'}
+        title={detail ? `Order Inspector ${detail.displayId}` : 'Order Inspector'}
         subtitle="Live escrow state & ledger quote snapshot"
         icon={<ArrowLeftRight className="w-4 h-4" />}
         maxWidth="lg"

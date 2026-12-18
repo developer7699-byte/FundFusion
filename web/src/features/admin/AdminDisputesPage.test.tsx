@@ -16,7 +16,9 @@ const mockApi = vi.mocked(api)
 
 const dispute = (over: Record<string, unknown> = {}) => ({
   id: 'dsp-1',
+  displayId: 'DSP7K2M9XQPTB',
   orderId: 'ord-1',
+  orderDisplayId: 'ORD4P8T2N6VWXY',
   status: 'OPEN',
   reason: 'Buyer claims paid, merchant disputes',
   openedBy: 'cust-abc',

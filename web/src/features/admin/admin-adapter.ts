@@ -110,7 +110,11 @@ export async function fetchAdminAudit(): Promise<AdminAuditEntry[]> {
  *  strings. Resolve is a separate, money-moving mutation — not wired here. */
 export type AdminDispute = {
   id: string
+  /** The dispute's own DSP code. */
+  displayId: string
   orderId: string
+  /** The disputed order's ORD code, joined in by the queue. */
+  orderDisplayId: string
   status: string
   reason: string
   openedBy: string | null

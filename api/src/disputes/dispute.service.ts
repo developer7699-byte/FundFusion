@@ -18,6 +18,8 @@ export type Dispute = typeof schema.dispute.$inferSelect;
 
 /** A dispute with the order behind it, so an admin reads one row. */
 export interface DisputeView extends Dispute {
+  /** The disputed order's ORD code. A dispute is not an order, so this is joined. */
+  orderDisplayId: string;
   orderStatus: string;
   side: 'BUY' | 'SELL';
   usdtAmount: string;
@@ -189,6 +191,9 @@ export class DisputeService {
 
     return rows.map((r) => ({
       ...r.dispute,
+      // The dispute's own DSP code arrives on the spread above; the order's
+      // comes from the join, because a dispute is not an order.
+      orderDisplayId: r.order.displayId,
       orderStatus: r.order.status,
       side: r.quote.side,
       usdtAmount: r.quote.usdtAmount,

@@ -15,6 +15,7 @@ const mockApi = vi.mocked(api)
 
 const row = (over: Record<string, unknown> = {}) => ({
   orderId: 'ord-1',
+  displayId: 'ORD7K2M9XQPTB',
   status: 'ACCEPTED',
   side: 'BUY',
   usdtAmount: '12.345678901234567890',
