@@ -10,6 +10,7 @@ import {
 } from 'viem';
 import { generateMnemonic } from '@scure/bip39';
 import { wordlist } from '@scure/bip39/wordlists/english';
+import { bsc } from 'viem/chains';
 import { depositAccount, gasAccount, hotAccount } from './derivation';
 import { ViemSigner } from './viem-signer';
 
@@ -31,10 +32,13 @@ interface Sent {
  * under test — what it signs, in what order, and what it does with the
  * receipt it gets back.
  */
-function fakeNode(options: { receipts?: ('success' | 'reverted')[] } = {}) {
+function fakeNode(
+  options: { receipts?: ('success' | 'reverted')[]; chainIdHex?: string } = {},
+) {
   const sent: Sent[] = [];
   const unexpected: string[] = [];
   const receipts = options.receipts ?? [];
+  const chainIdHex = options.chainIdHex ?? '0x61';
   let nonce = 0;
 
   const request = ({
@@ -46,7 +50,7 @@ function fakeNode(options: { receipts?: ('success' | 'reverted')[] } = {}) {
   }): Promise<unknown> => {
     switch (method) {
       case 'eth_chainId':
-        return Promise.resolve('0x61');
+        return Promise.resolve(chainIdHex);
       case 'eth_blockNumber':
         return Promise.resolve('0x64');
       case 'eth_getTransactionCount':
@@ -201,6 +205,23 @@ describe('paying a withdrawal out of the hot wallet (PRD §8.4)', () => {
     await expect(signer(node).payout(HOT, '25')).rejects.toThrow(
       /revert|fail/i,
     );
+  });
+
+  it('signs with chain 56 when configured for BSC mainnet', async () => {
+    const node = fakeNode({ chainIdHex: '0x38' });
+    const mainnetSigner = new ViemSigner(
+      {
+        httpUrl: 'https://node.example',
+        seedPhrase: SEED,
+        tokenAddress: TOKEN,
+        chain: bsc,
+      },
+      node.request as unknown as EIP1193RequestFn,
+    );
+
+    await mainnetSigner.payout(HOT, '10');
+
+    expect(decode(node.sent[0].raw).chainId).toBe(56);
   });
 });
 

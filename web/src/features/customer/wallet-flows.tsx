@@ -8,6 +8,7 @@ import {
   fetchAllowlist,
   addAllowlistAddress,
   requestWithdrawal,
+  networkLabel,
   dp2,
   grp2,
 } from './wallet-adapter'
@@ -68,8 +69,7 @@ function useWallet() {
 
 export { WalletHome } from './WalletHomePage'
 
-const netLabel = (n: string) =>
-  n === 'BSC_TESTNET' ? 'BSC Testnet' : n === 'BSC_MAINNET' ? 'BSC Mainnet' : n
+const netLabel = networkLabel
 
 export function DepositFlow() {
   const addr = useQuery({
@@ -131,7 +131,7 @@ export function DepositFlow() {
               Your USDT deposit address
             </span>
             <span className="text-[10px] font-extrabold text-amber-600 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-0.5 rounded-full border border-amber-200/80">
-              USDT · BEP-20 · {netLabel(addr.data.network)}
+              USDT · {netLabel(addr.data.network)}
             </span>
           </div>
 
@@ -162,7 +162,7 @@ export function DepositFlow() {
           </div>
 
           <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center">
-            Send only <strong>USDT on BSC (BEP-20)</strong> to this address. It credits
+            Send only <strong>USDT on {netLabel(addr.data.network)}</strong> to this address. It credits
             automatically after network finality.
           </p>
 
@@ -455,6 +455,7 @@ export function WithdrawFlow() {
     label,
     setLabel,
     amount,
+    amountError,
     setAmount,
     wCode,
     setWCode,
@@ -464,7 +465,7 @@ export function WithdrawFlow() {
     canWithdraw,
     submitWithdraw,
     receipt,
-  } = useUsdtWithdrawal()
+  } = useUsdtWithdrawal(undefined, wallet.data?.wallet.availableUsdt)
 
   return (
     <div className="space-y-4 max-w-lg mx-auto w-full pb-4">
@@ -479,7 +480,7 @@ export function WithdrawFlow() {
           </div>
         </div>
         <span className="text-[10px] font-extrabold text-amber-600 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-0.5 rounded-full border border-amber-200/80">
-          USDT · BEP-20{addr.data ? ` · ${netLabel(addr.data.network)}` : ''}
+          USDT · {netLabel(addr.data?.network)}
         </span>
       </div>
 
@@ -625,6 +626,11 @@ export function WithdrawFlow() {
               USDT
             </span>
           </div>
+          {amountError && (
+            <p role="alert" className="text-[11px] font-bold text-rose-500">
+              {amountError}
+            </p>
+          )}
           <input
             type="text"
             inputMode="numeric"
@@ -742,7 +748,7 @@ export function ReceiveFlow() {
           <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
             Receive USDT
           </h1>
-          <p className="text-[11px] text-slate-500">Your BEP-20 deposit address (BSC testnet)</p>
+          <p className="text-[11px] text-slate-500">Your {netLabel(addr.data?.network)} deposit address</p>
         </div>
       </div>
 
@@ -765,7 +771,7 @@ export function ReceiveFlow() {
           </div>
           <div className="space-y-1">
             <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider">
-              USDT · BEP-20 · {netLabel(addr.data.network)}
+              USDT · {netLabel(addr.data.network)}
             </span>
             <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 break-all font-mono text-xs font-bold text-slate-900 dark:text-white">
               {addr.data.address}
@@ -783,7 +789,7 @@ export function ReceiveFlow() {
       )}
 
       <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-500/20 text-xs text-amber-800 dark:text-amber-300">
-        Send only USDT on BSC (BEP-20). Other tokens or networks result in permanent loss.
+        Send only USDT on {netLabel(addr.data?.network)}. Other tokens or networks result in permanent loss.
       </div>
     </div>
   )

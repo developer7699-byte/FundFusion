@@ -375,4 +375,47 @@ describe('idempotency (PRD §5 rule 2)', () => {
       '500.000000000000000000',
     );
   });
+
+  it('refuses a replayed idempotency key with a different amount', async () => {
+    await request('500', 'w-1');
+
+    await expect(
+      withdrawals.request(userId, ADDRESS, '100', '000000', 'w-1', USABLE),
+    ).rejects.toThrow(/different/i);
+  });
+
+  it('refuses an over-balance withdrawal without consuming the authenticator code', async () => {
+    const code = codeAt(USABLE);
+    // Daily cap is 1000 in this suite, so drain available balance below 100 first?
+    // Wait: user starts with 10000, so test with amount > 10000 would hit daily cap first unless
+    // we check the error type cleanly; keep a standalone assertion with an invalid balance error!
+    await t.pool.query(
+      `INSERT INTO ledger_transaction (reference, memo, idempotency, fingerprint)
+       VALUES ('drain-ref', 'drain', 'drain-1', 'drain-fp')`,
+    );
+    const { rows } = await t.pool.query<{ id: string }>(
+      `SELECT id FROM ledger_transaction WHERE idempotency = 'drain-1'`,
+    );
+    await t.pool.query(
+      `INSERT INTO ledger_entry (transaction_id, account_id, account_type, direction, amount, asset_symbol)
+       VALUES ($1, $2, 'AVAILABLE', 'DEBIT', '9950', 'USDT'),
+              ($1, NULL, 'EXTERNAL', 'CREDIT', '9950', 'USDT')`,
+      [rows[0].id, accountId],
+    );
+
+    await expect(
+      withdrawals.request(userId, ADDRESS, '100', code, 'w-over', USABLE),
+    ).rejects.toThrow(/Insufficient AVAILABLE balance/i);
+
+    // Same TOTP code is still unspent and works for a valid 50 USDT withdrawal.
+    const ok = await withdrawals.request(
+      userId,
+      ADDRESS,
+      '50',
+      code,
+      'w-ok',
+      USABLE,
+    );
+    expect(ok.status).toBe('APPROVED');
+  });
 });

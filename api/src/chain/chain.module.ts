@@ -25,6 +25,8 @@ export const CHAIN_SERVICES = Symbol('CHAIN_SERVICES');
 
 /** What the rest of the system can use once a chain is configured. */
 export interface ChainServices {
+  networkCode: string;
+  chainId: number;
   wallets: HdWalletService;
   /** Null until a token contract exists to watch for. */
   watcher: DepositWatcherService | null;
@@ -103,7 +105,17 @@ export class ChainModule {
       global: true,
       imports: [LedgerModule, SettingsModule, AuditModule],
       providers: [
-        { provide: CHAIN_CONFIG, useFactory: () => chainConfigFrom() },
+        {
+          provide: CHAIN_CONFIG,
+          useFactory: () => {
+            const config = chainConfigFrom();
+            const logger = new Logger(ChainModule.name);
+            const message = `Chain configured: ${config.networkName} (${config.networkCode}, chainId ${config.chainId}).`;
+            if (config.isMainnet) logger.warn(message);
+            else logger.log(message);
+            return config;
+          },
+        },
         {
           provide: CHAIN_CLIENT,
           useFactory: (config: ChainConfig) => new ViemChainClient(config),
@@ -111,11 +123,16 @@ export class ChainModule {
         },
         {
           provide: HdWalletService,
-          useFactory: (db: DbService, accounts: AccountService) =>
+          useFactory: (
+            db: DbService,
+            accounts: AccountService,
+            config: ChainConfig,
+          ) =>
             new HdWalletService(db.db, accounts, {
               seedPhrase: process.env.BSC_HD_SEED ?? '',
+              networkCode: config.networkCode,
             }),
-          inject: [DbService, AccountService],
+          inject: [DbService, AccountService, CHAIN_CONFIG],
         },
         {
           provide: DepositWatcherService,
@@ -132,7 +149,7 @@ export class ChainModule {
                   posting,
                   {
                     tokenAddress: config.usdtAddress,
-                    networkCode: 'BSC_TESTNET',
+                    networkCode: config.networkCode,
                     hotWalletAddress: hotAccount(process.env.BSC_HD_SEED ?? '')
                       .address,
                     maxBlockRange: 500n,
@@ -163,12 +180,13 @@ export class ChainModule {
                 httpUrl: config.httpUrl,
                 seedPhrase,
                 tokenAddress: config.usdtAddress,
+                chain: config.chain,
               }),
               settings,
               {
                 tokenAddress: config.usdtAddress,
                 hotWalletAddress: hotAccount(seedPhrase).address,
-                networkCode: 'BSC_TESTNET',
+                networkCode: config.networkCode,
               },
             );
           },
@@ -196,11 +214,13 @@ export class ChainModule {
                     httpUrl: config.httpUrl,
                     seedPhrase: process.env.BSC_HD_SEED ?? '',
                     tokenAddress: config.usdtAddress,
+                    chain: config.chain,
                   }),
                   posting,
                   audit,
                   client,
                   settings,
+                  config.usdtAddress,
                 )
               : null,
           inject: [
@@ -223,7 +243,7 @@ export class ChainModule {
             config.usdtAddress
               ? new ReconciliationService(db.db, client, settings, {
                   tokenAddress: config.usdtAddress,
-                  networkCode: 'BSC_TESTNET',
+                  networkCode: config.networkCode,
                   hotWalletAddress: hotAccount(process.env.BSC_HD_SEED ?? '')
                     .address,
                 })
@@ -253,12 +273,13 @@ export class ChainModule {
                 httpUrl: config.httpUrl,
                 seedPhrase: process.env.BSC_HD_SEED ?? '',
                 tokenAddress: config.usdtAddress,
+                chain: config.chain,
               }),
               reconciliation,
               settings,
               {
                 tokenAddress: config.usdtAddress,
-                networkCode: 'BSC_TESTNET',
+                networkCode: config.networkCode,
               },
             );
           },
@@ -272,6 +293,7 @@ export class ChainModule {
         {
           provide: CHAIN_SERVICES,
           useFactory: (
+            config: ChainConfig,
             wallets: HdWalletService,
             watcher: DepositWatcherService | null,
             sweeps: SweepService | null,
@@ -279,6 +301,8 @@ export class ChainModule {
             reconciliation: ReconciliationService | null,
             custody: CustodyReadService | null,
           ): ChainServices | null => ({
+            networkCode: config.networkCode,
+            chainId: config.chainId,
             wallets,
             watcher,
             sweeps,
@@ -287,6 +311,7 @@ export class ChainModule {
             custody,
           }),
           inject: [
+            CHAIN_CONFIG,
             HdWalletService,
             DepositWatcherService,
             SweepService,

@@ -17,7 +17,7 @@ import { EmailOtpService } from '../auth/v1/email-otp.service';
 import { GoogleOauthService } from '../auth/v1/google-oauth.service';
 import { NotificationService } from '../notifications/notification.service';
 import type { CapabilityKey } from '../capability/capability.types';
-import { BSC_TESTNET_NETWORK } from '../chain/hd-wallet.service';
+import { resolveNetwork } from '../chain/chain.config';
 
 type Db = NodePgDatabase<typeof schema>;
 
@@ -119,12 +119,13 @@ export class V1Service {
       )[0]?.id;
 
     if (assetId) {
+      const network = resolveNetwork();
       await this.db
         .insert(schema.blockchainNetwork)
         .values({
           assetId,
-          code: BSC_TESTNET_NETWORK,
-          name: 'BSC Testnet',
+          code: network.networkCode,
+          name: network.networkName,
         })
         .onConflictDoNothing();
     }
