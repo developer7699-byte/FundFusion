@@ -176,7 +176,13 @@ describe('admin withdrawal review (e2e)', () => {
     return data<Record<string, string>>(res).AVAILABLE;
   }
 
-  /** Over the auto-approve ceiling, so it waits for a human. */
+  /**
+   * Over the auto-approve ceiling (100 USDT), so it waits for a human — and
+   * small enough that seven of them stay inside one user's rolling daily cap
+   * (`withdrawal.dailyCapUsdt`, 1000). Only a rejected withdrawal releases its
+   * capacity, so the six that stand here have to sum under that, or this desk
+   * suite starts failing on a limit it is not testing.
+   */
   async function queueWithdrawal(amount: string, key: string): Promise<string> {
     const res = await asUser(customer, 'post', '/api/v1/wallet/withdrawals')
       .set('Idempotency-Key', key)
@@ -188,7 +194,7 @@ describe('admin withdrawal review (e2e)', () => {
   }
 
   it('lists a queued withdrawal for the desk', async () => {
-    const id = await queueWithdrawal('250', 'review-list');
+    const id = await queueWithdrawal('110', 'review-list');
 
     const res = await asUser(admin, 'get', '/api/v1/admin/withdrawals').expect(
       200,
@@ -203,7 +209,7 @@ describe('admin withdrawal review (e2e)', () => {
    * approval, and the payout job only ever reads APPROVED.
    */
   it('approves a queued withdrawal so the payout job can see it', async () => {
-    const id = await queueWithdrawal('260', 'review-approve');
+    const id = await queueWithdrawal('120', 'review-approve');
 
     const res = await asUser(
       admin,
@@ -229,7 +235,7 @@ describe('admin withdrawal review (e2e)', () => {
 
   it('refusing one returns the money to the customer', async () => {
     const before = await available(customer);
-    const id = await queueWithdrawal('270', 'review-reject');
+    const id = await queueWithdrawal('130', 'review-reject');
 
     const held = await available(customer);
     expect(held).not.toBe(before);
@@ -244,7 +250,7 @@ describe('admin withdrawal review (e2e)', () => {
   });
 
   it('refuses a decision with no reason, because the audit log reads it', async () => {
-    const id = await queueWithdrawal('280', 'review-blank');
+    const id = await queueWithdrawal('140', 'review-blank');
 
     await asUser(admin, 'post', `/api/v1/admin/withdrawals/${id}/approve`)
       .send({ reason: '   ' })
@@ -263,7 +269,7 @@ describe('admin withdrawal review (e2e)', () => {
    * this split exists to close.
    */
   it('lets support read the queue but not approve', async () => {
-    const id = await queueWithdrawal('290', 'review-support');
+    const id = await queueWithdrawal('150', 'review-support');
 
     await asUser(support, 'get', '/api/v1/admin/withdrawals').expect(200);
 
@@ -273,7 +279,7 @@ describe('admin withdrawal review (e2e)', () => {
   });
 
   it('refuses an ordinary customer outright', async () => {
-    const id = await queueWithdrawal('300', 'review-customer');
+    const id = await queueWithdrawal('160', 'review-customer');
 
     await asUser(customer, 'get', '/api/v1/admin/withdrawals').expect(403);
     await asUser(customer, 'post', `/api/v1/admin/withdrawals/${id}/approve`)
@@ -282,7 +288,7 @@ describe('admin withdrawal review (e2e)', () => {
   });
 
   it('will not review the same withdrawal twice', async () => {
-    const id = await queueWithdrawal('310', 'review-twice');
+    const id = await queueWithdrawal('170', 'review-twice');
 
     await asUser(admin, 'post', `/api/v1/admin/withdrawals/${id}/reject`)
       .send({ reason: 'first decision' })
