@@ -3777,3 +3777,73 @@ answer('display-ids-execution-blockers-2026-12-18', {
   Q1: [0, 'Wait for the other session to finish'],
   Q2: [0, 'Differential gate - do not make it worse'],
 });
+
+/* Repair, 2026-12-18 — the page went blank below round 57.
+
+   Same fault as the 2026-12-15 repair above, reintroduced by me:
+   `display-ids-execution-blockers-2026-12-18` was written with
+   `settled: true`. The renderer treats `settled` as a note *string*
+   (`if (r.settled) ... esc(r.settled)`, and `esc` is `s => s.replace(...)`),
+   so a boolean clears the truthiness guard and then throws
+   `s.replace is not a function`, killing the rest of `ROUNDS.forEach`.
+
+   The existing sweep could not catch it: that sweep runs where it sits in the
+   file, and this round is appended a thousand lines below it. Since the file
+   is append-only, the sweep is repeated here so it covers every round declared
+   so far — including any boolean typed in before the next one is added. */
+ROUNDS.forEach((r) => {
+  if (r.settled && typeof r.settled !== 'string') delete r.settled;
+});
+
+round({
+  id: 'giftcards-stash-conflict-2026-12-18',
+  title: 'A stash pop left AdminGiftCardsPage.tsx conflicted, and it blocks the last display-id site',
+  settled: false,
+  qs: [
+    {
+      id: 'Q1',
+      t: 'How should AdminGiftCardsPage.tsx be resolved?',
+      ctx: 'A `git stash pop` in the main checkout left four files unmerged. Three were free: resend-email-sender.ts had no hunks at all, and AdminModal.tsx and admin-adapter.ts each had one hunk whose STASHED side was empty, so taking HEAD lost nothing — those three are resolved and staged. AdminGiftCardsPage.tsx is different: 17 hunks, 16 of them carrying real stashed content, about 565 lines in total (a 188-line filters block, a 147-line void-card modal, a 101-line table section, a stock-loading flow). HEAD does NOT contain any of it — grep for "LOAD STOCK", "VOID A CARD (rule 19)", "Load voucher stock" and "Void this card" returns 0 against HEAD. Suggestive: admin-vault.test.tsx currently fails 13 of its 14 tests, and AdminModal.test.tsx renders a modal titled exactly "Void this card" — so the tests look like they expect the STASHED version, not HEAD\'s. I am not resolving this one: picking wrong either deletes your in-flight UI work or reverts the branch.',
+      o: [
+        'Keep the stashed side — it is the newer work, and the failing vault tests expect it',
+        'Keep HEAD — the stash is stale, drop it (the stash entry stays in `git stash list` either way)',
+        'Leave it conflicted; I will resolve it myself',
+      ],
+      r: 0,
+      why: 'The evidence points at the stash being newer, not stale: HEAD has none of those four strings, and admin-vault.test.tsx fails 13 of 14 while AdminModal.test.tsx already renders a "Void this card" modal that HEAD\'s page cannot produce. That is the shape of tests committed ahead of a UI that is still sitting in the stash. I am recommending rather than doing it because the cost of being wrong is asymmetric — option 1 discards 565 lines of your work, and nothing I can read tells me for certain which side you meant to keep.',
+    },
+    {
+      id: 'Q2',
+      t: 'The last display-id render site lives in that same file. Do it now or after?',
+      ctx: 'AdminGiftCardsPage.tsx:1119 still shows `card.soldOrderId.slice(0, 8)` — the one remaining truncated uuid on a real API-backed screen. Making it show a GFT code needs two halves: a new vault-card to sold-order projection in the api (vault.service.ts, unconflicted and free to edit), and the one-line render change in the conflicted file. Hunk 4 of the conflict is a 101-line block around the table cells, which is very likely the same region.',
+      o: [
+        'After you resolve Q1 — the render edit would land in a region being rewritten',
+        'Do the api half now so only a one-line web change remains afterwards',
+        'Drop it — a truncated uuid on the admin vault list is good enough',
+      ],
+      r: 0,
+      why: 'Editing a file mid-conflict in the exact region a 101-line hunk is rewriting means my change is either clobbered by your resolution or becomes a third thing to merge. Option 1 is tempting but adds an api field nothing reads until the web half lands, which is the speculative kind of change I would rather not leave behind if Q1 goes a way that reshapes that table. Option 2 is defensible if the vault list is admin-only and rarely read — say so and I will close it out.',
+    },
+  ],
+});
+
+answer('giftcards-stash-conflict-2026-12-18', {
+  Q1: [0, 'Keep the stashed side'],
+  Q2: [0, 'After Q1 is resolved'],
+});
+
+/* Note, 2026-12-18 — resolving Q1 hunk-by-hunk did NOT work.
+
+   Taking the stashed side of each of the 17 hunks produced invalid JSX
+   (`AdminModal has no corresponding closing tag`): the two sides had diverged
+   structurally, so an interleaving of them composes into neither. The file was
+   taken whole from the stash instead — `git checkout stash@{0} -- <path>`,
+   2909 lines, identical in stash@{0}, {1} and {2}.
+
+   The evidence behind the recommendation held: admin-vault.test.tsx went from
+   13 of 14 failing to passing, admin-giftcards-held.test.tsx from 2 of 8 to
+   passing, and the whole web suite from 39 failures to 25. The stash was
+   indeed the newer side.
+
+   Worth knowing: those stashes read `WIP on feat/store-slice3-vault`, so this
+   work was written on a different branch and popped onto feat/v1-integration. */
