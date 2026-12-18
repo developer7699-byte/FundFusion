@@ -541,6 +541,112 @@ export function LandingPage() {
         </motion.div>
       </section>
 
+      {/* Root P2P Exchange Animated Panoramic Showcase Banner */}
+      <section className="mx-auto max-w-6xl px-4 pb-16">
+        <motion.div
+          initial={{ opacity: 0, y: 28, scale: 0.96 }}
+          whileInView={{ opacity: 1, y: 0, scale: 1 }}
+          viewport={{ once: true, margin: '-40px' }}
+          transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
+          className="relative"
+        >
+          {/* Breathing Ambient Glow Halo Behind Banner */}
+          <motion.div
+            aria-hidden="true"
+            animate={{ opacity: [0.45, 0.8, 0.45], scale: [0.97, 1.02, 0.97] }}
+            transition={{ duration: 4.8, repeat: Infinity, ease: 'easeInOut' }}
+            className="pointer-events-none absolute -inset-3 rounded-[36px] bg-gradient-to-r from-orange-500/35 via-amber-400/30 to-indigo-500/30 blur-2xl"
+          />
+
+          {/* Metallic Gradient Frame */}
+          <motion.div
+            whileHover={{ y: -5, scale: 1.008 }}
+            transition={{ type: 'spring', stiffness: 260, damping: 22 }}
+            className="relative rounded-[26px] sm:rounded-[32px] p-[1.5px] bg-gradient-to-r from-amber-300/75 via-orange-500/85 to-indigo-500/70 shadow-[0_24px_65px_-16px_rgba(249,115,22,0.52)]"
+          >
+            <Link
+              to="/register"
+              aria-label="Root P2P Exchange — Get Started"
+              className="group relative block overflow-hidden rounded-[24.5px] sm:rounded-[30.5px] bg-[#140c08]"
+            >
+              {/* Main Banner Artwork with Gentle Kinetic Zoom */}
+              <div className="relative overflow-hidden">
+                <motion.img
+                  src="/rootp2p-banner.jpg"
+                  alt="Root P2P Exchange — Instant USDT to INR P2P Liquidity"
+                  animate={{ scale: [1, 1.018, 1] }}
+                  transition={{ duration: 10, repeat: Infinity, ease: 'easeInOut' }}
+                  className="block w-full h-auto transition-transform duration-700 ease-out group-hover:scale-[1.03]"
+                />
+
+                {/* Animated Diagonal Glass Shimmer Sweep */}
+                <motion.div
+                  aria-hidden="true"
+                  initial={{ x: '-130%' }}
+                  animate={{ x: '230%' }}
+                  transition={{
+                    duration: 2.2,
+                    repeat: Infinity,
+                    repeatDelay: 3.2,
+                    ease: [0.22, 1, 0.36, 1],
+                  }}
+                  className="pointer-events-none absolute inset-y-0 w-1/3 skew-x-[-20deg] bg-gradient-to-r from-transparent via-white/25 to-transparent"
+                />
+
+                {/* Subtle Radial Highlight Vignette on Hover */}
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-black/15 opacity-60 transition-opacity duration-300 group-hover:opacity-40" />
+
+                {/* Top Corner Live Glass Badges (placed in open circuit corners) */}
+                <div className="pointer-events-none absolute inset-x-3 top-3 sm:inset-x-5 sm:top-4 flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-slate-950/45 px-2.5 py-1 text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-white backdrop-blur-md shadow-sm">
+                    <span className="relative flex h-2 w-2">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                      <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+                    </span>
+                    <span className="hidden min-[420px]:inline">Root P2P Live</span>
+                    <span className="min-[420px]:hidden">Live</span>
+                  </span>
+
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-200/35 bg-slate-950/45 px-2.5 py-1 text-[9px] sm:text-[10px] font-extrabold tracking-wide text-amber-200 backdrop-blur-md shadow-sm">
+                    <Zap className="h-3 w-3 text-amber-300 animate-pulse" />
+                    <span>&lt;60s Settlement</span>
+                  </span>
+                </div>
+
+                {/* Floating Circuit Energy Sparks */}
+                <motion.span
+                  aria-hidden="true"
+                  animate={{ y: [-3, 4, -3], opacity: [0.35, 1, 0.35], scale: [0.9, 1.3, 0.9] }}
+                  transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
+                  className="pointer-events-none absolute top-[18%] left-[8%] h-2 w-2 rounded-full bg-amber-200 shadow-[0_0_12px_4px_rgba(253,224,71,0.7)]"
+                />
+                <motion.span
+                  aria-hidden="true"
+                  animate={{ y: [4, -4, 4], opacity: [0.4, 0.95, 0.4], scale: [1, 1.35, 1] }}
+                  transition={{ duration: 3.8, repeat: Infinity, ease: 'easeInOut', delay: 0.9 }}
+                  className="pointer-events-none absolute bottom-[22%] right-[14%] h-2 w-2 rounded-full bg-white shadow-[0_0_14px_4px_rgba(255,255,255,0.75)]"
+                />
+                <motion.span
+                  aria-hidden="true"
+                  animate={{ y: [-2, 5, -2], opacity: [0.3, 0.9, 0.3] }}
+                  transition={{ duration: 4.1, repeat: Infinity, ease: 'easeInOut', delay: 1.6 }}
+                  className="pointer-events-none absolute top-[22%] right-[24%] h-1.5 w-1.5 rounded-full bg-emerald-300 shadow-[0_0_10px_3px_rgba(110,231,183,0.7)]"
+                />
+                {/* Subtle Spotlight Ring Around the Artwork's GET STARTED Pill */}
+                <motion.span
+                  aria-hidden="true"
+                  animate={{ opacity: [0.25, 0.75, 0.25], scale: [0.96, 1.06, 0.96] }}
+                  transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut' }}
+                  className="pointer-events-none absolute right-[4%] top-[41%] h-[18%] w-[18%] rounded-full bg-amber-300/20 blur-md transition-opacity duration-300 group-hover:bg-amber-200/35"
+                />
+              </div>
+
+              <div className="pointer-events-none absolute inset-0 rounded-[24.5px] sm:rounded-[30.5px] ring-1 ring-inset ring-white/20" />
+            </Link>
+          </motion.div>
+        </motion.div>
+      </section>
+
       {/* Interactive Feature Desk Showcase */}
       <OneDeskShowcase />
 
@@ -647,7 +753,7 @@ export function LandingPage() {
       <InteractiveHowItWorks />
 
 
-      {/* Why FundFusion Showcase Banner */}
+      {/* Why RootP2P Showcase Banner */}
       <section className="mx-auto max-w-6xl px-4 pb-20">
         <motion.div
           initial={{ opacity: 0, y: 25 }}
