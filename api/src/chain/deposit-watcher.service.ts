@@ -13,6 +13,14 @@ type Db = NodePgDatabase<typeof schema>;
 export interface WatcherConfig {
   tokenAddress: string;
   networkCode: string;
+  /**
+   * The hot wallet, from configuration and never from `wallet_address`.
+   * Giving it a row there would have `SweepService` sweep it into itself with
+   * a key derived off the deposit path, and `ReconciliationService` count its
+   * balance twice. Empty leaves float uncredited, which is a drift alert, not
+   * a crash — so it is a string, not an option.
+   */
+  hotWalletAddress: string;
   /** Blocks per `eth_getLogs`. A long outage must not become one huge query. */
   maxBlockRange: bigint;
   /**
@@ -71,12 +79,19 @@ export class DepositWatcherService {
     const addresses = await this.ownedAddresses(networkId);
     const credited: string[] = [];
 
-    if (addresses.length) {
+    const hot = this.config.hotWalletAddress.toLowerCase();
+    // The hot wallet is watched alongside the deposit addresses, and watched
+    // even when there are none yet: a fresh environment with no users can
+    // still be holding float.
+    const watched = addresses.map((a) => a.address);
+    if (hot) watched.push(this.config.hotWalletAddress);
+
+    if (watched.length) {
       const logs = await this.chain.transferLogs(
         from,
         to,
         this.config.tokenAddress,
-        addresses.map((a) => a.address),
+        watched,
       );
 
       const owner = new Map(
@@ -85,9 +100,24 @@ export class DepositWatcherService {
 
       for (const log of logs) {
         const accountId = owner.get(log.to.toLowerCase());
-        if (!accountId) continue;
-        if (await this.credit(log, accountId, networkId)) {
-          credited.push(`${log.txHash}:${log.logIndex}`);
+        if (accountId) {
+          if (await this.credit(log, accountId, networkId)) {
+            credited.push(`${log.txHash}:${log.logIndex}`);
+          }
+          continue;
+        }
+
+        // Into the hot wallet. A sweep is already on the books as the deposit
+        // that funded it, so crediting it again would open drift of exactly
+        // the amount swept; anything else is platform float arriving.
+        if (
+          hot &&
+          log.to.toLowerCase() === hot &&
+          !owner.has(log.from.toLowerCase())
+        ) {
+          if (await this.creditTreasury(log)) {
+            credited.push(`${log.txHash}:${log.logIndex}`);
+          }
         }
       }
     }
@@ -189,6 +219,69 @@ export class DepositWatcherService {
     if (!credited) return false;
 
     this.log.log(`Credited ${amount} USDT from ${log.txHash}`);
+    return true;
+  }
+
+  /**
+   * USDT the platform sent itself, credited to TREASURY (PRD §8.3).
+   *
+   * This exists for reconciliation, not for the dashboard. Platform-owned
+   * USDT arriving in the hot wallet lifts the chain side of
+   * `ReconciliationService.check()` and not the ledger side, so an unrecorded
+   * top-up permanently widens a drift alert that then describes nothing. The
+   * amount is the chain's own and the key is the chain's own identifiers, so
+   * a re-scan after a restart collides by construction — the same property
+   * the deposit path relies on.
+   *
+   * No `deposit` row and no notification: that table is a user's receipt and
+   * this is not a user's money.
+   */
+  private async creditTreasury(log: TransferLog): Promise<boolean> {
+    const amount = usdtString(usdt(log.amount));
+
+    const credited = await this.db.transaction(async (tx) => {
+      const result = await this.posting.post(
+        {
+          idempotencyKey: `treasury-topup:${log.txHash}:${log.logIndex}`,
+          memo: `hot wallet top-up ${log.txHash}`,
+          lines: [
+            {
+              accountType: 'TREASURY',
+              direction: 'CREDIT',
+              amount,
+              assetSymbol: 'USDT',
+            },
+            {
+              accountType: 'EXTERNAL',
+              direction: 'DEBIT',
+              amount,
+              assetSymbol: 'USDT',
+            },
+          ],
+        },
+        tx,
+      );
+
+      if (result.replayed) return false;
+
+      // Written here rather than through AuditService, which takes no
+      // transaction handle: an audit row that survived a rolled-back credit
+      // would describe custody that never changed. `actorId` is null because
+      // the watcher is not a person.
+      await tx.insert(schema.auditLog).values({
+        actorId: null,
+        action: 'TREASURY_TOPUP',
+        entity: 'ledger_transaction',
+        entityId: result.id,
+        reason: `${amount} USDT arrived in the hot wallet from ${log.from} in ${log.txHash}`,
+      });
+
+      return true;
+    });
+
+    if (!credited) return false;
+
+    this.log.log(`Credited ${amount} USDT of platform float from ${log.txHash}`);
     return true;
   }
 

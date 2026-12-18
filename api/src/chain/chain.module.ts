@@ -130,6 +130,8 @@ export class ChainModule {
                   {
                     tokenAddress: config.usdtAddress,
                     networkCode: 'BSC_TESTNET',
+                    hotWalletAddress: hotAccount(process.env.BSC_HD_SEED ?? '')
+                      .address,
                     maxBlockRange: 500n,
                     startBlock: config.startBlock,
                   },
