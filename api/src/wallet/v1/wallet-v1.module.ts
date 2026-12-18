@@ -16,6 +16,7 @@ import { AllowlistService } from './allowlist.service';
 import { AdminWithdrawalController } from './admin-withdrawal.controller';
 import { WalletV1Controller } from './wallet-v1.controller';
 import { WithdrawalService } from './withdrawal.service';
+import { DisplayIdModule } from '../../common/display-id.module';
 
 /**
  * Withdrawals and the address allowlist (PRD §8.4).
@@ -26,7 +27,7 @@ import { WithdrawalService } from './withdrawal.service';
  * inject an interface, so the wiring names the implementation here, once.
  */
 @Module({
-  imports: [
+  imports: [DisplayIdModule, 
     LedgerModule,
     CapabilityModule,
     AuditModule,
