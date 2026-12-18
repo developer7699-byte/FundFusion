@@ -66,8 +66,8 @@ export function RequestMoneyPage() {
 
   const { inr: calculatedInr, usdt: calculatedUsdt } = calculateAmounts()
 
-  const userVpa = user?.email ? `${user.email.split('@')[0]}@fundfusion` : 'customer@fundfusion'
-  const generatedPayLink = `https://fundfusion.io/pay/${userVpa}?amt=${calculatedInr}&curr=INR&note=${encodeURIComponent(
+  const userVpa = user?.email ? `${user.email.split('@')[0]}@rootp2p` : 'customer@rootp2p'
+  const generatedPayLink = `https://rootp2p.io/pay/${userVpa}?amt=${calculatedInr}&curr=INR&note=${encodeURIComponent(
     note || 'Money Request'
   )}`
 
@@ -81,7 +81,7 @@ export function RequestMoneyPage() {
       payer: 'rohit.mehta@okaxis',
       status: 'PENDING',
       createdAt: '15 mins ago',
-      link: `https://fundfusion.io/pay/${userVpa}?amt=1200&curr=INR`,
+      link: `https://rootp2p.io/pay/${userVpa}?amt=1200&curr=INR`,
     },
     {
       id: 'REQ-88310',
@@ -91,7 +91,7 @@ export function RequestMoneyPage() {
       payer: 'designstudio@icici',
       status: 'PAID',
       createdAt: 'Yesterday',
-      link: `https://fundfusion.io/pay/${userVpa}?amt=2500&curr=INR`,
+      link: `https://rootp2p.io/pay/${userVpa}?amt=2500&curr=INR`,
     },
     {
       id: 'REQ-76129',
@@ -101,7 +101,7 @@ export function RequestMoneyPage() {
       payer: 'priya.k@paytm',
       status: 'PAID',
       createdAt: '2 days ago',
-      link: `https://fundfusion.io/pay/${userVpa}?amt=450&curr=INR`,
+      link: `https://rootp2p.io/pay/${userVpa}?amt=450&curr=INR`,
     },
   ])
 
@@ -120,7 +120,7 @@ export function RequestMoneyPage() {
   const handleShare = () => {
     if (navigator.share) {
       navigator.share({
-        title: 'FundFusion Money Request',
+        title: 'RootP2P Money Request',
         text: `Please pay ₹${calculatedInr} (${calculatedUsdt} USDT) to ${userVpa} for: ${note || 'Money Request'}`,
         url: generatedPayLink,
       })

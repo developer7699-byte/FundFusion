@@ -40,7 +40,7 @@ export function CustomerScanPayPage() {
   const streamRef = useRef<MediaStream | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
 
-  const userVpa = user?.email ? `${user.email.split('@')[0]}@fundfusion` : '—'
+  const userVpa = user?.email ? `${user.email.split('@')[0]}@rootp2p` : '—'
 
   const showToast = (msg: string) => {
     setToastMsg(msg)
@@ -238,7 +238,7 @@ export function CustomerScanPayPage() {
     { title: 'Supermarket', amount: '₹450', upi: 'star.market@okicici', name: 'Fresh Mart Supermarket', icon: '🛒' },
     { title: 'Coffee Shop', amount: '₹120', upi: 'brew.coffee@okaxis', name: 'Blue Tokai Coffee', icon: '☕' },
     { title: 'Fuel Station', amount: '₹1,000', upi: 'hpcl.petrol@paytm', name: 'HPCL Auto Station', icon: '⛽' },
-    { title: 'USDT Merchant', amount: '$50.00', upi: 'p2p.trader77@fundfusion', name: 'Escrow P2P Trader', icon: '⚡' },
+    { title: 'USDT Merchant', amount: '$50.00', upi: 'p2p.trader77@rootp2p', name: 'Escrow P2P Trader', icon: '⚡' },
   ]
 
   const handleBack = () => {
@@ -251,7 +251,7 @@ export function CustomerScanPayPage() {
     }
   }
 
-  const userHandle = userVpa !== '—' ? userVpa.split('@')[0].slice(0, 2).toUpperCase() : 'FF'
+  const userHandle = userVpa !== '—' ? userVpa.split('@')[0].slice(0, 2).toUpperCase() : 'RP'
 
   return (
     <div className="max-w-lg mx-auto w-full flex-1 flex flex-col gap-3.5 relative min-w-0">
@@ -548,7 +548,7 @@ export function CustomerScanPayPage() {
                   {userHandle}
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-black text-slate-950 dark:text-white truncate">FundFusion Pay</p>
+                  <p className="text-xs font-black text-slate-950 dark:text-white truncate">RootP2P Pay</p>
                   <p className="text-[11px] font-mono font-bold text-amber-900/80 dark:text-[#f7a83b] truncate">
                     {userVpa}
                   </p>
@@ -613,7 +613,7 @@ export function CustomerScanPayPage() {
                   disabled={userVpa === '—'}
                   onClick={() => {
                     if (navigator.share) {
-                      navigator.share({ title: 'FundFusion Pay Me', text: `Pay me via FundFusion: ${userVpa}` })
+                      navigator.share({ title: 'RootP2P Pay Me', text: `Pay me via RootP2P: ${userVpa}` })
                     } else {
                       navigator.clipboard?.writeText(userVpa)
                       showToast('UPI ID copied to share!')

@@ -349,7 +349,7 @@ const INITIAL_STATE: AdminState = {
   disputes: [
     {
       id: 'DISP-101',
-      orderId: 'FF-8921',
+      orderId: 'RP-8921',
       buyer: '@aarav_crypto',
       merchant: 'Orbit Desk LLP',
       usdtAmount: 100.0,
@@ -365,7 +365,7 @@ const INITIAL_STATE: AdminState = {
     },
     {
       id: 'DISP-102',
-      orderId: 'FF-8919',
+      orderId: 'RP-8919',
       buyer: '@rohit_sharma',
       merchant: 'Apex OTC Liquidity',
       usdtAmount: 500.0,
@@ -380,7 +380,7 @@ const INITIAL_STATE: AdminState = {
     },
     {
       id: 'DISP-100',
-      orderId: 'FF-8890',
+      orderId: 'RP-8890',
       buyer: '@sunil_verma',
       merchant: 'Zeta Crypto Desk',
       usdtAmount: 250.0,
@@ -423,7 +423,7 @@ const INITIAL_STATE: AdminState = {
     {
       id: 'usr-3',
       displayName: '@orbit_admin',
-      email: 'developer7699@fundfusion.io',
+      email: 'developer7699@rootp2p.io',
       roles: ['CUSTOMER', 'MERCHANT', 'ADMIN'],
       status: 'ACTIVE',
       kycStatus: 'VERIFIED',
@@ -473,7 +473,7 @@ const INITIAL_STATE: AdminState = {
     {
       id: 'mer-1',
       deskName: 'Orbit Desk LLP',
-      ownerEmail: 'developer7699@fundfusion.io',
+      ownerEmail: 'developer7699@rootp2p.io',
       rating: 99.8,
       totalOrders: 421,
       completionRate: 99.4,
@@ -521,7 +521,7 @@ const INITIAL_STATE: AdminState = {
   ],
   orders: [
     {
-      id: 'FF-8921',
+      id: 'RP-8921',
       buyerName: '@aarav_crypto',
       merchantName: 'Orbit Desk LLP',
       usdtAmount: 100.0,
@@ -533,7 +533,7 @@ const INITIAL_STATE: AdminState = {
       createdAt: '18 mins ago',
     },
     {
-      id: 'FF-8920',
+      id: 'RP-8920',
       buyerName: '@aarav_crypto',
       merchantName: 'Orbit Desk LLP',
       usdtAmount: 50.0,
@@ -545,7 +545,7 @@ const INITIAL_STATE: AdminState = {
       createdAt: '6 mins ago',
     },
     {
-      id: 'FF-8922',
+      id: 'RP-8922',
       buyerName: '@priya_trader',
       merchantName: 'Orbit Desk LLP',
       usdtAmount: 250.0,
@@ -556,7 +556,7 @@ const INITIAL_STATE: AdminState = {
       createdAt: '1 hr ago',
     },
     {
-      id: 'FF-8919',
+      id: 'RP-8919',
       buyerName: '@rohit_sharma',
       merchantName: 'Apex OTC Liquidity',
       usdtAmount: 500.0,
@@ -568,7 +568,7 @@ const INITIAL_STATE: AdminState = {
       createdAt: '2 hrs ago',
     },
     {
-      id: 'FF-8918',
+      id: 'RP-8918',
       buyerName: '@vikram_delhi',
       merchantName: 'Apex OTC Liquidity',
       usdtAmount: 200.0,
@@ -612,7 +612,7 @@ const INITIAL_STATE: AdminState = {
       id: 'TCK-401',
       user: '@aarav_crypto',
       email: 'aarav.crypto@gmail.com',
-      subject: 'Dispute filed on Order #FF-8921',
+      subject: 'Dispute filed on Order #RP-8921',
       category: 'P2P Escrow',
       priority: 'URGENT',
       status: 'OPEN',
