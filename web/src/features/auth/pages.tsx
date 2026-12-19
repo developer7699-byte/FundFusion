@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { motion, AnimatePresence } from 'framer-motion'
-import { ShieldCheck, Zap, Clock, Mail, Lock, User, ArrowLeft, ArrowRight, CheckCircle2, RefreshCw, KeyRound, Check, AlertCircle } from 'lucide-react'
+import { ShieldCheck, Zap, Clock, Mail, Lock, User, ArrowLeft, ArrowRight, CheckCircle2, RefreshCw, KeyRound, Check, AlertCircle, Store } from 'lucide-react'
 
 import { Logo } from '@/components/brand/Logo'
 import { ThemeToggle } from '@/components/brand/ThemeToggle'
