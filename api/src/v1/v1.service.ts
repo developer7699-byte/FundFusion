@@ -277,32 +277,6 @@ export class V1Service {
   }
 
   /**
-   * Step two: the code and the new password together.
-   *
-   * Every session is revoked (Q4). A reset is what someone does after losing
-   * control of a password, so any refresh token issued before it may belong
-   * to whoever took it — changing the lock while leaving the intruder inside
-   * is not a reset. No session is issued here either: the new password signs
-   * in fresh, through the ordinary two-step login.
-   */
-  async resetPassword(email: string, code: string, password: string) {
-    const user = await this.byEmail(email);
-    await this.otp.consume(user.id, email, 'RESET_PASSWORD', code);
-
-    await this.db
-      .update(schema.user)
-      .set({
-        passwordHash: await bcrypt.hash(password, 10),
-        updatedAt: new Date(),
-      })
-      .where(eq(schema.user.id, user.id));
-
-    await this.sessions.revokeAll(user.id);
-
-    return { reset: true as const };
-  }
-
-  /**
    * A new code for a sign-in or registration already under way. The screen
    * that asks for it holds no password, so `EmailOtpService.resend` binds
    * this to the challenge the password already opened.
