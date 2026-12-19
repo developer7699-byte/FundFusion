@@ -68,6 +68,10 @@ function minPriceInr(packs: GiftCardPack[]): string | null {
   return available[0].priceInr
 }
 
+function formatInrCompact(value: string): string {
+  return value.endsWith('.00') ? value.slice(0, -3) : value
+}
+
 const DAILY_RECOMMEND_BADGES = [
   'Top Pick',
   'Super Fast',
