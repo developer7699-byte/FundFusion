@@ -423,14 +423,14 @@ export function PromoBannerCard({ onOpenAction }: PromoBannerCardProps) {
     >
       <div
         className={cn(
-          'w-full h-[204px] min-[380px]:h-[214px] sm:h-[222px] rounded-[24px] sm:rounded-[28px] border relative overflow-hidden transition-all duration-300',
+          'w-full rounded-[24px] sm:rounded-[28px] border relative overflow-hidden transition-all duration-300',
           'bg-gradient-to-br text-white',
           current.themeGlow
         )}
       >
         {showStaticImage ? (
           /* Exact Uploaded Graphic Banner for Slide 1 (clickable CTA + clean overlay controls) */
-          <div className="relative w-full h-full">
+          <div className="relative w-full h-[196px] min-[380px]:h-[212px] sm:h-[222px]">
             <img
               src={current.imageUrl}
               alt={`${current.headline} - ${current.accentLine}`}
@@ -457,7 +457,7 @@ export function PromoBannerCard({ onOpenAction }: PromoBannerCardProps) {
           </div>
         ) : (
           /* Custom High-Impact 3D Graphic Layer Matching Uploaded Game Top-Up Aesthetic */
-          <div className="relative h-full p-3.5 min-[380px]:p-4 sm:p-5 flex flex-col justify-between overflow-hidden">
+          <div className="relative min-h-[216px] min-[380px]:min-h-[226px] p-3.5 min-[380px]:p-4 sm:p-5 flex flex-col justify-between gap-2.5 overflow-hidden">
             {/* Ambient Neon Radial Lights & Electric Energy Streaks */}
             <div className="absolute -top-12 -left-10 w-44 h-44 rounded-full bg-purple-500/30 blur-3xl pointer-events-none" />
             <div className="absolute -bottom-12 -right-10 w-48 h-48 rounded-full bg-fuchsia-500/20 blur-3xl pointer-events-none" />
@@ -471,7 +471,7 @@ export function PromoBannerCard({ onOpenAction }: PromoBannerCardProps) {
             </div>
 
             {/* 1. Top Branding + Trust Pills */}
-            <div className="relative z-10 flex items-center justify-between gap-2">
+            <div className="relative z-10 flex items-center justify-between gap-1.5 flex-wrap">
               <div className="flex items-center gap-1.5 min-w-0">
                 <img
                   src="/rootp2p-icon.jpg"
@@ -506,7 +506,7 @@ export function PromoBannerCard({ onOpenAction }: PromoBannerCardProps) {
             {/* 2. Center Tilted Brand Cards + Bold 3D Headline */}
             <div className="relative z-10 space-y-2 py-0.5">
               {/* 4 Tilted Visual Feature Cards with Gloss Sheen & Icons */}
-              <div className="grid grid-cols-4 gap-1.5 min-[380px]:gap-2">
+              <div className="grid grid-cols-4 gap-1 min-[380px]:gap-2">
                 {current.cards.map((card) => (
                   <div
                     key={card.title}
@@ -519,7 +519,7 @@ export function PromoBannerCard({ onOpenAction }: PromoBannerCardProps) {
                   >
                     <div className="absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/15 to-transparent pointer-events-none" />
                     <MiniCardBadge id={card.id} />
-                    <span className="block text-[9px] min-[390px]:text-[10px] font-black tracking-tight text-white whitespace-nowrap">
+                    <span className="block text-[9px] min-[390px]:text-[10px] font-black tracking-tight text-white truncate">
                       {card.title}
                     </span>
                     <span className={cn('block text-[7.5px] min-[390px]:text-[8px] font-semibold truncate mt-0.5', card.accent)}>
@@ -542,15 +542,15 @@ export function PromoBannerCard({ onOpenAction }: PromoBannerCardProps) {
                     {current.accentLine}
                   </span>
                 </h4>
-                <p className="text-[9px] min-[380px]:text-[10px] text-slate-300/90 font-medium mt-1 truncate px-2">
+                <p className="text-[9.5px] min-[380px]:text-[10.5px] text-slate-300/90 font-medium mt-1 leading-snug line-clamp-2 px-1">
                   — {current.subline} —
                 </p>
               </div>
             </div>
 
             {/* 3. Bottom Chips + Glossy CTA Button (Zero Clipping) */}
-            <div className="relative z-10 flex items-center justify-between gap-2 pt-0.5 min-[390px]:pl-6">
-              <div className="flex items-center gap-1 min-w-0">
+            <div className="relative z-10 flex items-center justify-between gap-2 flex-wrap pt-1 min-[390px]:pl-7">
+              <div className="flex items-center flex-wrap gap-1 min-w-0">
                 {current.bottomChips.map((chip) => (
                   <span
                     key={chip}

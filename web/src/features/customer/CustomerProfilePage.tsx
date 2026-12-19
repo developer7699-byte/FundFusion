@@ -72,7 +72,6 @@ type ModalType =
   | 'privacy_policy'
   | 'logout_confirm'
   | '2fa_modal'
-  | 'kyc_modal'
   | 'password_modal'
   | 'anti_phishing_modal'
   | 'sessions_modal'
@@ -349,7 +348,7 @@ export function CustomerProfilePage() {
   ]
 
   return (
-    <div className="space-y-4 w-full max-w-lg mx-auto pb-24 relative overflow-x-hidden">
+    <div className="space-y-4 w-full max-w-lg mx-auto pb-2 relative overflow-x-clip">
       {/* Toast Notification overlay */}
       <ToastNotification message={toastMessage} onClose={() => setToastMessage(null)} />
 
@@ -461,9 +460,9 @@ export function CustomerProfilePage() {
         })}
       </div>
 
-      {/* Tab Content inside fixed-width, min-height-stabilized card to eliminate vertical jumping */}
-      <div className="space-y-4">
-        <div className="rounded-[24px] bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800/80 shadow-xs overflow-hidden min-h-[410px] flex flex-col justify-between">
+      {/* Tab Content card sized cleanly to active tab content */}
+      <div className="space-y-3.5">
+        <div className="rounded-[24px] bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800/80 shadow-xs overflow-hidden">
           {profileTab === 'general' && (
             <div key="general" className="divide-y divide-slate-100 dark:divide-slate-800/60 animate-in fade-in duration-150">
               {/* 1. Language */}
@@ -637,7 +636,7 @@ export function CustomerProfilePage() {
           )}
 
           {profileTab === 'security' && (
-            <div key="security" className="flex-1 flex flex-col justify-between animate-in fade-in duration-150">
+            <div key="security" className="flex flex-col animate-in fade-in duration-150">
               <div className="divide-y divide-slate-100 dark:divide-slate-800/60">
                 {/* 1. 2FA */}
                 <button
@@ -671,32 +670,7 @@ export function CustomerProfilePage() {
                   </div>
                 </button>
 
-                {/* 2. KYC */}
-                <button
-                  type="button"
-                  onClick={() => setActiveModal('kyc_modal')}
-                  className="w-full min-h-[60px] flex items-center justify-between gap-3 py-3 px-4 hover:bg-amber-50/40 dark:hover:bg-slate-800/40 transition-colors cursor-pointer text-left"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-700 dark:text-[#f7a83b] flex items-center justify-center shrink-0">
-                      <CheckCircle2 className="w-4 h-4" />
-                    </span>
-                    <div className="min-w-0">
-                      <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white block truncate">
-                        {t('profile.kyc')}
-                      </span>
-                      <span className="text-[11px] text-slate-400 block truncate">{t('profile.kycSub')}</span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="text-[11px] font-bold text-amber-700 dark:text-[#f7a83b] bg-[#f7a83b]/15 border border-[#f7a83b]/30 px-2.5 py-0.5 rounded-full whitespace-nowrap">
-                      {t('profile.tier2Verified')}
-                    </span>
-                    <ChevronRight className="w-4 h-4 text-slate-400" />
-                  </div>
-                </button>
-
-                {/* 3. Login Password */}
+                {/* 2. Login Password */}
                 <button
                   type="button"
                   onClick={() => setActiveModal('password_modal')}
@@ -716,7 +690,7 @@ export function CustomerProfilePage() {
                   <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
                 </button>
 
-                {/* 4. Anti-Phishing Code */}
+                {/* 3. Anti-Phishing Code */}
                 <button
                   type="button"
                   onClick={() => setActiveModal('anti_phishing_modal')}
@@ -741,7 +715,7 @@ export function CustomerProfilePage() {
                   </div>
                 </button>
 
-                {/* 5. Device Sessions */}
+                {/* 4. Device Sessions */}
                 <button
                   type="button"
                   onClick={() => setActiveModal('sessions_modal')}
@@ -929,7 +903,7 @@ export function CustomerProfilePage() {
           )}
 
           {profileTab === 'preference' && (
-            <div key="preference" className="flex-1 flex flex-col justify-between animate-in fade-in duration-150">
+            <div key="preference" className="flex flex-col animate-in fade-in duration-150">
               <div className="divide-y divide-slate-100 dark:divide-slate-800/60">
                 <button
                   type="button"
@@ -1041,7 +1015,7 @@ export function CustomerProfilePage() {
         </div>
 
         {/* Log Out Button at the Bottom */}
-        <div className="pt-1 pb-6">
+        <div className="pt-0.5 pb-2">
           <button
             type="button"
             onClick={() => setActiveModal('logout_confirm')}
@@ -1972,59 +1946,7 @@ export function CustomerProfilePage() {
         </div>
       )}
 
-      {/* 17. KYC MODAL */}
-      {activeModal === 'kyc_modal' && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-[#121829] border border-slate-200 dark:border-slate-800 rounded-[28px] w-full max-w-[360px] p-4 sm:p-5 space-y-4 shadow-2xl relative max-h-[85%] overflow-y-auto">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-5 h-5 text-emerald-500" />
-                <h3 className="font-extrabold text-base text-slate-900 dark:text-white">KYC Verification Status</h3>
-              </div>
-              <button onClick={() => setActiveModal(null)} className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 space-y-1">
-                <div className="flex justify-between items-center">
-                  <span className="font-black text-emerald-700 dark:text-emerald-400">Tier 2 Verified</span>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500 text-white">Full Access</span>
-                </div>
-                <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                  Government ID (Aadhaar & PAN) and selfie match successfully completed.
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex justify-between items-center">
-                  <span className="text-slate-500 font-bold">Daily P2P Buy/Sell Limit</span>
-                  <span className="font-mono font-black text-slate-900 dark:text-white">$50,000 USDT</span>
-                </div>
-                <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex justify-between items-center">
-                  <span className="text-slate-500 font-bold">Daily Crypto Withdrawal</span>
-                  <span className="font-mono font-black text-slate-900 dark:text-white">100,000 USDT</span>
-                </div>
-                <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex justify-between items-center">
-                  <span className="text-slate-500 font-bold">Bank / UPI Settlement</span>
-                  <span className="text-emerald-600 font-bold">Instant Instant 24×7</span>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setActiveModal(null)}
-                className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs"
-              >
-                Done
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 18. LOGIN PASSWORD MODAL */}
+      {/* 17. LOGIN PASSWORD MODAL */}
       {activeModal === 'password_modal' && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200">
           <div className="bg-white dark:bg-[#121829] border border-slate-200 dark:border-slate-800 rounded-[28px] w-full max-w-[360px] p-4 sm:p-5 space-y-4 shadow-2xl relative max-h-[85%] overflow-y-auto">
