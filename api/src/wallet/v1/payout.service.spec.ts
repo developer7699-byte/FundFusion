@@ -14,6 +14,7 @@ import { PayoutService } from './payout.service';
 import { WithdrawalService } from './withdrawal.service';
 
 const NETWORK = 'BSC_TESTNET';
+const TOKEN = '0x55d398326f99059fF775485246999027B3197955';
 const ADDRESS = '0x4b7877dD11Ef2d15297Cb0a013F8513d8D9EBf3C';
 const HOT = '0x356545e8Cc9aB65B7f6BA2B761653CeA86a8317A';
 const T0 = Date.UTC(2026, 10, 21, 9, 0, 0);
@@ -22,6 +23,7 @@ const USABLE = T0 + 25 * 3_600_000;
 /** Only the balance reads matter; nothing else is consulted. */
 class FakeChain implements ChainClient {
   native = '1';
+  token = '1000';
 
   assertNetwork(): Promise<void> {
     return Promise.resolve();
@@ -36,7 +38,7 @@ class FakeChain implements ChainClient {
     return Promise.resolve(this.native);
   }
   tokenBalance(): Promise<string> {
-    return Promise.resolve('0');
+    return Promise.resolve(this.token);
   }
 }
 
@@ -113,7 +115,15 @@ beforeEach(async () => {
   signer = new FakeSigner();
   chain = new FakeChain();
   nth = 0;
-  payouts = new PayoutService(t.db, signer, posting, audit, chain, settings);
+  payouts = new PayoutService(
+    t.db,
+    signer,
+    posting,
+    audit,
+    chain,
+    settings,
+    TOKEN,
+  );
 
   userId = await seedUser(t.pool, 'holder@example.test');
   secret = generateSecret();
@@ -313,6 +323,22 @@ describe('when the hot wallet cannot pay for gas', () => {
       [w.id],
     );
     expect((r.rows[0] as { status: string }).status).toBe('APPROVED');
+  });
+
+  it('leaves the withdrawal approved and skips gas top-up when hot wallet USDT is insufficient', async () => {
+    const w = await approved();
+    chain.native = '0';
+    chain.token = '0';
+
+    await expect(payouts.send(w.id)).rejects.toThrow(/USDT/i);
+
+    const r = await t.pool.query(
+      `SELECT status FROM withdrawal WHERE id = $1`,
+      [w.id],
+    );
+    expect((r.rows[0] as { status: string }).status).toBe('APPROVED');
+    expect(signer.gassed).toEqual([]);
+    expect(signer.paid).toEqual([]);
   });
 });
 

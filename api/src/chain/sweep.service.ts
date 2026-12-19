@@ -54,10 +54,15 @@ export class SweepService {
     private readonly config: SweepConfig,
   ) {}
 
-  async sweepOnce(): Promise<SweepResult> {
+  async sweepOnce(options: { maxBlockLag?: bigint } = {}): Promise<SweepResult> {
     const networkId = await this.networkId();
     if (!networkId) return { swept: [] };
-    if (!(await this.watcherHasCreditedEverything(networkId))) {
+    if (
+      !(await this.watcherHasCreditedEverything(
+        networkId,
+        options.maxBlockLag ?? 0n,
+      ))
+    ) {
       return { swept: [] };
     }
 
@@ -124,6 +129,7 @@ export class SweepService {
    */
   private async watcherHasCreditedEverything(
     networkId: string,
+    maxBlockLag: bigint = 0n,
   ): Promise<boolean> {
     const [cursor] = await this.db
       .select({ block: schema.chainCursor.lastScannedBlock })
@@ -138,9 +144,10 @@ export class SweepService {
     }
 
     const finalized = await this.chain.finalizedBlockNumber();
-    if (BigInt(cursor.block) < finalized) {
+    const lag = finalized - BigInt(cursor.block);
+    if (lag > maxBlockLag) {
       this.log.log(
-        `Watcher is at block ${cursor.block}, finalized head is ${finalized}. Skipping this sweep.`,
+        `Watcher is at block ${cursor.block}, finalized head is ${finalized} (${lag} blocks behind, max ${maxBlockLag}). Skipping this sweep.`,
       );
       return false;
     }

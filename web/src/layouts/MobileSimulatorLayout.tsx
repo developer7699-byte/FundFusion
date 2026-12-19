@@ -271,8 +271,8 @@ export function MobileSimulatorLayout({
       const w = window.innerWidth
       const h = window.innerHeight
 
-      // Actual mobile devices (< 640px): native full screen mobile experience
-      if (w < 640) {
+      // Actual mobile devices (< 768px): native full screen mobile experience
+      if (w < 768) {
         setIsMobileScreen(true)
         setComputedScale(1)
         return
@@ -302,10 +302,10 @@ export function MobileSimulatorLayout({
   return (
     <div
       className={cn(
-        'min-h-screen text-slate-900 font-sans selection:bg-indigo-500 selection:text-white relative overflow-hidden',
+        'min-h-dvh text-slate-900 font-sans selection:bg-indigo-500 selection:text-white relative overflow-hidden',
         isMobileScreen
-          ? 'w-full h-screen bg-white dark:bg-[#0b1020] flex flex-col'
-          : 'w-full h-screen bg-[#edf2f9] flex flex-col items-center justify-center select-none'
+          ? 'w-full h-dvh bg-white dark:bg-[#0b1020] flex flex-col'
+          : 'w-full h-dvh bg-[#edf2f9] flex flex-col items-center justify-center select-none'
       )}
     >
       {/* Subtle Ambient Glow Background (Desktop only) */}
@@ -337,7 +337,7 @@ export function MobileSimulatorLayout({
           data-theme={theme}
           style={
             isMobileScreen
-              ? { width: '100%', height: '100%' }
+              ? { width: '100%', height: '100%', paddingTop: 'env(safe-area-inset-top)' }
               : {
                   width: '412px',
                   height: '870px',
@@ -365,7 +365,7 @@ export function MobileSimulatorLayout({
           !location.pathname.includes('/gift-cards') && (
             !isMerchant ? (
               /* CUSTOMER HEADER MATCHING REFERENCE SCREENSHOT 3 EXACTLY */
-              <header className="bg-white/95 dark:bg-[#0b1020]/95 backdrop-blur-md px-2.5 min-[380px]:px-3 sm:px-4 pt-3 min-[380px]:pt-3.5 sm:pt-4 pb-2.5 flex items-center justify-between gap-2 min-[380px]:gap-2.5 border-b border-slate-100 dark:border-slate-800/80 z-20 shrink-0 sticky top-0 transition-colors">
+              <header className="bg-white/95 dark:bg-[#0b1020]/95 backdrop-blur-md px-2.5 min-[380px]:px-3 sm:px-4 pt-2.5 min-[380px]:pt-3 pb-2.5 flex items-center justify-between gap-2 min-[380px]:gap-2.5 border-b border-slate-100 dark:border-slate-800/80 z-20 shrink-0 sticky top-0 transition-colors">
                 {/* 1. Orange Profile Avatar Circle */}
                 <NavLink
                   to="/customer/profile"
@@ -524,16 +524,16 @@ export function MobileSimulatorLayout({
           ref={contentRef}
           onScroll={handleScroll}
           className={cn(
-            'flex-1 overflow-y-auto overflow-x-hidden min-h-0 w-full min-w-0 no-scrollbar p-3.5 sm:p-4 space-y-3.5 bg-white dark:bg-[#0b1020] relative flex flex-col',
+            'block flex-1 overflow-y-auto overflow-x-clip overscroll-y-contain min-h-0 w-full min-w-0 no-scrollbar p-3.5 sm:p-4 space-y-3.5 bg-white dark:bg-[#0b1020] relative',
             location.pathname.includes('/buy') ||
               location.pathname.includes('/sell') ||
               location.pathname.includes('/pay/scan') ||
               location.pathname.includes('/deposit')
-              ? 'pb-8 pt-5'
+              ? 'pb-6 pt-4'
               : location.pathname.includes('/profile') ||
                 location.pathname.includes('/gift-cards')
-              ? 'pb-24 pt-3'
-              : 'pb-24 pt-2.5'
+              ? 'pb-7 pt-3'
+              : 'pb-7 pt-2.5'
           )}
         >
           <Outlet />
@@ -544,7 +544,14 @@ export function MobileSimulatorLayout({
           !location.pathname.includes('/sell') &&
           !location.pathname.includes('/pay/scan') &&
           !location.pathname.includes('/deposit') && (
-            <div className="bg-white/95 dark:bg-[#0c1122]/95 backdrop-blur-xl border-t border-slate-100 dark:border-slate-800/90 px-1.5 min-[380px]:px-2 py-2 grid grid-cols-5 items-center justify-items-center z-30 shrink-0 relative w-full shadow-lg">
+            <div
+              className={cn(
+                'bg-white/95 dark:bg-[#0c1122]/95 backdrop-blur-xl border-t border-slate-100 dark:border-slate-800/90 px-1.5 min-[380px]:px-2 pt-2 grid grid-cols-5 items-center justify-items-center z-30 shrink-0 relative w-full shadow-lg overflow-visible',
+                isMobileScreen
+                  ? 'pb-[max(0.625rem,env(safe-area-inset-bottom))]'
+                  : 'pb-2'
+              )}
+            >
               {bottomNav.map((item) => {
                 const isNavActive =
                   item.to.includes('?')
@@ -585,10 +592,12 @@ export function MobileSimulatorLayout({
                   </NavLink>
                 )
               })}
-              {/* iOS Home Indicator Bar */}
-              <div className="col-span-5 w-full flex justify-center pt-2 pb-0.5">
-                <div className="w-32 h-1 bg-slate-300 dark:bg-slate-600 rounded-full" />
-              </div>
+              {/* iOS Home Indicator Bar (Desktop phone simulator only) */}
+              {!isMobileScreen && (
+                <div className="col-span-5 w-full flex justify-center pt-2 pb-0.5">
+                  <div className="w-32 h-1 bg-slate-300 dark:bg-slate-600 rounded-full" />
+                </div>
+              )}
             </div>
           )}
 

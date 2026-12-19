@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Check, Copy } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 
@@ -7,7 +7,13 @@ import { Button } from '@/components/ui/button'
 import { OtpPinInput } from '@/components/ui/input'
 import { PLATFORM_NAME } from '@/lib/brand'
 import { homeFor, useAuth } from '@/lib/auth'
+import { openDesk } from '@/features/merchant/merchant-orders-adapter'
 import { AuthLayout } from './pages'
+import {
+  clearMerchantOnboarding,
+  queueMerchantKycModal,
+  readMerchantOnboarding,
+} from './merchant-onboarding'
 
 /**
  * Authenticator enrolment (PRD §9.1). The financial gate: nothing that moves
@@ -17,13 +23,25 @@ import { AuthLayout } from './pages'
  * the auth layout. The secret is shown once and never returned again.
  */
 export function MfaEnrollPage() {
-  const { user, beginMfa, confirmMfa, logout } = useAuth()
+  const { user, beginMfa, confirmMfa, refreshUser, logout } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+  const enrollState =
+    (location.state as { merchantOnboarding?: boolean; deskName?: string } | null) ?? null
+  const pending = readMerchantOnboarding()
+  const isMerchantOnboarding = Boolean(pending || enrollState?.merchantOnboarding)
+  const resolvedDeskName =
+    pending?.deskName ||
+    enrollState?.deskName ||
+    (user?.displayName ? `${user.displayName}'s Desk` : 'Merchant Desk')
+
   const [secret, setSecret] = useState('')
   const [code, setCode] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [deskRetryNeeded, setDeskRetryNeeded] = useState(false)
+  const completingMerchantRef = useRef(false)
 
   const copyKey = async () => {
     try {
@@ -42,7 +60,7 @@ export function MfaEnrollPage() {
   begin.current = beginMfa
 
   useEffect(() => {
-    if (!user) return
+    if (!user || completingMerchantRef.current) return
     // Already enrolled (e.g. revisiting /enrol): go home, never re-begin —
     // /auth/mfa/begin against an enrolled account errors.
     if (user.mfaEnrolledAt) {
@@ -60,6 +78,36 @@ export function MfaEnrollPage() {
     }
   }, [user, navigate])
 
+  const finishMerchantDesk = async () => {
+    setError('')
+    setLoading(true)
+    try {
+      try {
+        await openDesk(resolvedDeskName.slice(0, 80))
+      } catch (deskErr) {
+        // 409 means the desk was already opened on a prior attempt — continue.
+        const msg = deskErr instanceof Error ? deskErr.message : ''
+        if (!/already has a merchant desk|409/i.test(msg)) {
+          setDeskRetryNeeded(true)
+          throw deskErr
+        }
+      }
+      const updatedMe = await refreshUser()
+      clearMerchantOnboarding()
+      queueMerchantKycModal()
+      setDeskRetryNeeded(false)
+      navigate(homeFor(updatedMe), { replace: true })
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Could not finish opening your merchant desk.',
+      )
+    } finally {
+      setLoading(false)
+    }
+  }
+
   // The standard otpauth URI an authenticator app reads from a QR. Built on
   // the client because /auth/mfa/begin returns only the shared secret.
   const otpauthUri =
@@ -73,10 +121,38 @@ export function MfaEnrollPage() {
 
   return (
     <AuthLayout
-      title="Add your authenticator"
-      subtitle="Scan the code with an authenticator app (Google Authenticator, Authy, 1Password), then enter the 6-digit code it shows. This protects every money action."
+      title={isMerchantOnboarding ? 'Secure your merchant desk' : 'Add your authenticator'}
+      subtitle={
+        isMerchantOnboarding
+          ? 'Step 3 of 3 — scan the QR code, then enter the 6-digit code to activate your merchant desk.'
+          : 'Scan the code with an authenticator app (Google Authenticator, Authy, 1Password), then enter the 6-digit code it shows. This protects every money action.'
+      }
     >
       <div className="space-y-4">
+        {isMerchantOnboarding && (
+          <div className="flex items-center justify-center gap-1.5 text-[10px] font-bold">
+            {[
+              { step: '1', label: 'Details', active: false },
+              { step: '2', label: 'Email OTP', active: false },
+              { step: '3', label: 'TOTP', active: true },
+            ].map(({ step, label, active }, idx) => (
+              <div key={step} className="flex items-center gap-1.5">
+                {idx > 0 && <span className="w-4 h-px bg-slate-200 dark:bg-slate-700" />}
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border ${
+                    active
+                      ? 'bg-amber-500/15 text-amber-800 dark:text-[#f7a83b] border-amber-500/40'
+                      : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                  }`}
+                >
+                  <span>{active ? `${step}.` : '✓'}</span>
+                  <span>{label}</span>
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0c101d] p-4">
           <p className="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 text-center">
             Scan with your authenticator app
@@ -124,14 +200,25 @@ export function MfaEnrollPage() {
           className="space-y-4"
           onSubmit={async (e) => {
             e.preventDefault()
+            if (deskRetryNeeded) {
+              await finishMerchantDesk()
+              return
+            }
             setError('')
             setLoading(true)
+            if (isMerchantOnboarding) {
+              completingMerchantRef.current = true
+            }
             try {
               const me = await confirmMfa(code)
+              if (isMerchantOnboarding) {
+                await finishMerchantDesk()
+                return
+              }
               navigate(homeFor(me), { replace: true })
             } catch (err) {
+              completingMerchantRef.current = false
               setError(err instanceof Error ? err.message : 'That code was not accepted.')
-            } finally {
               setLoading(false)
             }
           }}
@@ -141,7 +228,7 @@ export function MfaEnrollPage() {
             onChange={setCode}
             label="Authenticator code"
             ariaLabelPrefix="Authenticator code digit"
-            disabled={loading}
+            disabled={loading || deskRetryNeeded}
             showStatus
           />
 
@@ -153,10 +240,18 @@ export function MfaEnrollPage() {
 
           <Button
             type="submit"
-            disabled={loading || !secret || code.length < 6}
+            disabled={loading || (!deskRetryNeeded && (!secret || code.length < 6))}
             className="w-full h-11 rounded-full font-semibold text-sm bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 text-white shadow-lg"
           >
-            {loading ? 'Confirming…' : 'Confirm'}
+            {loading
+              ? isMerchantOnboarding
+                ? 'Activating merchant desk…'
+                : 'Confirming…'
+              : deskRetryNeeded
+                ? 'Retry opening merchant desk'
+                : isMerchantOnboarding
+                  ? 'Confirm & launch desk'
+                  : 'Confirm'}
           </Button>
         </form>
 
@@ -165,6 +260,7 @@ export function MfaEnrollPage() {
           <button
             type="button"
             onClick={async () => {
+              clearMerchantOnboarding()
               await logout()
               navigate('/login', { replace: true })
             }}

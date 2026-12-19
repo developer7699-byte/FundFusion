@@ -1,14 +1,27 @@
-import { isAddress } from 'viem';
+import { isAddress, type Chain } from 'viem';
+import { bsc, bscTestnet } from 'viem/chains';
 
-/** BSC testnet. PRD §12 puts every v1 environment here. */
+/** BSC mainnet (chain 56). Enabled only with BSC_CHAIN_ID=56 and BSC_ALLOW_MAINNET=true. */
+export const BSC_MAINNET_CHAIN_ID = 56;
+/** BSC testnet (chain 97). Default when BSC_CHAIN_ID is unset. */
 export const BSC_TESTNET_CHAIN_ID = 97;
 
-export interface ChainConfig {
+export const BSC_MAINNET_NETWORK = 'BSC_MAINNET';
+export const BSC_TESTNET_NETWORK = 'BSC_TESTNET';
+
+export interface ResolvedNetwork {
+  chainId: number;
+  networkCode: string;
+  networkName: string;
+  chain: Chain;
+  isMainnet: boolean;
+}
+
+export interface ChainConfig extends ResolvedNetwork {
   httpUrl: string;
   /** The watcher subscribes here; PRD §8.2 requires it, so it is not optional. */
   wsUrl: string;
-  chainId: number;
-  /** Empty until the stand-in token is deployed (DEPENDENCIES §2.4). */
+  /** Empty until a token contract is configured (testnet stand-in or mainnet BEP-20 USDT). */
   usdtAddress: `0x${string}` | '';
   /**
    * Where the deposit watcher begins when it has no cursor. Unset is right
@@ -16,6 +29,63 @@ export interface ChainConfig {
    * a block at or before the earliest one, or the watcher refuses to start.
    */
   startBlock?: bigint;
+}
+
+export function chainFor(chainId: number): Chain {
+  if (chainId === BSC_MAINNET_CHAIN_ID) return bsc;
+  if (chainId === BSC_TESTNET_CHAIN_ID) return bscTestnet;
+  throw new Error(
+    `Unsupported BSC_CHAIN_ID ${chainId}; expected ${BSC_TESTNET_CHAIN_ID} (testnet) or ${BSC_MAINNET_CHAIN_ID} (mainnet).`,
+  );
+}
+
+/**
+ * Resolves the target BSC network from env.
+ *
+ * Mainnet (chain 56) requires two explicit flags — `BSC_CHAIN_ID=56` AND
+ * `BSC_ALLOW_MAINNET=true` — so mainnet can never be reached by a single
+ * pasted value or left half-enabled on testnet.
+ */
+export function resolveNetwork(
+  env: Record<string, string | undefined> = process.env,
+): ResolvedNetwork {
+  const rawChainId = env.BSC_CHAIN_ID?.trim();
+  const chainId = rawChainId ? Number(rawChainId) : BSC_TESTNET_CHAIN_ID;
+  const allowMainnet = env.BSC_ALLOW_MAINNET?.trim().toLowerCase() === 'true';
+
+  if (chainId === BSC_MAINNET_CHAIN_ID) {
+    if (!allowMainnet) {
+      throw new Error(
+        `Refusing BSC mainnet (chain ${BSC_MAINNET_CHAIN_ID}) without BSC_ALLOW_MAINNET=true.`,
+      );
+    }
+    return {
+      chainId: BSC_MAINNET_CHAIN_ID,
+      networkCode: BSC_MAINNET_NETWORK,
+      networkName: 'BSC Mainnet',
+      chain: bsc,
+      isMainnet: true,
+    };
+  }
+
+  if (chainId === BSC_TESTNET_CHAIN_ID) {
+    if (allowMainnet) {
+      throw new Error(
+        `BSC_ALLOW_MAINNET=true requires BSC_CHAIN_ID=${BSC_MAINNET_CHAIN_ID}; got chain ${chainId}.`,
+      );
+    }
+    return {
+      chainId: BSC_TESTNET_CHAIN_ID,
+      networkCode: BSC_TESTNET_NETWORK,
+      networkName: 'BSC Testnet',
+      chain: bscTestnet,
+      isMainnet: false,
+    };
+  }
+
+  throw new Error(
+    `Unsupported BSC_CHAIN_ID "${rawChainId ?? ''}"; expected ${BSC_TESTNET_CHAIN_ID} (testnet) or ${BSC_MAINNET_CHAIN_ID} (mainnet).`,
+  );
 }
 
 function required(env: Record<string, string | undefined>, key: string) {
@@ -47,15 +117,7 @@ export function chainConfigFrom(
     );
   }
 
-  const chainId = Number(env.BSC_CHAIN_ID ?? BSC_TESTNET_CHAIN_ID);
-  if (chainId !== BSC_TESTNET_CHAIN_ID) {
-    // PRD §12: production is decided later. Reaching mainnet should be a
-    // deliberate change to this file with a decision behind it, never a
-    // value someone pastes into an environment.
-    throw new Error(
-      `v1 runs on BSC testnet (chain ${BSC_TESTNET_CHAIN_ID}); chain ${chainId} was configured.`,
-    );
-  }
+  const network = resolveNetwork(env);
 
   const rawStartBlock = env.BSC_START_BLOCK?.trim();
   if (rawStartBlock !== undefined && !/^\d+$/.test(rawStartBlock)) {
@@ -67,7 +129,7 @@ export function chainConfigFrom(
   return {
     httpUrl,
     wsUrl,
-    chainId,
+    ...network,
     usdtAddress: usdtAddress as `0x${string}` | '',
     ...(rawStartBlock ? { startBlock: BigInt(rawStartBlock) } : {}),
   };

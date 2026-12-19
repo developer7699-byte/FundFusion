@@ -111,11 +111,12 @@ export function GoogleSignInButton({
           },
         })
 
+        const width = Math.min(Math.max(slot.current.offsetWidth || 320, 200), 400)
         gsi.accounts.id.renderButton(slot.current, {
           theme: 'outline',
           size: 'large',
           shape: 'pill',
-          width: slot.current.offsetWidth || 320,
+          width,
           text: 'continue_with',
         })
         setReady(true)
@@ -132,7 +133,13 @@ export function GoogleSignInButton({
 
   return (
     <>
-      <div ref={slot} className="flex w-full justify-center [&>div]:w-full" />
+      <div className="flex w-full justify-center">
+        <div
+          ref={slot}
+          style={{ colorScheme: 'light' }}
+          className="flex w-full max-w-[400px] items-center justify-center overflow-hidden rounded-full [&>div]:!w-full [&_iframe]:!block"
+        />
+      </div>
       {ready && (
         <div className="relative my-5 flex items-center justify-center">
           <div className="absolute inset-0 flex items-center">

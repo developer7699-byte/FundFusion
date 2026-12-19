@@ -115,7 +115,11 @@ export async function sweepStoreOrders(
             if (chain?.watcher) await chain.watcher.scanOnce();
           },
           sweepDeposits: async () => {
-            if (chain?.sweeps) await chain.sweeps.sweepOnce();
+            if (!chain?.sweeps) return;
+            if (chain.watcher) await chain.watcher.scanOnce();
+            // BSC finalizes faster than an RPC round-trip; allow a small lag
+            // after scanning so the sweeper does not skip every tick.
+            await chain.sweeps.sweepOnce({ maxBlockLag: 20n });
           },
           // A process with no chain configured cannot broadcast, and an
           // approved withdrawal simply waits for one that can.

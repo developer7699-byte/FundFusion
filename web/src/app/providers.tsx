@@ -176,6 +176,11 @@ export function AppProviders({ children }: { children: ReactNode }) {
         setUser(me)
         return me
       },
+      refreshUser: async () => {
+        const me = normalizeUser(await api<SessionUser>('/auth/me'))
+        setUser(me)
+        return me
+      },
       logout: async () => {
         // The engine has no logout route; a session ends by dropping its tokens.
         clearSession()

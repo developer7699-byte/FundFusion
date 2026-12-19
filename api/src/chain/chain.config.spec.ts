@@ -1,4 +1,11 @@
-import { chainConfigFrom, BSC_TESTNET_CHAIN_ID } from './chain.config';
+import { bsc, bscTestnet } from 'viem/chains';
+import {
+  chainConfigFrom,
+  BSC_MAINNET_CHAIN_ID,
+  BSC_MAINNET_NETWORK,
+  BSC_TESTNET_CHAIN_ID,
+  BSC_TESTNET_NETWORK,
+} from './chain.config';
 
 const env = {
   BSC_RPC_HTTP_URL: 'https://bsc-testnet.example/v1/key',
@@ -7,12 +14,15 @@ const env = {
 };
 
 describe('chain configuration (PRD §12)', () => {
-  it('reads both endpoints and the token address', () => {
+  it('defaults to BSC testnet with both endpoints and the token address', () => {
     const config = chainConfigFrom(env);
 
     expect(config.httpUrl).toBe(env.BSC_RPC_HTTP_URL);
     expect(config.wsUrl).toBe(env.BSC_RPC_WS_URL);
     expect(config.chainId).toBe(BSC_TESTNET_CHAIN_ID);
+    expect(config.networkCode).toBe(BSC_TESTNET_NETWORK);
+    expect(config.chain.id).toBe(bscTestnet.id);
+    expect(config.isMainnet).toBe(false);
   });
 
   /**
@@ -49,14 +59,35 @@ describe('chain configuration (PRD §12)', () => {
     ).toThrow(/address/i);
   });
 
-  /**
-   * PRD §12: every v1 environment is BSC testnet. Pointing a signer at
-   * mainnet is a bug, not a configuration — so reaching mainnet has to be a
-   * deliberate change to this file, not a value someone pastes into `.env`.
-   */
-  it('refuses mainnet', () => {
+  it('refuses mainnet when BSC_ALLOW_MAINNET is not true', () => {
     expect(() => chainConfigFrom({ ...env, BSC_CHAIN_ID: '56' })).toThrow(
-      /testnet|97/i,
+      /BSC_ALLOW_MAINNET/,
+    );
+  });
+
+  it('refuses BSC_ALLOW_MAINNET=true when BSC_CHAIN_ID is not 56', () => {
+    expect(() =>
+      chainConfigFrom({ ...env, BSC_ALLOW_MAINNET: 'true' }),
+    ).toThrow(/BSC_CHAIN_ID=56/);
+  });
+
+  it('enables BSC mainnet only when both BSC_CHAIN_ID=56 and BSC_ALLOW_MAINNET=true are set', () => {
+    const config = chainConfigFrom({
+      ...env,
+      BSC_CHAIN_ID: '56',
+      BSC_ALLOW_MAINNET: 'true',
+    });
+
+    expect(config.chainId).toBe(BSC_MAINNET_CHAIN_ID);
+    expect(config.networkCode).toBe(BSC_MAINNET_NETWORK);
+    expect(config.networkName).toBe('BSC Mainnet');
+    expect(config.chain.id).toBe(bsc.id);
+    expect(config.isMainnet).toBe(true);
+  });
+
+  it('refuses unsupported chain ids', () => {
+    expect(() => chainConfigFrom({ ...env, BSC_CHAIN_ID: '1' })).toThrow(
+      /unsupported/i,
     );
   });
 });

@@ -896,6 +896,7 @@ export type AdminWithdrawal = {
   createdAt: string
   updatedAt: string
   email: string | null
+  networkCode?: string
 }
 
 /** Queued withdrawals awaiting review (`StaffGuard` — SUPPORT & SUPER_ADMIN). */

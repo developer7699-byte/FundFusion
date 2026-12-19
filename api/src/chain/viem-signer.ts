@@ -7,6 +7,7 @@ import {
   parseAbiItem,
   parseEther,
   parseUnits,
+  type Chain,
   type EIP1193RequestFn,
   type PrivateKeyAccount,
   type PublicClient,
@@ -29,6 +30,8 @@ export interface SignerConfig {
   /** The custody seed, from the environment only (PRD §13.5). */
   seedPhrase: string;
   tokenAddress: string;
+  /** Target BSC chain (`bsc` or `bscTestnet`). Defaults to `bscTestnet` in unit tests. */
+  chain?: Chain;
 }
 
 /**
@@ -47,6 +50,7 @@ export class ViemSigner implements Signer {
   private readonly log = new Logger(ViemSigner.name);
   private readonly gas: PrivateKeyAccount;
   private readonly hot: PrivateKeyAccount;
+  private readonly chain: Chain;
   private readonly publicClient: PublicClient;
 
   constructor(
@@ -56,8 +60,9 @@ export class ViemSigner implements Signer {
   ) {
     this.gas = gasAccount(config.seedPhrase);
     this.hot = hotAccount(config.seedPhrase);
+    this.chain = config.chain ?? bscTestnet;
     this.publicClient = createPublicClient({
-      chain: bscTestnet,
+      chain: this.chain,
       transport: this.transport(),
     });
   }
@@ -80,7 +85,7 @@ export class ViemSigner implements Signer {
 
     const hash = await this.wallet(this.hot).writeContract({
       account: this.hot,
-      chain: bscTestnet,
+      chain: this.chain,
       address: this.config.tokenAddress as `0x${string}`,
       abi: [TRANSFER],
       functionName: 'transfer',
@@ -101,7 +106,7 @@ export class ViemSigner implements Signer {
 
     const hash = await this.wallet(this.gas).sendTransaction({
       account: this.gas,
-      chain: bscTestnet,
+      chain: this.chain,
       to: to as `0x${string}`,
       value: parseEther(amountBnb),
     });
@@ -118,7 +123,7 @@ export class ViemSigner implements Signer {
 
     const hash = await this.wallet(from).writeContract({
       account: from,
-      chain: bscTestnet,
+      chain: this.chain,
       address: this.config.tokenAddress as `0x${string}`,
       abi: [TRANSFER],
       functionName: 'transfer',
@@ -160,7 +165,7 @@ export class ViemSigner implements Signer {
   private wallet(account: PrivateKeyAccount): WalletClient {
     return createWalletClient({
       account,
-      chain: bscTestnet,
+      chain: this.chain,
       transport: this.transport(),
     });
   }

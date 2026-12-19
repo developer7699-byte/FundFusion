@@ -136,7 +136,14 @@ export async function fetchWallet(): Promise<WalletSnap> {
   }
 }
 
-/** The user's stable BEP-20 deposit address. Rejects (403) until MFA-enrolled,
+/** Display label for the backend network code: `BEP20` on mainnet, `BEP20 Testnet` on testnet. */
+export function networkLabel(networkCode?: string): string {
+  if (networkCode === 'BSC_TESTNET') return 'BEP20 Testnet'
+  if (networkCode === 'BSC_MAINNET' || !networkCode) return 'BEP20'
+  return networkCode
+}
+
+/** The user's stable BEP20 deposit address. Rejects (403) until MFA-enrolled,
  *  or throws when the server has no chain configuration. */
 export async function fetchAddress(): Promise<{ address: string; network: string }> {
   return api<{ address: string; network: string }>('/wallet/address')

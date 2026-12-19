@@ -27,6 +27,11 @@ import { AdminSearchInput, AdminStatusPill } from './AdminUi'
 
 type ReviewDecision = 'APPROVE' | 'REJECT'
 
+function bscScanAddressUrl(address: string, networkCode?: string): string {
+  const host = networkCode === 'BSC_TESTNET' ? 'testnet.bscscan.com' : 'bscscan.com'
+  return `https://${host}/address/${address}`
+}
+
 export function AdminWithdrawalsSection() {
   const { user } = useAuth()
   const qc = useQueryClient()
@@ -209,7 +214,7 @@ export function AdminWithdrawalsSection() {
                         {copiedId === w.id ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                       </button>
                       <a
-                        href={`https://testnet.bscscan.com/address/${w.address}`}
+                        href={bscScanAddressUrl(w.address, w.networkCode)}
                         target="_blank"
                         rel="noopener noreferrer"
                         aria-label="View address on BscScan"
@@ -309,7 +314,7 @@ export function AdminWithdrawalsSection() {
                           )}
                         </button>
                         <a
-                          href={`https://testnet.bscscan.com/address/${w.address}`}
+                          href={bscScanAddressUrl(w.address, w.networkCode)}
                           target="_blank"
                           rel="noopener noreferrer"
                           aria-label="View address on BscScan"

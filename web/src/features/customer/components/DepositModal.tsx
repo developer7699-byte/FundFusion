@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { X, Copy, Check, ShieldCheck, ArrowDownLeft } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
-import { fetchAddress } from '../wallet-adapter'
+import { fetchAddress, networkLabel } from '../wallet-adapter'
 
 interface DepositModalProps {
   isOpen: boolean
@@ -32,6 +32,7 @@ export function DepositModal({ isOpen, onClose }: DepositModalProps) {
     retry: false,
   })
   const address = addr.data?.address ?? null
+  const net = networkLabel(addr.data?.network)
 
   if (!isOpen) return null
 
@@ -56,7 +57,7 @@ export function DepositModal({ isOpen, onClose }: DepositModalProps) {
             </div>
             <div>
               <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
-                Deposit USDT (BEP20)
+                Deposit USDT ({net})
               </h3>
               <p className="text-[10px] text-slate-400 font-medium">
                 BNB Smart Chain · Zero deposit fee
@@ -82,7 +83,7 @@ export function DepositModal({ isOpen, onClose }: DepositModalProps) {
               </div>
               <div>
                 <span className="text-xs font-black text-slate-900 dark:text-white block">
-                  BNB Smart Chain (BEP20)
+                  BNB Smart Chain ({net})
                 </span>
                 <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium block">
                   Official USDT Contract · Fastest Rail
@@ -106,15 +107,15 @@ export function DepositModal({ isOpen, onClose }: DepositModalProps) {
               )}
             </div>
             <p className="text-[11px] text-slate-500 font-bold mt-2 flex items-center gap-1">
-              <span>Scan to deposit USDT (BEP20)</span>
+              <span>Scan to deposit USDT ({net})</span>
             </p>
           </div>
 
           {/* Address Bar */}
           <div>
             <div className="flex items-center justify-between text-xs text-slate-400 font-medium mb-1">
-              <span>BEP20 Deposit Address:</span>
-              <span className="text-[#f7a83b] font-black">BEP20</span>
+              <span>{net} Deposit Address:</span>
+              <span className="text-[#f7a83b] font-black">{net}</span>
             </div>
             <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
               <span className="text-xs font-mono font-bold text-slate-800 dark:text-slate-200 truncate pr-2 select-all">
@@ -140,7 +141,7 @@ export function DepositModal({ isOpen, onClose }: DepositModalProps) {
           <div className="p-3 rounded-2xl bg-amber-400/10 border border-amber-400/20 flex items-start gap-2.5 text-[11px] text-slate-600 dark:text-slate-300">
             <ShieldCheck className="w-4 h-4 text-[#f7a83b] shrink-0 mt-0.5 stroke-[2.2]" />
             <p className="leading-snug">
-              Deposit strictly <strong>USDT via BNB Smart Chain (BEP20)</strong>. Any other asset sent to this address may be permanently lost. It credits after 15 confirmations.
+              Deposit strictly <strong>USDT via BNB Smart Chain ({net})</strong>. Any other asset sent to this address may be permanently lost. It credits after 15 confirmations.
             </p>
           </div>
         </div>

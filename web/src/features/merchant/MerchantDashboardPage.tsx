@@ -29,6 +29,11 @@ import { fetchOrders, type OrderDetail } from '@/features/customer/orders-adapte
 import { isTerminal } from '@/features/customer/order-actions'
 import { fetchMerchantFeed, fetchDesk } from './merchant-orders-adapter'
 import { merchantAction } from './merchant-actions'
+import { MerchantKycModal } from './components/MerchantKycModal'
+import {
+  consumeMerchantKycModal,
+  shouldShowMerchantKycModal,
+} from '@/features/auth/merchant-onboarding'
 
 // Unbacked by v1 this slice (no engine surface): a merchant's rating, completion
 // rate and period earnings (today volume / net fee). The engine does not expose
@@ -40,6 +45,12 @@ const NA = '—'
 export function MerchantHome() {
   const { t } = useLanguage()
   const [isBalanceVisible, setIsBalanceVisible] = useState(true)
+  const [showKycModal, setShowKycModal] = useState(() => shouldShowMerchantKycModal())
+
+  const closeKycModal = () => {
+    consumeMerchantKycModal()
+    setShowKycModal(false)
+  }
 
   const wallet = useQuery({ queryKey: ['wallet'], queryFn: fetchWallet })
   const {
@@ -475,6 +486,12 @@ export function MerchantHome() {
           )}
         </div>
       </div>
+
+      <MerchantKycModal
+        open={showKycModal}
+        deskName={desk.data?.deskName}
+        onClose={closeKycModal}
+      />
     </div>
   )
 }

@@ -171,7 +171,7 @@ export function CustomerDashboard() {
   }
 
   return (
-    <div className="space-y-3.5 sm:space-y-4 max-w-5xl mx-auto w-full pb-1 overflow-x-hidden min-w-0 transition-all">
+    <div className="space-y-3.5 sm:space-y-4 max-w-5xl mx-auto w-full pb-1 overflow-x-clip min-w-0 transition-all">
       {/* View Switcher based on query param: ?tab=menu or ?tab=leaderboard or Home */}
       {activeTab === 'menu' ? (
         /* ================= 1. FULL SERVICES MENU (SCREENSHOTS 1 & 2) ================= */

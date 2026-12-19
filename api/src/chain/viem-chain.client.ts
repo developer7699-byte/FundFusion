@@ -5,10 +5,11 @@ import {
   formatUnits,
   http,
   parseAbiItem,
+  type Chain,
   type EIP1193RequestFn,
   type PublicClient,
 } from 'viem';
-import { bscTestnet } from 'viem/chains';
+import { chainFor } from './chain.config';
 import type { ChainClient, TransferLog } from './chain.types';
 
 const TRANSFER_EVENT = parseAbiItem(
@@ -27,12 +28,12 @@ export class ViemChainClient implements ChainClient {
   private readonly client: PublicClient;
 
   constructor(
-    private readonly config: { httpUrl: string; chainId: number },
+    private readonly config: { httpUrl: string; chainId: number; chain?: Chain },
     /** Tests supply a scripted node; production supplies none and gets HTTP. */
     request?: EIP1193RequestFn,
   ) {
     this.client = createPublicClient({
-      chain: bscTestnet,
+      chain: config.chain ?? chainFor(config.chainId),
       transport: request ? custom({ request: request }) : http(config.httpUrl),
     });
   }

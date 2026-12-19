@@ -13,6 +13,7 @@ import { Input, OtpPinInput, PasswordInput } from '@/components/ui/input'
 import { ApiError } from '@/lib/api'
 import { useAuth, homeFor } from '@/lib/auth'
 import { GoogleSignInButton } from './GoogleSignInButton'
+import { startMerchantOnboarding } from './merchant-onboarding'
 
 
 export function AuthLayout({
@@ -25,7 +26,7 @@ export function AuthLayout({
   children: ReactNode
 }) {
   return (
-    <div className="h-screen w-screen max-h-screen max-w-vw overflow-hidden lg:grid lg:grid-cols-12 bg-nx-bg transition-colors duration-500 select-none">
+    <div className="min-h-dvh w-full overflow-x-hidden overflow-y-auto lg:h-dvh lg:max-h-dvh lg:overflow-hidden lg:grid lg:grid-cols-12 bg-nx-bg transition-colors duration-500 select-none">
       {/* Background Graphic Grid Mesh */}
       <div className="fixed inset-0 pointer-events-none opacity-30 dark:opacity-15 bg-[radial-gradient(#6366f1_1px,transparent_1px)] [background-size:24px_24px]" />
 
@@ -143,7 +144,7 @@ export function AuthLayout({
       </div>
 
       {/* Right Column Form Container */}
-      <div className="h-full lg:col-span-6 xl:col-span-5 flex flex-col justify-between p-4 sm:p-8 lg:p-8 relative bg-nx-bg transition-colors duration-500 overflow-y-auto">
+      <div className="min-h-dvh lg:min-h-0 lg:h-full lg:col-span-6 xl:col-span-5 flex flex-col justify-between p-4 sm:p-8 lg:p-8 relative bg-nx-bg transition-colors duration-500 overflow-y-auto pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         {/* Mobile Header (Hidden on desktop so only 1 Back to Home button is shown) */}
         <div className="flex items-center justify-between w-full mb-4 lg:hidden">
           <Link
@@ -187,6 +188,35 @@ export function AuthLayout({
     </div>
   )
 }
+
+const SHOW_DEMO_LOGINS =
+  !import.meta.env.PROD && import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true'
+
+const DEMO_OTP_CODE = '246810'
+
+const DEMO_ACCOUNTS = [
+  {
+    id: 'user',
+    label: 'User',
+    email: 'customer@demo.test',
+    password: 'Example!Demo1',
+    hoverClass: 'hover:bg-indigo-500/20 hover:text-indigo-500',
+  },
+  {
+    id: 'merchant',
+    label: 'Merchant',
+    email: 'merchant@demo.test',
+    password: 'Example!Demo1',
+    hoverClass: 'hover:bg-emerald-500/20 hover:text-emerald-500',
+  },
+  {
+    id: 'admin',
+    label: 'Admin',
+    email: 'admin@demo.test',
+    password: 'Example!Demo1',
+    hoverClass: 'hover:bg-purple-500/20 hover:text-purple-500',
+  },
+] as const
 
 const loginSchema = z.object({
   email: z.string().email('Please enter a valid email address'),
@@ -284,6 +314,21 @@ export function LoginPage() {
           >
             Forgot password?
           </Link>
+          {SHOW_DEMO_LOGINS && (
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+              <span>Demo:</span>
+              {DEMO_ACCOUNTS.map((acc) => (
+                <button
+                  key={acc.id}
+                  type="button"
+                  onClick={() => fillDemo(acc.email, acc.password)}
+                  className={`px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 ${acc.hoverClass} font-medium transition cursor-pointer`}
+                >
+                  {acc.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <Button
@@ -295,8 +340,20 @@ export function LoginPage() {
         </Button>
       </form>
 
+      {/* Become a merchant CTA */}
+      <div className="mt-4 pt-4 border-t border-slate-200/80 dark:border-slate-800/80">
+        <Link
+          to="/become-merchant"
+          className="w-full h-10 rounded-full border border-amber-500/45 bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 dark:text-[#f7a83b] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all hover:scale-[1.01] active:scale-[0.99]"
+        >
+          <Store className="h-4 w-4" />
+          <span>Become a merchant</span>
+          <ArrowRight className="h-3.5 w-3.5" />
+        </Link>
+      </div>
+
       {/* Footer link */}
-      <p className="mt-5 text-center text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+      <p className="mt-4 text-center text-xs sm:text-sm text-slate-500 dark:text-slate-400">
         New to RootP2P?{' '}
         <Link to="/register" className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
           Create an account
@@ -405,8 +462,20 @@ export function RegisterPage() {
         </Button>
       </form>
 
+      {/* Become a merchant CTA */}
+      <div className="mt-4 pt-4 border-t border-slate-200/80 dark:border-slate-800/80">
+        <Link
+          to="/become-merchant"
+          className="w-full h-10 rounded-full border border-amber-500/45 bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 dark:text-[#f7a83b] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all hover:scale-[1.01] active:scale-[0.99]"
+        >
+          <Store className="h-4 w-4" />
+          <span>Become a merchant</span>
+          <ArrowRight className="h-3.5 w-3.5" />
+        </Link>
+      </div>
+
       {/* Footer link */}
-      <p className="mt-5 text-center text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+      <p className="mt-4 text-center text-xs sm:text-sm text-slate-500 dark:text-slate-400">
         Already have an account?{' '}
         <Link to="/login" className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
           Sign in
@@ -423,18 +492,165 @@ export function RegisterPage() {
   )
 }
 
-function passwordStrength(pw: string) {
-  let score = 0
-  if (pw.length >= 8) score += 1
-  if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score += 1
-  if (/\d/.test(pw) || /[^A-Za-z0-9]/.test(pw)) score += 1
-  if (pw.length >= 12 && score >= 2) score += 1
+const merchantRegisterSchema = registerSchema.extend({
+  deskName: z.string().max(80, 'Desk name must be 80 characters or fewer').optional(),
+})
 
-  if (!pw) return { score: 0, label: '', color: 'bg-slate-200 dark:bg-slate-800', text: 'text-slate-400' }
-  if (score <= 1) return { score: 1, label: 'Weak', color: 'bg-rose-500', text: 'text-rose-500' }
-  if (score === 2) return { score: 2, label: 'Fair', color: 'bg-amber-500', text: 'text-amber-500' }
-  if (score === 3) return { score: 3, label: 'Good', color: 'bg-indigo-500', text: 'text-indigo-500' }
-  return { score: 4, label: 'Strong', color: 'bg-emerald-500', text: 'text-emerald-500' }
+export function BecomeMerchantPage() {
+  const { register } = useAuth()
+  const navigate = useNavigate()
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  const form = useForm({
+    resolver: zodResolver(merchantRegisterSchema),
+    defaultValues: { displayName: '', deskName: '', email: '', password: '' },
+  })
+
+  return (
+    <AuthLayout
+      title="Become a merchant"
+      subtitle="Set up your OTC desk in 3 quick steps: details, email OTP, and authenticator."
+    >
+      {/* Step indicator */}
+      <div className="mb-4 flex items-center justify-center gap-1.5 text-[10px] font-bold">
+        {[
+          { step: '1', label: 'Details', active: true },
+          { step: '2', label: 'Email OTP', active: false },
+          { step: '3', label: 'TOTP', active: false },
+        ].map(({ step, label, active }, idx) => (
+          <div key={step} className="flex items-center gap-1.5">
+            {idx > 0 && <span className="w-4 h-px bg-slate-200 dark:bg-slate-700" />}
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border ${
+                active
+                  ? 'bg-amber-500/15 text-amber-800 dark:text-[#f7a83b] border-amber-500/40'
+                  : 'bg-slate-50 dark:bg-slate-800/60 text-slate-400 dark:text-slate-500 border-slate-200 dark:border-slate-700/70'
+              }`}
+            >
+              <span>{step}.</span>
+              <span>{label}</span>
+            </span>
+          </div>
+        ))}
+      </div>
+
+      <form
+        className="space-y-3.5"
+        onSubmit={form.handleSubmit(async (v) => {
+          setError('')
+          setLoading(true)
+          const cleanName = v.displayName.trim()
+          const deskName = (v.deskName?.trim() || `${cleanName}'s Desk`).slice(0, 80)
+          try {
+            await register({
+              displayName: cleanName,
+              email: v.email.trim(),
+              password: v.password,
+            })
+            startMerchantOnboarding({ deskName, displayName: cleanName })
+            navigate('/verify-otp', {
+              state: {
+                email: v.email.trim(),
+                mode: 'register',
+                merchantOnboarding: true,
+                deskName,
+              },
+            })
+          } catch (e) {
+            setError(e instanceof Error ? e.message : 'Merchant registration failed')
+          } finally {
+            setLoading(false)
+          }
+        })}
+      >
+        <div className="space-y-1">
+          <div className="relative">
+            <User className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500" />
+            <Input
+              placeholder="Full Name"
+              className="pl-10 h-10 text-xs sm:text-sm rounded-xl bg-slate-50 dark:bg-[#0c101d] border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:border-amber-500 transition-all"
+              {...form.register('displayName')}
+            />
+          </div>
+          {form.formState.errors.displayName && (
+            <p className="text-xs text-rose-500 pl-1">{form.formState.errors.displayName.message}</p>
+          )}
+        </div>
+
+        <div className="space-y-1">
+          <div className="relative">
+            <Store className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500" />
+            <Input
+              placeholder="Desk Name (optional)"
+              className="pl-10 h-10 text-xs sm:text-sm rounded-xl bg-slate-50 dark:bg-[#0c101d] border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:border-amber-500 transition-all"
+              {...form.register('deskName')}
+            />
+          </div>
+          {form.formState.errors.deskName && (
+            <p className="text-xs text-rose-500 pl-1">{form.formState.errors.deskName.message}</p>
+          )}
+        </div>
+
+        <div className="space-y-1">
+          <div className="relative">
+            <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500" />
+            <Input
+              placeholder="Email address"
+              type="email"
+              className="pl-10 h-10 text-xs sm:text-sm rounded-xl bg-slate-50 dark:bg-[#0c101d] border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:border-amber-500 transition-all"
+              {...form.register('email')}
+            />
+          </div>
+          {form.formState.errors.email && (
+            <p className="text-xs text-rose-500 pl-1">{form.formState.errors.email.message}</p>
+          )}
+        </div>
+
+        <div className="space-y-1">
+          <PasswordInput
+            placeholder="Password (6+ characters)"
+            autoComplete="new-password"
+            leftIcon={<Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500 pointer-events-none" />}
+            className="pl-10 h-10 text-xs sm:text-sm rounded-xl bg-slate-50 dark:bg-[#0c101d] border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:border-amber-500 transition-all"
+            {...form.register('password')}
+          />
+          {form.formState.errors.password && (
+            <p className="text-xs text-rose-500 pl-1">{form.formState.errors.password.message}</p>
+          )}
+        </div>
+
+        {error && (
+          <p className="text-xs text-rose-500 text-center font-medium bg-rose-500/10 p-2 rounded-xl border border-rose-500/20">
+            {error}
+          </p>
+        )}
+
+        <Button
+          type="submit"
+          disabled={loading}
+          className="w-full h-11 rounded-full font-black text-sm sm:text-base bg-gradient-to-r from-[#f7a83b] via-amber-500 to-orange-500 text-slate-950 shadow-[0_4px_18px_rgba(245,158,11,0.35)] hover:shadow-[0_6px_22px_rgba(245,158,11,0.5)] hover:scale-[1.01] active:scale-[0.99] transition-all cursor-pointer"
+        >
+          {loading ? 'Creating merchant account...' : 'Continue to OTP'}
+          {!loading && <ArrowRight className="h-4 w-4" />}
+        </Button>
+      </form>
+
+      <p className="mt-4 text-center text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+        Already have an account?{' '}
+        <Link to="/login" className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
+          Sign in
+        </Link>
+      </p>
+
+      <p className="mt-2 text-center text-[11px] text-slate-400 dark:text-slate-500">
+        Looking for a personal account?{' '}
+        <Link to="/register" className="font-semibold text-slate-600 dark:text-slate-300 hover:underline">
+          Customer sign up
+        </Link>
+      </p>
+    </AuthLayout>
+  )
 }
 
 export function ForgotPasswordPage() {
@@ -856,7 +1072,12 @@ export function VerifyOtpPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const otpState =
-    (location.state as { email?: string; mode?: OtpMode } | null) ?? null
+    (location.state as {
+      email?: string
+      mode?: OtpMode
+      merchantOnboarding?: boolean
+      deskName?: string
+    } | null) ?? null
   const mode = otpState?.mode ?? 'login'
   const isReset = mode === 'reset'
   const [email, setEmail] = useState(otpState?.email ?? '')
@@ -865,6 +1086,40 @@ export function VerifyOtpPage() {
   const [message, setMessage] = useState('')
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
+  const [resending, setResending] = useState(false)
+  // A code went out on the way here, so the wait starts immediately.
+  const [cooldown, setCooldown] = useState(RESEND_COOLDOWN_SECONDS)
+
+  // One ticker for the life of the screen; it idles at zero and starts
+  // counting again whenever a resend refills the cooldown.
+  useEffect(() => {
+    const ticker = window.setInterval(
+      () => setCooldown((s) => (s > 0 ? s - 1 : s)),
+      1000,
+    )
+    return () => window.clearInterval(ticker)
+  }, [])
+
+  const isDemoAccount =
+    SHOW_DEMO_LOGINS &&
+    DEMO_ACCOUNTS.some(
+      (acc) => acc.email.toLowerCase() === email.trim().toLowerCase(),
+    )
+
+  async function handleResend() {
+    setMessage('')
+    setNotice('')
+    setResending(true)
+    try {
+      await resendOtp(email, mode)
+      setNotice('A new code is on its way.')
+      setCooldown(RESEND_COOLDOWN_SECONDS)
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'Could not send a new code')
+    } finally {
+      setResending(false)
+    }
+  }
 
   return (
     <AuthLayout
@@ -896,7 +1151,13 @@ export function VerifyOtpPage() {
                 : await verifyLogin(email, code)
             // The money gate: until an authenticator is enrolled, send the
             // user to enrol rather than into the app (PRD §9.1).
-            navigate(me.mfaEnrolledAt ? homeFor(me) : '/enrol')
+            if (!me.mfaEnrolledAt && otpState?.merchantOnboarding) {
+              navigate('/enrol', {
+                state: { merchantOnboarding: true, deskName: otpState.deskName },
+              })
+            } else {
+              navigate(me.mfaEnrolledAt ? homeFor(me) : '/enrol')
+            }
           } catch (err) {
             setMessage(err instanceof Error ? err.message : 'Verification failed')
           } finally {

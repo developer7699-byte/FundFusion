@@ -13,6 +13,7 @@ import { AuditService } from '../../audit/audit.service';
 import { MfaService } from '../../auth/v1/mfa.service';
 import { CapabilityService } from '../../capability/capability.service';
 import { AccountService, DRIZZLE } from '../../ledger/account.service';
+import { BalanceService } from '../../ledger/balance.service';
 import { PostingService } from '../../ledger/posting.service';
 import type { PostingLine } from '../../ledger/ledger.types';
 import { Decimal, usdt, usdtString } from '../../money/money';
@@ -55,6 +56,7 @@ export class WithdrawalService {
     private readonly accounts: AccountService,
     private readonly audit: AuditService,
     private readonly settings: SettingsReader = fixedSettings(),
+    private readonly balances?: BalanceService,
   ) {}
 
   async request(
@@ -75,7 +77,25 @@ export class WithdrawalService {
     // code the first attempt already spent, so checking the key second
     // would turn every retry into a refusal.
     const existing = await this.byKey(idempotencyKey);
-    if (existing) return this.assertOwned(existing, userId);
+    if (existing) {
+      const owned = await this.assertOwned(existing, userId);
+      let requestedNorm: string | null = null;
+      try {
+        requestedNorm = usdtString(this.parse(amount));
+      } catch {
+        requestedNorm = null;
+      }
+      if (
+        !requestedNorm ||
+        owned.address.toLowerCase() !== address.trim().toLowerCase() ||
+        usdtString(usdt(owned.amount)) !== requestedNorm
+      ) {
+        throw new ConflictException(
+          `Idempotency key "${idempotencyKey}" was already used with a different withdrawal request.`,
+        );
+      }
+      return owned;
+    }
 
     if (!(await this.capabilities.can(userId, 'WITHDRAW'))) {
       throw new ForbiddenException(
@@ -94,16 +114,32 @@ export class WithdrawalService {
     await this.allowlist.assertUsable(userId, address, now);
     await this.assertWithinCaps(userId, requested, now);
 
+    const fee = usdt(await this.settings.money('withdrawal.feeUsdt'));
+    const total = requested.plus(fee);
+    const accountId = await this.accounts.ensureAccount(userId, 'USDT');
+
+    // Check balance BEFORE consuming the 6-digit TOTP code so an over-balance
+    // request fails cleanly without burning the user's code. `postDebit` still
+    // enforces this atomically inside `FOR UPDATE`.
+    const balanceReader = this.balances ?? new BalanceService(this.db);
+    const available = new Decimal(
+      await balanceReader.balance(accountId, 'AVAILABLE'),
+    );
+    if (available.lt(total)) {
+      throw new BadRequestException(
+        fee.gt(0)
+          ? `Insufficient AVAILABLE balance: have ${available.toFixed()} USDT, need ${total.toFixed()} USDT (including ${fee.toFixed()} USDT fee).`
+          : `Insufficient AVAILABLE balance: have ${available.toFixed()} USDT, need ${total.toFixed()} USDT.`,
+      );
+    }
+
     // Last, because it is the only check that consumes something.
     await this.mfa.verify(userId, otpCode, now);
 
-    const fee = usdt(await this.settings.money('withdrawal.feeUsdt'));
-    const total = requested.plus(fee);
     const threshold = usdt(
       await this.settings.money('withdrawal.autoApproveUsdt'),
     );
     const status = requested.gt(threshold) ? 'QUEUED' : 'APPROVED';
-    const accountId = await this.accounts.ensureAccount(userId, 'USDT');
 
     const created = await this.db.transaction(async (tx) => {
       await this.posting.postDebit(
@@ -379,11 +415,15 @@ export class WithdrawalService {
   }
 
   private parse(amount: string): Decimal {
+    const trimmed = amount?.trim();
+    if (!trimmed || !/^\d+(\.\d+)?$/.test(trimmed)) {
+      throw new BadRequestException(`"${amount}" is not a valid amount.`);
+    }
     let value: Decimal;
     try {
-      value = new Decimal(amount);
+      value = usdt(trimmed);
     } catch {
-      throw new BadRequestException(`"${amount}" is not an amount.`);
+      throw new BadRequestException(`"${amount}" is not a valid USDT amount.`);
     }
     if (!value.isFinite() || value.lte(0)) {
       throw new BadRequestException('A withdrawal amount must be positive.');

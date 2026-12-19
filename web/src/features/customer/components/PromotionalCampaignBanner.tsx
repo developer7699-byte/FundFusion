@@ -110,7 +110,7 @@ export function PromotionalCampaignBanner({
     >
       <div
         className={cn(
-          'w-full h-[214px] min-[380px]:h-[220px] sm:h-[226px] rounded-[24px] sm:rounded-[28px] p-4 sm:p-5 border transition-all duration-300 relative overflow-hidden',
+          'w-full min-h-[216px] sm:min-h-[226px] rounded-[24px] sm:rounded-[28px] p-4 sm:p-5 border transition-all duration-300 relative overflow-hidden',
           'bg-gradient-to-br shadow-[0_10px_28px_-10px_rgba(247,168,59,0.28)]',
           cur.cardBg,
           cur.border
@@ -121,7 +121,7 @@ export function PromotionalCampaignBanner({
         <div className="absolute -left-10 -bottom-12 w-36 h-36 rounded-full bg-amber-300/20 blur-2xl pointer-events-none" />
         <div className="absolute inset-0 bg-[radial-gradient(rgba(247,168,59,0.14)_1px,transparent_1px)] [background-size:18px_18px] opacity-60 pointer-events-none" />
 
-        <div className="relative z-10 h-full flex flex-col justify-between">
+        <div className="relative z-10 flex flex-col justify-between gap-2.5">
           {/* 1. Clean Single-Row Top Bar: Badge + Micro Arrows */}
           <div className="flex items-center justify-between gap-2">
             <span
