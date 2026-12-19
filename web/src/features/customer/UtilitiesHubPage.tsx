@@ -214,7 +214,7 @@ export function UtilitiesHub() {
   }
 
   return (
-    <div className="space-y-4 max-w-xl mx-auto w-full pb-28">
+    <div className="space-y-4 max-w-xl mx-auto w-full pb-2">
       {/* Header (single-line crisp layout, mirrors GiftCardsPage) */}
       <div className="pb-2.5 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-center justify-between gap-2">

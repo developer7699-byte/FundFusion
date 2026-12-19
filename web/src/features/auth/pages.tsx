@@ -25,7 +25,7 @@ export function AuthLayout({
   children: ReactNode
 }) {
   return (
-    <div className="h-screen w-screen max-h-screen max-w-vw overflow-hidden lg:grid lg:grid-cols-12 bg-nx-bg transition-colors duration-500 select-none">
+    <div className="min-h-dvh w-full overflow-x-hidden overflow-y-auto lg:h-dvh lg:max-h-dvh lg:overflow-hidden lg:grid lg:grid-cols-12 bg-nx-bg transition-colors duration-500 select-none">
       {/* Background Graphic Grid Mesh */}
       <div className="fixed inset-0 pointer-events-none opacity-30 dark:opacity-15 bg-[radial-gradient(#6366f1_1px,transparent_1px)] [background-size:24px_24px]" />
 
@@ -143,7 +143,7 @@ export function AuthLayout({
       </div>
 
       {/* Right Column Form Container */}
-      <div className="h-full lg:col-span-6 xl:col-span-5 flex flex-col justify-between p-4 sm:p-8 lg:p-8 relative bg-nx-bg transition-colors duration-500 overflow-y-auto">
+      <div className="min-h-dvh lg:min-h-0 lg:h-full lg:col-span-6 xl:col-span-5 flex flex-col justify-between p-4 sm:p-8 lg:p-8 relative bg-nx-bg transition-colors duration-500 overflow-y-auto pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         {/* Mobile Header (Hidden on desktop so only 1 Back to Home button is shown) */}
         <div className="flex items-center justify-between w-full mb-4 lg:hidden">
           <Link
