@@ -344,7 +344,7 @@ export function LoginPage() {
       <div className="mt-4 pt-4 border-t border-slate-200/80 dark:border-slate-800/80">
         <Link
           to="/become-merchant"
-          className="w-full h-10 rounded-full border border-amber-500/45 bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 dark:text-[#f7a83b] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all hover:scale-[1.01] active:scale-[0.99]"
+          className="w-full h-10 rounded-full border border-indigo-500/35 bg-indigo-500/10 hover:bg-indigo-500/20 hover:border-indigo-500/50 text-indigo-700 dark:text-indigo-300 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-all hover:scale-[1.01] active:scale-[0.99]"
         >
           <Store className="h-4 w-4" />
           <span>Become a merchant</span>
@@ -466,7 +466,7 @@ export function RegisterPage() {
       <div className="mt-4 pt-4 border-t border-slate-200/80 dark:border-slate-800/80">
         <Link
           to="/become-merchant"
-          className="w-full h-10 rounded-full border border-amber-500/45 bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 dark:text-[#f7a83b] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all hover:scale-[1.01] active:scale-[0.99]"
+          className="w-full h-10 rounded-full border border-indigo-500/35 bg-indigo-500/10 hover:bg-indigo-500/20 hover:border-indigo-500/50 text-indigo-700 dark:text-indigo-300 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-all hover:scale-[1.01] active:scale-[0.99]"
         >
           <Store className="h-4 w-4" />
           <span>Become a merchant</span>
