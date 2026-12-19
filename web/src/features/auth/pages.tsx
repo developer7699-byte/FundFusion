@@ -187,6 +187,9 @@ export function AuthLayout({
   )
 }
 
+const SHOW_DEMO_LOGINS =
+  !import.meta.env.PROD && import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true'
+
 const DEMO_OTP_CODE = '246810'
 
 const DEMO_ACCOUNTS = [
@@ -301,19 +304,21 @@ export function LoginPage() {
           <Link to="/forgot-password" className="text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 font-medium transition">
             Forgot password?
           </Link>
-          <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-            <span>Demo:</span>
-            {DEMO_ACCOUNTS.map((acc) => (
-              <button
-                key={acc.id}
-                type="button"
-                onClick={() => fillDemo(acc.email, acc.password)}
-                className={`px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 ${acc.hoverClass} font-medium transition cursor-pointer`}
-              >
-                {acc.label}
-              </button>
-            ))}
-          </div>
+          {SHOW_DEMO_LOGINS && (
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+              <span>Demo:</span>
+              {DEMO_ACCOUNTS.map((acc) => (
+                <button
+                  key={acc.id}
+                  type="button"
+                  onClick={() => fillDemo(acc.email, acc.password)}
+                  className={`px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 ${acc.hoverClass} font-medium transition cursor-pointer`}
+                >
+                  {acc.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <Button
@@ -561,9 +566,11 @@ export function VerifyOtpPage() {
     return () => window.clearInterval(ticker)
   }, [])
 
-  const isDemoAccount = DEMO_ACCOUNTS.some(
-    (acc) => acc.email.toLowerCase() === email.trim().toLowerCase(),
-  )
+  const isDemoAccount =
+    SHOW_DEMO_LOGINS &&
+    DEMO_ACCOUNTS.some(
+      (acc) => acc.email.toLowerCase() === email.trim().toLowerCase(),
+    )
 
   async function handleResend() {
     setMessage('')
