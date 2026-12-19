@@ -111,21 +111,50 @@ export function OrdersList() {
     return true
   })
 
+  const emptyCopy =
+    activeFilter === 'P2P'
+      ? {
+          title: 'No P2P crypto orders yet',
+          desc: 'Start a USDT buy or sell trade to track your escrow orders here.',
+          ctaLabel: 'Buy / Sell USDT',
+          ctaTo: '/customer/buy',
+        }
+      : activeFilter === 'UPI'
+      ? {
+          title: 'No UPI QR payments yet',
+          desc: 'Scan any merchant UPI QR code to pay directly using your USDT balance.',
+          ctaLabel: 'Scan & Pay QR',
+          ctaTo: '/customer/pay/scan',
+        }
+      : activeFilter === 'UTILITIES'
+      ? {
+          title: 'No bills or gift card orders yet',
+          desc: 'Recharge mobile, pay bills, or grab instant brand vouchers anytime.',
+          ctaLabel: 'Explore Bills & Gifts',
+          ctaTo: '/customer/gift-cards',
+        }
+      : {
+          title: 'No orders yet',
+          desc: 'You have not placed any P2P trades, UPI QR payments, or utility orders yet.',
+          ctaLabel: 'Start Trading USDT',
+          ctaTo: '/customer/buy',
+        }
+
   return (
-    <div className="space-y-4 max-w-lg mx-auto w-full pb-4">
+    <div className="space-y-4 max-w-lg mx-auto w-full pb-2 overflow-x-clip">
       {/* Top Header */}
-      <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-        <div className="flex items-center gap-2.5">
+      <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+        <div className="flex items-center gap-2.5 min-w-0">
           <BackButton fallback="/customer/dashboard" />
-          <div>
-            <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
-              My Orders & Swaps
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white truncate">
+              My Orders &amp; Swaps
             </h1>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">P2P Escrow & Utility History</p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">P2P Escrow &amp; Utility History</p>
           </div>
         </div>
 
-        <span className="text-[10px] font-black px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+        <span className="text-[10px] font-black px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0 whitespace-nowrap">
           Escrow Protected
         </span>
       </div>
@@ -154,82 +183,142 @@ export function OrdersList() {
         ))}
       </div>
 
-      {/* Orders List */}
+      {/* Orders List / Loading / Error / Empty State */}
       <div className="space-y-2.5">
-        {filteredOrders.map((o) => {
-          const isCompleted = o.status === 'COMPLETED'
-          const isLocked = o.status === 'ACCEPTED'
-
-          return (
-            <Link
-              key={o.id}
-              to={`/customer/orders/${o.id}`}
-              className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 flex items-center justify-between hover:border-emerald-500/40 hover:shadow-xs transition-all group block shadow-2xs"
+        {q.isLoading ? (
+          <div className="space-y-2.5 animate-pulse" aria-busy="true">
+            {[0, 1, 2].map((i) => (
+              <div
+                key={i}
+                className="h-[72px] rounded-2xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-800"
+              />
+            ))}
+          </div>
+        ) : q.isError ? (
+          <div className="p-6 rounded-3xl bg-white dark:bg-[#111827] border border-rose-200 dark:border-rose-500/25 text-center space-y-3 shadow-2xs">
+            <div className="w-11 h-11 rounded-2xl bg-rose-500/10 text-rose-500 mx-auto flex items-center justify-center">
+              <AlertCircle className="w-5 h-5" />
+            </div>
+            <div className="space-y-1">
+              <p className="text-sm font-black text-slate-900 dark:text-white">Could not load orders</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {q.error instanceof Error ? q.error.message : 'Please check your connection and try again.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void q.refetch()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 text-xs font-black cursor-pointer transition-transform active:scale-95"
             >
-              <div className="flex items-center gap-3 min-w-0">
-                <div
-                  className={cn(
-                    'w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 text-base',
-                    o.kind.includes('BUY') || o.kind.includes('SELL')
-                      ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400'
-                      : o.kind.includes('UPI')
-                      ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400'
-                      : 'bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400'
-                  )}
+              Retry
+            </button>
+          </div>
+        ) : filteredOrders.length === 0 ? (
+          <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-[#111827] border border-dashed border-slate-200 dark:border-slate-800 text-center space-y-3.5 shadow-2xs">
+            <div className="w-12 h-12 rounded-2xl bg-[#f7a83b]/15 text-amber-700 dark:text-[#f7a83b] border border-[#f7a83b]/30 mx-auto flex items-center justify-center">
+              <Receipt className="w-6 h-6" />
+            </div>
+            <div className="space-y-1 max-w-xs mx-auto">
+              <p className="text-sm font-black text-slate-900 dark:text-white">{emptyCopy.title}</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                {emptyCopy.desc}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <Link
+                to={emptyCopy.ctaTo}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 text-xs font-black shadow-sm shadow-amber-500/20 active:scale-95 transition-all"
+              >
+                <span>{emptyCopy.ctaLabel}</span>
+                <ArrowRight className="w-3.5 h-3.5 stroke-[2.5]" />
+              </Link>
+              {activeFilter !== 'ALL' && orders.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setActiveFilter('ALL')}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                 >
-                  {o.kind.includes('BUY') ? (
-                    <ArrowDownLeft className="w-5 h-5 text-emerald-500" />
-                  ) : o.kind.includes('SELL') ? (
-                    <ArrowUpRight className="w-5 h-5 text-blue-500" />
-                  ) : o.kind.includes('UPI') ? (
-                    <QrCode className="w-5 h-5 text-emerald-500" />
-                  ) : (
-                    <Gift className="w-5 h-5 text-purple-500" />
-                  )}
-                </div>
+                  Show All Orders
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          filteredOrders.map((o) => {
+            const isCompleted = o.status === 'COMPLETED'
+            const isLocked = o.status === 'ACCEPTED'
 
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-black text-slate-900 dark:text-white truncate">
-                      {o.beneficiary || o.kind.replace('_', ' ')}
-                    </span>
-                  </div>
-                  <span className="text-[10px] text-slate-400 font-mono block">
-                    ID: {o.displayId}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <div className="text-right">
-                  <span className="text-xs font-black text-slate-900 dark:text-white block font-mono">
-                    ₹{o.inrAmount}
-                  </span>
-                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono font-bold block">
-                    {o.usdtAmount} USDT
-                  </span>
-                  <span
+            return (
+              <Link
+                key={o.id}
+                to={`/customer/orders/${o.id}`}
+                className="p-3.5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-100 dark:border-slate-800 flex items-center justify-between hover:border-emerald-500/40 hover:shadow-xs transition-all group block shadow-2xs"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
                     className={cn(
-                      'text-[9px] font-black px-1.5 py-0.2 rounded-full inline-block mt-0.5',
-                      o.status === 'AWAITING_MERCHANT'
-                        ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 animate-pulse'
-                        : isCompleted
-                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                        : o.status === 'PAYMENT_SUBMITTED'
-                        ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
-                        : isLocked
-                        ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
-                        : 'bg-slate-100 text-slate-500'
+                      'w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 text-base',
+                      o.kind.includes('BUY') || o.kind.includes('SELL')
+                        ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400'
+                        : o.kind.includes('UPI')
+                        ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400'
+                        : 'bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400'
                     )}
                   >
-                    {o.status === 'AWAITING_MERCHANT' ? '📡 BROADCASTING' : o.status.replace('_', ' ')}
-                  </span>
+                    {o.kind.includes('BUY') ? (
+                      <ArrowDownLeft className="w-5 h-5 text-emerald-500" />
+                    ) : o.kind.includes('SELL') ? (
+                      <ArrowUpRight className="w-5 h-5 text-blue-500" />
+                    ) : o.kind.includes('UPI') ? (
+                      <QrCode className="w-5 h-5 text-emerald-500" />
+                    ) : (
+                      <Gift className="w-5 h-5 text-purple-500" />
+                    )}
+                  </div>
+
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-black text-slate-900 dark:text-white truncate">
+                        {o.beneficiary || o.kind.replace('_', ' ')}
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-slate-400 font-mono block">
+                      ID: {o.displayId}
+                    </span>
+                  </div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
-              </div>
-            </Link>
-          )
-        })}
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="text-right">
+                    <span className="text-xs font-black text-slate-900 dark:text-white block font-mono">
+                      ₹{o.inrAmount}
+                    </span>
+                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono font-bold block">
+                      {o.usdtAmount} USDT
+                    </span>
+                    <span
+                      className={cn(
+                        'text-[9px] font-black px-1.5 py-0.2 rounded-full inline-block mt-0.5',
+                        o.status === 'AWAITING_MERCHANT'
+                          ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 animate-pulse'
+                          : isCompleted
+                          ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                          : o.status === 'PAYMENT_SUBMITTED'
+                          ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
+                          : isLocked
+                          ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                          : 'bg-slate-100 text-slate-500'
+                      )}
+                    >
+                      {o.status === 'AWAITING_MERCHANT' ? '📡 BROADCASTING' : o.status.replace('_', ' ')}
+                    </span>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
+                </div>
+              </Link>
+            )
+          })
+        )}
       </div>
     </div>
   )
