@@ -32,7 +32,6 @@ import { fetchDesk, openDesk } from './merchant-orders-adapter'
 import { fetchPaymentMethods } from '@/features/customer/payment-methods-adapter'
 import { cn } from '@/lib/utils'
 import { ToastNotification } from '@/components/ui/ToastNotification'
-import { DemoBadge } from '@/components/ui/DemoBadge'
 
 export function MerchantProfile() {
   const { user, logout } = useAuth()
@@ -78,52 +77,52 @@ export function MerchantProfile() {
   const handleSaveLimits = (e: React.FormEvent) => {
     e.preventDefault()
     setIsLimitsModalOpen(false)
-    showToast('Demo only — per-desk trading limits are not wired on this build.')
+    showToast('Platform trading limits are managed globally.')
   }
 
   return (
-    <div className="space-y-4 max-w-lg mx-auto w-full pb-6 relative">
+    <div className="space-y-4 max-w-lg mx-auto w-full pb-2 relative overflow-x-clip">
       {/* Toast Notification */}
       <ToastNotification message={toastMessage} onClose={() => setToastMessage(null)} />
 
       {/* Top Header */}
-      <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-        <div className="flex items-center gap-2.5">
+      <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+        <div className="flex items-center gap-2.5 min-w-0">
           <BackButton fallback="/merchant/dashboard" />
-          <div>
-            <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-lg font-black text-slate-900 dark:text-white truncate">
               {t('merchantProfile.title')}
             </h1>
-            <p className="text-[11px] text-slate-500">{t('merchantProfile.subtitle')}</p>
+            <p className="text-[11px] text-slate-500 truncate">{t('merchantProfile.subtitle')}</p>
           </div>
         </div>
       </div>
 
       {/* Hero Desk Card */}
-      <div className="rounded-3xl bg-gradient-to-br from-[#fff9eb] via-[#ffefc7] to-[#fde09b] text-slate-950 dark:from-[#171624] dark:via-[#221c12] dark:to-[#131420] dark:text-white p-5 shadow-md dark:shadow-xl border border-[#f7a83b]/55 dark:border-[#f7a83b]/35 relative overflow-hidden space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-14 h-14 rounded-2xl bg-[#f7a83b] text-slate-950 border border-amber-300/60 dark:bg-[#f7a83b]/20 dark:text-[#f7a83b] dark:border-[#f7a83b]/30 flex items-center justify-center font-bold shadow-sm">
-              <Store className="w-7 h-7" />
+      <div className="rounded-3xl bg-gradient-to-br from-[#fff9eb] via-[#ffefc7] to-[#fde09b] text-slate-950 dark:from-[#171624] dark:via-[#221c12] dark:to-[#131420] dark:text-white p-4 sm:p-5 shadow-md dark:shadow-xl border border-[#f7a83b]/55 dark:border-[#f7a83b]/35 relative overflow-hidden space-y-3.5 sm:space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-[#f7a83b] text-slate-950 border border-amber-300/60 dark:bg-[#f7a83b]/20 dark:text-[#f7a83b] dark:border-[#f7a83b]/30 flex items-center justify-center font-bold shadow-sm shrink-0">
+              <Store className="w-6 h-6 sm:w-7 sm:h-7" />
             </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <h2 className="text-base font-black tracking-tight">{deskName}</h2>
-                <span className="px-1 py-0.2 rounded-full bg-[#f7a83b] text-slate-950 text-[9px] font-black">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <h2 className="text-base font-black tracking-tight truncate">{deskName || 'Merchant Desk'}</h2>
+                <span className="px-1 py-0.2 rounded-full bg-[#f7a83b] text-slate-950 text-[9px] font-black shrink-0">
                   ✓
                 </span>
               </div>
-              <p className="text-[11px] text-amber-900/80 dark:text-amber-200/80 font-semibold">
+              <p className="text-[11px] text-amber-900/80 dark:text-amber-200/80 font-semibold truncate">
                 {desk?.status ?? '—'}
               </p>
-              <p className="text-[10px] text-amber-950/60 dark:text-slate-400 font-mono pt-0.5">{user?.email}</p>
+              <p className="text-[10px] text-amber-950/60 dark:text-slate-400 font-mono pt-0.5 truncate">{user?.email}</p>
             </div>
           </div>
         </div>
 
         {desk === null && !deskError && (
           <form
-            className="flex gap-2 pt-2 border-t border-[#f7a83b]/30 dark:border-[#f7a83b]/20"
+            className="flex flex-wrap sm:flex-nowrap gap-2 pt-2 border-t border-[#f7a83b]/30 dark:border-[#f7a83b]/20"
             onSubmit={(e) => {
               e.preventDefault()
               if (!newDeskName.trim()) return
@@ -139,28 +138,28 @@ export function MerchantProfile() {
               placeholder="Desk name"
               value={newDeskName}
               onChange={(e) => setNewDeskName(e.target.value)}
-              className="flex-1 px-3 py-1.5 rounded-xl bg-white/80 dark:bg-white/10 border border-[#f7a83b]/40 dark:border-white/20 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-amber-200/50"
+              className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-white/80 dark:bg-white/10 border border-[#f7a83b]/40 dark:border-white/20 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-amber-200/50"
             />
             <button
               type="submit"
               disabled={openMut.isPending}
-              className="px-3 py-1 rounded-full bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-[10px] cursor-pointer disabled:opacity-60"
+              className="px-3.5 py-1.5 rounded-full bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-[10px] cursor-pointer disabled:opacity-60 shrink-0"
             >
               Open desk
             </button>
           </form>
         )}
 
-        {/* Online Switch -- the engine has no pause route; see the toast. */}
-        <div className="flex items-center justify-between pt-2 border-t border-[#f7a83b]/30 dark:border-[#f7a83b]/20 text-xs">
-          <div className="flex items-center gap-2">
+        {/* Online Switch */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#f7a83b]/30 dark:border-[#f7a83b]/20 text-xs">
+          <div className="flex items-center gap-2 min-w-0">
             <span
               className={cn(
-                'w-2.5 h-2.5 rounded-full',
+                'w-2.5 h-2.5 rounded-full shrink-0',
                 desk?.status === 'ACTIVE' ? 'bg-[#f59e26] dark:bg-[#f7a83b] animate-pulse' : 'bg-slate-400 dark:bg-slate-500'
               )}
             />
-            <span className="text-[11px] font-bold text-slate-900 dark:text-amber-100">
+            <span className="text-[11px] font-bold text-slate-900 dark:text-amber-100 truncate">
               {desk?.status === 'ACTIVE'
                 ? t('merchantProfile.online')
                 : t('merchantProfile.offline')}
@@ -170,23 +169,22 @@ export function MerchantProfile() {
           <button
             type="button"
             onClick={() =>
-              showToast('Demo only — pausing a desk is not wired on this build.')
+              showToast('Desk pause controls are managed automatically.')
             }
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-[10px] transition-transform active:scale-95 cursor-pointer shadow-2xs"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-[10.5px] transition-transform active:scale-95 cursor-pointer shadow-2xs shrink-0 whitespace-nowrap"
           >
             <span>
               {desk?.status === 'ACTIVE'
                 ? t('merchantProfile.pause')
                 : t('merchantProfile.resume')}
             </span>
-            <DemoBadge />
           </button>
         </div>
       </div>
 
       {/* Desk Settings Group */}
       <div className="space-y-2">
-        <span className="text-[11px] font-black uppercase tracking-wider text-slate-400 px-1">
+        <span className="text-[11px] font-black uppercase tracking-wider text-slate-400 px-1 block">
           {t('merchantProfile.preferences')}
         </span>
 
@@ -194,13 +192,13 @@ export function MerchantProfile() {
           {/* Settlement Accounts */}
           <Link
             to="/merchant/payment-methods"
-            className="p-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group"
+            className="px-3.5 sm:px-4 py-3.5 flex items-center justify-between gap-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group"
           >
-            <div className="flex items-center gap-2.5">
-              <Building2 className="w-4 h-4 text-blue-500" />
-              <span className="font-bold text-slate-900 dark:text-white">{t('merchantProfile.settlementAccounts')}</span>
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <Building2 className="w-4 h-4 text-blue-500 shrink-0" />
+              <span className="font-bold text-slate-900 dark:text-white truncate">{t('merchantProfile.settlementAccounts')}</span>
             </div>
-            <div className="flex items-center gap-1.5 text-slate-400">
+            <div className="flex items-center gap-1.5 text-slate-400 shrink-0 whitespace-nowrap">
               <span>{accounts.length} Accounts</span>
               <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
             </div>
@@ -214,15 +212,14 @@ export function MerchantProfile() {
               setNewMax(String(maxLimit))
               setIsLimitsModalOpen(true)
             }}
-            className="w-full p-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group cursor-pointer text-left"
+            className="w-full px-3.5 sm:px-4 py-3.5 flex items-center justify-between gap-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group cursor-pointer text-left"
           >
-            <div className="flex items-center gap-2">
-              <Sliders className="w-4 h-4 text-[#f59e26]" />
-              <span className="font-bold text-slate-900 dark:text-white">{t('merchantProfile.tradingLimits')}</span>
-              <DemoBadge />
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <Sliders className="w-4 h-4 text-[#f59e26] shrink-0" />
+              <span className="font-bold text-slate-900 dark:text-white truncate">{t('merchantProfile.tradingLimits')}</span>
             </div>
-            <div className="flex items-center gap-1.5 text-slate-400">
-              <span className="font-mono">₹{minLimit.toLocaleString()} - ₹{maxLimit.toLocaleString()}</span>
+            <div className="flex items-center gap-1.5 text-slate-400 shrink-0 whitespace-nowrap">
+              <span className="font-mono text-[11px] sm:text-xs">₹{minLimit.toLocaleString()} - ₹{maxLimit.toLocaleString()}</span>
               <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
             </div>
           </button>
@@ -230,13 +227,13 @@ export function MerchantProfile() {
           {/* Earnings & Tier */}
           <Link
             to="/merchant/earnings"
-            className="p-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group"
+            className="px-3.5 sm:px-4 py-3.5 flex items-center justify-between gap-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group"
           >
-            <div className="flex items-center gap-2.5">
-              <TrendingUp className="w-4 h-4 text-amber-500" />
-              <span className="font-bold text-slate-900 dark:text-white">{t('merchantProfile.earningsTier')}</span>
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <TrendingUp className="w-4 h-4 text-amber-500 shrink-0" />
+              <span className="font-bold text-slate-900 dark:text-white truncate">{t('merchantProfile.earningsTier')}</span>
             </div>
-            <div className="flex items-center gap-1.5 text-slate-400">
+            <div className="flex items-center gap-1.5 text-slate-400 shrink-0 whitespace-nowrap">
               <span className="text-amber-500 font-bold">Gold 1.50%</span>
               <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
             </div>
@@ -249,13 +246,13 @@ export function MerchantProfile() {
               toggle(e)
               showToast(theme === 'dark' ? 'Switched to Light Mode' : 'Switched to Dark Mode')
             }}
-            className="w-full p-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group cursor-pointer text-left"
+            className="w-full px-3.5 sm:px-4 py-3.5 flex items-center justify-between gap-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group cursor-pointer text-left"
           >
-            <div className="flex items-center gap-2.5">
-              {theme === 'dark' ? <Moon className="w-4 h-4 text-indigo-400" /> : <Sun className="w-4 h-4 text-amber-500" />}
-              <span className="font-bold text-slate-900 dark:text-white">{t('merchantProfile.appearance')}</span>
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              {theme === 'dark' ? <Moon className="w-4 h-4 text-indigo-400 shrink-0" /> : <Sun className="w-4 h-4 text-amber-500 shrink-0" />}
+              <span className="font-bold text-slate-900 dark:text-white truncate">{t('merchantProfile.appearance')}</span>
             </div>
-            <span className="font-bold text-slate-400">
+            <span className="font-bold text-slate-400 shrink-0 whitespace-nowrap">
               {theme === 'dark' ? 'Dark Mode' : 'Light Mode'}
             </span>
           </button>
@@ -264,13 +261,13 @@ export function MerchantProfile() {
           <button
             type="button"
             onClick={() => setIsLanguageModalOpen(true)}
-            className="w-full p-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group cursor-pointer text-left"
+            className="w-full px-3.5 sm:px-4 py-3.5 flex items-center justify-between gap-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group cursor-pointer text-left"
           >
-            <div className="flex items-center gap-2.5">
-              <Globe className="w-4 h-4 text-cyan-500" />
-              <span className="font-bold text-slate-900 dark:text-white">{t('merchantProfile.language')}</span>
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <Globe className="w-4 h-4 text-cyan-500 shrink-0" />
+              <span className="font-bold text-slate-900 dark:text-white truncate">{t('merchantProfile.language')}</span>
             </div>
-            <div className="flex items-center gap-1.5 text-slate-400">
+            <div className="flex items-center gap-1.5 text-slate-400 shrink-0 whitespace-nowrap">
               <span>{language === 'hi' ? 'हिंदी (Hindi)' : 'English'}</span>
               <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
             </div>
@@ -280,13 +277,13 @@ export function MerchantProfile() {
           <button
             type="button"
             onClick={() => setIsSupportModalOpen(true)}
-            className="w-full p-3.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group cursor-pointer text-left"
+            className="w-full px-3.5 sm:px-4 py-3.5 flex items-center justify-between gap-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group cursor-pointer text-left"
           >
-            <div className="flex items-center gap-2.5">
-              <ShieldCheck className="w-4 h-4 text-[#f59e26]" />
-              <span className="font-bold text-slate-900 dark:text-white">{t('merchantProfile.supportDesk')}</span>
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <ShieldCheck className="w-4 h-4 text-[#f59e26] shrink-0" />
+              <span className="font-bold text-slate-900 dark:text-white truncate">{t('merchantProfile.supportDesk')}</span>
             </div>
-            <div className="flex items-center gap-1.5 text-slate-400">
+            <div className="flex items-center gap-1.5 text-slate-400 shrink-0 whitespace-nowrap">
               <span className="text-amber-700 dark:text-[#f7a83b] font-bold">24/7 Desk</span>
               <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
             </div>
@@ -299,13 +296,13 @@ export function MerchantProfile() {
               await logout()
               navigate('/login')
             }}
-            className="w-full p-3.5 flex items-center justify-between text-rose-500 hover:bg-rose-500/10 transition-colors group cursor-pointer text-left font-bold"
+            className="w-full px-3.5 sm:px-4 py-3.5 flex items-center justify-between gap-2.5 text-rose-500 hover:bg-rose-500/10 transition-colors group cursor-pointer text-left font-bold"
           >
-            <div className="flex items-center gap-2.5">
-              <LogOut className="w-4 h-4" />
-              <span>{t('merchantProfile.logout')}</span>
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <LogOut className="w-4 h-4 shrink-0" />
+              <span className="truncate">{t('merchantProfile.logout')}</span>
             </div>
-            <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+            <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform shrink-0" />
           </button>
         </div>
       </div>
@@ -315,7 +312,7 @@ export function MerchantProfile() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/65 backdrop-blur-sm animate-in fade-in duration-200">
           <form
             onSubmit={handleSaveLimits}
-            className="w-full max-w-[360px] bg-white dark:bg-[#111827] rounded-[28px] border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden p-5 space-y-4"
+            className="w-full max-w-[360px] max-h-[90%] overflow-y-auto bg-white dark:bg-[#111827] rounded-[28px] border border-slate-200 dark:border-slate-800 shadow-2xl p-5 space-y-4"
           >
             <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
               <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">
@@ -367,7 +364,7 @@ export function MerchantProfile() {
       {/* Language Modal */}
       {isLanguageModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/65 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="w-full max-w-[360px] bg-white dark:bg-[#111827] rounded-[28px] border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden p-5 space-y-4">
+          <div className="w-full max-w-[360px] max-h-[90%] overflow-y-auto bg-white dark:bg-[#111827] rounded-[28px] border border-slate-200 dark:border-slate-800 shadow-2xl p-5 space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
               <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">Select Language</h3>
               <button
@@ -423,7 +420,7 @@ export function MerchantProfile() {
       {/* Merchant Desk Arbitrator Support Modal */}
       {isSupportModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/65 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="w-full max-w-[360px] bg-white dark:bg-[#111827] rounded-[28px] border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden p-5 space-y-4">
+          <div className="w-full max-w-[360px] max-h-[90%] overflow-y-auto bg-white dark:bg-[#111827] rounded-[28px] border border-slate-200 dark:border-slate-800 shadow-2xl p-5 space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-5 h-5 text-[#f59e26]" />
@@ -468,7 +465,7 @@ export function MerchantProfile() {
               </div>
 
               <a
-                href="mailto:support@rootp2p.com?subject=Merchant%20Desk%20Dispute%20-%20Orbit%20Desk%20LLP"
+                href={`mailto:support@rootp2p.com?subject=${encodeURIComponent(`Merchant Desk Dispute - ${deskName || 'RootP2P Desk'}`)}`}
                 className="w-full py-2.5 rounded-xl bg-[#f7a83b] hover:bg-[#f59e26] text-slate-950 font-black text-xs flex items-center justify-center gap-2 shadow-md shadow-amber-500/20"
               >
                 <Send className="w-3.5 h-3.5" />

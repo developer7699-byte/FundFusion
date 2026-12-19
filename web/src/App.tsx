@@ -92,10 +92,12 @@ import {
 
 function PublicLayout() {
   return (
-    <div className="nx-grid min-h-screen">
+    <div className="nx-grid min-h-dvh flex flex-col overflow-x-clip">
       <PrototypeBanner />
       <SiteHeader />
-      <Outlet />
+      <main className="flex-1 min-w-0">
+        <Outlet />
+      </main>
       <SiteFooter />
     </div>
   )

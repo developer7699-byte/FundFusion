@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
+import { Menu, X } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 import { TelegramAppIcon, XAppIcon } from '@/components/brand/SocialIcons'
 import { ThemeToggle } from '@/components/brand/ThemeToggle'
@@ -40,21 +41,24 @@ export function SiteHeader() {
         <Link to="/" aria-label="RootP2P home">
           <Logo />
         </Link>
-        <nav className="hidden items-center gap-6 lg:flex">
+        <nav className="hidden items-center gap-5 xl:gap-6 lg:flex">
           {links.map((l) => (
             <NavLink
               key={l.to}
               to={l.to}
               end={l.to === '/'}
               className={({ isActive }) =>
-                cn('text-sm text-nx-muted hover:text-nx-text', isActive && 'text-nx-text')
+                cn(
+                  'text-sm font-medium text-nx-muted hover:text-nx-text transition-colors whitespace-nowrap',
+                  isActive && 'text-nx-text font-semibold',
+                )
               }
             >
               {l.label}
             </NavLink>
           ))}
         </nav>
-        <div className="hidden items-center gap-3 lg:flex">
+        <div className="hidden items-center gap-2.5 lg:flex shrink-0">
           <ThemeToggle />
           <Link to="/login">
             <Button variant="ghost" size="sm" className="rounded-full px-5 font-semibold transition-all hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-400">
@@ -67,45 +71,61 @@ export function SiteHeader() {
             </Button>
           </Link>
         </div>
-        <button className="lg:hidden text-sm font-medium text-nx-muted" onClick={() => setOpen((v) => !v)}>
-          Menu
-        </button>
+        <div className="flex items-center gap-2 lg:hidden">
+          <ThemeToggle />
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-label={open ? 'Close menu' : 'Open menu'}
+            aria-expanded={open}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-nx-line bg-nx-bg2/90 text-nx-text hover:bg-nx-surface transition-colors cursor-pointer"
+          >
+            {open ? <X className="h-4.5 w-4.5" /> : <Menu className="h-4.5 w-4.5" />}
+          </button>
+        </div>
       </div>
       {open && (
-        <div className="border-t border-nx-line bg-nx-bg2 px-4 py-4 lg:hidden">
+        <div className="border-t border-nx-line bg-nx-bg2/95 backdrop-blur-xl px-4 py-4 lg:hidden space-y-1 shadow-xl">
           {links.map((l) => (
-            <Link key={l.to} to={l.to} className="block py-2 text-sm font-medium text-nx-muted hover:text-nx-text">
+            <NavLink
+              key={l.to}
+              to={l.to}
+              end={l.to === '/'}
+              className={({ isActive }) =>
+                cn(
+                  'block rounded-xl px-3 py-2.5 text-sm font-medium text-nx-muted hover:bg-nx-bg hover:text-nx-text transition-colors',
+                  isActive && 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 font-semibold',
+                )
+              }
+            >
               {l.label}
-            </Link>
+            </NavLink>
           ))}
-          <div className="pt-2 border-t border-nx-line/50 my-1">
-            <span className="text-[10px] font-bold text-nx-muted uppercase tracking-wider block mb-1">Direct Portals</span>
-            <div className="grid grid-cols-3 gap-2 py-1">
-              <Link to="/customer/dashboard" className="text-center py-1.5 px-2 rounded-lg bg-nx-bg text-xs font-semibold text-nx-text border border-nx-line">
+          <div className="pt-2.5 border-t border-nx-line/60 my-2">
+            <span className="text-[10px] font-bold text-nx-muted uppercase tracking-wider block mb-1.5 px-1">Direct Portals</span>
+            <div className="grid grid-cols-3 gap-2 py-0.5">
+              <Link to="/customer/dashboard" className="text-center py-2 px-2 rounded-xl bg-nx-bg text-xs font-semibold text-nx-text border border-nx-line">
                 Customer
               </Link>
-              <Link to="/merchant/dashboard" className="text-center py-1.5 px-2 rounded-lg bg-nx-bg text-xs font-semibold text-emerald-400 border border-emerald-500/20">
+              <Link to="/merchant/dashboard" className="text-center py-2 px-2 rounded-xl bg-nx-bg text-xs font-semibold text-emerald-500 dark:text-emerald-400 border border-emerald-500/20">
                 Merchant
               </Link>
-              <Link to="/admin/dashboard" className="text-center py-1.5 px-2 rounded-lg bg-nx-bg text-xs font-semibold text-indigo-400 border border-indigo-500/20">
+              <Link to="/admin/dashboard" className="text-center py-2 px-2 rounded-xl bg-nx-bg text-xs font-semibold text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
                 Admin
               </Link>
             </div>
           </div>
-          <div className="mt-3 flex items-center justify-between gap-3 border-t border-nx-line pt-3">
-            <ThemeToggle />
-            <div className="flex gap-2 flex-1">
-              <Link to="/login" className="flex-1">
-                <Button variant="ghost" className="w-full rounded-full font-semibold">
-                  Sign in
-                </Button>
-              </Link>
-              <Link to="/register" className="flex-1">
-                <Button className="w-full rounded-full font-semibold bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md">
-                  Get started
-                </Button>
-              </Link>
-            </div>
+          <div className="pt-2 flex flex-col min-[360px]:flex-row gap-2.5 border-t border-nx-line">
+            <Link to="/login" className="flex-1">
+              <Button variant="ghost" className="w-full rounded-full font-semibold border border-nx-line">
+                Sign in
+              </Button>
+            </Link>
+            <Link to="/register" className="flex-1">
+              <Button className="w-full rounded-full font-semibold bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md">
+                Get started
+              </Button>
+            </Link>
           </div>
         </div>
       )}
@@ -116,10 +136,10 @@ export function SiteHeader() {
 export function SiteFooter() {
   return (
     <footer className="border-t border-nx-line bg-nx-bg2">
-      <div className="mx-auto grid max-w-6xl gap-8 px-4 py-12 md:grid-cols-4">
-        <div>
+      <div className="mx-auto grid max-w-6xl grid-cols-2 gap-8 px-4 py-10 sm:py-12 md:grid-cols-3 lg:grid-cols-12">
+        <div className="col-span-2 md:col-span-3 lg:col-span-5">
           <Logo />
-          <p className="mt-3 text-sm text-nx-muted leading-relaxed">
+          <p className="mt-3 text-sm text-nx-muted leading-relaxed max-w-md">
             Next-generation P2P liquidity engine for USDT ⇄ INR swaps. Built for sub-minute settlements, 100% automated escrow security, and instant UPI payment rails.
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -151,6 +171,7 @@ export function SiteFooter() {
         {[
           {
             title: 'Product & Portals',
+            span: 'lg:col-span-3',
             items: [
               ['/customer/dashboard', 'Customer App'],
               ['/merchant/dashboard', 'Merchant Desk'],
@@ -162,6 +183,7 @@ export function SiteFooter() {
           },
           {
             title: 'Company',
+            span: 'lg:col-span-2',
             items: [
               ['/about', 'About'],
               ['/blog', 'Journal'],
@@ -171,6 +193,7 @@ export function SiteFooter() {
           },
           {
             title: 'Legal',
+            span: 'col-span-2 md:col-span-1 lg:col-span-2',
             items: [
               ['/terms', 'Terms'],
               ['/privacy', 'Privacy'],
@@ -180,12 +203,12 @@ export function SiteFooter() {
             ],
           },
         ].map((col) => (
-          <div key={col.title}>
-            <p className="text-sm font-medium">{col.title}</p>
+          <div key={col.title} className={col.span}>
+            <p className="text-sm font-semibold text-nx-text">{col.title}</p>
             <ul className="mt-3 space-y-2">
               {col.items.map(([to, label]) => (
                 <li key={to}>
-                  <Link to={to} className="text-sm text-nx-muted hover:text-nx-text">
+                  <Link to={to} className="text-sm text-nx-muted hover:text-nx-text transition-colors">
                     {label}
                   </Link>
                 </li>
@@ -194,7 +217,7 @@ export function SiteFooter() {
           </div>
         ))}
       </div>
-      <p className="border-t border-nx-line px-4 py-4 text-center text-xs text-nx-muted">
+      <p className="border-t border-nx-line px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-center text-xs text-nx-muted">
         © {new Date().getFullYear()} RootP2P · Prototype environment · Simulated balances only
       </p>
     </footer>
