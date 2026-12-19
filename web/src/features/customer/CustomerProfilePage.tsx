@@ -120,7 +120,6 @@ export function CustomerProfilePage() {
   const [activeModal, setActiveModal] = useState<ModalType>(null)
   const [toastMessage, setToastMessage] = useState<string | null>(null)
   const [profileTab, setProfileTab] = useState<'my_info' | 'security' | 'preference' | 'general'>('my_info')
-  const [alwaysOn, setAlwaysOn] = useState(false)
 
   // Full User Info & Security states
   const [showFullEmail, setShowFullEmail] = useState(false)
@@ -441,9 +440,6 @@ export function CustomerProfilePage() {
               <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-900 dark:text-[#f7a83b] bg-white/80 dark:bg-[#f7a83b]/15 px-2 py-0.5 rounded-full border border-[#f7a83b]/35">
                 {t('profile.siteGlobal')}
               </span>
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/25">
-                <ShieldCheck className="w-3 h-3" /> {t('profile.verified')}
-              </span>
             </div>
           </div>
         </div>
@@ -554,39 +550,7 @@ export function CustomerProfilePage() {
                 </div>
               </button>
 
-              {/* 4. Always on (no screen lock) */}
-              <div className="w-full min-h-[54px] flex items-center justify-between gap-3 py-3 px-4">
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
-                    <Smartphone className="w-4 h-4" />
-                  </span>
-                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
-                    {t('profile.alwaysOn')}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = !alwaysOn
-                    setAlwaysOn(next)
-                    showToast(next ? 'Screen keep-awake enabled' : 'Screen keep-awake disabled')
-                  }}
-                  className={cn(
-                    'w-11 h-6 rounded-full transition-colors relative p-0.5 cursor-pointer flex items-center shrink-0',
-                    alwaysOn ? 'bg-[#f7a83b]' : 'bg-slate-200 dark:bg-slate-700'
-                  )}
-                  aria-label="Toggle screen keep awake"
-                >
-                  <div
-                    className={cn(
-                      'w-5 h-5 rounded-full bg-white transition-transform shadow-xs',
-                      alwaysOn ? 'translate-x-5' : 'translate-x-0'
-                    )}
-                  />
-                </button>
-              </div>
-
-              {/* 5. Help Center */}
+              {/* 4. Help Center */}
               <button
                 type="button"
                 onClick={() => navigate('/customer/support')}
@@ -926,33 +890,34 @@ export function CustomerProfilePage() {
                 </div>
                 <span className="text-xs text-slate-500 dark:text-slate-400 font-mono shrink-0">Nov 2026</span>
               </div>
+
+              {/* 8. Payment Accounts (moved from Preference) */}
+              <button
+                type="button"
+                onClick={() => setActiveModal('manage_payments')}
+                className="w-full min-h-[58px] flex items-center justify-between gap-3 py-3 px-4 hover:bg-amber-50/40 dark:hover:bg-slate-800/40 transition-colors cursor-pointer text-left"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
+                    <CreditCard className="w-4 h-4" />
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {t('profile.paymentAccounts')}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                  <span className="font-semibold">
+                    {paymentMethods.length} {t('profile.methods')}
+                  </span>
+                  <ChevronRight className="w-4 h-4" />
+                </div>
+              </button>
             </div>
           )}
 
           {profileTab === 'preference' && (
             <div key="preference" className="flex flex-col animate-in fade-in duration-150">
               <div className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                <button
-                  type="button"
-                  onClick={() => setActiveModal('manage_payments')}
-                  className="w-full min-h-[58px] flex items-center justify-between gap-3 py-3 px-4 hover:bg-amber-50/40 dark:hover:bg-slate-800/40 transition-colors cursor-pointer text-left"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center shrink-0">
-                      <CreditCard className="w-4 h-4" />
-                    </span>
-                    <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
-                      {t('profile.paymentAccounts')}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 shrink-0">
-                    <span className="font-semibold">
-                      {paymentMethods.length} {t('profile.methods')}
-                    </span>
-                    <ChevronRight className="w-4 h-4" />
-                  </div>
-                </button>
-
                 <button
                   type="button"
                   onClick={() => setActiveModal('withdraw_address')}
