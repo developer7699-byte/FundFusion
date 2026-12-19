@@ -64,7 +64,6 @@ export function GameTopupPage() {
   const [selectedProductId, setSelectedProductId] = useState<number | null>(null)
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null)
   const [isModalOpen, setIsModalOpen] = useState(false)
-  const [amountInput, setAmountInput] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [step, setStep] = useState<Step>('select')
   const [quote, setQuote] = useState<Quote | null>(null)
@@ -169,13 +168,12 @@ export function GameTopupPage() {
 
   const reachability = catalogue.data?.reachability
   const rateAvailable = selectedPack?.usdtAmount != null
-  const canBuy = reachability === 'OK' && rateAvailable
+  const canBuy = reachability === 'OK' && selectedPack != null && rateAvailable
 
   function openGameModal(product: GiftCardProduct) {
     setSelectedProductId(product.productId)
     const firstPack = product.packs.find((p) => p.inStock) ?? null
     setSelectedOptionId(firstPack?.optionId ?? null)
-    setAmountInput('')
     setStep('select')
     setQuote(null)
     setPriceNotice(null)
@@ -187,29 +185,12 @@ export function GameTopupPage() {
 
   function closeModal() {
     setIsModalOpen(false)
-    setAmountInput('')
     setStep('select')
     setQuote(null)
     setPriceNotice(null)
     setBuyError(null)
     setOrder(null)
     setCopied(false)
-  }
-
-  function handleAmountInputChange(raw: string) {
-    const cleaned = raw.replace(/[^0-9.]/g, '')
-    setAmountInput(cleaned)
-    if (!cleaned || !selectedProduct) return
-    const match = inStockPacks.find((p) => {
-      const faceCompact = formatInrCompact(p.faceValueInr)
-      const priceCompact = formatInrCompact(p.priceInr)
-      return (
-        faceCompact === cleaned ||
-        priceCompact === cleaned ||
-        p.label.toLowerCase().includes(cleaned.toLowerCase())
-      )
-    })
-    if (match) setSelectedOptionId(match.optionId)
   }
 
   async function quoteAfterPriceChange(
@@ -753,40 +734,17 @@ export function GameTopupPage() {
                     </div>
                   )}
 
-                  {inStockPacks.length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <label
-                          htmlFor="game-amount-input"
-                          className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400"
-                        >
-                          Enter or Pick Pack (INR)
-                        </label>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Choose Pack
+                      </span>
+                      {inStockPacks.length > 0 && (
                         <span className="text-[10px] font-bold text-purple-600 dark:text-purple-400">
                           {inStockPacks.length} Available
                         </span>
-                      </div>
-                      <div className="relative">
-                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-black text-slate-400">
-                          ₹
-                        </span>
-                        <input
-                          id="game-amount-input"
-                          type="text"
-                          inputMode="numeric"
-                          value={amountInput}
-                          onChange={(e) => handleAmountInputChange(e.target.value)}
-                          placeholder={selectedPack ? `e.g. ${formatInrCompact(selectedPack.faceValueInr)}` : 'Type amount'}
-                          className="w-full pl-8 pr-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-mono font-black focus:outline-none focus:ring-2 focus:ring-purple-500/40"
-                        />
-                      </div>
+                      )}
                     </div>
-                  )}
-
-                  <div className="space-y-2">
-                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
-                      Choose Pack
-                    </span>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {inStockPacks.map((pack) => {
                         const active = selectedPack?.optionId === pack.optionId
@@ -794,10 +752,7 @@ export function GameTopupPage() {
                           <button
                             key={pack.optionId}
                             type="button"
-                            onClick={() => {
-                              setSelectedOptionId(pack.optionId)
-                              setAmountInput(formatInrCompact(pack.faceValueInr))
-                            }}
+                            onClick={() => setSelectedOptionId(pack.optionId)}
                             className={cn(
                               'py-2.5 px-2.5 rounded-2xl border text-center transition-all cursor-pointer',
                               active
@@ -849,7 +804,7 @@ export function GameTopupPage() {
                   <Button
                     onClick={handleBuyTap}
                     disabled={!canBuy || buy.isPending}
-                    className="w-full py-3.5 rounded-2xl font-black bg-gradient-to-r from-[#ffd166] via-[#f7a83b] to-[#f59e26] hover:opacity-95 text-slate-950 shadow-lg text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="w-full py-3.5 rounded-2xl font-black bg-gradient-to-r from-[#ffd166] via-[#f7a83b] to-[#f59e26] hover:opacity-95 text-slate-950 shadow-lg text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {buy.isPending ? (
                       <span>Processing…</span>
