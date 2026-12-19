@@ -194,7 +194,6 @@ export function BecomeMerchantModal({ isOpen, onClose }: { isOpen: boolean; onCl
    ========================================================================= */
 export function PayoutApiModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   if (!isOpen) return null
-  const [copiedKey, setCopiedKey] = useState(false)
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/65 backdrop-blur-sm animate-in fade-in duration-200">
@@ -228,25 +227,30 @@ export function PayoutApiModal({ isOpen, onClose }: { isOpen: boolean; onClose: 
             Integrate RootP2P directly into your app, gaming portal, or checkout system for sub-minute automated withdrawals.
           </p>
 
-          {/* Sandbox Key */}
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-black uppercase text-slate-400">Sandbox API Key</span>
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText('rp_test_9920148ad8192ef0938b')
-                  setCopiedKey(true)
-                  setTimeout(() => setCopiedKey(false), 2000)
-                }}
-                className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
-              >
-                {copiedKey ? 'Copied!' : 'Copy Key'}
-              </button>
+          {/* Locked & Blurred Sandbox Key */}
+          <div className="relative p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 overflow-hidden">
+            <div className="space-y-2 blur-[5px] select-none pointer-events-none" aria-hidden="true">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-black uppercase text-slate-400">Sandbox API Key</span>
+                <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">Copy Key</span>
+              </div>
+              <code className="text-[11px] font-mono text-slate-900 dark:text-white block bg-slate-100 dark:bg-slate-900 p-2 rounded-xl break-all">
+                rp_test_9920148ad8192ef0938b
+              </code>
             </div>
-            <code className="text-[11px] font-mono text-slate-900 dark:text-white block bg-slate-100 dark:bg-slate-900 p-2 rounded-xl break-all">
-              rp_test_9920148ad8192ef0938b
-            </code>
+
+            {/* Lock Overlay */}
+            <div className="absolute inset-0 bg-white/55 dark:bg-slate-950/60 backdrop-blur-[1px] flex flex-col items-center justify-center gap-1 text-center px-3">
+              <div className="w-8 h-8 rounded-full bg-slate-900 dark:bg-[#f7a83b] text-white dark:text-slate-950 flex items-center justify-center shadow-sm">
+                <Lock className="w-4 h-4" />
+              </div>
+              <span className="text-[11px] font-black text-slate-900 dark:text-white">
+                API Key Locked
+              </span>
+              <span className="text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                Contact support to enable Payout API access
+              </span>
+            </div>
           </div>
 
           <div className="space-y-2">
