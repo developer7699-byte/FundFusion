@@ -36,6 +36,7 @@ import {
   AboutModal,
   BecomeMerchantModal,
   PayoutApiModal,
+  GiftCardApiModal,
   BulkPayoutModal,
   AffiliateModal,
 } from './components/InfoModals'
@@ -71,6 +72,7 @@ export function CustomerDashboard() {
   const [isAboutOpen, setIsAboutOpen] = useState(false)
   const [isMerchantOpen, setIsMerchantOpen] = useState(false)
   const [isPayoutApiOpen, setIsPayoutApiOpen] = useState(false)
+  const [isGiftCardApiOpen, setIsGiftCardApiOpen] = useState(false)
   const [isBulkPayoutOpen, setIsBulkPayoutOpen] = useState(false)
   const [isAffiliateOpen, setIsAffiliateOpen] = useState(false)
 
@@ -202,6 +204,7 @@ export function CustomerDashboard() {
             onOpenAbout={() => setIsAboutOpen(true)}
             onOpenMerchant={() => setIsMerchantOpen(true)}
             onOpenPayoutApi={() => setIsPayoutApiOpen(true)}
+            onOpenGiftCardApi={() => setIsGiftCardApiOpen(true)}
             onOpenBulkPayout={() => setIsBulkPayoutOpen(true)}
             onOpenAffiliate={() => setIsAffiliateOpen(true)}
           />
@@ -399,6 +402,11 @@ export function CustomerDashboard() {
       <PayoutApiModal
         isOpen={isPayoutApiOpen}
         onClose={() => setIsPayoutApiOpen(false)}
+      />
+
+      <GiftCardApiModal
+        isOpen={isGiftCardApiOpen}
+        onClose={() => setIsGiftCardApiOpen(false)}
       />
 
       <BulkPayoutModal
