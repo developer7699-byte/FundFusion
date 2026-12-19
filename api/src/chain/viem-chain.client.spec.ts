@@ -1,6 +1,9 @@
-import type { EIP1193RequestFn } from 'viem';
+import { ResponseBodyTooLargeError, type EIP1193RequestFn } from 'viem';
 import { bsc } from 'viem/chains';
-import { ViemChainClient } from './viem-chain.client';
+import {
+  TRANSFER_TO_CHUNK_SIZE,
+  ViemChainClient,
+} from './viem-chain.client';
 import { BSC_MAINNET_CHAIN_ID, BSC_TESTNET_CHAIN_ID } from './chain.config';
 
 /** A scripted node. The client is the code under test, not the network. */
@@ -144,6 +147,139 @@ describe('transfer logs', () => {
     expect(params.address).toBe(TOKEN);
     expect(params.fromBlock).toBe('0x5a');
     expect(params.toBlock).toBe('0x61');
+    expect(params.topics).toEqual([
+      TRANSFER_TOPIC,
+      null,
+      `0x${'0'.repeat(24)}${mine.slice(2).toLowerCase()}`,
+    ]);
+  });
+
+  it('makes no RPC call when there are no addresses to watch', async () => {
+    const { client: c, node } = client({ eth_getLogs: [] });
+
+    expect(await c.transferLogs(90n, 97n, TOKEN, [])).toEqual([]);
+    expect(node.calls).toHaveLength(0);
+  });
+
+  it('chunks large address lists, deduplicates case-insensitively, and sorts logs', async () => {
+    const addrs = Array.from(
+      { length: TRANSFER_TO_CHUNK_SIZE + 1 },
+      (_, i) => `0x${(i + 1).toString(16).padStart(40, '0')}`,
+    );
+    const first = addrs[0];
+    const last = addrs[addrs.length - 1];
+    const calls: Record<string, unknown>[] = [];
+    const request = ({ method, params }: { method: string; params?: unknown }) => {
+      if (method !== 'eth_getLogs') return Promise.reject(new Error(`unexpected ${method}`));
+      const filter = (params as [Record<string, unknown>])[0];
+      calls.push(filter);
+      if (calls.length === 1) {
+        return Promise.resolve([
+          transferLog(first, '0x' + (10n ** 18n).toString(16).padStart(64, '0'), {
+            blockNumber: '0x62',
+            logIndex: '0x1',
+          }),
+        ]);
+      }
+      return Promise.resolve([
+        transferLog(last, '0x' + (2n * 10n ** 18n).toString(16).padStart(64, '0'), {
+          blockNumber: '0x61',
+          logIndex: '0x3',
+        }),
+      ]);
+    };
+
+    const c = new ViemChainClient(
+      { httpUrl: 'https://node.example', chainId: BSC_TESTNET_CHAIN_ID },
+      request as unknown as EIP1193RequestFn,
+    );
+
+    const logs = await c.transferLogs(90n, 100n, TOKEN, [
+      ...addrs,
+      first.toUpperCase().replace('0X', '0x'),
+    ]);
+
+    expect(calls).toHaveLength(2);
+    expect((calls[0].topics as unknown[])[2]).toHaveLength(
+      TRANSFER_TO_CHUNK_SIZE,
+    );
+    expect((calls[1].topics as unknown[])[2]).toBe(
+      `0x${'0'.repeat(24)}${last.slice(2).toLowerCase()}`,
+    );
+    expect(logs.map((l) => l.blockNumber)).toEqual([97n, 98n]);
+  });
+
+  it('splits the block range when the HTTP response exceeds the size limit', async () => {
+    const seen: [string, string][] = [];
+    const request = ({ method, params }: { method: string; params?: unknown }) => {
+      if (method !== 'eth_getLogs') return Promise.reject(new Error(`unexpected ${method}`));
+      const filter = (params as [Record<string, string>])[0];
+      seen.push([filter.fromBlock, filter.toBlock]);
+      if (filter.fromBlock === '0x5a' && filter.toBlock === '0x5d') {
+        return Promise.reject(
+          new ResponseBodyTooLargeError({
+            maxBytes: 10_485_760,
+            receivedBytes: 10_502_144,
+          }),
+        );
+      }
+      return Promise.resolve([
+        transferLog(mine, '0x' + (10n ** 18n).toString(16).padStart(64, '0'), {
+          blockNumber: filter.fromBlock,
+          logIndex: '0x0',
+        }),
+      ]);
+    };
+
+    const c = new ViemChainClient(
+      { httpUrl: 'https://node.example', chainId: BSC_TESTNET_CHAIN_ID },
+      request as unknown as EIP1193RequestFn,
+    );
+
+    const logs = await c.transferLogs(90n, 93n, TOKEN, [mine]);
+
+    expect(seen).toEqual([
+      ['0x5a', '0x5d'],
+      ['0x5a', '0x5b'],
+      ['0x5c', '0x5d'],
+    ]);
+    expect(logs.map((l) => l.blockNumber)).toEqual([90n, 92n]);
+  });
+
+  it('does not split the block range on rate limit errors', async () => {
+    const { client: c, node } = client({
+      eth_getLogs: new Error('429 rate limit exceeded'),
+    });
+
+    await expect(c.transferLogs(90n, 97n, TOKEN, [mine])).rejects.toThrow(
+      /rate limit/i,
+    );
+    expect(node.calls).toHaveLength(1);
+  });
+
+  it('fails the whole call if one half of a split range fails', async () => {
+    const request = ({ method, params }: { method: string; params?: unknown }) => {
+      if (method !== 'eth_getLogs') return Promise.reject(new Error(`unexpected ${method}`));
+      const filter = (params as [Record<string, string>])[0];
+      if (filter.fromBlock === '0x5a' && filter.toBlock === '0x5d') {
+        return Promise.reject(
+          new Error('HTTP response body exceeded the size limit.'),
+        );
+      }
+      if (filter.fromBlock === '0x5c' && filter.toBlock === '0x5d') {
+        return Promise.reject(new Error('node unavailable'));
+      }
+      return Promise.resolve([]);
+    };
+
+    const c = new ViemChainClient(
+      { httpUrl: 'https://node.example', chainId: BSC_TESTNET_CHAIN_ID },
+      request as unknown as EIP1193RequestFn,
+    );
+
+    await expect(c.transferLogs(90n, 93n, TOKEN, [mine])).rejects.toThrow(
+      /node unavailable/,
+    );
   });
 
   it('refuses a range that runs past the finalized head', async () => {

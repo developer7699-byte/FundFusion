@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import {
+  BaseError,
   createPublicClient,
   custom,
   formatUnits,
   http,
   parseAbiItem,
+  ResponseBodyTooLargeError,
   type Chain,
   type EIP1193RequestFn,
   type PublicClient,
@@ -23,6 +25,30 @@ const BALANCE_OF = parseAbiItem(
 /** BEP-20 USDT has 18 decimals, which is why the ledger column does too. */
 const TOKEN_DECIMALS = 18;
 
+/** Max recipient addresses per `eth_getLogs` `topics[2]` OR filter. */
+export const TRANSFER_TO_CHUNK_SIZE = 100;
+
+/**
+ * True when an `eth_getLogs` call failed because the response or block range
+ * was too large (not because of a rate limit like HTTP 429).
+ */
+function isLogRangeTooLarge(err: unknown): boolean {
+  if (
+    err instanceof BaseError &&
+    err.walk((e) => e instanceof ResponseBodyTooLargeError)
+  ) {
+    return true;
+  }
+
+  const message = err instanceof Error ? err.message : String(err);
+  if (/rate[\s-]?limit|\b429\b|compute\s+unit|throughput/i.test(message)) {
+    return false;
+  }
+  return /response body exceeded the size limit|exceed(?:ed)?\s+(?:the\s+)?maximum\s+block\s+range|query returned more than|too many results|response size|block range.*too (?:large|wide)/i.test(
+    message,
+  );
+}
+
 @Injectable()
 export class ViemChainClient implements ChainClient {
   private readonly client: PublicClient;
@@ -34,7 +60,9 @@ export class ViemChainClient implements ChainClient {
   ) {
     this.client = createPublicClient({
       chain: config.chain ?? chainFor(config.chainId),
-      transport: request ? custom({ request: request }) : http(config.httpUrl),
+      transport: request
+        ? custom({ request: request }, { retryCount: 0 })
+        : http(config.httpUrl),
     });
   }
 
@@ -103,23 +131,70 @@ export class ViemChainClient implements ChainClient {
       );
     }
 
-    const owned = new Set(toAddresses.map((a) => a.toLowerCase()));
-    const logs = await this.client.getLogs({
-      address: token as `0x${string}`,
-      event: TRANSFER_EVENT,
-      fromBlock,
-      toBlock,
-    });
+    const byLower = new Map<string, `0x${string}`>();
+    for (const address of toAddresses) {
+      const key = address.toLowerCase();
+      if (!byLower.has(key)) byLower.set(key, address as `0x${string}`);
+    }
+    if (byLower.size === 0) return [];
 
-    return logs
-      .filter((log) => owned.has(String(log.args.to).toLowerCase()))
-      .map((log) => ({
-        from: String(log.args.from),
-        to: String(log.args.to),
-        amount: formatUnits(log.args.value ?? 0n, TOKEN_DECIMALS),
-        txHash: log.transactionHash,
-        logIndex: log.logIndex,
-        blockNumber: log.blockNumber,
-      }));
+    const unique = [...byLower.values()];
+    const results: TransferLog[] = [];
+
+    for (let i = 0; i < unique.length; i += TRANSFER_TO_CHUNK_SIZE) {
+      const chunk = unique.slice(i, i + TRANSFER_TO_CHUNK_SIZE);
+      const logs = await this.fetchTransferChunk(
+        fromBlock,
+        toBlock,
+        token as `0x${string}`,
+        chunk,
+      );
+
+      for (const log of logs) {
+        if (!byLower.has(String(log.args.to).toLowerCase())) continue;
+        results.push({
+          from: String(log.args.from),
+          to: String(log.args.to),
+          amount: formatUnits(log.args.value ?? 0n, TOKEN_DECIMALS),
+          txHash: log.transactionHash,
+          logIndex: log.logIndex,
+          blockNumber: log.blockNumber,
+        });
+      }
+    }
+
+    results.sort((a, b) =>
+      a.blockNumber === b.blockNumber
+        ? a.logIndex - b.logIndex
+        : a.blockNumber < b.blockNumber
+          ? -1
+          : 1,
+    );
+    return results;
+  }
+
+  private async fetchTransferChunk(
+    fromBlock: bigint,
+    toBlock: bigint,
+    token: `0x${string}`,
+    to: `0x${string}`[],
+  ) {
+    try {
+      return await this.client.getLogs({
+        address: token,
+        event: TRANSFER_EVENT,
+        args: { to: to.length === 1 ? to[0] : to },
+        fromBlock,
+        toBlock,
+      });
+    } catch (err) {
+      if (fromBlock < toBlock && isLogRangeTooLarge(err)) {
+        const mid = (fromBlock + toBlock) / 2n;
+        const left = await this.fetchTransferChunk(fromBlock, mid, token, to);
+        const right = await this.fetchTransferChunk(mid + 1n, toBlock, token, to);
+        return [...left, ...right];
+      }
+      throw err;
+    }
   }
 }
