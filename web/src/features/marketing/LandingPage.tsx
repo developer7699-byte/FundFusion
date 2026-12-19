@@ -191,13 +191,13 @@ function InteractiveFAQSection() {
   })
 
   return (
-    <section className="mx-auto max-w-5xl px-4 pb-24">
+    <section className="mx-auto max-w-5xl px-4 pb-14 sm:pb-20">
       {/* Header */}
-      <div className="text-center max-w-2xl mx-auto mb-10">
+      <div className="text-center max-w-2xl mx-auto mb-8 sm:mb-10">
         <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] font-extrabold tracking-widest uppercase bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/25 backdrop-blur-md mb-3">
           <Sparkles className="w-3.5 h-3.5 text-indigo-500" /> QUESTIONS & ANSWERS
         </span>
-        <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white">
+        <h2 className="text-2xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white">
           Everything Else, <span className="bg-gradient-to-r from-indigo-500 via-purple-500 to-emerald-500 bg-clip-text text-transparent">Clear & Answered</span>
         </h2>
         <p className="mt-2 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
@@ -206,9 +206,9 @@ function InteractiveFAQSection() {
       </div>
 
       {/* Filter Tabs & Search Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-8">
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 sm:gap-4 mb-6 sm:mb-8">
         {/* Category Pills */}
-        <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl bg-slate-200/60 dark:bg-slate-900/60 border border-slate-300/50 dark:border-slate-800/80 backdrop-blur-md w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl bg-slate-200/60 dark:bg-slate-900/60 border border-slate-300/50 dark:border-slate-800/80 backdrop-blur-md w-full lg:w-auto">
           {categories.map((cat) => {
             const count = cat === 'All' ? faqs.length : faqs.filter((f) => f.category === cat).length
             const isActive = activeCategory === cat
@@ -238,7 +238,7 @@ function InteractiveFAQSection() {
         </div>
 
         {/* Search Bar */}
-        <div className="relative w-full sm:w-64">
+        <div className="relative w-full lg:w-64">
           <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
@@ -282,29 +282,29 @@ function InteractiveFAQSection() {
               >
                 <button
                   onClick={() => setOpenFaqId(isOpen ? null : item.id)}
-                  className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-3 cursor-pointer group"
+                  className="w-full p-3.5 sm:p-5 text-left flex items-start sm:items-center justify-between gap-2.5 sm:gap-3 cursor-pointer group"
                 >
-                  <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
                     {/* Number Badge */}
-                    <span className="font-mono text-xs font-black px-2.5 py-1 rounded-xl bg-indigo-500/10 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 shrink-0 group-hover:scale-105 transition-transform">
+                    <span className="font-mono text-[11px] sm:text-xs font-black px-2 sm:px-2.5 py-1 rounded-xl bg-indigo-500/10 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 shrink-0 group-hover:scale-105 transition-transform">
                       {item.id}
                     </span>
 
                     {/* Question Text */}
-                    <span className="font-extrabold text-slate-900 dark:text-white text-sm sm:text-base leading-snug group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                    <span className="font-extrabold text-slate-900 dark:text-white text-xs sm:text-base leading-snug group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
                       {item.q}
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-3 shrink-0">
+                  <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                     {/* Direct YES / NO Badge Tag */}
                     {isYes ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black tracking-wider uppercase bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> YES
+                      <span className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[10px] sm:text-[11px] font-black tracking-wider uppercase bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                        <CheckCircle2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> YES
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black tracking-wider uppercase bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
-                        <XCircle className="w-3.5 h-3.5" /> NO
+                      <span className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[10px] sm:text-[11px] font-black tracking-wider uppercase bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                        <XCircle className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> NO
                       </span>
                     )}
 
@@ -373,41 +373,41 @@ export function LandingPage() {
   ]
 
   return (
-    <div>
-      <section className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 lg:grid-cols-2 lg:py-24">
-        <div>
-          <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-extrabold tracking-wide bg-gradient-to-r from-amber-500/15 via-indigo-500/15 to-emerald-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30 shadow-xs backdrop-blur-md">
-            <Sparkles className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 animate-pulse" />
+    <div className="overflow-x-clip">
+      <section className="mx-auto grid max-w-6xl items-center gap-8 sm:gap-12 px-4 py-10 sm:py-14 lg:grid-cols-2 lg:py-22">
+        <div className="min-w-0">
+          <span className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 rounded-full text-[10.5px] sm:text-xs font-extrabold tracking-wide bg-gradient-to-r from-amber-500/15 via-indigo-500/15 to-emerald-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30 shadow-xs backdrop-blur-md">
+            <Sparkles className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 animate-pulse shrink-0" />
             <span>ROOTP2P ESCROW ENGINE · SUB-MINUTE RAILS</span>
           </span>
 
-          <h1 className="mt-5 text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight text-slate-900 dark:text-white leading-[1.12]">
+          <h1 className="mt-4 sm:mt-5 text-3xl min-[380px]:text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight text-slate-900 dark:text-white leading-[1.12]">
             India&apos;s Fastest RootP2P Rails for{' '}
-            <span className="inline-block mt-2 sm:mt-0 font-black bg-gradient-to-r from-amber-500 via-indigo-600 to-emerald-500 bg-clip-text text-transparent">
+            <span className="inline-block mt-1 sm:mt-0 font-black bg-gradient-to-r from-amber-500 via-indigo-600 to-emerald-500 bg-clip-text text-transparent">
               USDT <span className="inline-block text-indigo-500 dark:text-indigo-400 mx-1 animate-pulse">⇄</span> INR
             </span>
           </h1>
 
-          <p className="mt-4 max-w-xl text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
+          <p className="mt-4 max-w-xl text-sm sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
             Buy, sell, and settle USDT instantly over UPI and IMPS. Every order is trade-locked in automated escrow, settles in ~60 seconds, and remains server-verified from order to release.
           </p>
 
-          <div className="mt-8 flex flex-wrap items-center gap-4">
-            <Link to="/register">
-              <Button size="lg" className="rounded-2xl px-7 py-6 text-base font-bold bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white shadow-lg shadow-indigo-600/30 transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]">
+          <div className="mt-6 sm:mt-8 flex flex-col min-[420px]:flex-row flex-wrap items-stretch min-[420px]:items-center gap-3 sm:gap-4">
+            <Link to="/register" className="w-full min-[420px]:w-auto">
+              <Button size="lg" className="w-full min-[420px]:w-auto rounded-2xl px-6 sm:px-7 py-5 sm:py-6 text-sm sm:text-base font-bold bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white shadow-lg shadow-indigo-600/30 transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]">
                 Start trading free <ArrowRight className="ml-2 h-5 w-5" />
               </Button>
             </Link>
-            <Link to="/features">
-              <Button size="lg" variant="ghost" className="rounded-2xl px-6 py-6 text-base font-semibold border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-all">
+            <Link to="/features" className="w-full min-[420px]:w-auto">
+              <Button size="lg" variant="ghost" className="w-full min-[420px]:w-auto rounded-2xl px-6 py-5 sm:py-6 text-sm sm:text-base font-semibold border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-all">
                 Explore platform
               </Button>
             </Link>
           </div>
 
-          {/* Social Proof Trust Bar - Fully Visible Single Line */}
-          <div className="mt-8 pt-5 border-t border-slate-200/80 dark:border-slate-800/80">
-            <div className="flex items-center gap-3 sm:gap-4 text-xs font-medium text-slate-600 dark:text-slate-300">
+          {/* Social Proof Trust Bar */}
+          <div className="mt-7 sm:mt-8 pt-4 sm:pt-5 border-t border-slate-200/80 dark:border-slate-800/80">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:gap-4 text-xs font-medium text-slate-600 dark:text-slate-300">
               {/* Rating */}
               <div className="flex items-center gap-1.5 shrink-0">
                 <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
@@ -415,7 +415,7 @@ export function LandingPage() {
                 <span className="text-slate-500 dark:text-slate-400 text-xs">(12k+ reviews)</span>
               </div>
 
-              <span className="text-slate-300 dark:text-slate-700 font-bold">•</span>
+              <span className="hidden sm:inline text-slate-300 dark:text-slate-700 font-bold">•</span>
 
               {/* Escrow */}
               <div className="flex items-center gap-1.5 shrink-0">
@@ -423,7 +423,7 @@ export function LandingPage() {
                 <span className="font-semibold text-slate-800 dark:text-slate-200">Trade-Locked</span>
               </div>
 
-              <span className="text-slate-300 dark:text-slate-700 font-bold">•</span>
+              <span className="hidden sm:inline text-slate-300 dark:text-slate-700 font-bold">•</span>
 
               {/* Live Traders */}
               <div className="flex items-center gap-1.5 shrink-0">
@@ -440,28 +440,28 @@ export function LandingPage() {
       </section>
 
       {/* High-Impact Performance Metrics & Guarantee Banner */}
-      <section className="mx-auto max-w-6xl px-4 pb-16">
+      <section className="mx-auto max-w-6xl px-4 pb-12 sm:pb-16">
         <motion.div
           initial={{ opacity: 0, y: 30, scale: 0.97 }}
           whileInView={{ opacity: 1, y: 0, scale: 1 }}
           viewport={{ once: true, margin: '-50px' }}
           transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-          className="rounded-3xl bg-white/80 dark:bg-[#121829]/80 border border-slate-200/90 dark:border-slate-800/90 p-6 sm:p-8 backdrop-blur-2xl shadow-xl dark:shadow-[0_20px_50px_rgba(0,0,0,0.5)] transition-all duration-500"
+          className="rounded-3xl bg-white/80 dark:bg-[#121829]/80 border border-slate-200/90 dark:border-slate-800/90 p-5 sm:p-8 backdrop-blur-2xl shadow-xl dark:shadow-[0_20px_50px_rgba(0,0,0,0.5)] transition-all duration-500"
         >
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 sm:gap-8 divide-y md:divide-y-0 md:divide-x divide-slate-200/80 dark:divide-slate-800/80">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-8 md:divide-x divide-slate-200/80 dark:divide-slate-800/80">
             {/* Metric 1 */}
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.5, delay: 0.1 }}
-              className="flex flex-col items-center md:items-start text-center md:text-left pt-4 md:pt-0 md:pl-0"
+              className="flex flex-col items-center md:items-start text-center md:text-left md:pl-0 min-w-0"
             >
-              <div className="flex items-center gap-2">
-                <span className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white font-mono">
+              <div className="flex flex-wrap items-center justify-center md:justify-start gap-1.5 sm:gap-2">
+                <span className="text-2xl min-[380px]:text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white font-mono">
                   <AnimatedCounter target={60} prefix="<" suffix="s" />
                 </span>
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-extrabold uppercase bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
                   FAST
                 </span>
               </div>
@@ -479,13 +479,13 @@ export function LandingPage() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.5, delay: 0.2 }}
-              className="flex flex-col items-center md:items-start text-center md:text-left pt-4 md:pt-0 md:pl-6"
+              className="flex flex-col items-center md:items-start text-center md:text-left md:pl-6 min-w-0"
             >
-              <div className="flex items-center gap-2">
-                <span className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white font-mono">
+              <div className="flex flex-wrap items-center justify-center md:justify-start gap-1.5 sm:gap-2">
+                <span className="text-2xl min-[380px]:text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white font-mono">
                   <AnimatedCounter target={100} suffix="%" />
                 </span>
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/25">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-extrabold uppercase bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/25">
                   LOCKED
                 </span>
               </div>
@@ -503,13 +503,13 @@ export function LandingPage() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.5, delay: 0.3 }}
-              className="flex flex-col items-center md:items-start text-center md:text-left pt-4 md:pt-0 md:pl-6"
+              className="flex flex-col items-center md:items-start text-center md:text-left md:pl-6 min-w-0"
             >
-              <div className="flex items-center gap-2">
-                <span className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white font-mono">
+              <div className="flex flex-wrap items-center justify-center md:justify-start gap-1.5 sm:gap-2">
+                <span className="text-2xl min-[380px]:text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white font-mono">
                   <AnimatedCounter target={10} prefix="₹" suffix="M+" />
                 </span>
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/25">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-extrabold uppercase bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/25">
                   RAILS
                 </span>
               </div>
@@ -527,13 +527,13 @@ export function LandingPage() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.5, delay: 0.4 }}
-              className="flex flex-col items-center md:items-start text-center md:text-left pt-4 md:pt-0 md:pl-6"
+              className="flex flex-col items-center md:items-start text-center md:text-left md:pl-6 min-w-0"
             >
-              <div className="flex items-center gap-2">
-                <span className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white font-mono">
+              <div className="flex flex-wrap items-center justify-center md:justify-start gap-1.5 sm:gap-2">
+                <span className="text-2xl min-[380px]:text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white font-mono">
                   <AnimatedCounter target={15} suffix="K+" />
                 </span>
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-extrabold uppercase bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25">
                   LIVE
                 </span>
               </div>
@@ -593,18 +593,18 @@ export function LandingPage() {
       </Split>
 
       {/* Feature Spotlight Grid: Gift Cards & Utilities */}
-      <section className="mx-auto grid max-w-6xl gap-6 px-4 pb-20 md:grid-cols-2">
+      <section className="mx-auto grid max-w-6xl gap-5 sm:gap-6 px-4 pb-14 sm:pb-20 md:grid-cols-2">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, margin: '-40px' }}
           whileHover={{ y: -4 }}
           transition={{ duration: 0.4 }}
-          className="rounded-3xl bg-white/90 dark:bg-[#121829]/90 border border-slate-200/90 dark:border-slate-800/90 p-7 backdrop-blur-xl shadow-lg dark:shadow-2xl relative overflow-hidden group space-y-4"
+          className="rounded-3xl bg-white/90 dark:bg-[#121829]/90 border border-slate-200/90 dark:border-slate-800/90 p-5 sm:p-7 backdrop-blur-xl shadow-lg dark:shadow-2xl relative overflow-hidden group space-y-4"
         >
           <div className="absolute top-0 right-0 w-44 h-44 bg-gradient-to-bl from-amber-500/10 via-purple-500/5 to-transparent rounded-full blur-2xl pointer-events-none group-hover:scale-125 transition-transform duration-500" />
           
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25 group-hover:scale-110 transition-transform duration-300">
               <Gift className="h-6 w-6" />
             </div>
@@ -629,11 +629,11 @@ export function LandingPage() {
           viewport={{ once: true, margin: '-40px' }}
           whileHover={{ y: -4 }}
           transition={{ duration: 0.4, delay: 0.1 }}
-          className="rounded-3xl bg-white/90 dark:bg-[#121829]/90 border border-slate-200/90 dark:border-slate-800/90 p-7 backdrop-blur-xl shadow-lg dark:shadow-2xl relative overflow-hidden group space-y-4"
+          className="rounded-3xl bg-white/90 dark:bg-[#121829]/90 border border-slate-200/90 dark:border-slate-800/90 p-5 sm:p-7 backdrop-blur-xl shadow-lg dark:shadow-2xl relative overflow-hidden group space-y-4"
         >
           <div className="absolute top-0 right-0 w-44 h-44 bg-gradient-to-bl from-emerald-500/10 via-teal-500/5 to-transparent rounded-full blur-2xl pointer-events-none group-hover:scale-125 transition-transform duration-500" />
           
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 group-hover:scale-110 transition-transform duration-300">
               <Receipt className="h-6 w-6" />
             </div>
@@ -658,25 +658,25 @@ export function LandingPage() {
 
 
       {/* Why RootP2P Showcase Banner */}
-      <section className="mx-auto max-w-6xl px-4 pb-20">
+      <section className="mx-auto max-w-6xl px-4 pb-14 sm:pb-20">
         <motion.div
           initial={{ opacity: 0, y: 25 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, margin: '-40px' }}
           transition={{ duration: 0.5 }}
-          className="rounded-[32px] bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-800 text-white p-8 sm:p-12 shadow-2xl relative overflow-hidden space-y-8"
+          className="rounded-3xl sm:rounded-[32px] bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-800 text-white p-6 sm:p-10 lg:p-12 shadow-2xl relative overflow-hidden space-y-6 sm:space-y-8"
         >
           {/* Subtle background glow graphics */}
           <div className="absolute top-0 right-0 w-96 h-96 bg-white/10 rounded-full blur-3xl pointer-events-none" />
           <div className="absolute -bottom-20 -left-20 w-80 h-80 bg-purple-400/20 rounded-full blur-3xl pointer-events-none" />
 
           {/* Header */}
-          <div className="relative z-10 flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/15 pb-6">
+          <div className="relative z-10 flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/15 pb-5 sm:pb-6">
             <div>
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-widest bg-white/15 text-white border border-white/20 backdrop-blur-md mb-3">
                 <Sparkles className="w-3 h-3 text-amber-300 animate-pulse" /> BENCHMARK PERFORMANCE
               </span>
-              <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-white leading-tight">
+              <h2 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight text-white leading-tight">
                 Why RootP2P is the Right Choice
               </h2>
             </div>
@@ -686,9 +686,9 @@ export function LandingPage() {
           </div>
 
           {/* 3 Metrics Column Grid with Vertical Dividers */}
-          <div className="relative z-10 grid gap-8 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-white/15">
+          <div className="relative z-10 grid gap-6 sm:gap-8 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-white/15">
             {/* Metric 1 */}
-            <div className="pt-4 md:pt-0 md:pr-6 space-y-2">
+            <div className="pt-0 md:pr-6 space-y-2">
               <p className="text-3xl sm:text-4xl font-black tracking-tight font-mono text-white">
                 ₹10M+
               </p>
@@ -730,12 +730,12 @@ export function LandingPage() {
       </section>
 
       {/* Community Testimonials: Infinite Dual-Row Smooth Marquee */}
-      <section className="mx-auto max-w-7xl px-4 pb-20 overflow-hidden relative">
-        <div className="text-center max-w-xl mx-auto mb-10">
+      <section className="mx-auto max-w-7xl px-4 pb-14 sm:pb-20 overflow-hidden relative">
+        <div className="text-center max-w-xl mx-auto mb-8 sm:mb-10">
           <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] font-extrabold tracking-widest uppercase bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/25 backdrop-blur-md mb-3">
             <Sparkles className="w-3.5 h-3.5 text-indigo-500" /> COMMUNITY FEEDBACK
           </span>
-          <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white">
+          <h2 className="text-2xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white">
             Trusted By Traders <span className="bg-gradient-to-r from-indigo-500 via-purple-500 to-indigo-600 bg-clip-text text-transparent">Across India</span>
           </h2>
           <p className="mt-2 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
@@ -746,7 +746,7 @@ export function LandingPage() {
 
 
         {/* Marquee Row 1 (Left to Right Loop) */}
-        <div className="flex overflow-hidden py-2 mb-4 pause-row">
+        <div className="flex overflow-hidden py-2 mb-4 pause-row [mask-image:linear-gradient(to_right,transparent,black_5%,black_95%,transparent)]">
           <div className="flex gap-4 shrink-0 animate-marquee-left">
             {[
               { name: 'Amit Verma', initials: 'AV', role: 'Verified Trader', time: '3 DAYS AGO', quote: 'Speed is the game changer. My last three USDT sells were done inside a minute while other apps kept me waiting.' },
@@ -761,7 +761,7 @@ export function LandingPage() {
             ].map((item, idx) => (
               <div
                 key={`r1-${idx}`}
-                className="w-[340px] sm:w-[380px] rounded-3xl bg-white/90 dark:bg-[#121829]/90 border border-slate-200/90 dark:border-slate-800/90 p-6 backdrop-blur-xl shadow-lg space-y-4 flex flex-col justify-between shrink-0 group hover:border-indigo-500/50 hover:scale-[1.02] transition-all duration-300 cursor-pointer"
+                className="w-[280px] min-[420px]:w-[320px] sm:w-[370px] rounded-3xl bg-white/90 dark:bg-[#121829]/90 border border-slate-200/90 dark:border-slate-800/90 p-5 sm:p-6 backdrop-blur-xl shadow-lg space-y-4 flex flex-col justify-between shrink-0 group hover:border-indigo-500/50 hover:scale-[1.02] transition-all duration-300 cursor-pointer"
               >
                 <div className="flex items-center justify-between">
                   <div className="flex gap-1 text-indigo-500 dark:text-indigo-400">
@@ -791,7 +791,7 @@ export function LandingPage() {
         </div>
 
         {/* Marquee Row 2 (Right to Left Loop) */}
-        <div className="flex overflow-hidden py-2 pause-row">
+        <div className="flex overflow-hidden py-2 pause-row [mask-image:linear-gradient(to_right,transparent,black_5%,black_95%,transparent)]">
           <div className="flex gap-4 shrink-0 animate-marquee-right">
             {[
               { name: 'Vikram Singh', initials: 'VS', role: 'Verified Trader', time: '5 HOURS AGO', quote: 'The UI is so smooth and easy to use. Dark mode looks amazing. Sold 500 USDT instantly via IMPS.' },
@@ -806,7 +806,7 @@ export function LandingPage() {
             ].map((item, idx) => (
               <div
                 key={`r2-${idx}`}
-                className="w-[340px] sm:w-[380px] rounded-3xl bg-white/90 dark:bg-[#121829]/90 border border-slate-200/90 dark:border-slate-800/90 p-6 backdrop-blur-xl shadow-lg space-y-4 flex flex-col justify-between shrink-0 group hover:border-indigo-500/50 hover:scale-[1.02] transition-all duration-300 cursor-pointer"
+                className="w-[280px] min-[420px]:w-[320px] sm:w-[370px] rounded-3xl bg-white/90 dark:bg-[#121829]/90 border border-slate-200/90 dark:border-slate-800/90 p-5 sm:p-6 backdrop-blur-xl shadow-lg space-y-4 flex flex-col justify-between shrink-0 group hover:border-indigo-500/50 hover:scale-[1.02] transition-all duration-300 cursor-pointer"
               >
                 <div className="flex items-center justify-between">
                   <div className="flex gap-1 text-indigo-500 dark:text-indigo-400">
@@ -840,21 +840,21 @@ export function LandingPage() {
       <InteractiveFAQSection />
 
       {/* Premium Large Call-To-Action Banner */}
-      <section className="mx-auto max-w-7xl px-4 pb-28">
-        <div className="rounded-[2.5rem] bg-gradient-to-br from-indigo-600 via-purple-600 to-violet-800 text-white p-10 sm:p-14 lg:p-16 shadow-2xl shadow-indigo-500/25 border border-white/20 relative overflow-hidden backdrop-blur-2xl">
+      <section className="mx-auto max-w-7xl px-4 pb-16 sm:pb-24">
+        <div className="rounded-3xl sm:rounded-[2.5rem] bg-gradient-to-br from-indigo-600 via-purple-600 to-violet-800 text-white p-6 sm:p-12 lg:p-16 shadow-2xl shadow-indigo-500/25 border border-white/20 relative overflow-hidden backdrop-blur-2xl">
           {/* Animated Background Radial Glow Ambient Orbs */}
           <div className="absolute -top-32 -right-32 w-96 h-96 rounded-full bg-white/15 blur-3xl pointer-events-none" />
           <div className="absolute -bottom-32 -left-32 w-96 h-96 rounded-full bg-indigo-400/20 blur-3xl pointer-events-none" />
           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-white/10 via-transparent to-transparent pointer-events-none" />
 
-          <div className="relative z-10 flex flex-col lg:flex-row items-center justify-between gap-10">
+          <div className="relative z-10 flex flex-col lg:flex-row items-center justify-between gap-8 lg:gap-10">
             {/* Left Content */}
             <div className="space-y-4 text-center lg:text-left max-w-2xl">
-              <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-black tracking-widest uppercase bg-white/15 text-white border border-white/25 backdrop-blur-md">
+              <span className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-1.5 rounded-full text-[11px] sm:text-xs font-black tracking-widest uppercase bg-white/15 text-white border border-white/25 backdrop-blur-md">
                 <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-pulse" /> READY TO TRADE?
               </span>
 
-              <h2 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.15]">
+              <h2 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.15]">
                 Open Your Trading <span className="bg-gradient-to-r from-white via-indigo-100 to-amber-200 bg-clip-text text-transparent">Desk Today.</span>
               </h2>
 
@@ -863,17 +863,17 @@ export function LandingPage() {
               </p>
 
               {/* Feature Highlights Pills */}
-              <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-2 text-xs sm:text-sm font-bold text-indigo-100">
-                <div className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 border border-white/15 backdrop-blur-md">
-                  <ShieldCheck className="w-4 h-4 text-emerald-300" />
+              <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2.5 sm:gap-3 pt-2 text-xs sm:text-sm font-bold text-indigo-100">
+                <div className="flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-white/10 border border-white/15 backdrop-blur-md">
+                  <ShieldCheck className="w-4 h-4 text-emerald-300 shrink-0" />
                   <span>100% Escrow Protected</span>
                 </div>
-                <div className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 border border-white/15 backdrop-blur-md">
-                  <Zap className="w-4 h-4 text-amber-300" />
+                <div className="flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-white/10 border border-white/15 backdrop-blur-md">
+                  <Zap className="w-4 h-4 text-amber-300 shrink-0" />
                   <span>Sub-Minute Settlements</span>
                 </div>
-                <div className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 border border-white/15 backdrop-blur-md">
-                  <QrCode className="w-4 h-4 text-cyan-300" />
+                <div className="flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-white/10 border border-white/15 backdrop-blur-md">
+                  <QrCode className="w-4 h-4 text-cyan-300 shrink-0" />
                   <span>Direct UPI QR Scan</span>
                 </div>
               </div>
@@ -882,7 +882,7 @@ export function LandingPage() {
             {/* Right Action Buttons & Live Metric */}
             <div className="flex flex-col items-center gap-3 shrink-0 w-full sm:w-auto">
               <Link to="/register" className="w-full sm:w-auto">
-                <Button size="lg" className="w-full sm:w-auto rounded-2xl px-10 py-7 text-base font-black bg-white text-indigo-700 hover:bg-slate-50 shadow-2xl hover:shadow-white/20 transition-all duration-300 hover:scale-105 cursor-pointer group flex items-center justify-center gap-2">
+                <Button size="lg" className="w-full sm:w-auto rounded-2xl px-6 sm:px-10 py-5 sm:py-7 text-sm sm:text-base font-black bg-white text-indigo-700 hover:bg-slate-50 shadow-2xl hover:shadow-white/20 transition-all duration-300 hover:scale-105 cursor-pointer group flex items-center justify-center gap-2">
                   <span>Create free account</span>
                   <ArrowRight className="w-5 h-5 group-hover:translate-x-1.5 transition-transform" />
                 </Button>
@@ -916,9 +916,9 @@ function Split({
   children?: React.ReactNode
 }) {
   return (
-    <section className="mx-auto grid max-w-6xl items-center gap-8 px-4 pb-20 md:grid-cols-2">
-      <div className={reverse ? 'md:order-2 space-y-4' : 'space-y-4'}>
-        <h2 className="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">{title}</h2>
+    <section className="mx-auto grid max-w-6xl items-center gap-6 sm:gap-8 px-4 pb-14 sm:pb-20 md:grid-cols-2">
+      <div className={reverse ? 'md:order-2 space-y-4 min-w-0' : 'space-y-4 min-w-0'}>
+        <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">{title}</h2>
         <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">{body}</p>
         <ul className="space-y-2 text-sm text-slate-600 dark:text-slate-400">
           {points.map((p) => (
@@ -934,7 +934,7 @@ function Split({
           </Button>
         </Link>
       </div>
-      <div className={reverse ? 'md:order-1' : undefined}>
+      <div className={reverse ? 'md:order-1 min-w-0' : 'min-w-0'}>
         {children}
       </div>
     </section>
@@ -969,7 +969,7 @@ function QuoteExpirePreview() {
       <div className="absolute -top-10 -right-10 w-40 h-40 rounded-full bg-purple-500/15 blur-2xl pointer-events-none" />
 
       {/* Header with Timed Expire Bar */}
-      <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800/80 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800/80 pb-3">
         <div className="flex items-center gap-2">
           <Clock className="w-4 h-4 text-purple-600 dark:text-purple-400" />
           <span className="text-xs font-bold text-slate-800 dark:text-slate-200">Server Quoted Order</span>
@@ -991,7 +991,7 @@ function QuoteExpirePreview() {
       </div>
 
       {/* State Machine Status Bar */}
-      <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[10px] font-bold text-center">
+      <div className="grid grid-cols-3 gap-1 sm:gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[9px] sm:text-[10px] font-bold text-center">
         <div className={`py-1 rounded-lg transition-colors ${orderState === 'QUOTED' ? 'bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/40' : 'text-slate-400 dark:text-slate-500'}`}>
           1. QUOTED
         </div>
@@ -1005,7 +1005,7 @@ function QuoteExpirePreview() {
 
       {/* Inputs & Quote Calculation */}
       <div className="space-y-3">
-        <div className="flex justify-between items-center text-xs">
+        <div className="flex flex-wrap justify-between items-center gap-2 text-xs">
           <span className="text-slate-500 dark:text-slate-400 text-[11px]">USDT Amount</span>
           <div className="flex gap-1">
             {['100', '250', '500'].map((val) => (
@@ -1064,7 +1064,7 @@ function QRScanPreview() {
 
   return (
     <div className="rounded-3xl bg-white dark:bg-slate-950 text-slate-900 dark:text-white p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-xl dark:shadow-2xl relative overflow-hidden space-y-4">
-      <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800/80 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800/80 pb-3">
         <div className="flex items-center gap-2">
           <QrCode className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           <span className="text-xs font-bold text-slate-800 dark:text-slate-200">Mock UPI QR Camera Viewfinder</span>
@@ -1097,17 +1097,17 @@ function QRScanPreview() {
 
       {/* Beneficiary Resolution Card */}
       <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs space-y-2">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-[10px]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-[10px] shrink-0">
               ✓
             </div>
-            <div>
-              <p className="font-bold text-slate-900 dark:text-white text-xs">Swiggy India Pvt Ltd</p>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">swiggy@hdfcbank</p>
+            <div className="min-w-0">
+              <p className="font-bold text-slate-900 dark:text-white text-xs truncate">Swiggy India Pvt Ltd</p>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate">swiggy@hdfcbank</p>
             </div>
           </div>
-          <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">Verified</span>
+          <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded shrink-0">Verified</span>
         </div>
 
         <div className="flex justify-between items-center text-[11px] pt-1.5 border-t border-slate-200 dark:border-slate-800">
@@ -1140,7 +1140,7 @@ function WalletSpendPreview() {
 
   return (
     <div className="rounded-3xl bg-white dark:bg-slate-950 text-slate-900 dark:text-white p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-xl dark:shadow-2xl relative overflow-hidden space-y-4">
-      <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800/80 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800/80 pb-3">
         <div className="flex items-center gap-2">
           <Wallet className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
           <span className="text-xs font-bold text-slate-800 dark:text-slate-200">Ledger Balance Explorer</span>
@@ -1151,27 +1151,27 @@ function WalletSpendPreview() {
       </div>
 
       {/* 3 Balances Side by Side */}
-      <div className="grid grid-cols-3 gap-2">
-        <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-emerald-500/30">
-          <p className="text-[9px] font-bold text-slate-500 dark:text-slate-400 uppercase">Available</p>
-          <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 font-mono">1,284.50</p>
+      <div className="grid grid-cols-1 min-[480px]:grid-cols-3 gap-2">
+        <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-emerald-500/30 min-w-0">
+          <p className="text-[9px] font-bold text-slate-500 dark:text-slate-400 uppercase truncate">Available</p>
+          <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 font-mono truncate">1,284.50</p>
           <p className="text-[8px] text-slate-400 dark:text-slate-500">USDT</p>
         </div>
-        <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-amber-500/30">
-          <p className="text-[9px] font-bold text-slate-500 dark:text-slate-400 uppercase">Escrow Locked</p>
-          <p className="text-xs font-bold text-amber-600 dark:text-amber-400 mt-0.5 font-mono">75.00</p>
+        <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-amber-500/30 min-w-0">
+          <p className="text-[9px] font-bold text-slate-500 dark:text-slate-400 uppercase truncate">Escrow Locked</p>
+          <p className="text-xs font-bold text-amber-600 dark:text-amber-400 mt-0.5 font-mono truncate">75.00</p>
           <p className="text-[8px] text-slate-400 dark:text-slate-500">USDT</p>
         </div>
-        <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-indigo-500/30">
-          <p className="text-[9px] font-bold text-slate-500 dark:text-slate-400 uppercase">Total Portfolio</p>
-          <p className="text-xs font-bold text-slate-900 dark:text-white mt-0.5 font-mono">1,359.50</p>
+        <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-indigo-500/30 min-w-0">
+          <p className="text-[9px] font-bold text-slate-500 dark:text-slate-400 uppercase truncate">Total Portfolio</p>
+          <p className="text-xs font-bold text-slate-900 dark:text-white mt-0.5 font-mono truncate">1,359.50</p>
           <p className="text-[8px] text-slate-400 dark:text-slate-500">USDT</p>
         </div>
       </div>
 
       {/* Network Selector & Confirmation Counter */}
       <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs space-y-2">
-        <div className="flex justify-between items-center text-[11px]">
+        <div className="flex flex-wrap justify-between items-center gap-1.5 text-[11px]">
           <span className="text-slate-500 dark:text-slate-400">Select Network:</span>
           <div className="flex gap-1">
             {(['TRC20', 'ERC20', 'POLYGON'] as const).map((net) => (
@@ -1209,7 +1209,7 @@ function MerchantBookPreview() {
 
   return (
     <div className="rounded-3xl bg-white dark:bg-slate-950 text-slate-900 dark:text-white p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-xl dark:shadow-2xl relative overflow-hidden space-y-4">
-      <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800/80 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800/80 pb-3">
         <div className="flex items-center gap-2">
           <Landmark className="w-4 h-4 text-purple-600 dark:text-purple-400" />
           <span className="text-xs font-bold text-slate-800 dark:text-slate-200">Merchant P2P Order Desk</span>
@@ -1288,7 +1288,7 @@ function AnimatedBrandBanner() {
   }
 
   return (
-    <section className="mx-auto max-w-6xl px-4 pb-16">
+    <section className="mx-auto max-w-6xl px-4 pb-12 sm:pb-16">
       <motion.div
         initial={{ opacity: 0, y: 24 }}
         whileInView={{ opacity: 1, y: 0 }}
@@ -1344,8 +1344,8 @@ function AnimatedBrandBanner() {
               />
 
               {/* Top Corner Theme-Adaptive Glass Badges */}
-              <div className="pointer-events-none absolute inset-x-3 top-3 sm:inset-x-5 sm:top-4 flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/80 bg-white/90 text-slate-900 dark:border-white/25 dark:bg-slate-950/60 dark:text-white px-2.5 py-1 text-[9px] sm:text-[10px] font-black uppercase tracking-widest backdrop-blur-md shadow-md transition-colors">
+              <div className="pointer-events-none absolute inset-x-2.5 top-2.5 sm:inset-x-5 sm:top-4 flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1 sm:gap-1.5 rounded-full border border-white/80 bg-white/90 text-slate-900 dark:border-white/25 dark:bg-slate-950/60 dark:text-white px-2 py-0.5 sm:px-2.5 sm:py-1 text-[8.5px] sm:text-[10px] font-black uppercase tracking-widest backdrop-blur-md shadow-md transition-colors">
                   <span className="relative flex h-2 w-2">
                     <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
                     <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
@@ -1354,8 +1354,8 @@ function AnimatedBrandBanner() {
                   <span className="min-[420px]:hidden">Live</span>
                 </span>
 
-                <span className="inline-flex items-center gap-1 rounded-full border border-white/80 bg-white/90 text-orange-600 dark:border-amber-300/30 dark:bg-slate-950/60 dark:text-amber-300 px-2.5 py-1 text-[9px] sm:text-[10px] font-extrabold tracking-wide backdrop-blur-md shadow-md transition-colors">
-                  <Zap className="h-3 w-3 text-orange-500 dark:text-amber-300 animate-pulse" />
+                <span className="inline-flex items-center gap-1 rounded-full border border-white/80 bg-white/90 text-orange-600 dark:border-amber-300/30 dark:bg-slate-950/60 dark:text-amber-300 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[8.5px] sm:text-[10px] font-extrabold tracking-wide backdrop-blur-md shadow-md transition-colors">
+                  <Zap className="h-2.5 w-2.5 sm:h-3 sm:w-3 text-orange-500 dark:text-amber-300 animate-pulse" />
                   <span>&lt;60s Settlement</span>
                 </span>
               </div>
@@ -1402,25 +1402,31 @@ function HeroDesk() {
     <motion.div
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
-      className="rounded-3xl bg-white/90 dark:bg-[#121829]/90 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-xl dark:shadow-[0_40px_80px_rgba(0,0,0,0.35)] backdrop-blur-xl"
+      className="rounded-3xl bg-white/90 dark:bg-[#121829]/90 border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-xl dark:shadow-[0_40px_80px_rgba(0,0,0,0.35)] backdrop-blur-xl min-w-0"
     >
-      <div className="mb-3 flex items-center justify-between">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Interactive preview · simulated</p>
         <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">Live mock</Badge>
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Card className="sm:col-span-1 p-4 bg-slate-50 dark:bg-slate-900/80 border-slate-200 dark:border-slate-800">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+        <Card className="p-3.5 sm:p-4 bg-slate-50 dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 min-w-0">
           <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Wallet</p>
-          <p className="mt-2 text-2xl font-semibold text-slate-900 dark:text-white font-mono">1,284.50</p>
-          <p className="text-xs text-emerald-600 dark:text-emerald-400 font-bold">USDT available</p>
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Locked 75.00 · est. ₹1,08,219</p>
+          <p className="mt-1.5 sm:mt-2 text-lg min-[380px]:text-xl sm:text-2xl font-semibold text-slate-900 dark:text-white font-mono tabular-nums truncate">
+            1,284.50
+          </p>
+          <p className="text-[11px] sm:text-xs text-emerald-600 dark:text-emerald-400 font-bold">USDT available</p>
+          <p className="mt-1.5 sm:mt-2 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 leading-snug">
+            Locked 75.00 · est. ₹1,08,219
+          </p>
         </Card>
         {prices.map((p) => (
-          <Card key={p.symbol} className="p-4 bg-slate-50 dark:bg-slate-900/80 border-slate-200 dark:border-slate-800">
-            <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">{p.name}</p>
-            <p className="mt-1 font-bold text-slate-900 dark:text-white">{p.symbol}</p>
-            <p className="text-sm font-semibold text-slate-800 dark:text-slate-200 font-mono">₹ {p.inr}</p>
-            <p className="text-xs text-emerald-600 dark:text-emerald-400 font-bold">{p.change}</p>
+          <Card key={p.symbol} className="p-3.5 sm:p-4 bg-slate-50 dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 min-w-0">
+            <p className="text-xs text-slate-500 dark:text-slate-400 font-medium truncate">{p.name}</p>
+            <p className="mt-1 font-bold text-slate-900 dark:text-white truncate">{p.symbol}</p>
+            <p className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 font-mono tabular-nums whitespace-nowrap">
+              ₹ {p.inr}
+            </p>
+            <p className="text-[11px] sm:text-xs text-emerald-600 dark:text-emerald-400 font-bold">{p.change}</p>
           </Card>
         ))}
       </div>
@@ -1447,7 +1453,7 @@ function HeroDesk() {
           </AreaChart>
         </ResponsiveContainer>
       </div>
-      <div className="mt-3 grid grid-cols-4 gap-2 text-center text-[11px]">
+      <div className="mt-3 grid grid-cols-2 min-[380px]:grid-cols-4 gap-2 text-center text-[11px]">
         {['Buy', 'Sell', 'Send', 'QR pay'].map((a) => (
           <div key={a} className="rounded-xl bg-slate-100 dark:bg-slate-800/60 py-2 text-slate-700 dark:text-slate-300 font-bold border border-slate-200 dark:border-slate-800">
             {a}
@@ -1459,10 +1465,10 @@ function HeroDesk() {
           ['Mock deposit', '+250 USDT', 'Completed'],
           ['P2P sell lock', '75 USDT', 'Funds locked'],
         ].map(([t, a, s]) => (
-          <div key={t} className="flex items-center justify-between rounded-xl bg-slate-50 dark:bg-slate-900/60 px-3 py-2 text-xs border border-slate-200 dark:border-slate-800">
-            <span className="font-semibold text-slate-800 dark:text-slate-200">{t}</span>
-            <span className="text-slate-600 dark:text-slate-400 font-mono">{a}</span>
-            <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">{s}</span>
+          <div key={t} className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 px-3 py-2 text-xs border border-slate-200 dark:border-slate-800">
+            <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">{t}</span>
+            <span className="text-slate-600 dark:text-slate-400 font-mono shrink-0">{a}</span>
+            <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">{s}</span>
           </div>
         ))}
       </div>
@@ -1587,12 +1593,12 @@ function OneDeskShowcase() {
   })
 
   return (
-    <section className="mx-auto max-w-6xl px-4 pb-20">
-      <div className="text-center max-w-2xl mx-auto mb-10">
+    <section className="mx-auto max-w-6xl px-4 pb-14 sm:pb-20">
+      <div className="text-center max-w-2xl mx-auto mb-8 sm:mb-10">
         <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] font-extrabold tracking-widest uppercase bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/25 backdrop-blur-md shadow-xs">
           <Sparkles className="w-3.5 h-3.5 text-indigo-500" /> ALL-IN-ONE FINTECH SUITE
         </span>
-        <h2 className="mt-4 text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white">
+        <h2 className="mt-4 text-2xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white">
           One desk for every money move
         </h2>
         <p className="mt-2 text-sm sm:text-base text-slate-600 dark:text-slate-400">
@@ -1601,7 +1607,7 @@ function OneDeskShowcase() {
       </div>
 
       {/* 4 Feature Desk Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 mb-5 sm:mb-6">
         {tabs.map((tab, idx) => {
           const Icon = tab.icon
           const isActive = activeTab === idx
@@ -1611,7 +1617,7 @@ function OneDeskShowcase() {
               onClick={() => setActiveTab(idx)}
               whileHover={{ scale: 1.02, y: -2 }}
               whileTap={{ scale: 0.98 }}
-              className={`relative text-left p-5 rounded-3xl transition-all duration-300 cursor-pointer overflow-hidden backdrop-blur-xl ${
+              className={`relative text-left p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl transition-all duration-300 cursor-pointer overflow-hidden backdrop-blur-xl min-w-0 ${
                 isActive
                   ? 'bg-white dark:bg-[#151c30] border-2 border-indigo-500 shadow-xl dark:shadow-[0_15px_35px_rgba(99,102,241,0.25)] ring-2 ring-indigo-500/20'
                   : 'bg-white/70 dark:bg-[#121829]/70 border border-slate-200/80 dark:border-slate-800/80 hover:bg-white dark:hover:bg-[#151c30]/90 shadow-xs'
@@ -1624,23 +1630,23 @@ function OneDeskShowcase() {
                 />
               )}
 
-              <div className="flex items-center justify-between mb-3">
+              <div className="flex flex-wrap items-center justify-between gap-1.5 mb-2.5 sm:mb-3">
                 <div
-                  className={`flex h-10 w-10 items-center justify-center rounded-2xl transition-all duration-300 ${
+                  className={`flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl sm:rounded-2xl transition-all duration-300 shrink-0 ${
                     isActive
                       ? `bg-gradient-to-br ${tab.color} text-white shadow-md`
                       : 'bg-slate-100 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400'
                   }`}
                 >
-                  <Icon className="h-5 w-5" />
+                  <Icon className="h-4.5 w-4.5 sm:h-5 sm:w-5" />
                 </div>
-                <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${tab.badgeBg}`}>
+                <span className={`px-2 sm:px-2.5 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold border whitespace-nowrap ${tab.badgeBg}`}>
                   {tab.badge}
                 </span>
               </div>
 
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">{tab.title}</h3>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed">
+              <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">{tab.title}</h3>
+              <p className="mt-1 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed">
                 {tab.desc}
               </p>
             </motion.button>
@@ -1656,7 +1662,7 @@ function OneDeskShowcase() {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: -16, scale: 0.98 }}
           transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-          className="rounded-3xl bg-white/90 dark:bg-[#121829]/90 border border-slate-200/90 dark:border-slate-800/90 p-6 sm:p-8 backdrop-blur-2xl shadow-xl dark:shadow-[0_25px_60px_rgba(0,0,0,0.5)] relative overflow-hidden"
+          className="rounded-3xl bg-white/90 dark:bg-[#121829]/90 border border-slate-200/90 dark:border-slate-800/90 p-3.5 sm:p-6 lg:p-8 backdrop-blur-2xl shadow-xl dark:shadow-[0_25px_60px_rgba(0,0,0,0.5)] relative overflow-hidden"
         >
           {/* TAB 0: Digital Wallet Interactive Showcase */}
           {activeTab === 0 && (
@@ -1675,7 +1681,7 @@ function OneDeskShowcase() {
                 {/* Asset Selector Pills */}
                 <div className="space-y-1.5 pt-1">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Select Wallet Asset:</p>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     {(['USDT', 'BTC', 'ETH', 'INR'] as const).map((ast) => (
                       <button
                         key={ast}
@@ -1702,42 +1708,42 @@ function OneDeskShowcase() {
               </div>
 
               {/* Mock Interactive Wallet Screen */}
-              <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-slate-950 text-slate-900 dark:text-white p-5 sm:p-6 shadow-xl dark:shadow-2xl relative overflow-hidden border border-slate-200 dark:border-slate-800">
+              <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-slate-950 text-slate-900 dark:text-white p-4 sm:p-6 shadow-xl dark:shadow-2xl relative overflow-hidden border border-slate-200 dark:border-slate-800 min-w-0">
                 <div className="absolute -top-12 -right-12 w-48 h-48 rounded-full bg-indigo-500/15 blur-2xl pointer-events-none" />
 
-                <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800/80 pb-4 mb-4">
-                  <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800/80 pb-4 mb-4">
+                  <div className="min-w-0">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Portfolio Value</p>
                     <motion.p
                       key={activeAsset}
                       initial={{ opacity: 0, y: -5 }}
                       animate={{ opacity: 1, y: 0 }}
-                      className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white mt-0.5 font-mono"
+                      className="text-xl min-[380px]:text-2xl sm:text-3xl font-black text-slate-900 dark:text-white mt-0.5 font-mono tabular-nums break-words"
                     >
                       {assetData[activeAsset].total}
                     </motion.p>
                   </div>
-                  <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5">
+                  <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5 shrink-0">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse" /> Live Ledger Sync
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 mb-4">
-                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800">
+                <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3 mb-4">
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 min-w-0">
                     <p className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">Available Balance</p>
-                    <p className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5 font-mono">{assetData[activeAsset].available}</p>
-                    <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold mt-0.5">{assetData[activeAsset].eq}</p>
+                    <p className="text-sm sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5 font-mono tabular-nums truncate">{assetData[activeAsset].available}</p>
+                    <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold mt-0.5 truncate">{assetData[activeAsset].eq}</p>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800">
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 min-w-0">
                     <p className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">Escrow Locked</p>
-                    <p className="text-base sm:text-lg font-bold text-amber-600 dark:text-amber-400 mt-0.5 font-mono">{assetData[activeAsset].locked}</p>
-                    <p className="text-[10px] text-amber-600/80 dark:text-amber-400/80 font-semibold mt-0.5">P2P Lock #ORD-8921</p>
+                    <p className="text-sm sm:text-lg font-bold text-amber-600 dark:text-amber-400 mt-0.5 font-mono tabular-nums truncate">{assetData[activeAsset].locked}</p>
+                    <p className="text-[10px] text-amber-600/80 dark:text-amber-400/80 font-semibold mt-0.5 truncate">P2P Lock #ORD-8921</p>
                   </div>
                 </div>
 
                 {/* Address Generator Preview */}
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 mb-4">
-                  <div className="flex items-center justify-between mb-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                     <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">Deposit Address ({activeAsset})</span>
                     <div className="flex gap-1.5">
                       {(['TRC-20', 'ERC-20', 'Polygon'] as const).map((net) => (
@@ -1785,19 +1791,19 @@ function OneDeskShowcase() {
                   </div>
                   <div className="space-y-1.5">
                     {filteredWalletTxs.map((tx) => (
-                      <div key={tx.title} className="flex items-center justify-between p-2 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-xs">
-                        <div className="flex items-center gap-2">
-                          <div className={`w-5 h-5 rounded-full flex items-center justify-center font-bold text-[9px] ${
+                      <div key={tx.title} className="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className={`w-5 h-5 rounded-full flex items-center justify-center font-bold text-[9px] shrink-0 ${
                             tx.isLock ? 'bg-amber-500/20 text-amber-600 dark:text-amber-400' : 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400'
                           }`}>
                             {tx.isLock ? '🔒' : '↓'}
                           </div>
-                          <div>
-                            <p className="font-bold text-slate-900 dark:text-white text-[11px]">{tx.title}</p>
-                            <p className="text-[9px] text-slate-500 dark:text-slate-400">{tx.hash}</p>
+                          <div className="min-w-0">
+                            <p className="font-bold text-slate-900 dark:text-white text-[11px] truncate">{tx.title}</p>
+                            <p className="text-[9px] text-slate-500 dark:text-slate-400 truncate">{tx.hash}</p>
                           </div>
                         </div>
-                        <div className="text-right">
+                        <div className="text-right shrink-0">
                           <p className={`font-mono font-bold text-[11px] ${tx.isLock ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>{tx.amount}</p>
                           <span className="text-[9px] text-slate-500 dark:text-slate-400">{tx.status}</span>
                         </div>
@@ -1824,10 +1830,10 @@ function OneDeskShowcase() {
                 </p>
 
                 {/* Trade Mode Toggle */}
-                <div className="flex items-center gap-2 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 w-fit">
+                <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 w-full sm:w-fit">
                   <button
                     onClick={() => setTradeType('SELL')}
-                    className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    className={`flex-1 sm:flex-none px-3.5 sm:px-4 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                       tradeType === 'SELL' ? 'bg-purple-600 text-white shadow-md' : 'text-slate-500 dark:text-slate-400'
                     }`}
                   >
@@ -1835,7 +1841,7 @@ function OneDeskShowcase() {
                   </button>
                   <button
                     onClick={() => setTradeType('BUY')}
-                    className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    className={`flex-1 sm:flex-none px-3.5 sm:px-4 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                       tradeType === 'BUY' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-500 dark:text-slate-400'
                     }`}
                   >
@@ -1853,8 +1859,8 @@ function OneDeskShowcase() {
               </div>
 
               {/* Interactive Mock Rate Calculator & Merchant Card */}
-              <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-slate-950 text-slate-900 dark:text-white p-5 sm:p-6 shadow-xl dark:shadow-2xl relative overflow-hidden border border-slate-200 dark:border-slate-800 space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+              <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-slate-950 text-slate-900 dark:text-white p-4 sm:p-6 shadow-xl dark:shadow-2xl relative overflow-hidden border border-slate-200 dark:border-slate-800 space-y-4 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
                   <div className="flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
                     <span className="text-xs font-bold text-slate-800 dark:text-slate-200">Live Server Rate Quote</span>
@@ -1866,7 +1872,7 @@ function OneDeskShowcase() {
 
                 {/* Amount Input with Quick Presets */}
                 <div>
-                  <div className="flex justify-between items-center mb-1">
+                  <div className="flex flex-wrap justify-between items-center gap-2 mb-1">
                     <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       {tradeType === 'SELL' ? 'You Sell (USDT)' : 'You Pay (INR)'}
                     </label>
@@ -1908,9 +1914,9 @@ function OneDeskShowcase() {
                       ₹{(Number(calcAmount || 0) * 84.25 * 0.002).toFixed(2)}
                     </span>
                   </div>
-                  <div className="flex justify-between font-bold text-slate-900 dark:text-white pt-2 border-t border-slate-200 dark:border-slate-800 text-xs">
+                  <div className="flex flex-wrap justify-between items-center gap-2 font-bold text-slate-900 dark:text-white pt-2 border-t border-slate-200 dark:border-slate-800 text-xs">
                     <span>{tradeType === 'SELL' ? 'Net INR You Receive' : 'Total USDT You Receive'}</span>
-                    <span className="text-emerald-600 dark:text-emerald-400 font-black text-base font-mono">
+                    <span className="text-emerald-600 dark:text-emerald-400 font-black text-sm sm:text-base font-mono tabular-nums">
                       {tradeType === 'SELL'
                         ? `₹${(Number(calcAmount || 0) * 84.25 * 0.998).toFixed(2)}`
                         : `${(Number(calcAmount || 0) / 84.25).toFixed(2)} USDT`}
@@ -1919,7 +1925,7 @@ function OneDeskShowcase() {
                 </div>
 
                 {/* Matched Merchant Preview Card */}
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800/80 flex items-center justify-between text-xs">
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-2.5">
                     <div className="w-8 h-8 rounded-full bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center text-white font-bold text-xs">
                       KT
@@ -2000,8 +2006,8 @@ function OneDeskShowcase() {
               </div>
 
               {/* Interactive Mock QR Simulator Box */}
-              <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-slate-950 text-slate-900 dark:text-white p-5 sm:p-6 shadow-xl dark:shadow-2xl relative overflow-hidden border border-slate-200 dark:border-slate-800 space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+              <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-slate-950 text-slate-900 dark:text-white p-4 sm:p-6 shadow-xl dark:shadow-2xl relative overflow-hidden border border-slate-200 dark:border-slate-800 space-y-4 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
                   <span className="text-xs font-bold text-slate-800 dark:text-slate-300">Mock UPI QR Parser</span>
                   <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 bg-emerald-500/15 px-2.5 py-0.5 rounded-full border border-emerald-500/30 flex items-center gap-1">
                     <CheckCircle2 className="w-3 h-3 text-emerald-500" /> Beneficiary Verified
@@ -2027,7 +2033,7 @@ function OneDeskShowcase() {
                 </div>
 
                 {/* INR Pay Input & USDT Quote */}
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3">
                   <div>
                     <label className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 block mb-1">Amount (INR)</label>
                     <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-900 rounded-xl p-2.5 border border-slate-200 dark:border-slate-800">
@@ -2045,7 +2051,7 @@ function OneDeskShowcase() {
                   </div>
                   <div>
                     <label className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 block mb-1">Est. USDT Deducted</label>
-                    <div className="bg-slate-50 dark:bg-slate-900 rounded-xl p-2.5 border border-slate-200 dark:border-slate-800 text-base font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                    <div className="bg-slate-50 dark:bg-slate-900 rounded-xl p-2.5 border border-slate-200 dark:border-slate-800 text-sm sm:text-base font-black text-emerald-600 dark:text-emerald-400 font-mono tabular-nums truncate">
                       ~{(Number(payAmountInr || 0) / 84.25).toFixed(2)} USDT
                     </div>
                   </div>
@@ -2072,14 +2078,14 @@ function OneDeskShowcase() {
                     animate={{ opacity: 1, scale: 1 }}
                     className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs space-y-2.5"
                   >
-                    <div className="flex items-center justify-between border-b border-emerald-500/20 pb-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-500/20 pb-2">
                       <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-black text-sm">
                         <CheckCircle2 className="w-4 h-4" /> Payment Successful
                       </div>
                       <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">{paymentReceipt.timestamp}</span>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2 text-[11px]">
+                    <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2 text-[11px]">
                       <div>
                         <p className="text-slate-500 dark:text-slate-400">Transaction ID</p>
                         <p className="font-mono font-bold text-slate-900 dark:text-white">{paymentReceipt.txId}</p>
@@ -2125,7 +2131,7 @@ function OneDeskShowcase() {
                 </p>
 
                 {/* Sub-category Pills */}
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   {[
                     { id: 'GIFT', label: 'Gift Cards' },
                     { id: 'RECHARGE', label: 'Recharge' },
@@ -2158,10 +2164,10 @@ function OneDeskShowcase() {
               </div>
 
               {/* Interactive Gift Card / PSP Catalog Box */}
-              <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-slate-950 text-slate-900 dark:text-white p-5 sm:p-6 shadow-xl dark:shadow-2xl relative overflow-hidden border border-slate-200 dark:border-slate-800 space-y-4">
+              <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-slate-950 text-slate-900 dark:text-white p-4 sm:p-6 shadow-xl dark:shadow-2xl relative overflow-hidden border border-slate-200 dark:border-slate-800 space-y-4 min-w-0">
                 {lifestyleCat === 'GIFT' && (
                   <>
-                    <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
                       <span className="text-xs font-bold text-slate-800 dark:text-slate-300">Instant Gift Voucher Catalog</span>
                       <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 bg-amber-500/20 px-2 py-0.5 rounded-full border border-amber-500/30">
                         Instant Delivery
@@ -2171,7 +2177,7 @@ function OneDeskShowcase() {
                     {/* Brand Selector Grid */}
                     <div>
                       <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Select Brand:</p>
-                      <div className="grid grid-cols-3 gap-2">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                         {['Amazon Pay', 'Flipkart', 'Zomato', 'Swiggy', 'BookMyShow', 'MakeMyTrip'].map((brand) => (
                           <button
                             key={brand}
@@ -2195,7 +2201,7 @@ function OneDeskShowcase() {
                     {/* Denomination Buttons */}
                     <div>
                       <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Select Denomination:</p>
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-1.5 sm:gap-2">
                         {[250, 500, 1000, 2500, 5000].map((denom) => (
                           <button
                             key={denom}
@@ -2203,7 +2209,7 @@ function OneDeskShowcase() {
                               setSelectedDenom(denom)
                               setGeneratedVoucher(null)
                             }}
-                            className={`flex-1 py-1.5 rounded-lg text-xs font-bold cursor-pointer border ${
+                            className={`flex-1 min-w-[60px] py-1.5 rounded-lg text-xs font-bold cursor-pointer border ${
                               selectedDenom === denom
                                 ? 'bg-amber-600 text-white border-amber-500'
                                 : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-white'
@@ -2216,7 +2222,7 @@ function OneDeskShowcase() {
                     </div>
 
                     {/* Quote display */}
-                    <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
+                    <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
                       <div>
                         <p className="font-bold text-slate-900 dark:text-white">{selectedBrand} Voucher</p>
                         <p className="text-[10px] text-slate-500 dark:text-slate-400">Value: ₹{selectedDenom.toLocaleString('en-IN')}</p>
@@ -2250,7 +2256,7 @@ function OneDeskShowcase() {
                 {lifestyleCat === 'RECHARGE' && (
                   <div className="space-y-3">
                     <span className="text-xs font-bold text-slate-800 dark:text-slate-300">Mobile 5G Recharge</span>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-1 min-[380px]:grid-cols-3 gap-2">
                       {['Airtel 5G', 'Jio 5G', 'Vi Max'].map((op) => (
                         <div key={op} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center">
                           <p className="text-xs font-bold text-slate-900 dark:text-white">{op}</p>
@@ -2325,7 +2331,7 @@ function InteractiveHowItWorks() {
             <span className="text-xs font-bold text-slate-800 dark:text-slate-200">Account Role Desk Selection</span>
             <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-500/15 px-2 py-0.5 rounded border border-emerald-500/30">Email Verified ✓</span>
           </div>
-          <div className="grid grid-cols-3 gap-2 text-center text-xs">
+          <div className="grid grid-cols-1 min-[400px]:grid-cols-3 gap-2 text-center text-xs">
             <div className="p-2.5 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-600 dark:text-indigo-400 font-bold">
               Customer Desk
             </div>
@@ -2392,11 +2398,11 @@ function InteractiveHowItWorks() {
       badgeBg: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
       preview: (
         <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
-          <div className="flex justify-between items-center text-xs">
+          <div className="flex flex-wrap justify-between items-center gap-2 text-xs">
             <span className="font-bold text-slate-800 dark:text-slate-200">Instant Settlement Complete</span>
             <span className="text-emerald-600 dark:text-emerald-400 font-bold bg-emerald-500/15 px-2 py-0.5 rounded text-[10px]">TX #99218</span>
           </div>
-          <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex justify-between items-center text-xs">
+          <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex flex-wrap justify-between items-center gap-2 text-xs">
             <span className="font-semibold text-slate-800 dark:text-slate-200">Zomato UPI QR Pay</span>
             <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">4.15 USDT (₹350.00)</span>
           </div>
@@ -2417,12 +2423,12 @@ function InteractiveHowItWorks() {
   const IconComp = current.Icon
 
   return (
-    <section className="mx-auto max-w-6xl px-4 pb-20">
-      <div className="text-center max-w-xl mx-auto mb-10">
+    <section className="mx-auto max-w-6xl px-4 pb-14 sm:pb-20">
+      <div className="text-center max-w-xl mx-auto mb-8 sm:mb-10">
         <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] font-extrabold tracking-widest uppercase bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/25 backdrop-blur-md">
           <Sparkles className="w-3.5 h-3.5 text-indigo-500" /> STREAMLINED WORKFLOW
         </span>
-        <h2 className="mt-4 text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white">
+        <h2 className="mt-4 text-2xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white">
           How RootP2P Works
         </h2>
         <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
@@ -2431,10 +2437,10 @@ function InteractiveHowItWorks() {
       </div>
 
       {/* Unified Step Wizard Box Container */}
-      <div className="rounded-3xl bg-white/90 dark:bg-[#121829]/90 border border-slate-200/90 dark:border-slate-800/90 p-6 sm:p-8 backdrop-blur-2xl shadow-xl dark:shadow-[0_25px_60px_rgba(0,0,0,0.5)] relative overflow-hidden space-y-6">
+      <div className="rounded-3xl bg-white/90 dark:bg-[#121829]/90 border border-slate-200/90 dark:border-slate-800/90 p-4 sm:p-6 lg:p-8 backdrop-blur-2xl shadow-xl dark:shadow-[0_25px_60px_rgba(0,0,0,0.5)] relative overflow-hidden space-y-5 sm:space-y-6">
         
         {/* Step Navigation Pills Header */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 border-b border-slate-200 dark:border-slate-800/80 pb-6">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 border-b border-slate-200 dark:border-slate-800/80 pb-4 sm:pb-6">
           {steps.map((s, idx) => (
             <button
               key={s.number}
@@ -2500,12 +2506,14 @@ function InteractiveHowItWorks() {
         </AnimatePresence>
 
         {/* Bottom Interactive Navigation Controls */}
-        <div className="flex items-center justify-between pt-4 border-t border-slate-200 dark:border-slate-800/80">
+        <div className="flex items-center justify-between gap-2 pt-4 border-t border-slate-200 dark:border-slate-800/80">
           <button
             onClick={prevStep}
-            className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all"
+            className="px-3 sm:px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold flex items-center gap-1 sm:gap-1.5 cursor-pointer transition-all shrink-0"
           >
-            <ChevronRight className="w-4 h-4 rotate-180" /> Previous
+            <ChevronRight className="w-4 h-4 rotate-180" />
+            <span className="hidden min-[360px]:inline">Previous</span>
+            <span className="min-[360px]:hidden">Prev</span>
           </button>
 
           {/* Dots Indicator */}
@@ -2515,7 +2523,7 @@ function InteractiveHowItWorks() {
                 key={i}
                 onClick={() => setCurrentStep(i)}
                 className={`h-2 rounded-full transition-all cursor-pointer ${
-                  currentStep === i ? 'w-6 bg-indigo-600' : 'w-2 bg-slate-300 dark:bg-slate-700 hover:bg-slate-400'
+                  currentStep === i ? 'w-5 sm:w-6 bg-indigo-600' : 'w-2 bg-slate-300 dark:bg-slate-700 hover:bg-slate-400'
                 }`}
                 aria-label={`Go to step ${i + 1}`}
               />
@@ -2524,9 +2532,9 @@ function InteractiveHowItWorks() {
 
           <button
             onClick={nextStep}
-            className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-md cursor-pointer transition-all hover:scale-105"
+            className="px-3.5 sm:px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1 sm:gap-1.5 shadow-md cursor-pointer transition-all hover:scale-105 shrink-0"
           >
-            <span>Next Step</span>
+            <span>Next<span className="hidden min-[380px]:inline"> Step</span></span>
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>

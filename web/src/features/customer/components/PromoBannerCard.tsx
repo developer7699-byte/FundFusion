@@ -406,7 +406,7 @@ export function PromoBannerCard({ onOpenAction }: PromoBannerCardProps) {
   const ctaButton = (
     <span
       className={cn(
-        'inline-flex items-center gap-1 px-3 min-[380px]:px-3.5 py-1.5 rounded-full bg-gradient-to-r text-white font-black text-[10.5px] min-[380px]:text-xs shadow-md transition-all group-hover/cta:scale-105 active:scale-95 whitespace-nowrap',
+        'inline-flex items-center gap-1 px-2.5 min-[380px]:px-3.5 py-1.5 rounded-full bg-gradient-to-r text-white font-black text-[10px] min-[380px]:text-[11.5px] shadow-md transition-all group-hover/cta:scale-105 active:scale-95 whitespace-nowrap',
         current.ctaGradient
       )}
     >
@@ -457,7 +457,7 @@ export function PromoBannerCard({ onOpenAction }: PromoBannerCardProps) {
           </div>
         ) : (
           /* Custom High-Impact 3D Graphic Layer Matching Uploaded Game Top-Up Aesthetic */
-          <div className="relative min-h-[216px] min-[380px]:min-h-[226px] p-3.5 min-[380px]:p-4 sm:p-5 flex flex-col justify-between gap-2.5 overflow-hidden">
+          <div className="relative min-h-[218px] min-[380px]:min-h-[224px] sm:min-h-[228px] p-3.5 min-[380px]:p-4 sm:p-5 flex flex-col justify-between gap-2 overflow-hidden">
             {/* Ambient Neon Radial Lights & Electric Energy Streaks */}
             <div className="absolute -top-12 -left-10 w-44 h-44 rounded-full bg-purple-500/30 blur-3xl pointer-events-none" />
             <div className="absolute -bottom-12 -right-10 w-48 h-48 rounded-full bg-fuchsia-500/20 blur-3xl pointer-events-none" />
@@ -542,19 +542,22 @@ export function PromoBannerCard({ onOpenAction }: PromoBannerCardProps) {
                     {current.accentLine}
                   </span>
                 </h4>
-                <p className="text-[9.5px] min-[380px]:text-[10.5px] text-slate-300/90 font-medium mt-1 leading-snug line-clamp-2 px-1">
+                <p className="text-[9px] min-[380px]:text-[10px] text-slate-300/90 font-medium mt-1 leading-snug line-clamp-1 px-1">
                   — {current.subline} —
                 </p>
               </div>
             </div>
 
-            {/* 3. Bottom Chips + Glossy CTA Button (Zero Clipping) */}
-            <div className="relative z-10 flex items-center justify-between gap-2 flex-wrap pt-1 min-[390px]:pl-7">
-              <div className="flex items-center flex-wrap gap-1 min-w-0">
-                {current.bottomChips.map((chip) => (
+            {/* 3. Bottom Chips + Glossy CTA Button (Always Single Clean Row) */}
+            <div className="relative z-10 flex items-center justify-between gap-1.5 pt-1 min-[390px]:pl-6">
+              <div className="flex items-center gap-1 min-w-0 overflow-hidden">
+                {current.bottomChips.map((chip, idx) => (
                   <span
                     key={chip}
-                    className="text-[8px] min-[380px]:text-[8.5px] font-bold px-2 py-0.5 rounded-lg bg-white/10 border border-white/15 text-slate-100 whitespace-nowrap shrink-0"
+                    className={cn(
+                      'text-[7.5px] min-[380px]:text-[8.5px] font-bold px-1.5 min-[380px]:px-2 py-0.5 rounded-lg bg-white/10 border border-white/15 text-slate-100 whitespace-nowrap truncate',
+                      idx > 0 ? 'hidden min-[350px]:inline-flex shrink' : 'shrink-0'
+                    )}
                   >
                     {chip}
                   </span>
