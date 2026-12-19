@@ -119,7 +119,7 @@ export function AuthLayout({
               </div>
               <div className="text-center scale-105">
                 <img
-                  src="/rootp2p-logo.jpg"
+                  src="/rootp2p-logo.jpg?v=2"
                   alt="Root P2P"
                   className="mx-auto h-12 w-12 rounded-xl object-cover shadow-md shadow-orange-500/30 ring-1 ring-orange-400/40"
                 />
