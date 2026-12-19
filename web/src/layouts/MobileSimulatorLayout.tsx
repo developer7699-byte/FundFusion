@@ -656,71 +656,71 @@ export function MobileSimulatorLayout({
                     </span>
                   </div>
 
-                    {downloadProgress !== null && (
-                      <div className="space-y-1">
-                        <div className="flex justify-between text-[11px] font-semibold text-slate-500">
-                          <span>Downloading package...</span>
-                          <span>{downloadProgress}%</span>
-                        </div>
-                        <div className="w-full bg-slate-200 dark:bg-slate-700 h-2 rounded-full overflow-hidden">
-                          <div
-                            className="bg-gradient-to-r from-blue-600 to-emerald-500 h-full transition-all duration-200"
-                            style={{ width: `${downloadProgress}%` }}
-                          />
-                        </div>
+                  {downloadProgress !== null && (
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[11px] font-semibold text-slate-500">
+                        <span>Downloading package...</span>
+                        <span>{downloadProgress}%</span>
                       </div>
-                    )}
-
-                    {downloadComplete && (
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 p-2 rounded-xl">
-                        <CheckCircle className="w-4 h-4" />
-                        <span>APK downloaded! Check notifications to install.</span>
+                      <div className="w-full bg-slate-200 dark:bg-slate-700 h-2 rounded-full overflow-hidden">
+                        <div
+                          className="bg-gradient-to-r from-blue-600 to-emerald-500 h-full transition-all duration-200"
+                          style={{ width: `${downloadProgress}%` }}
+                        />
                       </div>
-                    )}
-
-                    <Button
-                      onClick={handleSimulatedDownload}
-                      disabled={downloadProgress !== null}
-                      className="w-full py-2.5 rounded-xl font-bold bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/20 hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center justify-center gap-2 text-xs"
-                    >
-                      <ArrowDownToLine className="w-4 h-4" />
-                      <span>{downloadComplete ? 'Download Again' : 'Download Android APK'}</span>
-                    </Button>
-                  </div>
-
-                  {/* iOS & PWA Instructions */}
-                  <div className="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/50 flex items-start gap-2.5 text-xs text-indigo-950 dark:text-indigo-200">
-                    <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
-                    <div className="text-[11px] leading-tight">
-                      <span className="font-bold">iOS / Safari Users:</span> Tap the Share icon at the bottom of Safari and choose <span className="font-extrabold underline">Add to Home Screen</span> for instant native app feel.
                     </div>
-                  </div>
+                  )}
 
-                  {/* Action Bar */}
-                  <div className="flex items-center gap-2 pt-1">
-                    <Button
-                      // `ghost` is this Button's bordered variant; there is no
-                      // `outline`. The call site supplies its own border colours
-                      // through className, so the rendered result is unchanged.
-                      variant="ghost"
-                      onClick={handleCopyLink}
-                      className="flex-1 py-2 text-xs font-bold rounded-xl border-slate-200 dark:border-slate-700 flex items-center justify-center gap-1.5"
-                    >
-                      {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Share2 className="w-3.5 h-3.5" />}
-                      <span>{copiedLink ? 'Copied Link!' : 'Share App Link'}</span>
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      onClick={() => setShowDownloadModal(false)}
-                      className="py-2 text-xs font-bold rounded-xl text-slate-500 hover:text-slate-800"
-                    >
-                      Close
-                    </Button>
+                  {downloadComplete && (
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 p-2 rounded-xl">
+                      <CheckCircle className="w-4 h-4" />
+                      <span>APK downloaded! Check notifications to install.</span>
+                    </div>
+                  )}
+
+                  <Button
+                    onClick={handleSimulatedDownload}
+                    disabled={downloadProgress !== null}
+                    className="w-full py-2.5 rounded-xl font-bold bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/20 hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center justify-center gap-2 text-xs"
+                  >
+                    <ArrowDownToLine className="w-4 h-4" />
+                    <span>{downloadComplete ? 'Download Again' : 'Download Android APK'}</span>
+                  </Button>
+                </div>
+
+                {/* iOS & PWA Instructions */}
+                <div className="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/50 flex items-start gap-2.5 text-xs text-indigo-950 dark:text-indigo-200">
+                  <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
+                  <div className="text-[11px] leading-tight">
+                    <span className="font-bold">iOS / Safari Users:</span> Tap the Share icon at the bottom of Safari and choose <span className="font-extrabold underline">Add to Home Screen</span> for instant native app feel.
                   </div>
                 </div>
+
+                {/* Action Bar */}
+                <div className="flex items-center gap-2 pt-1">
+                  <Button
+                    // `ghost` is this Button's bordered variant; there is no
+                    // `outline`. The call site supplies its own border colours
+                    // through className, so the rendered result is unchanged.
+                    variant="ghost"
+                    onClick={handleCopyLink}
+                    className="flex-1 py-2 text-xs font-bold rounded-xl border-slate-200 dark:border-slate-700 flex items-center justify-center gap-1.5"
+                  >
+                    {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Share2 className="w-3.5 h-3.5" />}
+                    <span>{copiedLink ? 'Copied Link!' : 'Share App Link'}</span>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    onClick={() => setShowDownloadModal(false)}
+                    className="py-2 text-xs font-bold rounded-xl text-slate-500 hover:text-slate-800"
+                  >
+                    Close
+                  </Button>
+                </div>
               </div>
+            </div>
           )}
-            </main>
+        </main>
       </div>
     </div>
   )

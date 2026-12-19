@@ -263,10 +263,10 @@ export function CustomerDashboard() {
                       t.rank === 1
                         ? 'w-6 h-6 rounded-full bg-amber-400 text-amber-950 flex items-center justify-center text-xs font-black shrink-0'
                         : t.rank === 2
-                        ? 'w-6 h-6 rounded-full bg-slate-300 text-slate-800 flex items-center justify-center text-xs font-black shrink-0'
-                        : t.rank === 3
-                        ? 'w-6 h-6 rounded-full bg-amber-700 text-white flex items-center justify-center text-xs font-black shrink-0'
-                        : 'w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center text-xs font-bold shrink-0'
+                          ? 'w-6 h-6 rounded-full bg-slate-300 text-slate-800 flex items-center justify-center text-xs font-black shrink-0'
+                          : t.rank === 3
+                            ? 'w-6 h-6 rounded-full bg-amber-700 text-white flex items-center justify-center text-xs font-black shrink-0'
+                            : 'w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center text-xs font-bold shrink-0'
                     }
                   >
                     {t.rank}
