@@ -11,7 +11,7 @@ import { ThemeToggle } from '@/components/brand/ThemeToggle'
 import { Button } from '@/components/ui/button'
 import { Input, OtpPinInput, PasswordInput } from '@/components/ui/input'
 import { ApiError } from '@/lib/api'
-import { useAuth, homeFor } from '@/lib/auth'
+import { useAuth, homeFor, type OtpMode } from '@/lib/auth'
 import { GoogleSignInButton } from './GoogleSignInButton'
 import { startMerchantOnboarding } from './merchant-onboarding'
 
@@ -243,6 +243,12 @@ export function LoginPage() {
     resolver: zodResolver(loginSchema),
     defaultValues: { email: loginState?.email ?? '', password: '' },
   })
+
+  const fillDemo = (email: string, pass: string) => {
+    form.setValue('email', email, { shouldValidate: true, shouldDirty: true })
+    form.setValue('password', pass, { shouldValidate: true, shouldDirty: true })
+    setError('')
+  }
 
   return (
     <AuthLayout title="Welcome back" subtitle="Sign in to your RootP2P account.">
@@ -651,6 +657,20 @@ export function BecomeMerchantPage() {
       </p>
     </AuthLayout>
   )
+}
+
+function passwordStrength(pw: string) {
+  let score = 0
+  if (pw.length >= 8) score += 1
+  if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score += 1
+  if (/\d/.test(pw) || /[^A-Za-z0-9]/.test(pw)) score += 1
+  if (pw.length >= 12 && score >= 2) score += 1
+
+  if (!pw) return { score: 0, label: '', color: 'bg-slate-200 dark:bg-slate-800', text: 'text-slate-400' }
+  if (score <= 1) return { score: 1, label: 'Weak', color: 'bg-rose-500', text: 'text-rose-500' }
+  if (score === 2) return { score: 2, label: 'Fair', color: 'bg-amber-500', text: 'text-amber-500' }
+  if (score === 3) return { score: 3, label: 'Good', color: 'bg-indigo-500', text: 'text-indigo-500' }
+  return { score: 4, label: 'Strong', color: 'bg-emerald-500', text: 'text-emerald-500' }
 }
 
 export function ForgotPasswordPage() {
@@ -1064,11 +1084,8 @@ export function ForgotPasswordPage() {
   )
 }
 
-/** Long enough to stop a double-tap mailing two codes, short enough to wait out. */
-const RESEND_COOLDOWN_SECONDS = 30
-
 export function VerifyOtpPage() {
-  const { verifyLogin, verifyRegister, resendOtp, resetPassword } = useAuth()
+  const { verifyLogin, verifyRegister, resetPassword } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const otpState =
@@ -1086,40 +1103,6 @@ export function VerifyOtpPage() {
   const [message, setMessage] = useState('')
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
-  const [resending, setResending] = useState(false)
-  // A code went out on the way here, so the wait starts immediately.
-  const [cooldown, setCooldown] = useState(RESEND_COOLDOWN_SECONDS)
-
-  // One ticker for the life of the screen; it idles at zero and starts
-  // counting again whenever a resend refills the cooldown.
-  useEffect(() => {
-    const ticker = window.setInterval(
-      () => setCooldown((s) => (s > 0 ? s - 1 : s)),
-      1000,
-    )
-    return () => window.clearInterval(ticker)
-  }, [])
-
-  const isDemoAccount =
-    SHOW_DEMO_LOGINS &&
-    DEMO_ACCOUNTS.some(
-      (acc) => acc.email.toLowerCase() === email.trim().toLowerCase(),
-    )
-
-  async function handleResend() {
-    setMessage('')
-    setNotice('')
-    setResending(true)
-    try {
-      await resendOtp(email, mode)
-      setNotice('A new code is on its way.')
-      setCooldown(RESEND_COOLDOWN_SECONDS)
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Could not send a new code')
-    } finally {
-      setResending(false)
-    }
-  }
 
   return (
     <AuthLayout
@@ -1138,7 +1121,7 @@ export function VerifyOtpPage() {
           setLoading(true)
           try {
             if (isReset) {
-              await resetPassword(email, code, password)
+              await resetPassword({ email, code, newPassword: password })
               // Deliberately no session: the reset revoked every one that
               // existed, and the new password signs in through the ordinary
               // two-step login (questions round pwreset1, Q4).
