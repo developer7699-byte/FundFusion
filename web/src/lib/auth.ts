@@ -48,6 +48,8 @@ export type AuthContextValue = {
   // secret, shown once; confirmMfa verifies a code and reloads the user.
   beginMfa: () => Promise<string>
   confirmMfa: (code: string) => Promise<SessionUser>
+  // Reload /auth/me (e.g. after opening a merchant desk grants the MERCHANT role).
+  refreshUser: () => Promise<SessionUser>
   logout: () => Promise<void>
 }
 

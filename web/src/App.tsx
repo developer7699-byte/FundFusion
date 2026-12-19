@@ -1,7 +1,7 @@
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import { AppProviders } from '@/app/providers'
 import { PrototypeBanner, SiteFooter, SiteHeader } from '@/components/layout/SiteChrome'
-import { ForgotPasswordPage, LoginPage, RegisterPage, VerifyOtpPage } from '@/features/auth/pages'
+import { BecomeMerchantPage, ForgotPasswordPage, LoginPage, RegisterPage, VerifyOtpPage } from '@/features/auth/pages'
 import { MfaEnrollPage } from '@/features/auth/MfaEnrollPage'
 import { CustomerDashboard, PayHome } from '@/features/customer/pages'
 import { UtilitiesHub } from '@/features/customer/UtilitiesHubPage'
@@ -155,6 +155,7 @@ export function AppRoutes() {
       {/* Standalone Auth Routes without navbar */}
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/become-merchant" element={<BecomeMerchantPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/verify-otp" element={<VerifyOtpPage />} />
       <Route path="/enrol" element={<MfaEnrollPage />} />
