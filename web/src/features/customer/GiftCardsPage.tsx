@@ -35,6 +35,7 @@ import {
   type BuyGiftCardInput,
 } from '../store/store-adapter'
 import { brandAsset } from '../store/brand-assets'
+import { VoucherProcessingTimer } from './components/VoucherProcessingTimer'
 import { dp2, grp2 } from './wallet-adapter'
 
 type Step = 'select' | 'confirm' | 'success'
@@ -891,10 +892,15 @@ export function GiftCardsPage() {
                       </Button>
                     </>
                   ) : currentOrder?.status !== 'COMPLETED' ? (
-                    <div className="py-6 space-y-3">
-                      <Loader2 className="w-8 h-8 mx-auto animate-spin text-amber-500" />
-                      <p className="text-xs text-slate-500 font-semibold">Finalising your gift card…</p>
-                    </div>
+                    <VoucherProcessingTimer
+                      createdAt={currentOrder?.createdAt}
+                      status={currentOrder?.status}
+                      itemLabel="gift card"
+                      ordersPath="/customer/gift-cards/orders"
+                      accent="amber"
+                      onRefresh={() => void orderStatus.refetch()}
+                      isFetching={orderStatus.isFetching}
+                    />
                   ) : isTopup ? (
                     <>
                       <div className="w-16 h-16 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto ring-8 ring-emerald-500/10">
