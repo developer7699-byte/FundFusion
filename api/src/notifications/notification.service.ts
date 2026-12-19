@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../db/schema';
 import { DRIZZLE } from '../ledger/account.service';
+import { formatNotificationAmounts } from '../money/money';
 
 type Db = NodePgDatabase<typeof schema>;
 
@@ -42,8 +43,8 @@ export class NotificationService {
     await (tx ?? this.db).insert(schema.notification).values({
       userId: input.userId,
       type: input.type,
-      title: input.title,
-      body: input.body,
+      title: formatNotificationAmounts(input.title),
+      body: formatNotificationAmounts(input.body),
       emailState: input.email ? 'PENDING' : 'NONE',
     });
   }
